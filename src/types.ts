@@ -32,7 +32,7 @@ export interface Enrollment {
 }
 
 /** Ergebnis einer Aktion. "pause" stoppt den ganzen Planer (z. B. Captcha oder Warnung). */
-export type StepResult =
+export type StepResult = (
   | { kind: "done"; detail?: string }
   | { kind: "retry_later"; minutes: number; detail?: string }
   | { kind: "skip"; detail: string }
@@ -41,7 +41,15 @@ export type StepResult =
   /** Die Person hat geantwortet: Sequenz für sie beenden. */
   | { kind: "replied"; detail: string }
   /** Zu einem anderen Schritt springen (z. B. E-Mail, wenn die Einladung nicht angenommen wurde). */
-  | { kind: "jump"; toIndex: number; detail: string };
+  | { kind: "jump"; toIndex: number; detail: string }
+) & {
+  /**
+   * Zählt die Aktion für die Limits? Standard: nur bei "done" und "jump".
+   * true z. B. wenn beim Warten auf Annahme das Profil geöffnet wurde,
+   * false wenn eine Einladung gar nicht gesendet wurde (schon vernetzt).
+   */
+  counts?: boolean;
+};
 
 // ---- E-Mail-Finder ----
 

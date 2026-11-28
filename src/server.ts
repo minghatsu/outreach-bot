@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import { localOnly } from "./security.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
@@ -11,6 +12,8 @@ import type { ActionType, Step } from "./types.ts";
 import { finderRouter } from "./finder/routes.ts";
 
 const app = express();
+// Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
+app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 app.use(express.static(path.resolve("public")));
@@ -74,11 +77,24 @@ app.post("/api/contacts/import", wrap((req) => {
      ON CONFLICT(linkedin_url) DO UPDATE SET
        email = COALESCE(NULLIF(excluded.email, ''), contacts.email),
        company = COALESCE(NULLIF(excluded.company, ''), contacts.company)`);
+  const findByEmail = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) LIMIT 1");
+  const fillLinkedIn = db.prepare(
+    "UPDATE contacts SET linkedin_url = COALESCE(linkedin_url, ?), company = COALESCE(NULLIF(company, ''), ?) WHERE id = ?");
   let n = 0;
   for (const r of rows) {
     const c = mapContact(r);
     if (!c.linkedin_url && !c.email) continue;
-    ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null);
+    const existing = c.email ? (findByEmail.get(c.email) as { id: number } | undefined) : undefined;
+    if (existing) {
+      // gleiche E-Mail schon vorhanden: nicht doppelt anlegen, nur ergänzen
+      try {
+        fillLinkedIn.run(c.linkedin_url || null, c.company, existing.id);
+      } catch {
+        // LinkedIn-URL gehört schon zu einem anderen Kontakt
+      }
+    } else {
+      ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null);
+    }
     n++;
   }
   return { imported: n, total: rows.length };
