@@ -150,6 +150,16 @@ Eine Familie: die Systemschrift (unter Windows Segoe UI). Feste Größen in px, 
 - Ab 860 px schmaler: Seitenleiste wird zum Menü hinter dem Knopf oben links.
 - Kein horizontales Scrollen der Seite; breite Tabellen scrollen in `table-wrap`.
 
+### Handy-Ansicht (`public/m/`)
+
+Auf dem Handy gibt es eine eigene Ansicht unter `/m/` (eigene Dateien `m.css`, `m.js`), gleiche Tokens wie hier. Übersicht, Inbox und Kampagnen leiten Handys dorthin um; mit `localStorage` `ob-desktop=1` bleibt die PC-Ansicht. Muster dort:
+
+- **Planer-Leiste unten:** Status und Pause/Fortsetzen immer mit dem Daumen erreichbar.
+- **Wischzeilen:** Listeneinträge mit Aktionen per Wischen statt kleiner Knöpfe.
+- **Blätter mit „Fertig“:** Formulare und Details öffnen als Blatt von unten und schließen über „Fertig“.
+- Eingabefelder unter 860 px mit 16 px Schrift, damit das Handy nicht hineinzoomt.
+- Seiten, die die PC-Hülle nicht wollen, setzen `data-shell="off"` am `body`.
+
 ## Elevation & Depth
 
 Flach. Schatten sind neutrales Schwarz mit niedriger Deckkraft (0,04 bis 0,25), nie farbig. Karten haben eine 1-px-Linie und einen sehr weichen Schatten (`--shadow`), im Dunkelmodus keinen. Dialoge heben sich mit großem weichem Schatten und abgedunkeltem Hintergrund ab. Keine harten Versatzschatten, kein Glas.
