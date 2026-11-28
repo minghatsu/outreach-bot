@@ -59,8 +59,11 @@ async function getPage(): Promise<Page> {
 }
 
 export async function closeBrowser(): Promise<void> {
-  await context?.close();
+  // Auch einen Browser schließen, der gerade erst startet, sonst bleibt das Profil gesperrt
+  const ctx = context ?? (contextPromise ? await contextPromise.catch(() => null) : null);
+  await ctx?.close();
   context = null;
+  contextPromise = null;
 }
 
 /** Öffnet LinkedIn, damit du dich einmal selbst anmelden kannst. */

@@ -1,23 +1,31 @@
 import "dotenv/config";
 import express from "express";
 import { localOnly } from "./security.ts";
+import { authRouter, remoteHosts, remotePort } from "./remote.ts";
+import { mobileRouter } from "./mobile/routes.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
-import { isPaused, pause, resume, startLoop } from "./engine.ts";
+import { isPaused, pause, resume, startLoop, stopLoop } from "./engine.ts";
+import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { emailRouter } from "./email/routes.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
+import { aiRouter } from "./ai/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
 app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
+// Login für den Zugriff vom Handy (docs/HANDY.md)
+app.use("/api/auth", authRouter);
+// Daten für die Handy-Oberfläche (public/m/)
+app.use("/api/m", mobileRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);
 app.use(finderRouter);
@@ -34,6 +42,7 @@ const wrap =
   };
 
 app.use("/api/integrations", integrationsRouter());
+app.use("/api/ai", aiRouter);
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {
@@ -169,8 +178,45 @@ app.post("/api/email/test", wrap(async () => {
   return { ok: true };
 }));
 
+// ---- Sauberes Beenden (Windows-Programm "Beenden", Strg+C, Update) ----
+let stopping = false;
+async function shutdown(why: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`Outreach-Bot wird beendet (${why})`);
+  // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
+  await stopLoop(60_000);
+  // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
+  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown("Strg+C"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+// Nur für das Windows-Programm: es setzt OB_SHUTDOWN_TOKEN beim Start und schickt ihn hier mit.
+// Nie über den Handy-Zugang erreichbar.
+const shutdownToken = process.env.OB_SHUTDOWN_TOKEN ?? "";
+app.post("/api/app/shutdown", (req, res) => {
+  const given = Buffer.from(String(req.body?.token ?? ""));
+  const want = Buffer.from(shutdownToken);
+  if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
+    return res.status(404).json({ error: "Nicht gefunden" });
+  }
+  // Erst die Antwort fertig senden, dann beenden
+  res.on("finish", () => void shutdown("Programm beendet"));
+  res.json({ ok: true });
+});
+
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   void startLoop();
 });
+// Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
+if (remoteHosts().length) {
+  const rport = remotePort();
+  if (rport === port) throw new Error("REMOTE_PORT muss sich von PORT unterscheiden");
+  app.listen(rport, "127.0.0.1", () => {
+    console.log(`Zugriff vom Handy: https://${remoteHosts()[0]} (Tunnel auf Port ${rport})`);
+  });
+}

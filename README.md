@@ -23,7 +23,11 @@ Standardlimits (in den Einstellungen änderbar):
 | LinkedIn-Nachrichten | 30 | 150 |
 | E-Mails | 40 | 200 |
 
-## Einrichtung unter Windows 11
+## Installation (empfohlen)
+
+Installer herunterladen, doppelklicken, fertig: Node.js ist dabei, es gibt ein Desktop-Symbol, ein Symbol neben der Uhr und auf Wunsch Autostart mit Windows. Die Handy-App legst du danach über den Browser auf den Startbildschirm. Schritt für Schritt in **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
+
+## Einrichtung für Entwickler (ohne Installer)
 
 1. **Node.js 22 LTS** installieren: https://nodejs.org (Version 22.13 oder neuer)
 2. **Google Chrome** sollte installiert sein. Alternativ in `.env` `BROWSER_CHANNEL=chromium` setzen und `npx playwright install chromium` ausführen.
@@ -42,6 +46,8 @@ Standardlimits (in den Einstellungen änderbar):
 8. „IONOS-E-Mail testen“ klicken.
 
 Der Rechner muss eingeschaltet sein und `npm start` laufen, solange Kampagnen arbeiten sollen. Das Browserfenster bitte nicht schließen, aber du kannst es minimieren.
+
+**Unterwegs auf dem Handy:** über Tailscale mit Login und als installierbare App, ohne die App ins Internet zu stellen. Einrichtung in [docs/HANDY.md](docs/HANDY.md).
 
 ## Tipps für ein sicheres Konto
 
@@ -96,6 +102,8 @@ src/
   email/        Absender-Postfächer, Mail-Aufbau, Einordnung eingehender Mails, API der E-Mail-Seite
   db.ts         SQLite-Datenbank (data/outreach.db)
   csv.ts        CSV-Import
+  security.ts   Schutz aller Routen (nur localhost oder freigegebener Tailscale-Host)
+  remote.ts     Login und Sitzungen für den Zugriff vom Handy
   templates.ts  Platzhalter {{Vorname}} und Varianten {Hallo|Hi}
 public/            Oberfläche: index, campaigns, contacts, inbox, settings
 public/ui/         gemeinsame Hülle (app.css, shell.js), siehe docs/UI.md
