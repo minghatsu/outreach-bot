@@ -18,15 +18,8 @@ import { simpleParser } from "mailparser";
 import { randomBytes } from "node:crypto";
 import { db } from "./db.ts";
 import type { StepResult } from "./types.ts";
-import { formatFrom, loadAccounts, pickAccount, requireAccounts, type MailAccount } from "./email/accounts.ts";
-import {
-  buildHtml,
-  buildText,
-  footerInfoFromEnv,
-  isValidEmail,
-  threadHeaders,
-  unsubscribeMailto,
-} from "./email/compose.ts";
+import { formatFrom, pickAccount, requireAccounts, type MailAccount } from "./email/accounts.ts";
+import { buildHtml, buildText, footerInfoFromEnv, isValidEmail, threadHeaders, unsubscribeMailto } from "./email/compose.ts";
 import { classify, type InboundMail } from "./email/inbound.ts";
 import * as store from "./email/store.ts";
 
@@ -93,7 +86,7 @@ function newMessageId(a: MailAccount): string {
   return `<${Date.now().toString(36)}.${randomBytes(8).toString("hex")}@${domain}>`;
 }
 
-/** Ordnet SMTP-Fehler ein: vorübergehend, Adresse ungültig, oder Problem mit dem Postfach (dann Planer anhalten). */
+/** Ordnet SMTP-Fehler ein: vorübergehend, Empfänger unbekannt, oder Problem mit dem eigenen Postfach (dann Planer anhalten). */
 export function smtpErrorResult(e: unknown, to: string): StepResult {
   const err = e as { message?: string; code?: string; responseCode?: number; response?: string };
   const msg = (err.response || err.message || String(e)).slice(0, 300);
@@ -101,10 +94,15 @@ export function smtpErrorResult(e: unknown, to: string): StepResult {
   if (err.code === "EAUTH" || code === 535 || code === 534) {
     return { kind: "pause", detail: `IONOS-Anmeldung fehlgeschlagen, bitte Passwort prüfen: ${msg}` };
   }
-  if (/5\.7\.\d|spam|policy|blocked|blacklist|rate limit|too many/i.test(msg)) {
-    return { kind: "pause", detail: `IONOS lehnt den Versand ab (Spam-/Limit-Schutz). Bitte prüfen: ${msg}` };
+  // Probleme auf unserer Seite: Absender abgelehnt, Relay verweigert, Spam-/Limit-Schutz
+  if (/5\.1\.[78]\b|5\.7\.\d|sender|relay|spam|policy|blocked|blacklist|rate limit|too many/i.test(msg)) {
+    return { kind: "pause", detail: `IONOS lehnt den Versand ab (Absender, Spam- oder Limit-Schutz). Bitte prüfen: ${msg}` };
   }
-  if (code === 550 || code === 551 || code === 553 || /5\.1\.[0-9]/.test(msg)) {
+  // Nur eindeutig empfängerbezogene Fehler sperren die Adresse
+  if (
+    /5\.1\.(1|2|10)\b/.test(msg) ||
+    ((code === 550 || code === 551) && /user unknown|unknown user|no such user|recipient|mailbox (unavailable|not found)|does not exist|existiert nicht/i.test(msg))
+  ) {
     store.suppress(to, "bounce");
     return { kind: "skip", detail: `Adresse existiert nicht: ${msg}` };
   }
@@ -114,48 +112,75 @@ export function smtpErrorResult(e: unknown, to: string): StepResult {
   return { kind: "fail", detail: msg };
 }
 
+export interface SendPlan {
+  account: MailAccount;
+  subject: string;
+  rootSubject: string;
+  inReplyTo?: string;
+  references?: string[];
+  text: string;
+  html?: string;
+  mailto: string;
+}
+
+/**
+ * Legt fest, wie die Mail an `to` aussieht: Absender-Postfach, Betreff/Verlauf, Footer.
+ * Wird von sendEmail und von der Vorschau genutzt, damit beide gleich sind.
+ * Gibt null zurück, wenn alle passenden Postfächer ihr Tageslimit erreicht haben.
+ */
+export function planSend(to: string, subject: string, text: string, accounts = requireAccounts()): SendPlan | null {
+  const parent = store.lastSentTo(to);
+  const account = pickAccount(accounts, (u) => store.sentTodayBy(u), parent?.account);
+  if (!account) return null;
+  const th = threadHeaders(subject, parent && parent.account === account.user ? parent : null);
+  const mailto = unsubscribeMailto(account.user, store.tokenFor(to));
+  const footer = footerInfoFromEnv(account.fromName);
+  const html = (process.env.EMAIL_HTML ?? "true").toLowerCase() !== "false";
+  return {
+    account,
+    subject: th.subject,
+    rootSubject: th.rootSubject,
+    inReplyTo: th.inReplyTo,
+    references: th.references,
+    text: buildText(text, footer, mailto),
+    html: html ? buildHtml(text, footer, mailto) : undefined,
+    mailto,
+  };
+}
+
 export async function sendEmail(to: string, subject: string, text: string): Promise<StepResult> {
   to = to.trim().toLowerCase();
   if (!isValidEmail(to)) return { kind: "skip", detail: `Ungültige E-Mail-Adresse: ${to}` };
   if (isUnsubscribed(to)) return { kind: "skip", detail: "Empfänger steht auf der Sperrliste" };
 
-  const accounts = requireAccounts();
-  const parent = store.lastSentTo(to);
-  const account = pickAccount(accounts, (u) => store.sentTodayBy(u), parent?.account);
-  if (!account) {
-    return { kind: "retry_later", minutes: 90, detail: "Tageslimit der Absender-Postfächer erreicht" };
-  }
-
-  const th = threadHeaders(subject, parent && parent.account === account.user ? parent : null);
-  const mailto = unsubscribeMailto(account.user, store.tokenFor(to));
-  const footer = footerInfoFromEnv(account.fromName);
-  const messageId = newMessageId(account);
-  const html = (process.env.EMAIL_HTML ?? "true").toLowerCase() !== "false";
+  const plan = planSend(to, subject, text);
+  if (!plan) return { kind: "retry_later", minutes: 90, detail: "Tageslimit der Absender-Postfächer erreicht" };
+  const messageId = newMessageId(plan.account);
 
   try {
-    await getTransport(account).sendMail({
-      from: formatFrom(account),
+    await getTransport(plan.account).sendMail({
+      from: formatFrom(plan.account),
       to,
-      subject: th.subject,
+      subject: plan.subject,
       messageId,
-      inReplyTo: th.inReplyTo,
-      references: th.references,
-      text: buildText(text, footer, mailto),
-      html: html ? buildHtml(text, footer, mailto) : undefined,
-      headers: { "List-Unsubscribe": `<${mailto}>` },
+      inReplyTo: plan.inReplyTo,
+      references: plan.references,
+      text: plan.text,
+      html: plan.html,
+      headers: { "List-Unsubscribe": `<${plan.mailto}>` },
     });
   } catch (e) {
     return smtpErrorResult(e, to);
   }
   store.recordSent({
-    account: account.user,
+    account: plan.account.user,
     to,
     messageId,
-    subject: th.subject,
-    rootSubject: th.rootSubject,
-    references: th.references ?? [],
+    subject: plan.subject,
+    rootSubject: plan.rootSubject,
+    references: plan.references ?? [],
   });
-  return { kind: "done", detail: `von ${account.user}${th.inReplyTo ? " (im Verlauf)" : ""}` };
+  return { kind: "done", detail: `von ${plan.account.user}${plan.inReplyTo ? " (im Verlauf)" : ""}` };
 }
 
 function imapClient(a: MailAccount): ImapFlow {
@@ -200,10 +225,17 @@ export interface InboundResult {
 
 /**
  * Wertet eine eingehende Mail aus und speichert das Ergebnis. Gibt null zurück, wenn sie schon verarbeitet war.
+ * Eine kaputte Mail wird als "error" vermerkt, damit sie die Auswertung nicht dauerhaft blockiert.
  */
 export async function processInbound(key: string, account: string, source: Buffer, ownAddresses: string[]): Promise<InboundResult | null> {
   if (store.inboundSeen(key)) return null;
-  const mail = await toInboundMail(source);
+  let mail: InboundMail;
+  try {
+    mail = await toInboundMail(source);
+  } catch (e) {
+    store.recordInbound({ key, account, from: "", kind: "error", emails: [], subject: "", detail: `Nicht lesbar: ${(e as Error).message}`.slice(0, 300) });
+    return { kind: "error", emails: [] };
+  }
   const c = classify(mail, {
     ownAddresses,
     recipientOfMessageId: store.recipientOfMessageId,
@@ -221,24 +253,34 @@ function stops(kind: string): boolean {
   return kind === "reply" || kind === "unsubscribe" || kind === "bounce_hard";
 }
 
+const LOOKBACK_MS = 7 * 24 * 3600 * 1000;
+
 /**
- * Liest neue Mails aller Postfächer seit `since` und liefert die Adressen, deren Sequenz gestoppt werden soll.
- * Bereits verarbeitete Mails werden übersprungen (IMAP kann nur tageweise filtern).
+ * Liest neue Mails aller Postfächer und liefert die Adressen, deren Sequenz gestoppt werden soll.
+ * Es wird immer mindestens 7 Tage zurückgeschaut; bereits verarbeitete Mails werden übersprungen.
+ * So geht nichts verloren, wenn ein Postfach zwischendurch nicht erreichbar war.
+ * Fehler bei einem Postfach oder einer einzelnen Mail stoppen die übrigen nicht.
  * Abmeldungen und dauerhafte Bounces landen zusätzlich auf der Sperrliste.
  */
 export async function fetchRepliesSince(since: Date): Promise<Set<string>> {
-  const accounts = loadAccounts();
-  if (accounts.length === 0) throw new Error("MAIL_USER und MAIL_PASSWORD fehlen in der .env-Datei");
+  const accounts = requireAccounts();
   const own = accounts.map((a) => a.user);
   const folders = (process.env.EMAIL_IMAP_FOLDERS ?? "INBOX")
     .split(",")
     .map((f) => f.trim())
     .filter(Boolean);
+  const from = new Date(Math.min(since.getTime(), Date.now() - LOOKBACK_MS));
   const result = new Set<string>();
+  const errors: string[] = [];
 
   for (const a of accounts) {
     const client = imapClient(a);
-    await client.connect();
+    try {
+      await client.connect();
+    } catch (e) {
+      errors.push(`${a.user}: ${(e as Error).message}`);
+      continue;
+    }
     try {
       for (const folder of folders) {
         let lock;
@@ -250,18 +292,23 @@ export async function fetchRepliesSince(since: Date): Promise<Set<string>> {
         }
         try {
           const validity = String(client.mailbox && typeof client.mailbox === "object" ? client.mailbox.uidValidity : "0");
+          const keyOf = (uid: number, mid?: string) => mid || `${a.user}/${folder}/${validity}/${uid}`;
           const fresh: number[] = [];
-          for await (const msg of client.fetch({ since }, { uid: true, envelope: true })) {
-            const key = msg.envelope?.messageId || `${a.user}/${folder}/${validity}/${msg.uid}`;
-            if (!store.inboundSeen(key)) fresh.push(msg.uid);
+          for await (const msg of client.fetch({ since: from }, { uid: true, envelope: true }, { uid: true })) {
+            if (!store.inboundSeen(keyOf(msg.uid, msg.envelope?.messageId))) fresh.push(msg.uid);
           }
           for (const uid of fresh) {
-            const msg = await client.fetchOne(String(uid), { uid: true, envelope: true, source: true }, { uid: true });
-            if (!msg || !msg.source) continue;
-            const key = msg.envelope?.messageId || `${a.user}/${folder}/${validity}/${msg.uid}`;
-            const r = await processInbound(key, a.user, msg.source, own);
-            if (r && stops(r.kind)) for (const e of r.emails) result.add(e);
+            try {
+              const msg = await client.fetchOne(String(uid), { uid: true, envelope: true, source: true }, { uid: true });
+              if (!msg || !msg.source) continue;
+              const r = await processInbound(keyOf(msg.uid, msg.envelope?.messageId), a.user, msg.source, own);
+              if (r && stops(r.kind)) for (const e of r.emails) result.add(e);
+            } catch (e) {
+              errors.push(`${a.user}/${folder} UID ${uid}: ${(e as Error).message}`);
+            }
           }
+        } catch (e) {
+          errors.push(`${a.user}/${folder}: ${(e as Error).message}`);
         } finally {
           lock.release();
         }
@@ -270,5 +317,6 @@ export async function fetchRepliesSince(since: Date): Promise<Set<string>> {
       await client.logout().catch(() => {});
     }
   }
+  if (errors.length) console.error(`[IMAP] ${errors.length} Fehler:\n  ${errors.join("\n  ")}`);
   return result;
 }

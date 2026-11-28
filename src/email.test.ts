@@ -11,11 +11,16 @@ process.env.SENDER_ADDRESS = "Musterstraße 1, 12345 Musterstadt";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { classify, stripQuoted, parseBounce, isAutoReply, type InboundMail } from "./email/inbound.ts";
-import { threadHeaders, buildText, buildHtml, tokenFromSubject, unsubscribeToken, baseSubject, isValidEmail } from "./email/compose.ts";
-import { pickAccount, loadAccounts } from "./email/accounts.ts";
-import * as mail from "./email.ts";
-import * as store from "./email/store.ts";
+import type { InboundMail } from "./email/inbound.ts";
+
+// Erst nach dem Setzen von DATA_DIR laden (statische Imports liefen sonst vorher und nutzten data/outreach.db)
+const { classify, stripQuoted, parseBounce, isAutoReply } = await import("./email/inbound.ts");
+const { threadHeaders, buildText, buildHtml, tokenFromSubject, unsubscribeToken, baseSubject, isValidEmail, textToHtml } = await import("./email/compose.ts");
+const { pickAccount, loadAccounts } = await import("./email/accounts.ts");
+const mail = await import("./email.ts");
+const store = await import("./email/store.ts");
+const { DATA_DIR } = await import("./db.ts");
+assert.match(DATA_DIR, /\.test-data/);
 
 after(() => rmSync(process.env.DATA_DIR!, { recursive: true, force: true }));
 
@@ -49,6 +54,11 @@ test("Antwort von anderer Adresse wird über In-Reply-To zugeordnet", () => {
   assert.deepEqual(c.emails.sort(), ["a.muster@firma.de", "anna@firma.de"]);
 });
 
+test("Abmeldung schlägt Abwesenheits-Header, Precedence: bulk ist keine Abwesenheit", () => {
+  assert.equal(classify({ ...base, text: "Bitte abmelden", headers: { "auto-submitted": "auto-generated" } }, ctx).kind, "unsubscribe");
+  assert.equal(classify({ ...base, text: "Danke, passt.", headers: { precedence: "bulk" } }, ctx).kind, "reply");
+});
+
 test("Abwesenheitsnotizen werden erkannt", () => {
   assert.ok(isAutoReply({ headers: { "auto-submitted": "auto-replied" }, subject: "Re: Kurze Frage" }));
   assert.ok(isAutoReply({ headers: {}, subject: "Abwesenheitsnotiz: Kurze Frage" }));
@@ -64,6 +74,8 @@ test("Bounces: dauerhaft vs. vorübergehend, Empfänger aus DSN", () => {
   assert.deepEqual(hard.emails, ["anna@firma.de"]);
   const soft = classify({ ...base, from: "mailer-daemon@ionos.de", subject: "Delivery delayed", raw: raw.replace("5.1.1", "4.2.2") }, ctx);
   assert.equal(soft.kind, "bounce_soft");
+  const okReport = classify({ ...base, from: "postmaster@firma.de", subject: "Delivery Status Notification (Relay)", raw: raw.replace("5.1.1", "2.0.0") }, ctx);
+  assert.equal(okReport.kind, "info");
 });
 
 test("Verlauf: Re:-Betreff hängt sich an die letzte Mail", () => {
@@ -76,6 +88,10 @@ test("Verlauf: Re:-Betreff hängt sich an die letzte Mail", () => {
   assert.equal(threadHeaders("Re: Kurze Frage", null).subject, "Kurze Frage");
   assert.equal(threadHeaders("Neues Thema", parent).inReplyTo, undefined);
   assert.equal(baseSubject("AW: Re: Hallo"), "Hallo");
+  // anderer Betreff (andere Kampagne) → neue Mail statt fremdem Verlauf
+  const other = threadHeaders("Re: Neues Angebot", parent);
+  assert.equal(other.subject, "Neues Angebot");
+  assert.equal(other.inReplyTo, undefined);
 });
 
 test("Footer enthält Impressum und Abmeldelink, HTML ist escaped", () => {
@@ -86,6 +102,7 @@ test("Footer enthält Impressum und Abmeldelink, HTML ist escaped", () => {
   const html = buildHtml("Hallo <Anna>\nhttps://example.com/a.", f, "mailto:s@x.de");
   assert.match(html, /Hallo &lt;Anna&gt;/);
   assert.match(html, /<a href="https:\/\/example.com\/a">/);
+  assert.match(textToHtml("Termin: <https://cal.com/sascha>"), /&lt;<a href="https:\/\/cal.com\/sascha">https:\/\/cal.com\/sascha<\/a>&gt;/);
   assert.equal(tokenFromSubject("AW: Abmelden 0123456789AB"), "0123456789ab");
   assert.equal(unsubscribeToken("A@b.de", "s"), unsubscribeToken("a@b.de ", "s"));
   assert.ok(isValidEmail("a.b@firma.de") && !isValidEmail("kein@") && !isValidEmail("a b@x.de"));
@@ -133,6 +150,8 @@ test("sendEmail: Versand, Verlauf, Sperrliste, Limits und Fehlerarten", async ()
   assert.ok(mail.isUnsubscribed("weg@firma.de"));
   assert.equal(mail.smtpErrorResult({ responseCode: 421, message: "421 try later" }, "x@y.de").kind, "retry_later");
   assert.equal(mail.smtpErrorResult({ responseCode: 554, message: "554 5.7.1 rejected as spam" }, "x@y.de").kind, "pause");
+  assert.equal(mail.smtpErrorResult({ responseCode: 553, message: "553 5.1.8 sender address rejected" }, "ok@firma.de").kind, "pause");
+  assert.ok(!mail.isUnsubscribed("ok@firma.de"), "Absenderfehler sperrt keinen Empfänger");
   mail.__setTransportFactory(null);
 });
 
@@ -153,4 +172,12 @@ test("processInbound: Bounce sperrt, doppelte Mails werden ignoriert", async () 
   const rr = await mail.processInbound("<r1@firma>", "info@example.de", reply, ["sascha@example.de", "info@example.de"]);
   assert.deepEqual(rr, { kind: "reply", emails: ["ben@firma.de"] });
   assert.ok(!mail.isUnsubscribed("ben@firma.de"));
+
+  const broken = await mail.processInbound("<x1@kaputt>", "sascha@example.de", null as unknown as Buffer, []);
+  assert.equal(broken?.kind, "error");
+  assert.equal(await mail.processInbound("<x1@kaputt>", "sascha@example.de", Buffer.from(""), []), null);
+});
+
+test("Ohne Hauptpostfach werden Zusatzpostfächer nicht genutzt", () => {
+  assert.equal(loadAccounts({ MAIL_USER_2: "a@b.de", MAIL_PASSWORD_2: "x" }).length, 0);
 });

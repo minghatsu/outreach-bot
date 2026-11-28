@@ -4,7 +4,7 @@
  */
 import { FOOTER_MARKER, tokenFromSubject } from "./compose.ts";
 
-export type InboundKind = "reply" | "unsubscribe" | "auto_reply" | "bounce_hard" | "bounce_soft" | "own";
+export type InboundKind = "reply" | "unsubscribe" | "auto_reply" | "bounce_hard" | "bounce_soft" | "info" | "own" | "error";
 
 export interface InboundMail {
   from: string;
@@ -67,8 +67,7 @@ export function isAutoReply(m: Pick<InboundMail, "headers" | "subject">): boolea
   const auto = h["auto-submitted"];
   if (auto && lc(auto) !== "no") return true;
   if (h["x-autoreply"] || h["x-autorespond"] || h["x-autoresponse"]) return true;
-  const prec = lc(h["precedence"] ?? "");
-  if (prec === "auto_reply" || prec === "bulk" || prec === "junk") return true;
+  if (lc(h["precedence"] ?? "") === "auto_reply") return true;
   if (/^(oof|autoreply)$/i.test(h["x-auto-response-suppress"] ?? "") && AUTO_SUBJECT_RE.test(m.subject)) return true;
   return AUTO_SUBJECT_RE.test(m.subject.trim());
 }
@@ -116,9 +115,12 @@ export function classify(m: InboundMail, ctx: LookupCtx): Classified {
     const known = ourRecipientsInRaw(m.raw, ctx);
     // Nur Adressen sperren, an die wir wirklich geschrieben haben
     const emails = (known.length > 0 ? known : parsed.recipients).filter((r) => !own.includes(r));
-    const soft = parsed.status?.startsWith("4") ?? false;
+    // 5.x.x = dauerhaft; ohne lesbaren Status nur bei eindeutigem Fehler-Betreff; 2.x.x = nur Zustellbericht
+    const failedSubject = /(undeliver|unzustellbar|nicht zustellbar|delivery failed|mail delivery failed|failure|fehlgeschlagen|returned mail)/i.test(m.subject);
+    const st = parsed.status;
+    const kind: InboundKind = st?.startsWith("5") || (!st && failedSubject) ? "bounce_hard" : st?.startsWith("2") ? "info" : "bounce_soft";
     return {
-      kind: soft ? "bounce_soft" : "bounce_hard",
+      kind,
       emails,
       detail: `Unzustellbar${parsed.status ? ` (${parsed.status})` : ""}: ${m.subject}`.slice(0, 300),
     };
@@ -139,13 +141,12 @@ export function classify(m: InboundMail, ctx: LookupCtx): Classified {
     return { kind: "unsubscribe", emails: [...new Set([...(r ? [r] : []), from])], detail: "Abmeldelink genutzt" };
   }
 
-  if (isAutoReply(m)) return { kind: "auto_reply", emails, detail: m.subject.slice(0, 200) };
-
   const fresh = stripQuoted(m.text);
   const subjectOwn = m.subject.replace(/^\s*((re|aw|wg|fw|fwd)\s*:\s*)+/i, "");
   // Abmeldung nur, wenn das Wort im neuen Text oder im Betreff steht, nicht im zitierten Footer
   if (UNSUB_RE.test(fresh.slice(0, 600)) || /^\s*(abmelden|unsubscribe|austragen|stop)\b/i.test(subjectOwn)) {
     return { kind: "unsubscribe", emails, detail: "Abmeldung per Antwort" };
   }
+  if (isAutoReply(m)) return { kind: "auto_reply", emails, detail: m.subject.slice(0, 200) };
   return { kind: "reply", emails, detail: fresh.slice(0, 200) || m.subject.slice(0, 200) };
 }

@@ -29,6 +29,8 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[
   };
   const defaultLimit = num(env.EMAIL_DAILY_LIMIT_PER_ACCOUNT, 40);
   const out: MailAccount[] = [];
+  // Ohne Hauptpostfach (MAIL_USER) läuft die Antworterkennung im Planer nicht, daher dann gar keins nutzen
+  if (!env.MAIL_USER?.trim() || !env.MAIL_PASSWORD) return out;
   for (let i = 1; i <= 9; i++) {
     const sfx = i === 1 ? "" : `_${i}`;
     const user = env[`MAIL_USER${sfx}`]?.trim();

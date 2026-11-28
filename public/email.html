@@ -100,7 +100,7 @@ Viele Grüße</textarea>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const KIND = { reply: "Antwort", unsubscribe: "Abmeldung", auto_reply: "Abwesenheit", bounce_hard: "Unzustellbar", bounce_soft: "Vorübergehend unzustellbar" };
+const KIND = { reply: "Antwort", unsubscribe: "Abmeldung", auto_reply: "Abwesenheit", bounce_hard: "Unzustellbar", bounce_soft: "Vorübergehend unzustellbar", info: "Zustellbericht", error: "Nicht lesbar" };
 const REASON = { bounce: "Unzustellbar", abgemeldet: "Abgemeldet", manuell: "Manuell" };
 const when = (s) => s ? new Date(s.replace(" ", "T") + (s.includes("Z") ? "" : "Z")).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
 
@@ -166,7 +166,8 @@ $("#btnCheck").onclick = async () => {
 $("#btnPreview").onclick = async () => {
   try {
     const p = await post("/api/email/preview", { subject: $("#pvSubject").value, text: $("#pvText").value });
-    $("#preview").innerHTML = `<div class="muted">An: ${esc(p.to)}${p.inThread ? " · im bestehenden Verlauf" : ""}</div>
+    if (p.error) { $("#preview").textContent = p.error; return; }
+    $("#preview").innerHTML = `<div class="muted">Von: ${esc(p.from)} · An: ${esc(p.to)}${p.inThread ? " · im bestehenden Verlauf" : ""}</div>
       <div style="margin:6px 0 10px"><b>${esc(p.subject)}</b></div>
       <div class="preview">${p.html}</div>`;
   } catch (e) { $("#preview").textContent = "Fehler: " + e.message; }

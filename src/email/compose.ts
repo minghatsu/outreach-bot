@@ -57,10 +57,19 @@ const esc = (s: string) =>
 
 /** Text zu schlichtem HTML (Absätze, klickbare Links). Schlichtes HTML landet seltener im Spam als Newsletter-Layouts. */
 export function textToHtml(text: string): string {
-  return esc(text)
-    .replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}">${u}</a>`)
+  const URL_RE = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g;
+  const linkify = (para: string) => {
+    let out = "";
+    let last = 0;
+    for (const m of para.matchAll(URL_RE)) {
+      out += esc(para.slice(last, m.index)) + `<a href="${esc(m[0])}">${esc(m[0])}</a>`;
+      last = m.index! + m[0].length;
+    }
+    return out + esc(para.slice(last));
+  };
+  return text
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 1em">${p.replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<p style="margin:0 0 1em">${linkify(p).replace(/\n/g, "<br>")}</p>`)
     .join("\n");
 }
 
@@ -95,7 +104,10 @@ export interface ThreadParent {
 
 /** Header für eine Folge-Mail im selben Verlauf. */
 export function threadHeaders(subject: string, parent: ThreadParent | null) {
-  if (!isFollowUpSubject(subject) || !parent) {
+  // Nur im Verlauf antworten, wenn der Betreff zur letzten Mail passt (sonst wäre es eine fremde Kampagne)
+  const base = baseSubject(subject);
+  const matches = !!parent && (base === "" || base.toLowerCase() === parent.rootSubject.toLowerCase());
+  if (!isFollowUpSubject(subject) || !parent || !matches) {
     // Ohne vorherige Mail kein vorgetäuschtes "Re:" (wirkt unseriös und triggert Spamfilter)
     const s = baseSubject(subject) || "(kein Betreff)";
     return { subject: s, rootSubject: baseSubject(s), inReplyTo: undefined, references: undefined as string[] | undefined };

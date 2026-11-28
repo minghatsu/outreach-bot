@@ -100,12 +100,17 @@ emailRouter.post("/api/email/preview", wrap((req) => {
     | { id: number; first_name: string; last_name: string; company: string; position: string; linkedin_url: string | null; email: string | null }
     | undefined;
   const contact = c ?? { id: 0, first_name: "Anna", last_name: "Muster", company: "Muster GmbH", position: "Geschäftsführerin", linkedin_url: null, email: "anna@example.com" };
-  const a = loadAccounts()[0];
-  const from = a?.user ?? "du@deine-domain.de";
-  const to = contact.email ?? "anna@example.com";
+  const to = (contact.email ?? "anna@example.com").toLowerCase();
   const body = render(String(text), contact);
-  const th = threadHeaders(render(String(subject), contact), store.lastSentTo(to));
-  const mailto = unsubscribeMailto(from, store.tokenFor(to));
-  const f = footerInfoFromEnv(a?.fromName ?? "");
-  return { to, subject: th.subject, inThread: !!th.inReplyTo, text: buildText(body, f, mailto), html: buildHtml(body, f, mailto) };
+  const sub = render(String(subject), contact);
+  const accounts = loadAccounts();
+  if (accounts.length === 0) {
+    // Noch kein Postfach eingerichtet: Vorschau mit Platzhalter-Absender
+    const mailto = unsubscribeMailto("du@deine-domain.de", store.tokenFor(to));
+    const f = footerInfoFromEnv("");
+    return { to, from: "du@deine-domain.de", subject: threadHeaders(sub, null).subject, inThread: false, text: buildText(body, f, mailto), html: buildHtml(body, f, mailto) };
+  }
+  const plan = mail.planSend(to, sub, body, accounts);
+  if (!plan) return { to, error: "Tageslimit der Absender-Postfächer erreicht" };
+  return { to, from: plan.account.user, subject: plan.subject, inThread: !!plan.inReplyTo, text: plan.text, html: plan.html ?? "" };
 }));
