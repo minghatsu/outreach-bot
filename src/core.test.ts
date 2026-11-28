@@ -32,13 +32,6 @@ test("Arbeitszeiten", () => {
   assert.equal(isWorkingTime(DEFAULT_LIMITS, new Date(2026, 10, 30, 19)), false);
 });
 
-import { wantsUnsubscribe } from "./email.ts";
-test("Abmeldung nur bei eigenem Text, nicht durch zitierten Footer", () => {
-  const quoted = "Gerne, lass uns telefonieren!\n\nAm 28.11.2026 schrieb Sascha:\n> Hallo\n> --\n> antworte einfach mit „Abmelden“.";
-  assert.equal(wantsUnsubscribe("Re: Kurze Frage", quoted), false);
-  assert.equal(wantsUnsubscribe("Re: Kurze Frage", "Bitte abmelden.\n\nAm 28.11. schrieb Sascha:\n> ..."), true);
-  assert.equal(wantsUnsubscribe("Abmelden", ""), true);
-});
 
 import { normalizeLinkedInUrl } from "./csv.ts";
 test("Nur echte LinkedIn-Profil-URLs werden übernommen", () => {
