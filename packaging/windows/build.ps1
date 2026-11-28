@@ -55,6 +55,8 @@ $nodeDir = Join-Path $unz "node-$nodeVersion-win-x64"
 Copy-Item (Join-Path $nodeDir 'node.exe') (Join-Path $win 'node')
 Copy-Item (Join-Path $nodeDir 'LICENSE') (Join-Path $win 'node\LICENSE.txt')
 
+Set-Content -Path (Join-Path $win 'version.txt') -Value $Version -NoNewline -Encoding ascii
+
 Write-Host '== Programmstarter kompilieren'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 Run $csc @(
@@ -72,5 +74,11 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) nicht gefunden' }
 Run $iscc @("/DAppVersion=$Version", (Join-Path $PSScriptRoot 'installer.iss'))
+
+# Prüfsumme für das automatische Update
+Get-ChildItem (Join-Path $root 'out') -Filter '*.exe' | ForEach-Object {
+  $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+  Set-Content -Path "$($_.FullName).sha256" -Value "$h  $($_.Name)" -NoNewline -Encoding ascii
+}
 
 Get-ChildItem (Join-Path $root 'out') | Format-Table Name, Length

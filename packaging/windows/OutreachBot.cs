@@ -15,6 +15,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -156,6 +157,7 @@ static class Program
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
         StartNode(!autostart, false);
+        StartUpdater();
         Application.Run();
         tray.Visible = false;
         tray.Dispose();
@@ -183,6 +185,7 @@ static class Program
         m.Items.Add("Protokoll anzeigen", null, delegate { Shell("notepad.exe", Quote(logPath)); });
         m.Items.Add("Datenordner öffnen", null, delegate { Shell("explorer.exe", Quote(homeDir)); });
         m.Items.Add(new ToolStripSeparator());
+        m.Items.Add("Nach Updates suchen", null, delegate { CheckForUpdateAsync(true); });
         m.Items.Add("Neu starten", null, delegate { Restart(); });
         m.Items.Add("Beenden", null, delegate { Quit(); });
         return m;
@@ -372,6 +375,186 @@ static class Program
         CloseAppWindow();
         WriteLog("---- Ende " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ----");
         Application.Exit();
+    }
+
+    // ---- Automatische Updates ----
+    // Prüft 2 Minuten nach dem Start und danach alle 6 Stunden das neueste GitHub-Release.
+    // Ist es neuer, wird der Installer heruntergeladen, per SHA256 geprüft und still installiert.
+    // Der Installer beendet den Bot über "--quit" sauber: eine laufende LinkedIn- oder E-Mail-Aktion
+    // wird vorher fertig (siehe StopNode). Danach startet er ihn ohne Fenster neu.
+    // Abschalten: AUTO_UPDATE=false in der .env.
+
+    const string ReleaseApi = "https://api.github.com/repos/minghatsu/outreach-bot/releases/latest";
+    static System.Windows.Forms.Timer updateTimer;
+    static volatile bool updating;
+
+    static void StartUpdater()
+    {
+        updateTimer = new System.Windows.Forms.Timer();
+        updateTimer.Interval = 2 * 60 * 1000;
+        updateTimer.Tick += delegate
+        {
+            updateTimer.Interval = 6 * 60 * 60 * 1000;
+            CheckForUpdateAsync(false);
+        };
+        updateTimer.Start();
+    }
+
+    static void CheckForUpdateAsync(bool manual)
+    {
+        if (updating || quitting) return;
+        if (!manual && !AutoUpdateEnabled()) return;
+        updating = true;
+        Thread t = new Thread(delegate ()
+        {
+            try { CheckForUpdate(manual); }
+            catch (Exception e)
+            {
+                WriteLog("Update-Prüfung fehlgeschlagen: " + e.Message);
+                if (manual) Balloon("Update-Prüfung fehlgeschlagen: " + e.Message, ToolTipIcon.Warning);
+            }
+            finally { updating = false; }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static void CheckForUpdate(bool manual)
+    {
+        // .NET Framework nutzt sonst evtl. kein TLS 1.2, das GitHub verlangt
+        ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+
+        string json = HttpGetString(ReleaseApi);
+        Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([0-9]+\\.[0-9]+\\.[0-9]+)\"");
+        if (!tag.Success) throw new Exception("Keine Version im Release gefunden");
+        Version latest = new Version(tag.Groups[1].Value);
+        Version current = CurrentVersion();
+        if (latest <= current)
+        {
+            if (manual) Balloon("Du hast die neueste Version (" + current + ").", ToolTipIcon.Info);
+            return;
+        }
+
+        string exeUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe");
+        string shaUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe.sha256");
+        if (exeUrl == null || shaUrl == null) throw new Exception("Installer oder Prüfsumme fehlt im Release " + latest);
+
+        string expected = HttpGetString(shaUrl).Trim().Split(' ', '\t', '\r', '\n')[0].ToLowerInvariant();
+        if (!Regex.IsMatch(expected, "^[0-9a-f]{64}$")) throw new Exception("Ungültige Prüfsumme im Release");
+
+        string dir = Path.Combine(homeDir, "updates");
+        Directory.CreateDirectory(dir);
+        foreach (string old in Directory.GetFiles(dir, "*.exe")) { try { File.Delete(old); } catch { } }
+        string file = Path.Combine(dir, "OutreachBot-Setup-" + latest + ".exe");
+        WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
+        HttpDownload(exeUrl, file);
+
+        string actual;
+        using (SHA256 sha = SHA256.Create())
+        using (FileStream fs = File.OpenRead(file))
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (byte b in sha.ComputeHash(fs)) sb.Append(b.ToString("x2"));
+            actual = sb.ToString();
+        }
+        if (actual != expected)
+        {
+            try { File.Delete(file); } catch { }
+            throw new Exception("Prüfsumme des Updates stimmt nicht, Update verworfen");
+        }
+
+        WriteLog("Update auf " + latest + " wird installiert");
+        Balloon("Update auf Version " + latest + " wird installiert. Der Outreach-Bot startet danach von selbst neu.", ToolTipIcon.Info);
+        ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        psi.UseShellExecute = false;
+        using (Process.Start(psi)) { }
+        // Der Installer ruft "OutreachBot.exe --quit" auf; das beendet uns sauber.
+    }
+
+    static string AssetUrl(string json, string name)
+    {
+        Match m = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/minghatsu/outreach-bot/releases/download/[^\"]*/" +
+            Regex.Escape(name) + ")\"");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    static Version CurrentVersion()
+    {
+        try
+        {
+            string v = File.ReadAllText(Path.Combine(appDir, "version.txt")).Trim();
+            int dash = v.IndexOf('-');
+            // Testversionen (z. B. 0.3.0-build.5) zählen als älter als das gleichnamige Release
+            if (dash >= 0) return DecrementRevision(new Version(v.Substring(0, dash)));
+            return new Version(v);
+        }
+        catch
+        {
+            return new Version(0, 0, 0);
+        }
+    }
+
+    static Version DecrementRevision(Version v)
+    {
+        if (v.Build > 0) return new Version(v.Major, v.Minor, v.Build - 1, 9999);
+        if (v.Minor > 0) return new Version(v.Major, v.Minor - 1, 9999);
+        if (v.Major > 0) return new Version(v.Major - 1, 9999, 9999);
+        return v;
+    }
+
+    static bool AutoUpdateEnabled()
+    {
+        try
+        {
+            foreach (string raw in File.ReadAllLines(envPath))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("AUTO_UPDATE")) continue;
+                int eq = line.IndexOf('=');
+                if (eq < 0 || line.Substring(0, eq).Trim() != "AUTO_UPDATE") continue;
+                string v = line.Substring(eq + 1).Trim().Trim('"', '\'').ToLowerInvariant();
+                if (v == "false" || v == "0" || v == "nein" || v == "no") return false;
+            }
+        }
+        catch { }
+        return true;
+    }
+
+    static HttpWebRequest NewRequest(string url)
+    {
+        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent = "OutreachBot-Updater";
+        req.Accept = "application/vnd.github+json, application/octet-stream, */*";
+        req.Timeout = 30000;
+        req.ReadWriteTimeout = 60000;
+        return req;
+    }
+
+    static string HttpGetString(string url)
+    {
+        using (HttpWebResponse res = (HttpWebResponse)NewRequest(url).GetResponse())
+        using (StreamReader r = new StreamReader(res.GetResponseStream(), Encoding.UTF8))
+            return r.ReadToEnd();
+    }
+
+    static void HttpDownload(string url, string file)
+    {
+        string tmp = file + ".part";
+        using (HttpWebResponse res = (HttpWebResponse)NewRequest(url).GetResponse())
+        using (Stream s = res.GetResponseStream())
+        using (FileStream fs = File.Create(tmp))
+            s.CopyTo(fs);
+        if (File.Exists(file)) File.Delete(file);
+        File.Move(tmp, file);
+    }
+
+    static void Balloon(string text, ToolTipIcon icon)
+    {
+        try
+        {
+            ui.BeginInvoke((MethodInvoker)delegate { tray.ShowBalloonTip(8000, Title, text, icon); });
+        }
+        catch { }
     }
 
     // ---- Hilfen ----

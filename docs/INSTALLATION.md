@@ -73,10 +73,18 @@ deinem alten Projektordner nach `%LOCALAPPDATA%\OutreachBot` kopieren und vorhan
 ersetzen. Danach den Bot wieder starten. Bitte nicht beide Varianten gleichzeitig laufen lassen,
 sie würden sich um Port 3000 streiten.
 
-### Update
+### Updates
 
-Neue Version wie oben herunterladen und einfach drüber installieren. Der Installer beendet den
-laufenden Bot vorher selbst. Deine Daten bleiben erhalten.
+Ab Version 0.3.0 aktualisiert sich der Outreach-Bot **automatisch**. Zwei Minuten nach dem Start und
+danach alle sechs Stunden schaut er bei GitHub nach einer neuen Version. Gibt es eine, lädt er
+sie herunter, prüft die Prüfsumme und installiert sie still im Hintergrund. Eine gerade laufende
+LinkedIn- oder E-Mail-Aktion wird vorher noch fertig. Danach startet der Bot von selbst neu, das
+dauert etwa eine Minute. Deine Daten bleiben erhalten.
+
+- Sofort prüfen: Rechtsklick auf das Symbol neben der Uhr, *Nach Updates suchen*.
+- Abschalten: in der `.env` die Zeile `AUTO_UPDATE=false` eintragen und *Neu starten* wählen.
+- Von Version 0.2.0 auf 0.3.0 musst du noch einmal von Hand aktualisieren: neue Version wie oben
+  herunterladen und einfach drüber installieren.
 
 ### Deinstallieren
 

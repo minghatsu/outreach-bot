@@ -105,7 +105,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: OutreachBot-Setup-${{ steps.ver.outputs.version }}
-          path: out/*.exe
+          path: |
+            out/*.exe
+            out/*.sha256
           if-no-files-found: error
 
       - name: Release veröffentlichen
@@ -116,7 +118,7 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           $tag = "v$env:VERSION"
-          $files = (Get-ChildItem out\*.exe).FullName
+          $files = @((Get-ChildItem out\*.exe).FullName) + @((Get-ChildItem out\*.sha256).FullName)
           $notes = "Windows-Installer: herunterladen, doppelklicken, fertig. Anleitung: https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/INSTALLATION.md"
           # Gibt es das Release schon (z. B. im Browser angelegt), nur die Datei anhängen
           gh release view $tag *> $null

@@ -57,6 +57,8 @@ Name: "{userstartup}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Parameter
 
 [Run]
 Filename: "{app}\OutreachBot.exe"; Description: "Outreach-Bot jetzt starten"; Flags: nowait postinstall skipifsilent
+; Nach einem automatischen Update (still installiert) ohne Fenster wieder starten
+Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitOutreachBot"
