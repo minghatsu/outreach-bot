@@ -9,6 +9,7 @@ import { isPaused, pause, resume, startLoop } from "./engine.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import type { ActionType, Step } from "./types.ts";
+import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
 
 const app = express();
@@ -29,6 +30,8 @@ const wrap =
       res.status(400).json({ error: (e as Error).message });
     }
   };
+
+app.use("/api/integrations", integrationsRouter());
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {

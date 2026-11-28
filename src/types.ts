@@ -62,3 +62,26 @@ export interface FinderResult {
   status: string;
   provider: string;
 }
+
+// ---- Integrationen (CSV-Export, Webhooks) ----
+
+/** Ereignisse, die an Webhooks (Zapier, Make, n8n, HubSpot …) gemeldet werden können. */
+export type IntegrationEventType =
+  | "invite_sent"
+  | "invite_accepted"
+  | "message_sent"
+  | "email_sent"
+  | "replied"
+  | "unsubscribed"
+  | "sequence_finished";
+
+export interface IntegrationEvent {
+  type: IntegrationEventType;
+  /** ISO-Zeitpunkt (UTC) */
+  occurredAt: string;
+  contactId: number;
+  campaignId: number | null;
+  detail: string | null;
+  /** Bei Antworten: über welchen Kanal */
+  channel?: "linkedin" | "email";
+}
