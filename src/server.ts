@@ -10,7 +10,11 @@ import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./lim
 import { isPaused, pause, resume, startLoop } from "./engine.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
+import { emailRouter } from "./email/routes.ts";
 import type { ActionType, Step } from "./types.ts";
+import { integrationsRouter } from "./integrations/routes.ts";
+import { finderRouter } from "./finder/routes.ts";
+import { aiRouter } from "./ai/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -22,6 +26,8 @@ app.use("/api/auth", authRouter);
 // Daten für die Handy-Oberfläche (public/m/)
 app.use("/api/m", mobileRouter);
 app.use(express.static(path.resolve("public")));
+app.use(emailRouter);
+app.use(finderRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
@@ -33,6 +39,9 @@ const wrap =
       res.status(400).json({ error: (e as Error).message });
     }
   };
+
+app.use("/api/integrations", integrationsRouter());
+app.use("/api/ai", aiRouter);
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {
