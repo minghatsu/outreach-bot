@@ -1,0 +1,410 @@
+/*
+ * Handy-Ansicht des Outreach-Bots.
+ * Startet in der Liste der Antworten (wie eine Mail-App). Wischen nach rechts: antworten in LinkedIn
+ * oder per E-Mail. Wischen nach links: erledigt. Der Planer sitzt unten im Daumenbereich.
+ * Daten: GET /api/m/overview (src/mobile/routes.ts).
+ */
+(() => {
+  const { api, post, esc, rel, icon, initials, isLinkedIn, num } = OB;
+  const $ = (s) => document.querySelector(s);
+  const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
+  // Ergänzende Linien-Icons im Stil von shell.js (24er-Raster, gleicher Strich)
+  const MICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    chevron: '<path d="M6 9l6 6 6-6"/>',
+    logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  };
+  const micon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${MICONS[n]}</svg>`;
+  // Neu seit dem letzten Öffnen: Punkt an der Zeile
+  let lastSeen = 0;
+  try { lastSeen = Number(localStorage.getItem("ob-m-seen") || 0); } catch {}
+  const plural = (n, [one, many]) => `${num(n)} ${n === 1 ? one : many}`;
+
+  // Wer die Handy-Ansicht öffnet, will sie: Desktop-Wunsch zurücksetzen
+  try { localStorage.removeItem("ob-desktop"); } catch {}
+
+  let data = null, view = "replies", remote = false, loading = false;
+
+  // ---------- Laden ----------
+  async function load({ quiet = false } = {}) {
+    if (loading) return;
+    loading = true;
+    if (!data && !quiet) skeleton();
+    try {
+      data = await api("/api/m/overview");
+      $("#banner").hidden = true;
+      render();
+    } catch (e) {
+      banner(e.message === "Failed to fetch" || e instanceof TypeError ? "Keine Verbindung zum PC." : e.message);
+      if (!data) { $("#replies").innerHTML = ""; $("#campaigns").innerHTML = ""; }
+    } finally { loading = false; }
+  }
+  function banner(text) {
+    const b = $("#banner");
+    b.innerHTML = `<span>${esc(text)}</span><button type="button">Erneut versuchen</button>`;
+    b.querySelector("button").onclick = () => load();
+    b.hidden = false;
+  }
+  function skeleton() {
+    const row = `<li class="m-skel" aria-hidden="true"><span class="skel"></span><div><span class="skel" style="width:55%"></span><span class="skel" style="width:80%"></span></div></li>`;
+    $("#replies").innerHTML = row.repeat(5);
+    $("#campaigns").innerHTML = row.repeat(3);
+  }
+
+  // ---------- Darstellung ----------
+  function render() {
+    renderReplies();
+    renderCampaigns();
+    renderDock();
+    if (!$("#sheetPlanner").hidden) renderPlanner();
+  }
+
+  const open = () => data.replies.filter((r) => !r.handled_at);
+  const done = () => data.replies.filter((r) => r.handled_at);
+
+  function replyRow(r) {
+    const sub = [r.position, r.company].filter(Boolean).join(" bei ") || r.email || "";
+    const fresh = !r.handled_at && OB.toDate(r.at)?.getTime() > lastSeen;
+    return `<li class="m-row ${fresh ? "m-new" : ""}" data-id="${r.id}">
+      <div class="m-acts" aria-hidden="true"><span class="go">${icon("msg", "m-ico")}</span><span class="ok">${icon("check", "m-ico")}</span></div>
+      <button class="m-main" type="button" aria-label="${esc(`${r.first_name} ${r.last_name}`)}, ${esc(r.campaign)}, ${esc(rel(r.at))}${fresh ? ", neu" : ""}">
+        <span class="avatar">${esc(initials(r.first_name, r.last_name))}</span>
+        <span class="m-txt">
+          <span class="m-line1"><b>${esc(`${r.first_name} ${r.last_name}`.trim() || r.email || "Ohne Namen")}</b><span class="m-time">${esc(rel(r.at))}</span></span>
+          ${sub ? `<span class="m-sub">${esc(sub)}</span>` : ""}
+          <span class="m-meta">${esc(r.campaign)}</span>
+        </span>
+      </button></li>`;
+  }
+
+  function renderReplies() {
+    const o = open(), d = done();
+    $("#replies").innerHTML = o.length ? o.map(replyRow).join("") : `<li class="m-empty">${icon("inbox", "m-ico")}
+      <b>${d.length ? "Alles beantwortet" : "Noch keine Antworten"}</b>
+      ${d.length ? "Neue Antworten erscheinen hier, sobald jemand schreibt." : "Sobald jemand auf eine Einladung oder Nachricht antwortet, erscheint die Person hier."}</li>`;
+    $("#doneBox").hidden = !d.length;
+    $("#doneLabel").textContent = `Erledigt (${num(d.length)})`;
+    $("#repliesDone").innerHTML = d.map(replyRow).join("");
+    $("#tabReplies").innerHTML = `Antworten${o.length ? `<span class="n">${num(o.length)}</span>` : ""}`;
+    document.querySelectorAll(".m-row").forEach(bindRow);
+  }
+
+  function renderCampaigns() {
+    const list = data.campaigns;
+    $("#campaigns").innerHTML = list.length ? list.map((k) => {
+      const total = k.enrolled || 0;
+      const pct = (n) => (total ? (100 * (n || 0)) / total : 0);
+      const parts = [
+        k.active ? "" : "Gestoppt",
+        k.running && k.active ? `${num(k.running)} laufen` : "",
+        k.replied ? plural(k.replied, ["Antwort", "Antworten"]) : "",
+        k.done ? `${num(k.done)} fertig` : "",
+        k.failed ? `${num(k.failed)} Fehler` : "",
+      ].filter(Boolean);
+      return `<li class="m-camp ${k.active ? "" : "off"}">
+        <span class="m-txt">
+          <b>${esc(k.name)}</b>
+          <span class="m-meta">${total ? esc(parts.join(" · ") || `${num(total)} Kontakte`) : `${k.active ? "" : "Gestoppt · "}Noch keine Kontakte`}</span>
+          ${total ? `<span class="m-bar" aria-hidden="true"><i class="b-prog" style="width:${pct((k.replied || 0) + (k.done || 0))}%"></i><i class="b-fail" style="width:${pct(k.failed)}%"></i></span>` : ""}
+        </span>
+        <button class="m-switch" type="button" role="switch" aria-checked="${k.active ? "true" : "false"}" aria-label="${esc(k.name)} ${k.active ? "läuft" : "gestoppt"}" data-camp="${k.id}"></button>
+      </li>`;
+    }).join("") : `<li class="m-empty">${icon("flag", "m-ico")}<b>Noch keine Kampagne</b>Lege am PC deine erste Kampagne an. Hier kannst du sie dann starten und stoppen.</li>`;
+    document.querySelectorAll("[data-camp]").forEach((b) => b.onclick = () => toggleCampaign(+b.dataset.camp, b));
+  }
+
+  function quotaLine() {
+    const u = data.usage;
+    const pick = ["invite", "visit", "message", "email"].filter((t) => u[t].quota > 0).slice(0, 1);
+    return pick.map((t) => `${num(u[t].today)}/${num(u[t].quota)} ${ACT[t][1]}`).join(" · ");
+  }
+  /** Nächster Arbeitsbeginn als kurzer Text, z. B. "9 Uhr" oder "Mo 9 Uhr". */
+  function nextStart() {
+    const { start, days = [] } = data.workingHours;
+    const now = new Date();
+    for (let i = 0; i < 8; i++) {
+      const d = new Date(now); d.setDate(now.getDate() + i); d.setHours(start, 0, 0, 0);
+      if (days.includes(d.getDay()) && d > now) {
+        return i === 0 ? `${start} Uhr` : i === 1 ? `morgen ${start} Uhr` : `${["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()]} ${start} Uhr`;
+      }
+    }
+    return "zur Arbeitszeit";
+  }
+  function plannerState() {
+    if (data.pause.paused) return { cls: "paused", title: "Planer pausiert", sub: data.pause.reason || "Manuell pausiert" };
+    if (!data.workingNow) return { cls: "", title: `Wartet bis ${nextStart()}`, sub: `Heute ${quotaLine()}` };
+    return { cls: "live", title: "Planer läuft", sub: `Heute ${quotaLine()}` };
+  }
+  function renderDock() {
+    const s = plannerState();
+    $("#dockDot").className = `m-dot ${s.cls}`;
+    $("#dockTitle").textContent = s.title;
+    $("#dockSub").textContent = s.sub;
+    const btn = $("#dockBtn");
+    btn.hidden = false;
+    btn.className = `m-dock-btn ${data.pause.paused ? "resume" : ""}`;
+    btn.innerHTML = data.pause.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`;
+  }
+
+  function renderPlanner() {
+    const s = plannerState();
+    $("#plSub").textContent = data.pause.paused ? `${s.title}: ${s.sub}` : `${s.title}.`;
+    $("#quota").innerHTML = Object.entries(ACT).map(([t, names]) => {
+      const u = data.usage[t];
+      const p = u.quota ? Math.min(100, (100 * u.today) / u.quota) : 0;
+      return `<li class="${u.quota && u.today >= u.quota ? "full" : ""}"><span>${esc(names[1])}</span><span class="num">${num(u.today)} von ${num(u.quota)}</span>
+        <span class="m-bar" role="progressbar" aria-label="${esc(names[1])} heute" aria-valuemin="0" aria-valuemax="${u.quota}" aria-valuenow="${u.today}"><i style="width:${p}%"></i></span></li>`;
+    }).join("");
+    $("#recent").innerHTML = data.recent.length ? data.recent.map((a) => `<li>
+      <span class="${a.ok ? "" : "bad"}">${esc(ACT[a.type]?.[0] ?? a.type)}${a.ok ? "" : " fehlgeschlagen"}</span>
+      <span class="m-meta">${esc(`${a.first_name ?? ""} ${a.last_name ?? ""}`.trim())}</span>
+      <span class="m-time">${esc(rel(a.at))}</span></li>`).join("") : `<li class="m-meta">Heute ist noch nichts passiert.</li>`;
+  }
+
+  // ---------- Aktionen ----------
+  function answerUrl(r) {
+    if (isLinkedIn(r.linkedin_url)) return r.linkedin_url;
+    if (r.email) return `mailto:${encodeURIComponent(r.email)}`;
+    return null;
+  }
+  function answer(r) {
+    const url = answerUrl(r);
+    if (!url) { toast("Für diesen Kontakt ist kein LinkedIn-Profil und keine E-Mail hinterlegt.", { err: true }); return; }
+    // LinkedIn-Profillinks öffnen am Handy direkt die LinkedIn-App
+    if (url.startsWith("mailto:")) location.href = url; else window.open(url, "_blank", "noopener");
+    if (!r.handled_at) toast(`${r.first_name || "Kontakt"} als erledigt markieren?`, { action: "Erledigt", onAction: () => markDone(r, true) });
+  }
+  async function markDone(r, done = true) {
+    const prev = r.handled_at;
+    r.handled_at = done ? new Date().toISOString() : null;
+    renderReplies();
+    try {
+      await post(`/api/m/replies/${r.id}/handled`, { done });
+      if (done) toast(`${r.first_name || "Antwort"} erledigt`, { action: "Rückgängig", onAction: () => markDone(r, false) });
+    } catch (e) {
+      r.handled_at = prev; renderReplies(); toast(e.message, { err: true });
+    }
+  }
+  async function toggleCampaign(id, btn) {
+    const k = data.campaigns.find((c) => c.id === id);
+    const next = !k.active;
+    k.active = next ? 1 : 0; btn.disabled = true; renderCampaigns();
+    try {
+      await post(`/api/campaigns/${id}/active`, { active: next });
+      toast(next ? `„${k.name}“ läuft wieder` : `„${k.name}“ gestoppt`, { action: "Rückgängig", onAction: () => toggleCampaign(id, btn) });
+    } catch (e) {
+      k.active = next ? 0 : 1; renderCampaigns(); toast(e.message, { err: true });
+    }
+  }
+  $("#dockBtn").onclick = async () => {
+    const paused = data.pause.paused;
+    $("#dockBtn").disabled = true;
+    try {
+      await post(paused ? "/api/resume" : "/api/pause");
+      toast(paused ? "Planer läuft wieder" : "Planer pausiert. Es wird nichts mehr gesendet.");
+      await load({ quiet: true });
+    } catch (e) { toast(e.message, { err: true }); }
+    finally { $("#dockBtn").disabled = false; }
+  };
+
+  // ---------- Wischen pro Zeile ----------
+  const THRESHOLD = 96;
+  function bindRow(li) {
+    const main = li.querySelector(".m-main");
+    const r = data.replies.find((x) => x.id === +li.dataset.id);
+    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false, swiped = false;
+    main.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "wait"; armed = false; swiped = false;
+    });
+    main.addEventListener("pointermove", (e) => {
+      if (!mode) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (mode === "wait") {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = null; return; }
+        if (Math.abs(mx) < 10) return;
+        mode = "drag"; li.classList.add("dragging"); main.setPointerCapture(e.pointerId);
+      }
+      // done-Zeilen lassen sich nur zum Antworten wischen
+      dx = r.handled_at ? Math.max(0, mx) : mx;
+      const damp = Math.abs(dx) > THRESHOLD ? THRESHOLD + (Math.abs(dx) - THRESHOLD) * 0.35 : Math.abs(dx);
+      main.style.transform = `translateX(${Math.sign(dx) * damp}px)`;
+      li.classList.toggle("dir-r", dx > 0); li.classList.toggle("dir-l", dx < 0);
+      const now = Math.abs(dx) >= THRESHOLD;
+      if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
+    });
+    const end = (e) => {
+      if (mode !== "drag") { mode = null; return; }
+      mode = null; swiped = true; li.classList.remove("dragging", "armed");
+      main.style.transform = "";
+      // abgebrochene Gesten (z. B. Anruf, System-Wischgeste) lösen nichts aus
+      if (e.type === "pointerup" && Math.abs(dx) >= THRESHOLD) {
+        if (dx > 0) answer(r); else markDone(r, true);
+      }
+    };
+    main.addEventListener("pointerup", end);
+    main.addEventListener("pointercancel", end);
+    main.addEventListener("click", (e) => { if (swiped) { e.preventDefault(); swiped = false; return; } openReply(r); });
+  }
+
+  // ---------- Blätter ----------
+  let openSheet = null, lastFocus = null;
+  function showSheet(id) {
+    const sh = $(id);
+    if (openSheet && openSheet !== sh) hideSheet(true);
+    lastFocus = document.activeElement;
+    $("#scrim").hidden = false; sh.hidden = false;
+    requestAnimationFrame(() => { $("#scrim").classList.add("on"); sh.classList.add("on"); });
+    openSheet = sh;
+    sh.querySelector("[data-close]")?.focus({ preventScroll: true });
+    document.body.style.overflow = "hidden";
+  }
+  function hideSheet(instant = false) {
+    const sh = openSheet;
+    if (!sh) return;
+    openSheet = null;
+    sh.classList.remove("on"); $("#scrim").classList.remove("on");
+    document.body.style.overflow = "";
+    const fin = () => { sh.hidden = true; sh.style.transform = ""; if (!openSheet) $("#scrim").hidden = true; };
+    if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches) fin(); else setTimeout(fin, 260);
+    lastFocus?.focus?.({ preventScroll: true });
+  }
+  $("#scrim").onclick = () => hideSheet();
+  document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => hideSheet());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideSheet(); });
+  // Blatt nach unten ziehen zum Schließen
+  document.querySelectorAll(".m-sheet").forEach((sh) => {
+    let y0 = null, dy = 0;
+    sh.addEventListener("touchstart", (e) => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    sh.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      if (dy > 0) { sh.classList.add("dragging"); sh.style.transform = `translateY(${dy}px)`; }
+    }, { passive: true });
+    sh.addEventListener("touchend", () => {
+      sh.classList.remove("dragging");
+      if (dy > 90) hideSheet(); else sh.style.transform = "";
+      y0 = null;
+    });
+  });
+
+  $("#dockInfo").onclick = () => { if (!data) return; renderPlanner(); showSheet("#sheetPlanner"); };
+
+  function openReply(r) {
+    const name = `${r.first_name} ${r.last_name}`.trim() || r.email || "Ohne Namen";
+    const li = isLinkedIn(r.linkedin_url);
+    $("#rpBody").innerHTML = `
+      <div class="m-person"><span class="avatar">${esc(initials(r.first_name, r.last_name))}</span>
+        <div><h2 id="rpName">${esc(name)}</h2><div class="m-sheet-sub">${esc([r.position, r.company].filter(Boolean).join(" bei "))}</div></div></div>
+      <dl class="m-facts">
+        <dt>Kampagne</dt><dd>${esc(r.campaign)}</dd>
+        <dt>Geantwortet</dt><dd>${esc(rel(r.at))}</dd>
+        ${r.email ? `<dt>E-Mail</dt><dd>${esc(r.email)}</dd>` : ""}
+      </dl>
+      <div class="m-actions">
+        ${li ? `<a class="m-big primary" href="${esc(r.linkedin_url)}" target="_blank" rel="noopener" data-act="li">${icon("msg")}In LinkedIn antworten</a>` : ""}
+        ${r.email ? `<a class="m-big ${li ? "" : "primary"}" href="mailto:${esc(encodeURIComponent(r.email))}" data-act="mail">${icon("mail")}E-Mail schreiben</a>` : ""}
+        <button class="m-big" type="button" data-act="done">${icon(r.handled_at ? "up" : "check")}${r.handled_at ? "Wieder als offen markieren" : "Als erledigt markieren"}</button>
+      </div>
+      ${li ? `<p class="m-foot-hint">Der Link öffnet das Profil in der LinkedIn-App. Die Unterhaltung findest du dort unter „Nachricht“.</p>` : ""}`;
+    $("#rpBody").querySelector('[data-act="done"]').onclick = () => { hideSheet(); markDone(r, !r.handled_at); };
+    showSheet("#sheetReply");
+  }
+
+  function renderMenu() {
+    const items = [
+      `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
+      `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
+      `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
+      `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
+      remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
+    ];
+    $("#menu").innerHTML = items.join("");
+    $("#menu").querySelectorAll("[data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
+    const themeNow = () => { let t = null; try { t = localStorage.getItem("ob-theme"); } catch {} return t === "dark" ? "Dunkel" : t === "light" ? "Hell" : "Wie das Handy"; };
+    $("#themeNow").textContent = themeNow();
+    $("#menu").querySelector('[data-act="theme"]').onclick = () => {
+      let t = null; try { t = localStorage.getItem("ob-theme"); } catch {}
+      const next = t === null ? "dark" : t === "dark" ? "light" : null;
+      try { next ? localStorage.setItem("ob-theme", next) : localStorage.removeItem("ob-theme"); } catch {}
+      if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme;
+      $("#themeNow").textContent = themeNow();
+    };
+    $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
+      try { await post("/api/auth/logout"); } catch {}
+      location.href = "/login.html?next=%2Fm%2F";
+    });
+  }
+  $("#btnMore").innerHTML = icon("menu");
+  $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
+
+  // ---------- Rückmeldung ----------
+  let toastTimer = 0;
+  function toast(text, { action, onAction, err = false } = {}) {
+    const t = $("#toast");
+    clearTimeout(toastTimer);
+    t.className = `m-toast ${err ? "err" : ""}`;
+    t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action)}</button>` : ""}`;
+    if (action) t.querySelector("button").onclick = () => { t.hidden = true; onAction?.(); };
+    t.hidden = false;
+    toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : err ? 7000 : 3500);
+  }
+
+  // ---------- Ansicht wechseln ----------
+  function setView(v, { push = true } = {}) {
+    view = v;
+    $("#tabReplies").setAttribute("aria-selected", String(v === "replies"));
+    $("#tabCampaigns").setAttribute("aria-selected", String(v === "campaigns"));
+    $("#pReplies").hidden = v !== "replies";
+    $("#pCampaigns").hidden = v !== "campaigns";
+    $("#title").textContent = v === "replies" ? "Antworten" : "Kampagnen";
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : location.pathname);
+    window.scrollTo({ top: 0 });
+  }
+  document.querySelectorAll(".m-seg button").forEach((b) => b.onclick = () => setView(b.dataset.view));
+  $(".m-seg").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const v = view === "replies" ? "campaigns" : "replies";
+    setView(v); $(v === "replies" ? "#tabReplies" : "#tabCampaigns").focus();
+  });
+
+  // ---------- Ziehen zum Aktualisieren ----------
+  (() => {
+    let y0 = null, dy = 0;
+    const pull = $("#pull");
+    window.addEventListener("touchstart", (e) => {
+      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-dock") ? e.touches[0].clientY : null; dy = 0;
+    }, { passive: true });
+    window.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      pull.style.height = `${Math.min(64, dy * 0.5)}px`;
+      pull.classList.toggle("armed", dy > 110);
+    }, { passive: true });
+    window.addEventListener("touchend", async () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (dy > 110) {
+        pull.classList.add("loading"); pull.style.height = "44px";
+        await load({ quiet: true });
+        pull.classList.remove("loading");
+      }
+      pull.classList.remove("armed"); pull.style.height = "0";
+    });
+  })();
+
+  window.addEventListener("scroll", () => $(".m-head").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true }); });
+  setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
+
+  fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
+  setView(location.hash === "#kampagnen" ? "campaigns" : "replies", { push: false });
+  // "Erledigt"-Aufklapper mit dem SVG-Pfeil
+  $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
+  // Beim Verlassen merken, bis wann alles gesehen ist
+  const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });
+  window.addEventListener("pagehide", markSeen);
+  load();
+})();

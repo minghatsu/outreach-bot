@@ -155,6 +155,15 @@ test("sendEmail: Versand, Verlauf, Sperrliste, Limits und Fehlerarten", async ()
   assert.equal(mail.smtpErrorResult({ responseCode: 554, message: "554 5.7.1 rejected as spam" }, "x@y.de").kind, "pause");
   assert.equal(mail.smtpErrorResult({ responseCode: 553, message: "553 5.1.8 sender address rejected" }, "ok@firma.de").kind, "pause");
   assert.ok(!mail.isUnsubscribed("ok@firma.de"), "Absenderfehler sperrt keinen Empfänger");
+  // Netzwerkfehler: zweimal später erneut, beim dritten Mal pausieren; Erfolg setzt den Zähler zurück
+  mail.__setTransportFactory(() => ({
+    sendMail: async () => { throw Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }); },
+    verify: async () => true,
+  }) as never);
+  const kinds = [];
+  for (const to of ["e1@firma.de", "e2@firma.de", "e3@firma.de"]) kinds.push((await mail.sendEmail(to, "Hallo", "x")).kind);
+  assert.deepEqual(kinds, ["retry_later", "retry_later", "pause"]);
+  assert.equal(mail.withFailureLimit("z@x.de", { kind: "done" }).kind, "done");
   mail.__setTransportFactory(null);
 });
 

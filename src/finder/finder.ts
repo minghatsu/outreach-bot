@@ -61,11 +61,14 @@ export interface BulkJob {
   done: number;
   found: number;
   saved: number;
+  /** Kontakte, bei denen die Abfrage selbst scheiterte (z. B. keine Internetverbindung). */
+  failed: number;
+  lastFailure: string | null;
   error: string | null;
   startedAt: string | null;
 }
 
-const job: BulkJob = { running: false, total: 0, done: 0, found: 0, saved: 0, error: null, startedAt: null };
+const job: BulkJob = { running: false, total: 0, done: 0, found: 0, saved: 0, failed: 0, lastFailure: null, error: null, startedAt: null };
 let abort: AbortController | null = null;
 
 export function bulkStatus(): BulkJob { return { ...job }; }
@@ -87,7 +90,7 @@ export function startBulk(contacts: Contact[], opts: { delayMs?: number; max?: n
   if (job.running) throw new Error("Es läuft bereits eine Suche");
   if (!currentProvider()) throw new Error("Kein E-Mail-Finder eingerichtet: API-Key in .env eintragen");
   const list = contacts.filter((c) => !c.email).slice(0, opts.max ?? Infinity);
-  Object.assign(job, { running: true, total: list.length, done: 0, found: 0, saved: 0, error: null,
+  Object.assign(job, { running: true, total: list.length, done: 0, found: 0, saved: 0, failed: 0, lastFailure: null, error: null,
     startedAt: new Date().toISOString() });
   const ac = new AbortController();
   abort = ac;
@@ -103,6 +106,8 @@ export function startBulk(contacts: Contact[], opts: { delayMs?: number; max?: n
         } catch (e) {
           if (ac.signal.aborted) { job.error = "Abgebrochen"; break; }
           if (e instanceof ProviderStopError) { job.error = e.message; break; }
+          job.failed++;
+          job.lastFailure = (e as Error).message;
           logAction("find_email", false, (e as Error).message, c.id);
         }
         job.done++;

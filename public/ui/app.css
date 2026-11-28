@@ -104,8 +104,10 @@ h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
   body.ob-open .ob-side { transform: none; }
   body.ob-open::after { content: ""; position: fixed; inset: 0; background: rgba(10, 15, 14, .45); z-index: 40; }
   .btn.ob-burger { display: inline-flex; }
-  .ob-main { padding: 16px 16px 40px; }
+  .ob-main { padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .ob-side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 }
+
 
 /* ---------- Bausteine ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
@@ -262,3 +264,16 @@ dialog::backdrop { background: rgba(10, 15, 14, .45); }
 
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- Handy: Bildschirmränder und Fingerbedienung (eigene Handy-Ansicht: public/m/) ---------- */
+@media (max-width: 860px) {
+  /* 16px verhindert das automatische Zoomen auf iPhones */
+  input, select, textarea { font-size: 16px; }
+  .btn:not(.sm) { min-height: 40px; }
+}
+
+/* Farben der dunklen Leiste als Tokens (aus DESIGN.md), genutzt von der Handy-Ansicht */
+:root {
+  --side-accent: #2bb3a3; --side-focus: #5fd4c5; --side-line: #2b3633; --on-side-accent: #08201d;
+  --live: #4ade80; --paused: #fbbf24; --scrim: rgba(10, 15, 14, .45);
+}

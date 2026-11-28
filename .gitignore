@@ -2,3 +2,8 @@ node_modules/
 data/
 .env
 *.log
+.test-data/
+.test-data*/
+dist/
+build/
+out/

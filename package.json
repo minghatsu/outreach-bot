@@ -1,6 +1,6 @@
 {
   "name": "outreach-bot",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Persönliches Tool für LinkedIn- und E-Mail-Kampagnen mit vorsichtigen Limits",
   "type": "module",
@@ -11,7 +11,8 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --import ./src/test-setup.ts --test \"src/**/*.test.ts\""
+    "test": "tsx --import ./src/test-setup.ts --test \"src/**/*.test.ts\"",
+    "bundle": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -27,6 +28,7 @@
     "@types/mailparser": "^3.9.0",
     "@types/node": "^22.10.2",
     "@types/nodemailer": "^6.4.17",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
