@@ -1,0 +1,102 @@
+; Windows-Installer für den Outreach-Bot (Inno Setup 6)
+; Gebaut von packaging/windows/build.ps1, Eingabe ist der Ordner build\win.
+; Installiert ohne Administratorrechte nach %LOCALAPPDATA%\Programs\Outreach-Bot.
+; Deine Daten (.env, Datenbank, LinkedIn-Anmeldung) liegen getrennt in %LOCALAPPDATA%\OutreachBot
+; und bleiben bei Updates und beim Deinstallieren erhalten.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+
+[Setup]
+AppId={{3C5DAAB0-9C29-4F64-B34B-FE57110F11A5}
+AppName=Outreach-Bot
+AppVersion={#AppVersion}
+AppVerName=Outreach-Bot {#AppVersion}
+AppPublisher=Outreach-Bot (privat)
+DefaultDirName={localappdata}\Programs\Outreach-Bot
+DefaultGroupName=Outreach-Bot
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir=..\..\out
+OutputBaseFilename=OutreachBot-Setup-{#AppVersion}
+SetupIconFile=outreach-bot.ico
+UninstallDisplayIcon={app}\OutreachBot.exe
+UninstallDisplayName=Outreach-Bot
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+ShowLanguageDialog=no
+CloseApplications=no
+
+[Languages]
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Symbol auf dem Desktop anlegen"
+Name: "autostart"; Description: "Beim Anmelden an Windows automatisch starten (empfohlen, damit Kampagnen weiterlaufen)"
+
+[InstallDelete]
+; Alte Programmdateien vor einem Update entfernen, damit keine veralteten Module liegen bleiben.
+; Deine Daten liegen woanders und sind davon nicht betroffen.
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\node"
+
+[Files]
+Source: "..\..\build\win\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"
+Name: "{autoprograms}\Outreach-Bot beenden"; Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"
+Name: "{autodesktop}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Tasks: desktopicon
+Name: "{userstartup}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Tasks: autostart
+
+[Run]
+Filename: "{app}\OutreachBot.exe"; Description: "Outreach-Bot jetzt starten"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitOutreachBot"
+
+[Code]
+function ChromeInstalled(): Boolean;
+begin
+  Result :=
+    RegKeyExists(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') or
+    RegKeyExists(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') or
+    FileExists(ExpandConstant('{localappdata}\Google\Chrome\Application\chrome.exe')) or
+    FileExists(ExpandConstant('{commonpf64}\Google\Chrome\Application\chrome.exe')) or
+    FileExists(ExpandConstant('{commonpf32}\Google\Chrome\Application\chrome.exe'));
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if not ChromeInstalled() then
+    MsgBox('Google Chrome wurde nicht gefunden.' #13#10#13#10 +
+      'Der Outreach-Bot steuert LinkedIn über dein Google Chrome. ' +
+      'Bitte installiere Chrome von https://www.google.com/chrome, bevor du Kampagnen startest.' #13#10#13#10 +
+      'Die Installation des Outreach-Bots läuft trotzdem weiter.', mbInformation, MB_OK);
+end;
+
+// Läuft der Outreach-Bot noch, wird er vor dem Update sauber beendet
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Exe, AppDir: String;
+  Code: Integer;
+begin
+  Result := '';
+  AppDir := ExpandConstant('{app}');
+  Exe := AppDir + '\OutreachBot.exe';
+  if FileExists(Exe) then
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // Falls noch ein Server-Prozess aus diesem Ordner übrig ist (z. B. nach einem Absturz)
+  StringChangeEx(AppDir, '''', '''''', True);
+  Exec('powershell.exe',
+    '-NoProfile -NonInteractive -Command "Get-Process node -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -like ''' + AppDir + '\*'' } | Stop-Process -Force"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;

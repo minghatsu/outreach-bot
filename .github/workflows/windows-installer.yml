@@ -1,0 +1,105 @@
+# Baut den Windows-Installer.
+# - Manuell (Actions > Windows-Installer > Run workflow): Installer als Download unter "Artifacts"
+# - Tag v1.2.3 hochladen: zusätzlich ein Release mit OutreachBot-Setup-1.2.3.exe
+name: Windows-Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Version bestimmen
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          } else {
+            $base = (Get-Content package.json | ConvertFrom-Json).version
+            $v = "$base-build.$env:GITHUB_RUN_NUMBER"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Inno Setup bereitstellen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - run: npm ci
+
+      - name: Installer bauen
+        shell: pwsh
+        run: ./packaging/windows/build.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Rauchtest (gebündelter Server startet unter Windows)
+        shell: pwsh
+        run: |
+          $env:DATA_DIR = Join-Path $env:RUNNER_TEMP 'ob-data'
+          $env:DOTENV_CONFIG_PATH = Join-Path $env:RUNNER_TEMP 'ob.env'
+          $env:OB_SHUTDOWN_TOKEN = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+          $env:PORT = '3999'
+          Set-Content $env:DOTENV_CONFIG_PATH ''
+          $p = Start-Process -FilePath build\win\node\node.exe -ArgumentList 'dist\server.mjs' `
+            -WorkingDirectory build\win\app -PassThru -NoNewWindow `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\out.log" -RedirectStandardError "$env:RUNNER_TEMP\err.log"
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            Start-Sleep 1
+            try { $r = Invoke-WebRequest http://127.0.0.1:3999/api/status -UseBasicParsing; $ok = $r.StatusCode -eq 200 } catch {}
+          }
+          $body = @{ token = $env:OB_SHUTDOWN_TOKEN } | ConvertTo-Json
+          try { Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body http://127.0.0.1:3999/api/app/shutdown | Out-Null } catch {}
+          if (-not $p.WaitForExit(15000)) { $p.Kill() }
+          Get-Content "$env:RUNNER_TEMP\out.log", "$env:RUNNER_TEMP\err.log"
+          if (-not $ok) { throw 'Server hat nicht geantwortet' }
+          if (-not (Test-Path (Join-Path $env:DATA_DIR 'outreach.db'))) { throw 'Datenbank nicht im DATA_DIR angelegt' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutreachBot-Setup-${{ steps.ver.outputs.version }}
+          path: out/*.exe
+          if-no-files-found: error
+
+      - name: Release veröffentlichen
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Windows-Installer. Herunterladen, doppelklicken, fertig. Anleitung: docs/INSTALLATION.md"
+          gh release create "$env:GITHUB_REF_NAME" (Get-ChildItem out\*.exe).FullName `
+            --title "Outreach-Bot ${{ steps.ver.outputs.version }}" --notes $notes

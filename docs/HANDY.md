@@ -58,8 +58,13 @@ einem Neustart bestehen bleibt.
 REMOTE_HOST=mein-pc.tail1234.ts.net
 ```
 
-`REMOTE_PORT=3001` kann so bleiben. Danach den Outreach-Bot neu starten (`npm start`).
-Im Fenster erscheint dann zusätzlich „Zugriff vom Handy: https://…“.
+`REMOTE_PORT=3001` kann so bleiben. Danach den Outreach-Bot neu starten.
+
+- **Mit dem Installer:** Die `.env` öffnest du per Rechtsklick auf das Outreach-Bot-Symbol neben der Uhr,
+  *Zugangsdaten (.env) bearbeiten*. Nach dem Speichern dort *Neu starten* wählen. Im Protokoll
+  (*Protokoll anzeigen*) steht dann „Zugriff vom Handy: https://…“.
+- **Mit `npm start`:** Die `.env` liegt im Projektordner. Im Fenster erscheint nach dem Neustart
+  zusätzlich „Zugriff vom Handy: https://…“.
 
 ### 5. Passwort festlegen
 
@@ -101,8 +106,8 @@ automatisch dort. Über „Mehr“ kommst du jederzeit zur PC-Ansicht zurück.
 - **Energieoptionen:** Windows-Einstellungen > System > Bildschirm und Energie >
   „Ruhezustand“ bei Netzbetrieb auf „Nie“ stellen. Der Bildschirm darf ausgehen.
 - Tailscale startet mit Windows automatisch.
-- `npm start` muss laufen. Am einfachsten über die Windows-Aufgabenplanung beim Anmelden
-  starten, oder das Fenster einfach offen lassen.
+- Der Outreach-Bot muss laufen. Mit dem Installer erledigt das der Autostart (siehe
+  [INSTALLATION.md](INSTALLATION.md)), ohne Installer das offene `npm start`-Fenster.
 
 Ist der PC nicht erreichbar, zeigt die App auf dem Handy eine Seite „Dein PC ist gerade
 nicht erreichbar“ mit den Punkten zum Prüfen.
