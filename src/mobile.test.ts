@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import { db } from "./db.ts";
+import { mobileRouter } from "./mobile/routes.ts";
+
+test("Handy-Übersicht liefert Antworten und merkt sich 'erledigt'", async () => {
+  const c = Number(db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES ('Test', 'Person', 'https://www.linkedin.com/in/t')").run().lastInsertRowid);
+  const k = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('K', '[]')").run().lastInsertRowid);
+  const e = Number(db.prepare("INSERT INTO enrollments (campaign_id, contact_id, state) VALUES (?, ?, 'replied')").run(k, c).lastInsertRowid);
+  const app = express();
+  app.use(express.json());
+  app.use("/api/m", mobileRouter);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/m`;
+  const post = (p: string, body: unknown) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    let o = await (await fetch(`${base}/overview`)).json();
+    assert.equal(o.replies.length, 1);
+    assert.equal(o.replies[0].handled_at, null);
+    assert.equal(o.campaigns[0].replied, 1);
+    assert.ok("invite" in o.usage && "quota" in o.usage.invite);
+    assert.equal((await post(`/replies/${e}/handled`, {})).status, 200);
+    o = await (await fetch(`${base}/overview`)).json();
+    assert.ok(o.replies[0].handled_at);
+    assert.equal((await post(`/replies/${e}/handled`, { done: false })).status, 200);
+    o = await (await fetch(`${base}/overview`)).json();
+    assert.equal(o.replies[0].handled_at, null);
+    assert.equal((await post(`/replies/999999/handled`, {})).status, 400);
+  } finally { server.close(); }
+});
