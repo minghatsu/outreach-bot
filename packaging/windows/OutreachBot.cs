@@ -33,6 +33,8 @@ static class Program
     static string token;
 
     static Process node;
+    static EventWaitHandle openEvent;
+    static EventWaitHandle quitEvent;
     static NotifyIcon tray;
     static Control ui;
     static readonly object logLock = new object();
@@ -50,7 +52,9 @@ static class Program
         Mutex mutex = new Mutex(true, MutexName, out createdNew);
         if (!createdNew)
         {
-            // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen
+            // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen.
+            // Beim Autostart nichts tun, damit sich kein Browserfenster öffnet.
+            if (autostart && !quit) return;
             SignalOther(quit ? QuitEventName : OpenEventName);
             if (quit) WaitForExit(mutex);
             return;
@@ -61,6 +65,9 @@ static class Program
             return;
         }
 
+        // Gleich nach dem Mutex anlegen, damit ein "--quit" auch während des Starts ankommt
+        openEvent = new EventWaitHandle(false, EventResetMode.AutoReset, OpenEventName);
+        quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
         try
         {
             Run(autostart);
@@ -78,13 +85,18 @@ static class Program
 
     static void SignalOther(string name)
     {
-        try
+        // Die andere Instanz legt die Ereignisse direkt nach dem Start an; kurz darauf warten
+        for (int i = 0; i < 50; i++)
         {
-            using (EventWaitHandle ev = EventWaitHandle.OpenExisting(name)) ev.Set();
-        }
-        catch (WaitHandleCannotBeOpenedException)
-        {
-            // Die andere Instanz startet gerade noch
+            try
+            {
+                using (EventWaitHandle ev = EventWaitHandle.OpenExisting(name)) ev.Set();
+                return;
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                Thread.Sleep(200);
+            }
         }
     }
 
@@ -92,7 +104,7 @@ static class Program
     {
         try
         {
-            if (mutex.WaitOne(30000)) mutex.ReleaseMutex();
+            if (mutex.WaitOne(120000)) mutex.ReleaseMutex();
         }
         catch (AbandonedMutexException)
         {
@@ -136,8 +148,8 @@ static class Program
         tray.DoubleClick += delegate { OpenUi("/"); };
         tray.Visible = true;
 
-        StartListener(OpenEventName, delegate { OpenUi("/"); });
-        StartListener(QuitEventName, delegate { Quit(); });
+        StartListener(openEvent, delegate { OpenUi("/"); });
+        StartListener(quitEvent, delegate { Quit(); });
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
         StartNode(!autostart);
@@ -174,9 +186,8 @@ static class Program
         return m;
     }
 
-    static void StartListener(string name, MethodInvoker action)
+    static void StartListener(EventWaitHandle ev, MethodInvoker action)
     {
-        EventWaitHandle ev = new EventWaitHandle(false, EventResetMode.AutoReset, name);
         Thread t = new Thread(delegate ()
         {
             while (true)
@@ -204,6 +215,8 @@ static class Program
         psi.RedirectStandardError = true;
         psi.StandardOutputEncoding = Encoding.UTF8;
         psi.StandardErrorEncoding = Encoding.UTF8;
+        // PORT ausdrücklich setzen, damit Server und Starter sicher denselben Port nutzen
+        psi.EnvironmentVariables["PORT"] = port.ToString();
         psi.EnvironmentVariables["DATA_DIR"] = dataDir;
         psi.EnvironmentVariables["DOTENV_CONFIG_PATH"] = envPath;
         psi.EnvironmentVariables["OB_SHUTDOWN_TOKEN"] = token;
@@ -226,7 +239,7 @@ static class Program
         {
             Thread t = new Thread(delegate ()
             {
-                if (WaitForServer(60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/"); });
+                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/"); });
             });
             t.IsBackground = true;
             t.Start();
@@ -263,26 +276,25 @@ static class Program
         }
     }
 
-    static bool WaitForServer(int seconds)
+    static bool WaitForServer(Process p, int seconds)
     {
         DateTime until = DateTime.Now.AddSeconds(seconds);
         while (DateTime.Now < until && !quitting)
         {
+            // Ist unser Server schon wieder weg (z. B. Port belegt), antwortet ein fremdes Programm
+            if (p.HasExited) return false;
             try
             {
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/status");
                 req.Proxy = null;
                 req.Timeout = 1500;
                 using (HttpWebResponse res = (HttpWebResponse)req.GetResponse())
+                using (StreamReader r = new StreamReader(res.GetResponseStream()))
                 {
-                    if ((int)res.StatusCode < 500) return true;
+                    if (res.StatusCode == HttpStatusCode.OK && r.ReadToEnd().Contains("\"limits\"") && !p.HasExited) return true;
                 }
             }
-            catch (WebException e)
-            {
-                // Eine Antwort mit Fehlercode heißt: der Server läuft
-                if (e.Response != null) { e.Response.Close(); return true; }
-            }
+            catch (WebException) { }
             Thread.Sleep(500);
         }
         return false;
@@ -318,7 +330,9 @@ static class Program
         {
             if (p.HasExited) return;
             // Erst freundlich (schließt den LinkedIn-Browser sauber), dann hart samt Unterprozessen
-            if (!RequestShutdown() || !p.WaitForExit(10000))
+            // Der Server lässt eine laufende LinkedIn-Aktion noch fertig werden (bis 60 s)
+            tray.Text = "Outreach-Bot wird beendet ...";
+            if (!RequestShutdown() || !p.WaitForExit(80000))
             {
                 ProcessStartInfo kill = new ProcessStartInfo("taskkill.exe", "/PID " + p.Id + " /T /F");
                 kill.CreateNoWindow = true;
@@ -330,6 +344,7 @@ static class Program
         {
             WriteLog("Beenden fehlgeschlagen: " + e.Message);
         }
+        tray.Text = Title;
     }
 
     static void Restart()
@@ -392,18 +407,25 @@ static class Program
 
     static int ReadPort()
     {
+        int result = 3000;
         try
         {
             foreach (string raw in File.ReadAllLines(envPath))
             {
                 string line = raw.Trim();
-                if (!line.StartsWith("PORT=")) continue;
+                if (line.StartsWith("export ")) line = line.Substring(7).Trim();
+                int eq = line.IndexOf('=');
+                if (eq < 0 || line.Substring(0, eq).Trim() != "PORT") continue;
+                string value = line.Substring(eq + 1);
+                int hash = value.IndexOf('#');
+                if (hash >= 0) value = value.Substring(0, hash);
                 int n;
-                if (int.TryParse(line.Substring(5).Trim().Trim('"', '\''), out n) && n > 0 && n < 65536) return n;
+                // Wie dotenv: der letzte Eintrag gewinnt
+                if (int.TryParse(value.Trim().Trim('"', '\''), out n) && n > 0 && n < 65536) result = n;
             }
         }
         catch { }
-        return 3000;
+        return result;
     }
 
     static string NewToken()

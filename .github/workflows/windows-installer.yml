@@ -44,10 +44,11 @@ jobs:
         id: ver
         shell: pwsh
         run: |
+          $base = (Get-Content package.json | ConvertFrom-Json).version
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $v = $env:GITHUB_REF_NAME.TrimStart('v')
+            $v = $env:GITHUB_REF_NAME.Substring(1)
+            if ($v -ne $base) { throw "Tag $env:GITHUB_REF_NAME passt nicht zu package.json ($base)" }
           } else {
-            $base = (Get-Content package.json | ConvertFrom-Json).version
             $v = "$base-build.$env:GITHUB_RUN_NUMBER"
           }
           "version=$v" >> $env:GITHUB_OUTPUT

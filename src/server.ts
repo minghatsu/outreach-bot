@@ -184,9 +184,10 @@ async function shutdown(why: string) {
   if (stopping) return;
   stopping = true;
   console.log(`Outreach-Bot wird beendet (${why})`);
-  stopLoop();
+  // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
+  await stopLoop(60_000);
   // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
-  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
   process.exit(0);
 }
 process.on("SIGINT", () => void shutdown("Strg+C"));
@@ -201,8 +202,9 @@ app.post("/api/app/shutdown", (req, res) => {
   if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
     return res.status(404).json({ error: "Nicht gefunden" });
   }
+  // Erst die Antwort fertig senden, dann beenden
+  res.on("finish", () => void shutdown("Programm beendet"));
   res.json({ ok: true });
-  void shutdown("Programm beendet");
 });
 
 const port = Number(process.env.PORT ?? 3000);

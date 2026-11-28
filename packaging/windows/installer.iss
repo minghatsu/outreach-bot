@@ -82,21 +82,35 @@ begin
       'Die Installation des Outreach-Bots läuft trotzdem weiter.', mbInformation, MB_OK);
 end;
 
-// Läuft der Outreach-Bot noch, wird er vor dem Update sauber beendet
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Server-Prozesse aus dem Programmordner beenden, die nach einem Absturz übrig sind
+procedure KillStrayNode(AppDir: String);
 var
-  Exe, AppDir: String;
   Code: Integer;
 begin
-  Result := '';
-  AppDir := ExpandConstant('{app}');
-  Exe := AppDir + '\OutreachBot.exe';
-  if FileExists(Exe) then
-    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  // Falls noch ein Server-Prozess aus diesem Ordner übrig ist (z. B. nach einem Absturz)
   StringChangeEx(AppDir, '''', '''''', True);
   Exec('powershell.exe',
     '-NoProfile -NonInteractive -Command "Get-Process node -ErrorAction SilentlyContinue | ' +
-    'Where-Object { $_.Path -like ''' + AppDir + '\*'' } | Stop-Process -Force"',
+    'Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + '\'', [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+// Läuft der Outreach-Bot noch, wird er vor dem Update sauber beendet
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Exe: String;
+  Code: Integer;
+begin
+  Result := '';
+  Exe := ExpandConstant('{app}\OutreachBot.exe');
+  if FileExists(Exe) then
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  KillStrayNode(ExpandConstant('{app}'));
+end;
+
+// Beim Deinstallieren: [UninstallRun] beendet den Bot, hier noch übrig gebliebene Prozesse
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    KillStrayNode(ExpandConstant('{app}'));
 end;
