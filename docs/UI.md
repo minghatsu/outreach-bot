@@ -1,0 +1,59 @@
+# Oberfläche
+
+Die Oberfläche besteht aus einzelnen HTML-Seiten in `public/`, die sich eine gemeinsame Hülle teilen: Seitenleiste, Planer-Status, Farben und Bausteine. Es gibt keinen Build-Schritt; Express liefert die Dateien direkt aus.
+
+## Seiten
+
+| Seite | Datei | Inhalt | genutzte API |
+|---|---|---|---|
+| Übersicht | `index.html` | Kennzahlen, Kampagnen, Tagesquoten, Status der Kontakte, letzte Aktionen | `/api/status`, `/api/campaigns`, `/api/contacts` |
+| Kampagnen | `campaigns.html` | Liste (`#`), Detail (`#k<ID>`), neue Kampagne (`#neu`), duplizieren (`#dup<ID>`) | `/api/campaigns…` |
+| Kontakte | `contacts.html` | Suche, Filter nach Kanal und Kampagne, CSV-Import mit Vorschau, Mehrfachauswahl zum Hinzufügen und Löschen | `/api/contacts…`, `/api/campaigns/:id/enroll` |
+| Inbox | `inbox.html` | Kontakte mit Antwort, Abmeldung oder Fehler über alle Kampagnen | `/api/campaigns/:id/enrollments` |
+| Einstellungen | `settings.html` | Verbindungen, Limits mit Risikoeinschätzung, Arbeitstage und -zeiten, Aufwärmphase | `/api/status`, `/api/settings…`, `/api/linkedin/…`, `/api/email/test` |
+| E-Mail, Lead-Finder, KI-Assistent, Integrationen | `email.html`, `finder.html`, `ai.html`, `integrations.html` | Modulseiten aus den anderen Teilen | eigene Routen |
+
+Modulseiten erscheinen in der Navigation ausgegraut mit „bald“, solange die Datei fehlt, und werden automatisch aktiv, sobald es sie gibt.
+
+## Eine Modulseite einbinden
+
+Drei Dinge reichen:
+
+```html
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<body data-page="email">   <!-- email | finder | ai | integrations -->
+  <div class="ob-top"><h1>E-Mail</h1><span class="spacer"></span><button class="btn">Aktion</button></div>
+  <div class="card">…</div>
+</body>
+```
+
+Die Hülle legt die Seitenleiste um den vorhandenen Inhalt. Eine neue Seite außerhalb der vier Module braucht zusätzlich einen Eintrag in `NAV` in `public/ui/shell.js`.
+
+### Hilfsfunktionen (`window.OB`)
+
+| Funktion | Zweck |
+|---|---|
+| `OB.api(pfad, opts)`, `OB.post(pfad, body)` | JSON-Aufrufe; wirft bei Fehlern mit der Meldung des Servers |
+| `OB.guard(fn)` | fängt Fehler ab und zeigt sie als Hinweis unten rechts |
+| `OB.toast(text, "err"?)` | kurzer Hinweis |
+| `OB.confirm(titel, text, { ok, danger })` | Bestätigungsdialog, liefert `true`/`false` |
+| `OB.esc(text)` | HTML maskieren, immer bei Daten aus der Datenbank |
+| `OB.fmtDate(sqlZeit)`, `OB.rel(sqlZeit)` | Datum und „vor 2 Stunden“ aus SQLite-UTC-Zeiten |
+| `OB.person(kontakt, untertitel)` | Kontakt mit Initialen |
+| `OB.stateBadge(state)`, `OB.icon(name)` | Status-Badge, Linien-Icon (siehe `ICONS` in `shell.js`) |
+| `OB.status`, Ereignis `ob:status` | letzter `/api/status`, alle 30 Sekunden neu |
+
+### Bausteine in `app.css`
+
+`card`, `card-head`, `grid g2|g3|g4|g-auto|g-side`, `stack`, `row`, `btn` (`sec`, `ghost`, `danger`, `sm`, `icon`), `badge` (`ok`, `warn`, `err`, `info`, `accent`), `banner`, `table-wrap` + `table`, `tabs`, `empty`, `meter`, `timeline`/`tl-item`/`step`, `chip`, `preview`, `hint`, `muted`. Farben nur über die Variablen in `:root`; Hell- und Dunkelmodus kommen dann automatisch mit.
+
+## Grenzen der aktuellen API
+
+Diese Punkte brauchen neue Routen im Backend und sind in der Oberfläche bewusst noch nicht drin:
+
+- Bestehende Kampagnen ändern oder löschen (heute: duplizieren)
+- Kontakte bearbeiten, Listen oder Tags
+- Nachrichtenverläufe in der Inbox und Antworten direkt aus dem Tool
+- `/api/campaigns/:id/enrollments` liefert kein `email`, `linkedin_url` und keinen Zeitpunkt der Antwort; die Inbox holt diese Daten aus `/api/contacts` (nur die neuesten 2000) und zeigt den Beginn des letzten Schritts
+- Verlauf der Aktionen über mehrere Tage für ein Diagramm (`/api/status` liefert nur die letzten 30)
