@@ -102,8 +102,10 @@ h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
   body.ob-open .ob-side { transform: none; }
   body.ob-open::after { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 40; }
   .btn.ob-burger { display: inline-flex; }
-  .ob-main { padding: 16px 16px 40px; }
+  .ob-main { padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .ob-side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 }
+
 
 /* ---------- Bausteine ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
@@ -236,3 +238,29 @@ dialog::backdrop { background: rgba(10, 15, 14, .45); }
 
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- Handy: untere Leiste, Bildschirmränder, Fingerbedienung ---------- */
+.ob-tabbar { display: none; }
+@media (max-width: 860px) {
+  /* Untere Leiste am Handy; der Menüknopf oben ist dann überflüssig */
+  .btn.ob-burger { display: none; }
+  .ob-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--side); border-top: 1px solid #2b3633;
+    padding: 4px max(4px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+  .ob-tabbar a, .ob-tabbar button {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-height: 52px; justify-content: center; padding: 4px 2px; border: 0; background: none;
+    color: var(--side-text); font: inherit; font-size: 11px; text-decoration: none; cursor: pointer; border-radius: 8px;
+  }
+  .ob-tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ob-tabbar a.on { color: #5fd4c5; font-weight: 600; }
+  .ob-tabbar a:focus-visible, .ob-tabbar button:focus-visible { outline: 2px solid #5fd4c5; outline-offset: -2px; }
+  .ob-tabbar .count { position: absolute; top: 2px; left: calc(50% + 6px); font-size: 10px; background: #2bb3a3; color: #08201d; border-radius: 99px; padding: 0 6px; font-weight: 700; }
+  .ob-toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* Fingerfreundliche Bedienelemente; 16px verhindert das Zoomen auf iPhones */
+  input, select, textarea { font-size: 16px; }
+  .btn:not(.sm) { min-height: 40px; }
+}

@@ -43,6 +43,8 @@ Standardlimits (in den Einstellungen änderbar):
 
 Der Rechner muss eingeschaltet sein und `npm start` laufen, solange Kampagnen arbeiten sollen. Das Browserfenster bitte nicht schließen, aber du kannst es minimieren.
 
+**Unterwegs auf dem Handy:** über Tailscale mit Login und als installierbare App, ohne die App ins Internet zu stellen. Einrichtung in [docs/HANDY.md](docs/HANDY.md).
+
 ## Tipps für ein sicheres Konto
 
 - Personalisierte Notizen und Nachrichten, keine Massentexte
@@ -61,6 +63,8 @@ src/
   email.ts      IONOS SMTP-Versand und IMAP-Antworterkennung
   db.ts         SQLite-Datenbank (data/outreach.db)
   csv.ts        CSV-Import
+  security.ts   Schutz aller Routen (nur localhost oder freigegebener Tailscale-Host)
+  remote.ts     Login und Sitzungen für den Zugriff vom Handy
   templates.ts  Platzhalter {{Vorname}} und Varianten {Hallo|Hi}
 public/            Oberfläche: index, campaigns, contacts, inbox, settings
 public/ui/         gemeinsame Hülle (app.css, shell.js), siehe docs/UI.md

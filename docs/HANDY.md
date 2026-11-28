@@ -1,0 +1,97 @@
+# Outreach-Bot auf dem Handy
+
+Der Outreach-Bot und der LinkedIn-Browser laufen weiter auf deinem Windows-PC.
+Das Handy ist nur die Fernbedienung: Übersicht, Inbox, Kampagnen starten und stoppen,
+Planer pausieren.
+
+## So ist es abgesichert
+
+- Die App lauscht weiterhin nur auf `127.0.0.1`. Im Router wird **kein** Port geöffnet.
+- [Tailscale](https://tailscale.com) baut ein privates, verschlüsseltes Netz zwischen deinen
+  eigenen Geräten auf. `tailscale serve` gibt die App nur in diesem Netz frei, mit
+  echtem HTTPS-Zertifikat.
+- Die App akzeptiert außer `localhost` nur den Hostnamen aus `REMOTE_HOST`. Über diesen Weg
+  ist **immer ein Login** nötig. Das Passwort wird nur als scrypt-Hash gespeichert.
+  Das Sitzungs-Cookie gilt 30 Tage ab der letzten Nutzung und ist `HttpOnly`, `Secure` und
+  `SameSite=Strict`. Nach 5 Fehlversuchen ist der Login 15 Minuten gesperrt.
+- Das Passwort lässt sich nur am PC selbst setzen oder ändern.
+- Die installierte App speichert nur die Oberfläche (CSS, JS, Symbole) auf dem Handy,
+  keine Kontakte und keine Nachrichten.
+
+**Nicht** `tailscale funnel` benutzen: Funnel stellt die App öffentlich ins Internet.
+
+## Einrichtung (einmalig, ca. 10 Minuten)
+
+### 1. Tailscale auf dem PC
+
+1. Tailscale für Windows installieren: https://tailscale.com/download/windows
+2. Anmelden, zum Beispiel mit deinem Google- oder Microsoft-Konto.
+3. In der Tailscale-Verwaltung (https://login.tailscale.com/admin/dns) **MagicDNS** und
+   **HTTPS Certificates** einschalten.
+
+### 2. Tailscale auf dem Handy
+
+App „Tailscale“ aus dem App Store oder Google Play installieren und mit **demselben Konto**
+anmelden. Den Schalter auf „Verbunden“ stellen.
+
+### 3. Die App im privaten Netz freigeben
+
+Im PowerShell-Fenster auf dem PC:
+
+```
+tailscale serve --bg http://127.0.0.1:3000
+```
+
+Tailscale zeigt danach die Adresse an, zum Beispiel
+`https://mein-pc.tail1234.ts.net/`. Das `--bg` sorgt dafür, dass die Freigabe auch nach
+einem Neustart bestehen bleibt.
+
+- Freigabe anzeigen: `tailscale serve status`
+- Freigabe beenden: `tailscale serve reset`
+
+### 4. Adresse in `.env` eintragen
+
+```
+REMOTE_HOST=mein-pc.tail1234.ts.net
+```
+
+Danach den Outreach-Bot neu starten (`npm start`).
+
+### 5. Passwort festlegen
+
+Am PC http://localhost:3000/settings.html öffnen, Karte **Zugriff vom Handy**, Passwort
+(mindestens 10 Zeichen) eingeben und speichern.
+
+### 6. Auf dem Handy installieren
+
+1. Am Handy die Adresse aus Schritt 3 öffnen und mit dem Passwort anmelden.
+2. Zum Startbildschirm hinzufügen:
+   - **iPhone (Safari):** Teilen-Symbol, dann „Zum Home-Bildschirm“.
+   - **Android (Chrome):** Menü mit den drei Punkten, dann „App installieren“ oder
+     „Zum Startbildschirm hinzufügen“.
+
+Die App öffnet sich dann im Vollbild mit eigenem Symbol und einer Leiste unten
+(Übersicht, Kampagnen, Inbox, Kontakte, Mehr).
+
+## Damit der PC erreichbar bleibt
+
+- **Energieoptionen:** Windows-Einstellungen > System > Bildschirm und Energie >
+  „Ruhezustand“ bei Netzbetrieb auf „Nie“ stellen. Der Bildschirm darf ausgehen.
+- Tailscale startet mit Windows automatisch.
+- `npm start` muss laufen. Am einfachsten über die Windows-Aufgabenplanung beim Anmelden
+  starten, oder das Fenster einfach offen lassen.
+
+Ist der PC nicht erreichbar, zeigt die App auf dem Handy eine Seite „Dein PC ist gerade
+nicht erreichbar“ mit den Punkten zum Prüfen.
+
+## Wenn das Handy verloren geht
+
+Am PC unter Einstellungen > **Zugriff vom Handy** auf „Alle Geräte abmelden“ klicken und
+ein neues Passwort setzen. Zusätzlich in der Tailscale-Verwaltung
+(https://login.tailscale.com/admin/machines) das Handy entfernen.
+
+## Gut zu wissen
+
+- „Browser öffnen und anmelden“ (LinkedIn) öffnet das Fenster immer auf dem PC, auch wenn
+  du es vom Handy aus antippst.
+- Am PC über `localhost` ändert sich nichts. Dort ist kein Login nötig.

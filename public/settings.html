@@ -18,6 +18,9 @@
   .days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .savebar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .risk { font-size: 12px; }
+  @media (max-width: 860px) { .savebar { bottom: calc(61px + env(safe-area-inset-bottom)); } }
+  .devices { list-style: none; padding: 0; margin: 8px 0 0; }
+  .devices li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
 </style>
 </head>
 <body data-page="settings">
@@ -40,6 +43,23 @@
     <label class="f" for="liName">Dein Name auf LinkedIn, genau wie im Profil</label>
     <input id="liName" placeholder="Vorname Nachname" style="max-width:360px">
     <div class="hint">Damit erkennt das Tool, welche Nachrichten im Verlauf von dir sind und welche Antworten.</div>
+  </div>
+
+  <div class="card" id="remote">
+    <h2>Zugriff vom Handy</h2>
+    <p class="muted" style="margin-top:-6px">Über Tailscale erreichst du den Outreach-Bot von deinem Handy, ohne dass er offen im Internet steht. Die Einrichtung steht in <code>docs/HANDY.md</code>.</p>
+    <div id="remoteState" class="small"></div>
+    <div id="pwBox" style="margin-top:12px">
+      <div class="grid g2" style="gap:12px;max-width:560px">
+        <div><label class="f" for="pw1">Neues Passwort fürs Handy</label><input id="pw1" type="password" autocomplete="new-password" minlength="10"></div>
+        <div><label class="f" for="pw2">Wiederholen</label><input id="pw2" type="password" autocomplete="new-password" minlength="10"></div>
+      </div>
+      <div class="hint">Mindestens 10 Zeichen. Ein neues Passwort meldet alle Geräte ab.</div>
+      <div class="row" style="margin-top:10px"><button class="btn sec" id="btnPw">Passwort speichern</button></div>
+    </div>
+    <h3 style="margin-top:16px">Angemeldete Geräte</h3>
+    <ul class="devices" id="devices"></ul>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="btnLogoutAll">Alle Geräte abmelden</button></div>
   </div>
 
   <div class="card" id="limits">
@@ -146,6 +166,49 @@ $("#btnMail").onclick = async () => {
   try { await post("/api/email/test"); $("#mailState").innerHTML = '<span class="badge ok">Verbindung zu IONOS steht</span>'; }
   catch (e) { $("#mailState").innerHTML = `<span class="badge err">Fehler</span> ${esc(e.message)}`; }
 };
+// ---- Zugriff vom Handy ----
+function deviceName(ua) {
+  const os = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : "Gerät";
+  const br = /EdgA?\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  return br ? `${os}, ${br}` : os;
+}
+const loadRemote = guard(async () => {
+  const s = await api("/api/auth/status");
+  if (s.remote) {
+    $("#pwBox").innerHTML = '<p class="muted">Das Passwort lässt sich nur direkt am PC ändern.</p>';
+  }
+  const hosts = s.remoteHosts ?? [];
+  const parts = [];
+  if (!s.remote) {
+    parts.push(hosts.length
+      ? `<span class="badge ok">Freigegeben</span> ${hosts.map((h) => `<code>https://${esc(h)}</code>`).join(", ")}`
+      : '<span class="badge warn">Nicht eingerichtet</span> In der Datei <code>.env</code> fehlt <code>REMOTE_HOST</code>.');
+  } else parts.push('<span class="badge info">Du bist gerade von unterwegs verbunden</span>');
+  parts.push(s.passwordSet ? '<span class="badge ok">Passwort gesetzt</span>' : '<span class="badge warn">Noch kein Passwort</span>');
+  $("#remoteState").innerHTML = parts.join(" ");
+  const list = s.sessions;
+  $("#devices").innerHTML = list === undefined
+    ? '<li class="muted">Die Liste siehst du am PC.</li>'
+    : list.length
+      ? list.map((d) => `<li><b>${esc(deviceName(d.device))}</b> <span class="muted">· zuletzt ${esc(OB.rel(d.last_seen))} · angemeldet ${esc(OB.fmtDate(d.created_at, false))}</span></li>`).join("")
+      : '<li class="muted">Kein Gerät angemeldet.</li>';
+});
+$("#btnPw").onclick = guard(async () => {
+  const a = $("#pw1").value, b = $("#pw2").value;
+  if (a.length < 10) { toast("Das Passwort braucht mindestens 10 Zeichen", "err"); return; }
+  if (a !== b) { toast("Die beiden Passwörter stimmen nicht überein", "err"); return; }
+  await post("/api/auth/password", { password: a });
+  $("#pw1").value = $("#pw2").value = "";
+  toast("Passwort gespeichert"); loadRemote();
+});
+$("#btnLogoutAll").onclick = guard(async () => {
+  if (!(await OB.confirm("Alle Geräte abmelden?", "Jedes Handy muss sich danach neu mit dem Passwort anmelden.", { ok: "Abmelden", danger: true }))) return;
+  await post("/api/auth/logout-all");
+  toast("Alle Geräte abgemeldet");
+  const s = await api("/api/auth/status").catch(() => null);
+  if (s?.remote) location.href = "/login.html"; else loadRemote();
+});
+loadRemote();
 window.addEventListener("beforeunload", (e) => { if ($("#dirty").textContent) e.preventDefault(); });
 load();
 </script>
