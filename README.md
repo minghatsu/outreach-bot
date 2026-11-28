@@ -62,7 +62,8 @@ src/
   db.ts         SQLite-Datenbank (data/outreach.db)
   csv.ts        CSV-Import
   templates.ts  Platzhalter {{Vorname}} und Varianten {Hallo|Hi}
-public/index.html  Oberfläche
+public/            Oberfläche: index, campaigns, contacts, inbox, settings
+public/ui/         gemeinsame Hülle (app.css, shell.js), siehe docs/UI.md
 ```
 
 Tests: `npm test`, Typprüfung: `npm run typecheck`.

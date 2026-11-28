@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontakte · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .toolbar input[type="search"] { max-width: 320px; }
+  .toolbar select { width: auto; }
+  .bulk { display: none; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 14px; flex-wrap: wrap; }
+  .bulk.on { display: flex; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.over, .drop:hover { border-color: var(--accent); color: var(--accent); }
+  .drop svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; display: block; margin: 0 auto 6px; }
+  .map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; font-size: 13px; }
+  .map span { padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
+  .map span { display: flex; gap: 6px; align-items: center; }
+  .map svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.4; flex: none; }
+  .map span.hit { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  td.chk, th.chk { width: 36px; padding-right: 0; }
+  dialog.wide { width: min(720px, calc(100vw - 32px)); }
+</style>
+</head>
+<body data-page="contacts">
+<div class="ob-top">
+  <h1>Kontakte</h1>
+  <span class="muted" id="total"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnImport"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>CSV importieren</button>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail suchen" aria-label="Kontakte durchsuchen">
+    <select id="fChannel" aria-label="Kanal filtern">
+      <option value="">Alle Kanäle</option>
+      <option value="li">mit LinkedIn-Profil</option>
+      <option value="mail">mit E-Mail-Adresse</option>
+      <option value="both">mit beidem</option>
+    </select>
+    <select id="fCamp" aria-label="Kampagne filtern"><option value="">Alle Kontakte</option><option value="none">in keiner Kampagne</option></select>
+    <span class="spacer" style="flex:1"></span>
+    <span class="muted" id="shown"></span>
+  </div>
+  <div class="bulk" id="bulk">
+    <b id="selCount"></b>
+    <select id="bulkCamp" style="width:auto" aria-label="Kampagne wählen"></select>
+    <button class="btn sm" id="btnEnroll">Zur Kampagne hinzufügen</button>
+    <button class="btn sec sm" id="btnDelete">Löschen</button>
+    <button class="btn ghost sm" id="btnClear">Auswahl aufheben</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="chk"><input type="checkbox" id="all" aria-label="Alle sichtbaren auswählen"></th><th>Kontakt</th><th>Firma</th><th>Kanäle</th><th>Kampagnen</th><th>Hinzugefügt</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="7"><div class="empty">Lade Kontakte …</div></td></tr></tbody>
+    </table>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:30px"><button class="btn sec" id="more" hidden>Weitere anzeigen</button></div>
+</div>
+
+<dialog id="dlgImport" class="wide">
+  <div class="dlg-body">
+    <h2>Kontakte aus CSV importieren</h2>
+    <p class="muted" style="margin-top:0">Erkannte Spalten (Deutsch oder Englisch): Vorname, Nachname, Firma, Position, LinkedIn (Profil-URL), E-Mail. Komma oder Semikolon als Trenner. Gleiche LinkedIn-URLs werden zusammengeführt, nicht doppelt angelegt.</p>
+    <label class="drop" id="drop"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>
+      <span id="dropText">CSV-Datei hierher ziehen oder klicken</span><input type="file" id="file" accept=".csv,text/csv" class="sr"></label>
+    <div id="importPreview"></div>
+  </div>
+  <div class="dlg-foot"><button class="btn sec" id="impCancel">Abbrechen</button><button class="btn" id="impGo" disabled>Importieren</button></div>
+</dialog>
+
+<script>
+const { api, post, esc, fmtDate, person, icon, toast, guard } = OB;
+const $ = (s) => document.querySelector(s);
+const PAGE = 100;
+let contacts = [], campaigns = [], member = new Map(), selected = new Set(), limit = PAGE, csvText = "";
+
+const ALIASES = {
+  first_name: ["first_name", "firstname", "first name", "vorname"],
+  last_name: ["last_name", "lastname", "last name", "nachname"],
+  company: ["company", "firma", "unternehmen", "company name"],
+  position: ["position", "title", "job title", "titel"],
+  linkedin_url: ["linkedin_url", "linkedin", "linkedin url", "profile url", "profil", "url"],
+  email: ["email", "e-mail", "mail", "email address", "e-mail-adresse"],
+};
+const FIELD_LABEL = { first_name: "Vorname", last_name: "Nachname", company: "Firma", position: "Position", linkedin_url: "LinkedIn", email: "E-Mail" };
+
+async function load() {
+  [contacts, campaigns] = await Promise.all([api("/api/contacts"), api("/api/campaigns")]);
+  member = new Map();
+  const lists = await Promise.all(campaigns.map((c) => api(`/api/campaigns/${c.id}/enrollments`).then((r) => [c, r]).catch(() => [c, []])));
+  for (const [c, rows] of lists) for (const e of rows) {
+    if (!member.has(e.contact_id)) member.set(e.contact_id, []);
+    member.get(e.contact_id).push({ id: c.id, name: c.name, state: e.state });
+  }
+  $("#fCamp").innerHTML = `<option value="">Alle Kontakte</option><option value="none">in keiner Kampagne</option>` +
+    campaigns.map((c) => `<option value="${c.id}">in „${esc(c.name)}“</option>`).join("");
+  $("#bulkCamp").innerHTML = campaigns.length ? campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("") : `<option value="">Keine Kampagne vorhanden</option>`;
+  $("#total").textContent = contacts.length ? `${contacts.length}${contacts.length >= 2000 ? "+" : ""} insgesamt` : "";
+  const fromHash = new URLSearchParams(location.hash.slice(1));
+  if (fromHash.get("import") !== null) openImport();
+  draw();
+}
+
+function filtered() {
+  const q = $("#q").value.trim().toLowerCase(), ch = $("#fChannel").value, k = $("#fCamp").value;
+  return contacts.filter((c) => {
+    if (q && ![c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)) return false;
+    if (ch === "li" && !c.linkedin_url) return false;
+    if (ch === "mail" && !c.email) return false;
+    if (ch === "both" && !(c.linkedin_url && c.email)) return false;
+    const m = member.get(c.id) ?? [];
+    if (k === "none" && m.length) return false;
+    if (k && k !== "none" && !m.some((x) => String(x.id) === k)) return false;
+    return true;
+  });
+}
+
+function draw() {
+  const list = filtered();
+  $("#shown").textContent = list.length === contacts.length ? "" : `${list.length} gefunden`;
+  if (!contacts.length) {
+    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty"><b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">CSV importieren</button></div></td></tr>`;
+  } else if (!list.length) {
+    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty"><b>Keine Treffer</b>Ändere die Suche oder die Filter.</div></td></tr>`;
+  } else {
+    $("#rows").innerHTML = list.slice(0, limit).map((c) => {
+      const m = member.get(c.id) ?? [];
+      return `<tr>
+        <td class="chk"><input type="checkbox" data-id="${c.id}" ${selected.has(c.id) ? "checked" : ""} aria-label="Auswählen"></td>
+        <td>${person(c, c.position)}</td>
+        <td>${esc(c.company)}</td>
+        <td><div class="row" style="gap:4px">${OB.isLinkedIn(c.linkedin_url) ? `<a class="badge info" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}${c.email ? `<span class="badge accent" title="${esc(c.email)}">E-Mail</span>` : ""}</div></td>
+        <td class="small">${m.length ? m.map((x) => `<a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>`).join(", ") : '<span class="muted">–</span>'}</td>
+        <td class="small muted">${esc(fmtDate(c.created_at, false))}</td>
+        <td class="actions"><button class="btn ghost icon" data-del="${c.id}" aria-label="Kontakt löschen">${icon("trash")}</button></td></tr>`;
+    }).join("");
+  }
+  $("#more").hidden = list.length <= limit;
+  $("#all").checked = list.length > 0 && list.slice(0, limit).every((c) => selected.has(c.id));
+  document.querySelectorAll("#rows [data-id]").forEach((el) => el.onchange = () => { el.checked ? selected.add(+el.dataset.id) : selected.delete(+el.dataset.id); drawBulk(); });
+  document.querySelectorAll("#rows [data-del]").forEach((b) => b.onclick = guard(async () => {
+    const c = contacts.find((x) => x.id === +b.dataset.del);
+    if (!(await OB.confirm("Kontakt löschen?", `${c.first_name} ${c.last_name} wird auch aus allen Kampagnen entfernt.`, { ok: "Löschen", danger: true }))) return;
+    await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); load();
+  }));
+  drawBulk();
+}
+function drawBulk() {
+  $("#bulk").classList.toggle("on", selected.size > 0);
+  $("#selCount").textContent = `${selected.size} ausgewählt`;
+  $("#btnEnroll").disabled = !campaigns.length;
+}
+
+$("#q").oninput = () => { limit = PAGE; draw(); };
+$("#fChannel").onchange = $("#fCamp").onchange = () => { limit = PAGE; draw(); };
+$("#more").onclick = () => { limit += PAGE; draw(); };
+$("#all").onchange = (e) => { for (const c of filtered().slice(0, limit)) e.target.checked ? selected.add(c.id) : selected.delete(c.id); draw(); };
+$("#btnClear").onclick = () => { selected.clear(); draw(); };
+$("#btnEnroll").onclick = guard(async () => {
+  const id = $("#bulkCamp").value; if (!id) return;
+  const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: [...selected] });
+  const skipped = selected.size - r.enrolled;
+  toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt${skipped ? `, ${skipped} waren schon drin` : ""}`);
+  selected.clear(); load();
+});
+$("#btnDelete").onclick = guard(async () => {
+  if (!(await OB.confirm(`${selected.size} Kontakte löschen?`, "Sie werden auch aus allen Kampagnen entfernt. Das lässt sich nicht rückgängig machen.", { ok: "Löschen", danger: true }))) return;
+  for (const id of selected) await api("/api/contacts/" + id, { method: "DELETE" });
+  toast(`${selected.size} Kontakte gelöscht`); selected.clear(); load();
+});
+
+// ---------- Import ----------
+function splitCsv(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/, 1)[0] ?? "";
+  const d = (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { f += '"'; i++; } else if (ch === '"') q = false; else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === d) { row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(f); f = ""; if (row.some((x) => x.trim())) rows.push(row); row = []; }
+    else f += ch;
+  }
+  row.push(f); if (row.some((x) => x.trim())) rows.push(row);
+  return rows;
+}
+window.openImport = () => { csvText = ""; $("#file").value = ""; $("#importPreview").innerHTML = ""; $("#dropText").textContent = "CSV-Datei hierher ziehen oder klicken"; $("#impGo").disabled = true; $("#dlgImport").showModal(); };
+async function readFile(f) {
+  if (!f) return;
+  csvText = await f.text();
+  const rows = splitCsv(csvText);
+  const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
+  const hits = Object.fromEntries(Object.entries(ALIASES).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))]));
+  const data = rows.slice(1);
+  const ok = hits.linkedin_url >= 0 || hits.email >= 0;
+  $("#dropText").textContent = `${f.name}: ${data.length} Zeilen`;
+  $("#importPreview").innerHTML = `
+    <div class="map">${Object.entries(FIELD_LABEL).map(([k, l]) => `<span class="${hits[k] >= 0 ? "hit" : ""}">${hits[k] >= 0 ? icon("check") : icon("x")} ${l}${hits[k] >= 0 ? ` ← „${esc(rows[0][hits[k]].trim())}“` : ""}</span>`).join("")}</div>
+    ${ok ? "" : `<div class="banner err" style="margin:12px 0 0">Keine Spalte für LinkedIn-URL oder E-Mail gefunden. Ohne eine davon kann kein Kontakt angelegt werden.</div>`}
+    ${data.length ? `<h3 style="margin-top:16px">Vorschau der ersten Zeilen</h3><div class="table-wrap" style="margin:0"><table><thead><tr>${["first_name", "last_name", "company", "linkedin_url", "email"].map((k) => `<th>${FIELD_LABEL[k]}</th>`).join("")}</tr></thead>
+      <tbody>${data.slice(0, 5).map((r) => `<tr>${["first_name", "last_name", "company", "linkedin_url", "email"].map((k) => `<td class="small">${hits[k] >= 0 ? esc((r[hits[k]] ?? "").slice(0, 40)) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
+  $("#impGo").disabled = !ok || !data.length;
+}
+$("#file").onchange = (e) => readFile(e.target.files[0]);
+const drop = $("#drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); };
+$("#impCancel").onclick = () => $("#dlgImport").close();
+$("#impGo").onclick = guard(async () => {
+  $("#impGo").disabled = true; $("#impGo").textContent = "Importiere …";
+  try {
+    const r = await api("/api/contacts/import", { method: "POST", headers: { "Content-Type": "text/csv" }, body: csvText });
+    toast(`${r.imported} von ${r.total} Zeilen importiert${r.total - r.imported ? ` (${r.total - r.imported} ohne LinkedIn und E-Mail übersprungen)` : ""}`);
+    $("#dlgImport").close(); load();
+  } finally { $("#impGo").textContent = "Importieren"; }
+});
+$("#btnImport").onclick = openImport;
+
+guard(load)();
+</script>
+</body>
+</html>
