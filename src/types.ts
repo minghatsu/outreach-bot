@@ -50,3 +50,15 @@ export type StepResult = (
    */
   counts?: boolean;
 };
+
+// ---- E-Mail-Finder ----
+
+/** Ergebnis einer E-Mail-Suche für einen Kontakt. */
+export interface FinderResult {
+  email: string | null;
+  /** Vertrauenswert 0–100, soweit der Anbieter einen liefert. */
+  score: number | null;
+  /** z. B. "valid", "accept_all", "unknown" oder "not_found". */
+  status: string;
+  provider: string;
+}
