@@ -1,10 +1,13 @@
 # Baut den Windows-Installer.
-# - Manuell (Actions > Windows-Installer > Run workflow): Installer als Download unter "Artifacts"
+# - Manuell (Actions > Windows-Installer > Run workflow) und bei Pull Requests: Installer als Download unter "Artifacts"
 # - Tag v1.2.3 hochladen: zusätzlich ein Release mit OutreachBot-Setup-1.2.3.exe
 name: Windows-Installer
 
 on:
   workflow_dispatch:
+  # Testlauf für Pull Requests (ohne Release)
+  pull_request:
+    branches: [main]
   push:
     tags: ["v*.*.*"]
 
