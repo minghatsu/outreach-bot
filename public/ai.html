@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KI-Texte · Outreach-Bot</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7280; --line:#e2e5ea; --accent:#0a66c2; --warn:#b42318; --ok:#067647; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0 12px 0 0; } header a { color:var(--accent); text-decoration:none; }
+  main { max-width:1100px; margin:20px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(240px,1fr)); }
+  table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; } tr.sel td { background:#e8f1fb; } tbody tr { cursor:pointer; }
+  button.btn { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; font:inherit; }
+  button.btn.sec { background:#fff; color:var(--text); border:1px solid var(--line); }
+  button.btn.small { padding:4px 10px; font-size:13px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  input, textarea, select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; width:100%; background:#fff; color:var(--text); }
+  textarea { min-height:70px; } label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .banner { padding:12px 16px; border-radius:8px; margin-bottom:16px; }
+  .banner.warn { background:#fef3f2; color:var(--warn); border:1px solid #fecdca; }
+  .muted { color:var(--muted); font-size:13px; } .err { color:var(--warn); font-size:13px; }
+  .sug { border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; background:#fafbfc; }
+  .sug.chosen { border-color:var(--ok); background:#ecfdf3; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; background:#eef0f3; color:var(--muted); margin-right:4px; }
+  .tag.ok { background:#dcfae6; color:var(--ok); }
+  .split { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap:16px; }
+  @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+  details summary { cursor:pointer; font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KI-Texte</h1>
+  <a href="/">← zurück zur Übersicht</a>
+  <span class="muted" id="modelInfo"></span>
+</header>
+<main>
+  <div id="keyBanner"></div>
+
+  <div class="card">
+    <details id="profileBox">
+      <summary>Über dich und dein Angebot</summary>
+      <p class="muted">Diese Angaben fließen in jeden Vorschlag ein. Je konkreter, desto persönlicher die Texte.</p>
+      <div class="grid">
+        <div><label>Wer du bist</label><textarea id="pAboutMe" placeholder="z. B. Sascha, ich helfe Handwerksbetrieben in NRW mit Websites, die Anfragen bringen"></textarea></div>
+        <div><label>Dein Angebot und sein Nutzen</label><textarea id="pOffer" placeholder="z. B. Website-Check in 15 Minuten, kostenlos"></textarea></div>
+      </div>
+      <div class="grid">
+        <div><label>Ziel der Kontaktaufnahme</label><input id="pGoal"></div>
+        <div><label>Tonfall</label><input id="pTone"></div>
+        <div><label>Anrede</label><select id="pAddress"><option value="du">Du</option><option value="sie">Sie</option></select></div>
+        <div><label>Sprache</label><input id="pLanguage"></div>
+        <div><label>Max. Zeichen Einladungsnotiz</label><input id="pInviteMax" type="number" min="50" max="300"><span class="muted">LinkedIn erlaubt 300, ohne Premium oft nur 200.</span></div>
+        <div><label>Varianten pro Anfrage</label><input id="pVariants" type="number" min="1" max="5"></div>
+      </div>
+      <label>Eigene Beispieltexte (optional, für deinen Stil)</label><textarea id="pExamples"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnSaveProfile">Speichern</button><span id="profileMsg" class="muted"></span></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <strong>Für viele Kontakte auf einmal</strong>
+    <p class="muted">Erzeugt Vorschläge für alle Kontakte, die für diese Art noch keinen haben, und wählt jeweils den ersten aus. Du kannst danach jeden prüfen und ändern.</p>
+    <div class="row">
+      <select id="bKind" style="max-width:260px"></select>
+      <button class="btn" id="btnBatch">Starten</button>
+      <button class="btn sec" id="btnBatchStop">Stoppen</button>
+      <span id="batchMsg" class="muted"></span>
+    </div>
+    <div id="batchErr" class="err"></div>
+  </div>
+
+  <div class="split">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><strong>Kontakte</strong><input id="filter" placeholder="Suchen" style="max-width:200px"></div>
+      <table><thead><tr><th>Name</th><th>Firma</th><th>Ausgewählt</th></tr></thead><tbody id="contacts"></tbody></table>
+    </div>
+    <div class="card" id="detail"><p class="muted">Wähle links einen Kontakt.</p></div>
+  </div>
+</main>
+<script>
+const KINDS = { invite: "Einladungsnotiz", message: "Erste Nachricht", followup: "Follow-up", email: "E-Mail" };
+let profile = null, contacts = [], current = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+async function api(url, opts = {}) {
+  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function limitFor(kind) { return kind === "invite" ? profile.inviteMaxChars : kind === "message" ? 1000 : kind === "followup" ? 600 : 1500; }
+
+$("bKind").innerHTML = Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+
+async function loadSettings() {
+  const s = await api("/api/ai/settings");
+  profile = s.profile;
+  $("modelInfo").textContent = "Modell: " + s.model;
+  $("keyBanner").innerHTML = s.configured ? "" :
+    `<div class="banner warn">Kein API-Schlüssel. Trag <code>ANTHROPIC_API_KEY=...</code> in die Datei <code>.env</code> ein und starte das Tool neu.</div>`;
+  $("pAboutMe").value = profile.aboutMe; $("pOffer").value = profile.offer; $("pGoal").value = profile.goal;
+  $("pTone").value = profile.tone; $("pAddress").value = profile.address; $("pLanguage").value = profile.language;
+  $("pInviteMax").value = profile.inviteMaxChars; $("pVariants").value = profile.variants; $("pExamples").value = profile.examples;
+  if (!profile.aboutMe && !profile.offer) $("profileBox").open = true;
+}
+$("btnSaveProfile").onclick = async () => {
+  profile = await api("/api/ai/settings", { method: "POST", body: {
+    aboutMe: $("pAboutMe").value, offer: $("pOffer").value, goal: $("pGoal").value, tone: $("pTone").value,
+    address: $("pAddress").value, language: $("pLanguage").value, inviteMaxChars: Number($("pInviteMax").value),
+    variants: Number($("pVariants").value), examples: $("pExamples").value } });
+  $("profileMsg").textContent = "Gespeichert";
+  setTimeout(() => $("profileMsg").textContent = "", 2000);
+};
+
+async function loadContacts() {
+  contacts = await api("/api/ai/contacts");
+  renderContacts();
+}
+function renderContacts() {
+  const q = $("filter").value.toLowerCase();
+  $("contacts").innerHTML = contacts
+    .filter((c) => !q || `${c.first_name} ${c.last_name} ${c.company}`.toLowerCase().includes(q))
+    .map((c) => `<tr data-id="${c.id}" class="${current === c.id ? "sel" : ""}">
+      <td>${esc(c.first_name)} ${esc(c.last_name)}<div class="muted">${esc(c.position)}</div></td>
+      <td>${esc(c.company)}</td>
+      <td>${(c.chosen_kinds || "").split(",").filter(Boolean).map((k) => `<span class="tag ok">${KINDS[k]}</span>`).join("")}</td></tr>`)
+    .join("") || `<tr><td colspan="3" class="muted">Noch keine Kontakte. Importiere sie auf der Übersicht unter „Kontakte“.</td></tr>`;
+}
+$("filter").oninput = renderContacts;
+$("contacts").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openContact(Number(tr.dataset.id)); };
+
+async function openContact(id) {
+  current = id; renderContacts();
+  const c = contacts.find((x) => x.id === id);
+  const sugs = await api(`/api/ai/contacts/${id}/suggestions`);
+  $("detail").innerHTML = `
+    <strong>${esc(c.first_name)} ${esc(c.last_name)}</strong> <span class="muted">${esc(c.position)}${c.company ? " · " + esc(c.company) : ""}</span>
+    <label>Weitere Infos für die KI (z. B. Profiltext, letzter Beitrag, gemeinsame Kontakte)</label>
+    <textarea id="notes">${esc(c.notes)}</textarea>
+    <div class="row" style="margin-top:8px">${Object.entries(KINDS).map(([k, v]) =>
+      `<button class="btn small" data-gen="${k}">${v} vorschlagen</button>`).join("")}</div>
+    <div id="genMsg" class="muted" style="margin-top:6px"></div>
+    ${Object.keys(KINDS).map((k) => {
+      const list = sugs.filter((s) => s.kind === k);
+      if (!list.length) return "";
+      return `<h4 style="margin:16px 0 4px">${KINDS[k]}</h4>` + list.map((s) => `
+        <div class="sug ${s.chosen ? "chosen" : ""}" data-sid="${s.id}">
+          ${k === "email" ? `<input data-f="subject" value="${esc(s.subject)}" placeholder="Betreff" style="margin-bottom:6px">` : ""}
+          <textarea data-f="text">${esc(s.text)}</textarea>
+          <div class="row" style="justify-content:space-between;margin-top:6px">
+            <span class="muted" data-count>${s.text.length} / ${limitFor(k)} Zeichen</span>
+            <span class="row">
+              ${s.chosen ? `<span class="tag ok">ausgewählt</span>` : `<button class="btn small" data-act="choose">Auswählen</button>`}
+              <button class="btn sec small" data-act="save">Speichern</button>
+              <button class="btn sec small" data-act="del">Löschen</button>
+            </span>
+          </div>
+        </div>`).join("");
+    }).join("")}`;
+}
+
+$("detail").addEventListener("input", (e) => {
+  const box = e.target.closest(".sug");
+  if (box && e.target.dataset.f === "text") {
+    const span = box.querySelector("[data-count]");
+    const lim = span.textContent.split("/")[1];
+    span.textContent = `${e.target.value.length} /${lim}`;
+  }
+});
+$("detail").addEventListener("change", async (e) => {
+  if (e.target.id === "notes") {
+    await api(`/api/ai/contacts/${current}/context`, { method: "POST", body: { notes: e.target.value } });
+    const c = contacts.find((x) => x.id === current); if (c) c.notes = e.target.value;
+  }
+});
+$("detail").addEventListener("click", async (e) => {
+  const gen = e.target.dataset.gen;
+  if (gen) {
+    const btns = document.querySelectorAll("[data-gen]"); btns.forEach((b) => b.disabled = true);
+    $("genMsg").textContent = "Die KI schreibt …";
+    try {
+      await api(`/api/ai/contacts/${current}/context`, { method: "POST", body: { notes: $("notes").value } });
+      const c = contacts.find((x) => x.id === current); if (c) c.notes = $("notes").value;
+      const r = await api("/api/ai/generate", { method: "POST", body: { contactId: current, kind: gen } });
+      await openContact(current);
+      if (r.dropped) $("genMsg").textContent = `${r.dropped} zu lange Variante(n) verworfen.`;
+    } catch (err) { $("genMsg").innerHTML = `<span class="err">${esc(err.message)}</span>`; btns.forEach((b) => b.disabled = false); }
+    return;
+  }
+  const act = e.target.dataset.act; if (!act) return;
+  const box = e.target.closest(".sug"); const id = box.dataset.sid;
+  try {
+    if (act === "choose") await api(`/api/ai/suggestions/${id}/choose`, { method: "POST" });
+    if (act === "del") await api(`/api/ai/suggestions/${id}`, { method: "DELETE" });
+    if (act === "save" || act === "choose") {
+      const subj = box.querySelector('[data-f="subject"]');
+      await api(`/api/ai/suggestions/${id}`, { method: "PUT", body: { subject: subj ? subj.value : "", text: box.querySelector('[data-f="text"]').value } });
+    }
+    await loadContacts(); await openContact(current);
+  } catch (err) { alert(err.message); }
+});
+
+async function pollBatch() {
+  const j = await api("/api/ai/batch");
+  $("batchMsg").textContent = j.total ? `${j.running ? "Läuft" : "Fertig"}: ${j.done} von ${j.total}${j.failed ? `, ${j.failed} Fehler` : ""}` : "";
+  $("batchErr").innerHTML = j.errors.slice(-5).map(esc).join("<br>");
+  $("btnBatch").disabled = j.running;
+  if (j.running) setTimeout(pollBatch, 3000); else if (j.total) loadContacts();
+}
+$("btnBatch").onclick = async () => {
+  try { const r = await api("/api/ai/batch", { method: "POST", body: { kind: $("bKind").value } });
+    $("batchMsg").textContent = r.started ? `Gestartet für ${r.started} Kontakte` : "Alle Kontakte haben schon einen Vorschlag";
+    if (r.started) pollBatch();
+  } catch (err) { $("batchErr").textContent = err.message; }
+};
+$("btnBatchStop").onclick = () => api("/api/ai/batch/stop", { method: "POST" });
+
+loadSettings().then(loadContacts).then(pollBatch).catch((e) => $("keyBanner").innerHTML = `<div class="banner warn">${esc(e.message)}</div>`);
+</script>
+</body>
+</html>

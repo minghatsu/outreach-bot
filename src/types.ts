@@ -42,3 +42,19 @@ export type StepResult =
   | { kind: "replied"; detail: string }
   /** Zu einem anderen Schritt springen (z. B. E-Mail, wenn die Einladung nicht angenommen wurde). */
   | { kind: "jump"; toIndex: number; detail: string };
+
+// ---- KI-Personalisierung (src/ai) ----
+
+/** Wofür die KI einen Text vorschlägt. */
+export type AiKind = "invite" | "message" | "followup" | "email";
+
+/** Ein gespeicherter KI-Vorschlag für einen Kontakt. */
+export interface AiSuggestion {
+  id: number;
+  contact_id: number;
+  kind: AiKind;
+  subject: string;
+  text: string;
+  chosen: number;
+  created_at: string;
+}
