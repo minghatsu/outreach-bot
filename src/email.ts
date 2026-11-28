@@ -3,6 +3,7 @@
  */
 import nodemailer from "nodemailer";
 import { ImapFlow } from "imapflow";
+import { simpleParser } from "mailparser";
 import { db } from "./db.ts";
 import type { StepResult } from "./types.ts";
 
@@ -58,11 +59,38 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
     });
     return { kind: "done" };
   } catch (e) {
-    const msg = (e as Error).message;
-    // 4xx = vorübergehend, später erneut versuchen
-    if (/\b4\d\d\b/.test(msg)) return { kind: "retry_later", minutes: 60, detail: msg };
-    return { kind: "fail", detail: msg };
+    const err = e as Error & { responseCode?: number };
+    // 5xx = dauerhaft abgelehnt (z. B. Adresse existiert nicht): nicht erneut versuchen.
+    if (err.responseCode && err.responseCode >= 500) {
+      return { kind: "skip", detail: `E-Mail abgelehnt (${err.responseCode}): ${err.message}` };
+    }
+    // Alles andere (4xx, Netzwerk) zählt als Fehlversuch; nach 3 Versuchen gibt der Planer auf.
+    return { kind: "fail", detail: err.message };
   }
+}
+
+/** Nur den eigenen Text der Antwort betrachten, ohne zitierte Originalmail. */
+export function ownReplyText(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const out: string[] = [];
+  for (const line of lines) {
+    if (/^\s*>/.test(line)) break;
+    if (/^\s*(am|on)\b.*(schrieb|wrote)/i.test(line)) break;
+    if (/^\s*-{2,}\s*(original|ursprüngliche)/i.test(line)) break;
+    if (/^\s*(von|from):\s/i.test(line)) break;
+    if (/^\s*--\s*$/.test(line)) break;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+export function wantsUnsubscribe(subject: string, text: string): boolean {
+  const re = /\b(abmelden|abmeldung|unsubscribe|austragen|keine weiteren (mails|e-mails|nachrichten))\b/i;
+  const subj = subject.replace(/^\s*(re|aw|antw|wg|fwd?)\s*:\s*/gi, "");
+  if (re.test(subj)) return true;
+  const own = ownReplyText(text);
+  // Nur kurze Antworten werten, damit „Gerne, ... nicht abmelden“-Sätze in langen Mails nicht zählen
+  return own.length > 0 && own.length < 300 && re.test(own);
 }
 
 /**
@@ -86,8 +114,9 @@ export async function fetchRepliesSince(since: Date): Promise<Set<string>> {
       const from = msg.envelope?.from?.[0]?.address?.toLowerCase();
       if (!from) continue;
       senders.add(from);
-      const body = `${msg.envelope?.subject ?? ""}\n${msg.source?.toString("utf8").slice(0, 5000) ?? ""}`;
-      if (/\b(abmelden|unsubscribe|austragen)\b/i.test(body)) {
+      const subject = msg.envelope?.subject ?? "";
+      const text = msg.source ? ((await simpleParser(msg.source)).text ?? "") : "";
+      if (wantsUnsubscribe(subject, text)) {
         db.prepare("INSERT OR IGNORE INTO unsubscribes (email) VALUES (?)").run(from);
       }
     }

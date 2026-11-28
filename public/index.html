@@ -128,7 +128,7 @@ const STATES = { active: "Aktiv", replied: "Geantwortet", done: "Fertig", skippe
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers ?? {}), "X-Outreach": "1" } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -163,7 +163,7 @@ async function loadContacts() {
   const rows = await api("/api/contacts");
   $("#contactTable").innerHTML = `<tr><th>Name</th><th>Firma</th><th>LinkedIn</th><th>E-Mail</th><th></th></tr>` +
     rows.map((c) => `<tr><td>${esc(c.first_name)} ${esc(c.last_name)}<div class="muted">${esc(c.position)}</div></td><td>${esc(c.company)}</td>
-      <td>${c.linkedin_url ? `<a href="${esc(c.linkedin_url)}" target="_blank">Profil</a>` : ""}</td><td>${esc(c.email)}</td>
+      <td>${/^https:\/\/([a-z]+\.)?linkedin\.com\//i.test(c.linkedin_url ?? "") ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">Profil</a>` : esc(c.linkedin_url)}</td><td>${esc(c.email)}</td>
       <td><button class="btn sec" onclick="delContact(${c.id})">Löschen</button></td></tr>`).join("");
 }
 window.delContact = async (id) => { if (confirm("Kontakt löschen?")) { await api("/api/contacts/" + id, { method: "DELETE" }); loadContacts(); } };
@@ -240,17 +240,20 @@ $("#btnCreate").onclick = async () => {
   } catch (e) { $("#createMsg").textContent = e.message; }
 };
 
+let campaignNames = {};
 async function loadCampaigns() {
   const rows = await api("/api/campaigns");
+  campaignNames = Object.fromEntries(rows.map((k) => [k.id, k.name]));
   $("#campaignTable").innerHTML = `<tr><th>Kampagne</th><th>Kontakte</th><th>Antworten</th><th>Status</th><th></th></tr>` +
     rows.map((k) => `<tr><td>${esc(k.name)}</td><td>${k.enrolled}</td><td>${k.replied}</td><td>${k.active ? "Aktiv" : "Gestoppt"}</td>
       <td class="row"><button class="btn" onclick="enrollAll(${k.id})">Alle neuen Kontakte hinzufügen</button>
       <button class="btn sec" onclick="toggle(${k.id}, ${k.active ? 0 : 1})">${k.active ? "Stoppen" : "Starten"}</button>
-      <button class="btn sec" onclick="showEnroll(${k.id}, '${esc(k.name).replace(/'/g, "")}')">Details</button></td></tr>`).join("");
+      <button class="btn sec" onclick="showEnroll(${k.id})">Details</button></td></tr>`).join("");
 }
 window.enrollAll = async (id) => { const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" }); alert(`${r.enrolled} Kontakte hinzugefügt.`); loadCampaigns(); };
 window.toggle = async (id, active) => { await post(`/api/campaigns/${id}/active`, { active }); loadCampaigns(); };
-window.showEnroll = async (id, name) => {
+window.showEnroll = async (id) => {
+  const name = campaignNames[id] ?? "";
   const rows = await api(`/api/campaigns/${id}/enrollments`);
   $("#enrollCard").style.display = ""; $("#enrollTitle").textContent = name;
   $("#enrollTable").innerHTML = `<tr><th>Kontakt</th><th>Schritt</th><th>Status</th><th>Nächste Aktion</th><th>Hinweis</th></tr>` +

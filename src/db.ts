@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS contacts (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Kontakte ohne LinkedIn-Profil werden über die E-Mail-Adresse dedupliziert
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_email_only
+  ON contacts(lower(email)) WHERE linkedin_url IS NULL AND email IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS campaigns (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
