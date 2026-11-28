@@ -447,7 +447,8 @@ static class Program
             StringBuilder sb = new StringBuilder(512);
             GetWindowText(h, sb, sb.Capacity);
             string title = sb.ToString();
-            if (!title.EndsWith("Outreach-Bot") && !title.StartsWith("Outreach-Bot")) return true;
+            // Nur Titel, die auf "Outreach-Bot" enden: normale Browserfenster haben den Browsernamen am Ende
+            if (!title.EndsWith("Outreach-Bot")) return true;
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try
