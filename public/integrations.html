@@ -4,50 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Integrationen · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7280; --line:#e2e5ea; --accent:#0a66c2; --warn:#b42318; --ok:#067647; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
-  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:18px; margin:0 12px 0 0; }
-  header a { color:var(--accent); text-decoration:none; }
-  main { max-width:1100px; margin:20px auto; padding:0 16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
-  h2 { font-size:16px; margin:0 0 8px; }
-  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); }
-  table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:500; }
-  .tablewrap { overflow-x:auto; }
-  button.btn, a.btn { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; font:inherit; text-decoration:none; display:inline-block; }
-  .btn.sec { background:#fff !important; color:var(--text) !important; border:1px solid var(--line) !important; }
-  .btn.danger { background:var(--warn) !important; }
-  .btn.small { padding:4px 10px; font-size:13px; }
-  input, select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; width:100%; background:#fff; color:var(--text); }
-  input[type=checkbox] { width:auto; }
-  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
-  label.check { display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px; margin:4px 0; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .muted { color:var(--muted); font-size:13px; }
-  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef0f3; }
-  .pill.sent { background:#ecfdf3; color:var(--ok); } .pill.failed { background:#fef3f2; color:var(--warn); } .pill.pending { background:#fff7e6; color:#93370d; }
-  .msg { margin-top:8px; font-size:14px; } .msg.err { color:var(--warn); } .msg.ok { color:var(--ok); }
+  label.check { display:flex; gap:6px; align-items:center; font-size:14px; margin:4px 0; }
+  .msg { margin-top:8px; font-size:14px; } .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
   details summary { cursor:pointer; color:var(--accent); font-size:14px; margin-top:8px; }
-  code { background:#f1f3f5; padding:1px 4px; border-radius:4px; font-size:13px; }
+  ol.muted { padding-left:20px; }
+  #hEvents { gap:0 12px; }
 </style>
 </head>
-<body>
-<header>
+<body data-page="integrations">
+<div class="ob-top">
   <h1>Integrationen</h1>
-  <a href="/">← zurück zur Übersicht</a>
-</header>
-<main>
+</div>
   <!-- CSV-Export -->
   <div class="card">
-    <h2>Kontakte als CSV exportieren</h2>
+    <div class="card-head"><h2>Kontakte als CSV exportieren</h2></div>
     <p class="muted">Eine Zeile pro Kontakt und Kampagne, mit Status, Einladung, Annahme, Nachrichten und Antwort. Öffnet direkt in Excel.</p>
-    <div class="grid">
-      <div><label>Kampagne</label><select id="fCampaign"><option value="">Alle Kampagnen</option></select></div>
-      <div><label>Status</label>
+    <div class="grid g4">
+      <div><label class="f">Kampagne</label><select id="fCampaign"><option value="">Alle Kampagnen</option></select></div>
+      <div><label class="f">Status</label>
         <select id="fState">
           <option value="">Alle</option>
           <option value="active">läuft</option>
@@ -59,7 +36,7 @@
           <option value="none">in keiner Kampagne</option>
         </select>
       </div>
-      <div><label>Nur Kontakte, die …</label>
+      <div><label class="f">Nur Kontakte, die …</label>
         <select id="fMilestone">
           <option value="">egal</option>
           <option value="invited">eingeladen wurden</option>
@@ -67,7 +44,7 @@
           <option value="replied">geantwortet haben</option>
         </select>
       </div>
-      <div><label>Trennzeichen</label>
+      <div><label class="f">Trennzeichen</label>
         <select id="fSep"><option value="semicolon">Semikolon (Excel deutsch)</option><option value="comma">Komma (Google Sheets, HubSpot-Import)</option></select>
       </div>
     </div>
@@ -80,17 +57,17 @@
 
   <!-- Webhooks -->
   <div class="card">
-    <h2>Webhooks und CRM</h2>
+    <div class="card-head"><h2>Webhooks und CRM</h2></div>
     <p class="muted">Bei jedem gewählten Ereignis schickt der Bot die Kontaktdaten an Zapier, Make, n8n oder direkt an HubSpot. Geprüft wird alle 30 Sekunden; fehlgeschlagene Zustellungen werden bis zu fünfmal wiederholt.</p>
-    <div class="tablewrap"><table id="hooks"></table></div>
+    <div class="table-wrap"><table id="hooks"></table></div>
   </div>
 
   <div class="card">
-    <h2 id="formTitle">Neuen Webhook anlegen</h2>
+    <div class="card-head"><h2 id="formTitle">Neuen Webhook anlegen</h2></div>
     <input type="hidden" id="hId">
-    <div class="grid">
-      <div><label>Name</label><input id="hName" placeholder="z. B. Zapier Antworten"></div>
-      <div><label>Art</label>
+    <div class="grid g2">
+      <div><label class="f">Name</label><input id="hName" placeholder="z. B. Zapier Antworten"></div>
+      <div><label class="f">Art</label>
         <select id="hKind">
           <option value="webhook">Webhook (Zapier, Make, n8n …)</option>
           <option value="hubspot">HubSpot (direkt)</option>
@@ -98,8 +75,8 @@
       </div>
     </div>
     <div id="boxWebhook">
-      <label>Webhook-URL</label><input id="hUrl" placeholder="https://hooks.zapier.com/hooks/catch/…">
-      <label>Geheimer Schlüssel (optional, für die Signatur)</label><input id="hSecret" type="password" autocomplete="off" placeholder="leer lassen = keine Signatur">
+      <label class="f">Webhook-URL</label><input id="hUrl" placeholder="https://hooks.zapier.com/hooks/catch/…">
+      <label class="f">Geheimer Schlüssel (optional, für die Signatur)</label><input id="hSecret" type="password" autocomplete="off" placeholder="leer lassen = keine Signatur">
       <details>
         <summary>So richtest du das in Zapier ein</summary>
         <ol class="muted">
@@ -111,7 +88,7 @@
       </details>
     </div>
     <div id="boxHubspot" style="display:none">
-      <label>HubSpot Private-App-Token</label><input id="hToken" type="password" autocomplete="off" placeholder="pat-eu1-…">
+      <label class="f">HubSpot Private-App-Token</label><input id="hToken" type="password" autocomplete="off" placeholder="pat-eu1-…">
       <details>
         <summary>So bekommst du das Token</summary>
         <ol class="muted">
@@ -122,8 +99,8 @@
         <p class="muted">Der Bot legt den Kontakt per E-Mail-Adresse an oder aktualisiert ihn (Vorname, Nachname, Firma, Position) und hängt eine Notiz mit dem Ereignis an. Kontakte ohne E-Mail-Adresse werden übersprungen.</p>
       </details>
     </div>
-    <label>Ereignisse</label>
-    <div id="hEvents" class="grid" style="grid-template-columns:repeat(auto-fit, minmax(230px,1fr)); gap:0 12px"></div>
+    <label class="f">Ereignisse</label>
+    <div id="hEvents" class="grid g-auto"></div>
     <label class="check" style="margin-top:12px"><input type="checkbox" id="hActive" checked> Webhook aktiv</label>
     <div class="row" style="margin-top:12px">
       <button class="btn" id="btnSave">Speichern</button>
@@ -134,25 +111,16 @@
 
   <!-- Zustellungen -->
   <div class="card">
-    <div class="row" style="justify-content:space-between">
-      <h2>Letzte Zustellungen</h2>
-      <button class="btn sec small" id="btnRun">Jetzt prüfen</button>
-    </div>
-    <div class="tablewrap"><table id="deliveries"></table></div>
+    <div class="card-head"><h2>Letzte Zustellungen</h2><span class="spacer"></span><button class="btn sec sm" id="btnRun">Jetzt prüfen</button></div>
+    <div class="table-wrap"><table id="deliveries"></table></div>
   </div>
-</main>
 
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
-async function api(path, opts = {}) {
-  const res = await fetch("/api/integrations" + path, { headers: { "Content-Type": "application/json" }, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
-  return data;
-}
+const esc = OB.esc;
+const api = (path, opts = {}) => OB.api("/api/integrations" + path, opts);
 const send = (method, p, body) => api(p, { method, body: JSON.stringify(body ?? {}) });
-const time = (s) => s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
+const time = (s) => (s ? OB.fmtDate(s) : "");
 
 let meta = { events: [], campaigns: [] };
 let hooks = [];
@@ -185,13 +153,13 @@ function renderHooks() {
     <tr>
       <td>${esc(h.name)}</td>
       <td>${h.kind === "hubspot" ? "HubSpot" : `<span class="muted">${esc(h.url)}</span>`}</td>
-      <td>${h.events.map((e) => `<span class="pill">${esc(label(e))}</span>`).join(" ")}</td>
+      <td>${h.events.map((e) => `<span class="badge">${esc(label(e))}</span>`).join(" ")}</td>
       <td>${h.active ? "aktiv" : "<span class='muted'>aus</span>"}</td>
       <td class="row">
-        <button class="btn sec small" onclick="testHook(${h.id}, this)">Testen</button>
-        <button class="btn sec small" onclick="editHook(${h.id})">Bearbeiten</button>
-        <button class="btn sec small" onclick="toggleHook(${h.id})">${h.active ? "Ausschalten" : "Einschalten"}</button>
-        <button class="btn danger small" onclick="delHook(${h.id})">Löschen</button>
+        <button class="btn sec sm" onclick="testHook(${h.id}, this)">Testen</button>
+        <button class="btn sec sm" onclick="editHook(${h.id})">Bearbeiten</button>
+        <button class="btn sec sm" onclick="toggleHook(${h.id})">${h.active ? "Ausschalten" : "Einschalten"}</button>
+        <button class="btn danger sm" onclick="delHook(${h.id})">Löschen</button>
       </td>
     </tr>`).join("");
 }
@@ -242,12 +210,15 @@ $("#btnSave").onclick = async () => {
 window.testHook = async (id, btn) => {
   const old = btn.textContent; btn.textContent = "…";
   try { await send("POST", `/webhooks/${id}/test`); btn.textContent = "✓ ok"; }
-  catch (e) { btn.textContent = "Fehler"; alertMsg(e.message); }
+  catch (e) { btn.textContent = "Fehler"; alertMsg("Test: " + e.message); }
   setTimeout(() => (btn.textContent = old), 3000);
 };
-function alertMsg(text) { $("#formMsg").className = "msg err"; $("#formMsg").textContent = "Test: " + text; }
-window.toggleHook = async (id) => { const h = hooks.find((x) => x.id === id); await send("PUT", "/webhooks/" + id, { active: !h.active }); loadHooks(); };
-window.delHook = async (id) => { if (confirm("Webhook löschen?")) { await api("/webhooks/" + id, { method: "DELETE" }); loadHooks(); loadDeliveries(); } };
+function alertMsg(text) { OB.toast(text, "err"); }
+window.toggleHook = OB.guard(async (id) => { const h = hooks.find((x) => x.id === id); await send("PUT", "/webhooks/" + id, { active: !h.active }); loadHooks(); loadDeliveries(); });
+window.delHook = OB.guard(async (id) => {
+  if (!(await OB.confirm("Webhook löschen?", "Wartende Zustellungen dieses Webhooks werden mit gelöscht.", { ok: "Löschen", danger: true }))) return;
+  await api("/webhooks/" + id, { method: "DELETE" }); OB.toast("Webhook gelöscht"); loadHooks(); loadDeliveries();
+});
 
 // ---- Zustellungen ----
 async function loadDeliveries() {
@@ -256,9 +227,9 @@ async function loadDeliveries() {
   $("#deliveries").innerHTML = rows.length ? `<tr><th>Zeit</th><th>Webhook</th><th>Ereignis</th><th>Kontakt</th><th>Status</th><th>Hinweis</th><th></th></tr>` + rows.map((d) => `
     <tr>
       <td>${time(d.sent_at || d.created_at)}</td><td>${esc(d.webhook ?? "gelöscht")}</td><td>${esc(label(d.event))}</td><td>${esc(d.contact)}</td>
-      <td><span class="pill ${d.status}">${statusLabel[d.status] ?? d.status}</span>${d.attempts > 1 ? ` <span class="muted">${d.attempts} Versuche</span>` : ""}</td>
+      <td><span class="badge ${({ sent: "ok", failed: "err", pending: "warn" })[d.status] ?? ""}">${statusLabel[d.status] ?? d.status}</span>${d.attempts > 1 ? ` <span class="muted">${d.attempts} Versuche</span>` : ""}</td>
       <td class="muted">${esc(d.last_error)}${d.status === "pending" && d.attempts ? ` · nächster Versuch ${time(d.next_attempt_at)}` : ""}</td>
-      <td>${d.status === "failed" || d.status === "pending" ? `<button class="btn sec small" onclick="retry(${d.id})">Erneut</button>` : ""}</td>
+      <td>${d.status === "failed" || d.status === "pending" ? `<button class="btn sec sm" onclick="retry(${d.id})">Erneut</button>` : ""}</td>
     </tr>`).join("") : `<tr><td class="muted">Noch nichts zugestellt.</td></tr>`;
 }
 window.retry = async (id) => {
@@ -266,7 +237,8 @@ window.retry = async (id) => {
   catch (e) { alertMsg(e.message); }
   loadDeliveries();
 };
-$("#btnRun").onclick = async () => { await send("POST", "/run"); loadDeliveries(); };
+const runNow = OB.guard(async () => { const r = await send("POST", "/run"); OB.toast(`${r.events} neue Ereignisse, ${r.delivered} zugestellt`); loadDeliveries(); });
+$("#btnRun").onclick = runNow;
 
 (async () => {
   meta = await api("/meta");
