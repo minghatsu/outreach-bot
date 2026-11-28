@@ -61,6 +61,11 @@
   async function api(path, opts = {}) {
     const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers ?? {}), "X-Outreach": "1" } });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.login) {
+      // Fernzugriff: Sitzung abgelaufen, zur Anmeldung und danach zurück
+      location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
+      throw new Error("Bitte anmelden");
+    }
     if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
     return data;
   }
@@ -166,8 +171,7 @@
       refreshStatus();
     });
     const replied = (lastStatus.enrollments ?? []).find((e) => e.state === "replied")?.n ?? 0;
-    const inbox = document.querySelector('.ob-nav a[data-id="inbox"]');
-    if (inbox) {
+    for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"]')) {
       inbox.querySelector(".count")?.remove();
       if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied}</span>`);
     }
@@ -192,6 +196,53 @@
     return ok;
   }
 
+  // ---------- Installierbare App (PWA) ----------
+  function addHead(tag, attrs) {
+    const sel = `${tag}${Object.entries(attrs).filter(([k]) => k === "rel" || k === "name").map(([k, v]) => `[${k}="${v}"]`).join("")}`;
+    if (document.head.querySelector(sel)) return;
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.head.append(el);
+  }
+  function setupPwa() {
+    addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
+    addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
+    addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
+    addHead("meta", { name: "theme-color", content: "#0f766e" });
+    addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
+    addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
+    addHead("meta", { name: "apple-mobile-web-app-title", content: "Outreach" });
+    addHead("meta", { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" });
+    // Bildschirmränder (Notch, Home-Balken) per CSS berücksichtigen
+    const vp = document.head.querySelector('meta[name="viewport"]');
+    if (vp && !vp.content.includes("viewport-fit")) vp.content += ", viewport-fit=cover";
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("Service Worker:", e));
+    }
+  }
+  setupPwa();
+
+  // Am Handy startet die eigene Handy-Ansicht (public/m/). "Desktop-Ansicht" dort schaltet das ab.
+  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/", campaigns: "/m/#kampagnen" };
+  function toMobile() {
+    let desktop = false;
+    try { desktop = localStorage.getItem("ob-desktop") === "1"; } catch {}
+    const phone = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+    const target = MOBILE_TARGET[document.body?.dataset.page ?? ""];
+    if (phone && !desktop && target) { location.replace(target); return true; }
+    return false;
+  }
+
+  async function setupRemote(app) {
+    let s = null;
+    try { s = await (await fetch("/api/auth/status")).json(); } catch { return; }
+    if (!s?.remote) return;
+    const btn = document.createElement("button");
+    btn.className = "ob-theme"; btn.type = "button"; btn.textContent = "Abmelden";
+    btn.onclick = guard(async () => { await post("/api/auth/logout"); location.href = "/login.html"; });
+    app.querySelector(".ob-side-foot").append(btn);
+  }
+
   function applyTheme() {
     let t = null;
     try { t = localStorage.getItem("ob-theme"); } catch {}
@@ -200,7 +251,8 @@
   applyTheme();
 
   function build() {
-    if (document.querySelector(".ob-app")) return;
+    // data-shell="off": Seite baut ihre eigene Oberfläche (Handy-Ansicht) und nutzt nur die Hilfsfunktionen
+    if (document.querySelector(".ob-app") || document.body.dataset.shell === "off" || toMobile()) return;
     const page = document.body.dataset.page ?? "";
     const app = document.createElement("div");
     app.className = "ob-app";
@@ -257,6 +309,7 @@
       });
     }
 
+    setupRemote(app);
     refreshStatus();
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }

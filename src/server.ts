@@ -1,6 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import { localOnly } from "./security.ts";
+import { authRouter, remoteHosts, remotePort } from "./remote.ts";
+import { mobileRouter } from "./mobile/routes.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
@@ -8,16 +10,23 @@ import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./lim
 import { isPaused, pause, resume, startLoop } from "./engine.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
+import { emailRouter } from "./email/routes.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
+import { aiRouter } from "./ai/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
 app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
+// Login für den Zugriff vom Handy (docs/HANDY.md)
+app.use("/api/auth", authRouter);
+// Daten für die Handy-Oberfläche (public/m/)
+app.use("/api/m", mobileRouter);
 app.use(express.static(path.resolve("public")));
+app.use(emailRouter);
 app.use(finderRouter);
 
 const wrap =
@@ -32,6 +41,7 @@ const wrap =
   };
 
 app.use("/api/integrations", integrationsRouter());
+app.use("/api/ai", aiRouter);
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {
@@ -172,3 +182,11 @@ app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   void startLoop();
 });
+// Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
+if (remoteHosts().length) {
+  const rport = remotePort();
+  if (rport === port) throw new Error("REMOTE_PORT muss sich von PORT unterscheiden");
+  app.listen(rport, "127.0.0.1", () => {
+    console.log(`Zugriff vom Handy: https://${remoteHosts()[0]} (Tunnel auf Port ${rport})`);
+  });
+}
