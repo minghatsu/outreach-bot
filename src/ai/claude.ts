@@ -11,11 +11,20 @@ export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY fehlt in der Datei .env");
+    throw new AiFatalError("ANTHROPIC_API_KEY fehlt in der Datei .env");
   }
   client ??= new Anthropic();
   return client;
 }
+
+/** Fehler, bei dem weitere Anfragen sinnlos sind (Schlüssel, Modell, Zugriff). */
+export class AiFatalError extends Error {}
+/** Die API meldet zu viele Anfragen; später erneut versuchen. */
+export class AiRateLimitError extends Error {}
+
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+type Effort = (typeof EFFORTS)[number];
+const EFFORT: Effort = EFFORTS.includes(process.env.AI_EFFORT as Effort) ? (process.env.AI_EFFORT as Effort) : "medium";
 
 export function isConfigured(): boolean {
   return !!process.env.ANTHROPIC_API_KEY;
@@ -25,7 +34,7 @@ export function isConfigured(): boolean {
 export async function generateVariants(
   kind: AiKind, contact: Contact, context: string, profile: AiProfile, n = profile.variants,
 ): Promise<Variant[]> {
-  const count = Math.min(Math.max(1, Math.round(n)), 5);
+  const count = Math.min(Math.max(1, Math.round(Number(n) || profile.variants || 3)), 5);
   try {
     const response = await getClient().beta.messages.create({
       model: AI_MODEL,
@@ -34,7 +43,7 @@ export async function generateVariants(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: {
-        effort: (process.env.AI_EFFORT as "low" | "medium" | "high" | undefined) || "medium",
+        effort: EFFORT,
         format: { type: "json_schema", schema: OUTPUT_SCHEMA as unknown as Record<string, unknown> },
       },
       system: buildSystemPrompt(profile),
@@ -49,12 +58,12 @@ export async function generateVariants(
     const text = response.content
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("");
-    return parseVariants(text);
+    return parseVariants(text).slice(0, count);
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error("API-Schlüssel ungültig (ANTHROPIC_API_KEY prüfen)");
-    if (e instanceof Anthropic.PermissionDeniedError) throw new Error("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
-    if (e instanceof Anthropic.NotFoundError) throw new Error(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
-    if (e instanceof Anthropic.RateLimitError) throw new Error("Zu viele Anfragen an die KI. Bitte kurz warten.");
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (ANTHROPIC_API_KEY prüfen)");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
+    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");
     if (e instanceof Anthropic.APIConnectionError) throw new Error("Keine Verbindung zur Claude-API");
     if (e instanceof Anthropic.APIError) throw new Error(`Claude-API Fehler ${e.status}: ${e.message}`);
     throw e;

@@ -17,6 +17,13 @@ test("KI-Prompt enthält Kontakt, Limit und Profil", () => {
   assert.match(s, /per Sie/);
 });
 
+test("Profil wird beim Speichern bereinigt", () => {
+  const p = store.saveProfile({ examples: null, inviteMaxChars: 999, variants: "x" } as never);
+  assert.equal(p.examples, "");
+  assert.equal(p.inviteMaxChars, 300);
+  assert.equal(p.variants, 3);
+});
+
 test("KI-Antwort wird geprüft und bereinigt", () => {
   const v = parseVariants('{"variants":[{"subject":"","text":"  Hallo Anna "},{"subject":"x","text":""}]}');
   assert.deepEqual(v, [{ subject: "", text: "Hallo Anna" }]);
@@ -25,10 +32,10 @@ test("KI-Antwort wird geprüft und bereinigt", () => {
 
 test("Pro Kontakt und Art ist genau ein Vorschlag ausgewählt", () => {
   const id = Number(db.prepare("INSERT INTO contacts (first_name, email) VALUES ('Test', ?)").run(`t${Date.now()}@x.de`).lastInsertRowid);
-  const list = store.addSuggestions(id, "invite", [{ subject: "", text: "A" }, { subject: "", text: "B" }]);
-  store.chooseSuggestion(list[0].id);
-  store.chooseSuggestion(list[1].id);
-  assert.equal(store.getChosen(id, "invite")?.text, list[1].text);
+  const ids = store.addSuggestions(id, "invite", [{ subject: "", text: "A" }, { subject: "", text: "B" }]);
+  store.chooseSuggestion(ids[0]);
+  store.chooseSuggestion(ids[1]);
+  assert.equal(store.getChosen(id, "invite")?.text, "B");
   assert.equal(store.listSuggestions(id).filter((s) => s.chosen).length, 1);
   assert.equal(store.getChosen(id, "email"), null);
   assert.ok(!store.contactsWithout("invite").includes(id));

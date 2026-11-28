@@ -141,6 +141,7 @@ async function openContact(id) {
   current = id; renderContacts();
   const c = contacts.find((x) => x.id === id);
   const sugs = await api(`/api/ai/contacts/${id}/suggestions`);
+  if (id !== current) return; // inzwischen wurde ein anderer Kontakt gewählt
   $("detail").innerHTML = `
     <strong>${esc(c.first_name)} ${esc(c.last_name)}</strong> <span class="muted">${esc(c.position)}${c.company ? " · " + esc(c.company) : ""}</span>
     <label>Weitere Infos für die KI (z. B. Profiltext, letzter Beitrag, gemeinsame Kontakte)</label>
@@ -198,12 +199,12 @@ $("detail").addEventListener("click", async (e) => {
   const act = e.target.dataset.act; if (!act) return;
   const box = e.target.closest(".sug"); const id = box.dataset.sid;
   try {
-    if (act === "choose") await api(`/api/ai/suggestions/${id}/choose`, { method: "POST" });
     if (act === "del") await api(`/api/ai/suggestions/${id}`, { method: "DELETE" });
     if (act === "save" || act === "choose") {
       const subj = box.querySelector('[data-f="subject"]');
       await api(`/api/ai/suggestions/${id}`, { method: "PUT", body: { subject: subj ? subj.value : "", text: box.querySelector('[data-f="text"]').value } });
     }
+    if (act === "choose") await api(`/api/ai/suggestions/${id}/choose`, { method: "POST" });
     await loadContacts(); await openContact(current);
   } catch (err) { alert(err.message); }
 });

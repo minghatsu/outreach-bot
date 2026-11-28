@@ -1,6 +1,6 @@
 import express from "express";
 import type { AiKind } from "../types.ts";
-import { AI_MODEL, generateVariants, isConfigured } from "./claude.ts";
+import { AI_MODEL, AiFatalError, AiRateLimitError, generateVariants, isConfigured } from "./claude.ts";
 import { maxChars } from "./prompt.ts";
 import * as store from "./store.ts";
 
@@ -29,12 +29,8 @@ async function generateFor(contactId: number, kind: AiKind, n?: number, autoChoo
   // Zu lange Varianten verwerfen, damit nichts gesendet wird, was LinkedIn abschneidet
   const ok = variants.filter((v) => v.text.length <= limit);
   if (ok.length === 0) throw new Error(`Alle Vorschläge waren länger als ${limit} Zeichen. Bitte erneut versuchen.`);
-  const before = new Set(store.listSuggestions(contactId).map((s) => s.id));
-  const list = store.addSuggestions(contactId, kind, ok);
-  if (autoChoose && !store.getChosen(contactId, kind)) {
-    const fresh = list.find((s) => !before.has(s.id) && s.kind === kind);
-    if (fresh) store.chooseSuggestion(fresh.id);
-  }
+  const ids = store.addSuggestions(contactId, kind, ok);
+  if (autoChoose && !store.getChosen(contactId, kind)) store.chooseSuggestion(ids[0]);
   return { dropped: variants.length - ok.length, suggestions: store.listSuggestions(contactId) };
 }
 
@@ -48,17 +44,33 @@ aiRouter.post("/contacts/:id/context", wrap((req) => {
   store.setContext(Number(req.params.id), String(req.body?.notes ?? ""));
 }));
 aiRouter.get("/contacts/:id/suggestions", wrap((req) => store.listSuggestions(Number(req.params.id))));
-aiRouter.get("/contacts/:id/chosen/:kind", wrap((req) =>
-  store.getChosen(Number(req.params.id), kindOf(req.params.kind))));
+aiRouter.get("/contacts/:id/chosen/:kind", wrap((req, res) => {
+  // ausdrücklich null senden, wenn nichts ausgewählt ist
+  res.json({ chosen: store.getChosen(Number(req.params.id), kindOf(req.params.kind)) });
+}));
 
 // ---- Erzeugen ----
 aiRouter.post("/generate", wrap((req) =>
   generateFor(Number(req.body?.contactId), kindOf(req.body?.kind), req.body?.count)));
 
 // ---- Vorschläge bearbeiten ----
-aiRouter.post("/suggestions/:id/choose", wrap((req) => store.chooseSuggestion(Number(req.params.id))));
-aiRouter.put("/suggestions/:id", wrap((req) =>
-  store.updateSuggestion(Number(req.params.id), String(req.body?.subject ?? ""), String(req.body?.text ?? ""))));
+function checkLength(kind: AiKind, text: string) {
+  const limit = maxChars(kind, store.getProfile());
+  if (text.trim().length === 0) throw new Error("Text ist leer");
+  if (text.length > limit) throw new Error(`Text ist ${text.length} Zeichen lang, erlaubt sind ${limit}`);
+}
+
+aiRouter.post("/suggestions/:id/choose", wrap((req) => {
+  const s = store.getSuggestion(Number(req.params.id));
+  checkLength(s.kind, s.text);
+  store.chooseSuggestion(s.id);
+}));
+aiRouter.put("/suggestions/:id", wrap((req) => {
+  const s = store.getSuggestion(Number(req.params.id));
+  const text = String(req.body?.text ?? "");
+  if (s.chosen) checkLength(s.kind, text);
+  store.updateSuggestion(s.id, String(req.body?.subject ?? ""), text);
+}));
 aiRouter.delete("/suggestions/:id", wrap((req) => store.deleteSuggestion(Number(req.params.id))));
 
 // ---- Stapelverarbeitung (läuft im Hintergrund, eine Anfrage nach der anderen) ----
@@ -80,16 +92,28 @@ aiRouter.post("/batch", wrap((req) => {
   const autoChoose = req.body?.autoChoose !== false;
   Object.assign(job, { running: true, kind, total: ids.length, done: 0, failed: 0, errors: [], startedAt: new Date().toISOString(), stopRequested: false });
   void (async () => {
-    for (const id of ids) {
-      if (job.stopRequested) break;
-      try {
-        await generateFor(id, kind, undefined, autoChoose);
-        job.done++;
-      } catch (e) {
-        job.failed++;
-        job.errors.push(`Kontakt ${id}: ${(e as Error).message}`);
-        if (job.errors.length > 50) job.errors.shift();
-        if (/API-Schlüssel|Kein Zugriff|nicht gefunden.*Modell|ANTHROPIC_API_KEY/.test((e as Error).message)) break;
+    const fail = (id: number, e: unknown) => {
+      job.failed++;
+      job.errors.push(`Kontakt ${id}: ${(e as Error).message}`);
+      if (job.errors.length > 50) job.errors.shift();
+    };
+    outer: for (const id of ids) {
+      // Bei Ratenlimit bis zu dreimal mit wachsender Pause erneut versuchen, dann abbrechen
+      for (let attempt = 0; ; attempt++) {
+        if (job.stopRequested) break outer;
+        try {
+          await generateFor(id, kind, undefined, autoChoose);
+          job.done++;
+          break;
+        } catch (e) {
+          if (e instanceof AiRateLimitError && attempt < 3) {
+            await new Promise((r) => setTimeout(r, 30_000 * (attempt + 1)));
+            continue;
+          }
+          fail(id, e);
+          if (e instanceof AiFatalError || e instanceof AiRateLimitError) break outer;
+          break;
+        }
       }
     }
     job.running = false;

@@ -33,7 +33,19 @@ export function getProfile(): AiProfile {
 }
 
 export function saveProfile(p: Partial<AiProfile>): AiProfile {
-  const next = { ...getProfile(), ...p };
+  const cur = getProfile();
+  const str = (v: unknown, fb: string) => (typeof v === "string" ? v.slice(0, 5000) : fb);
+  const next: AiProfile = {
+    aboutMe: str(p.aboutMe, cur.aboutMe),
+    offer: str(p.offer, cur.offer),
+    goal: str(p.goal, cur.goal),
+    tone: str(p.tone, cur.tone),
+    address: p.address ?? cur.address,
+    language: str(p.language, cur.language) || "Deutsch",
+    inviteMaxChars: p.inviteMaxChars ?? cur.inviteMaxChars,
+    examples: str(p.examples, cur.examples),
+    variants: p.variants ?? cur.variants,
+  };
   next.address = next.address === "sie" ? "sie" : "du";
   next.inviteMaxChars = Math.min(300, Math.max(50, Number(next.inviteMaxChars) || 300));
   next.variants = Math.min(5, Math.max(1, Number(next.variants) || 3));
@@ -60,10 +72,16 @@ export function setContext(contactId: number, notes: string): void {
   ).run(contactId, notes.slice(0, 5000));
 }
 
-export function addSuggestions(contactId: number, kind: AiKind, variants: Variant[]): AiSuggestion[] {
+/** Speichert Vorschläge und gibt ihre neuen IDs in der Reihenfolge der KI zurück. */
+export function addSuggestions(contactId: number, kind: AiKind, variants: Variant[]): number[] {
   const ins = db.prepare("INSERT INTO ai_suggestions (contact_id, kind, subject, text) VALUES (?, ?, ?, ?)");
-  for (const v of variants) ins.run(contactId, kind, v.subject, v.text);
-  return listSuggestions(contactId);
+  return variants.map((v) => Number(ins.run(contactId, kind, v.subject, v.text).lastInsertRowid));
+}
+
+export function getSuggestion(id: number): AiSuggestion {
+  const s = db.prepare("SELECT * FROM ai_suggestions WHERE id = ?").get(id) as AiSuggestion | undefined;
+  if (!s) throw new Error("Vorschlag nicht gefunden");
+  return s;
 }
 
 export function listSuggestions(contactId: number): AiSuggestion[] {
@@ -74,9 +92,7 @@ export function listSuggestions(contactId: number): AiSuggestion[] {
 
 /** Wählt einen Vorschlag aus; pro Kontakt und Art ist höchstens einer ausgewählt. */
 export function chooseSuggestion(id: number): void {
-  const s = db.prepare("SELECT contact_id, kind FROM ai_suggestions WHERE id = ?").get(id) as
-    | { contact_id: number; kind: string } | undefined;
-  if (!s) throw new Error("Vorschlag nicht gefunden");
+  const s = getSuggestion(id);
   db.prepare("UPDATE ai_suggestions SET chosen = 0 WHERE contact_id = ? AND kind = ?").run(s.contact_id, s.kind);
   db.prepare("UPDATE ai_suggestions SET chosen = 1 WHERE id = ?").run(id);
 }
@@ -108,7 +124,7 @@ export function contactOverview(): unknown[] {
             (SELECT COUNT(*) FROM ai_suggestions s WHERE s.contact_id = c.id) AS suggestions,
             (SELECT GROUP_CONCAT(kind) FROM ai_suggestions s WHERE s.contact_id = c.id AND s.chosen = 1) AS chosen_kinds
      FROM contacts c LEFT JOIN ai_contact_context x ON x.contact_id = c.id
-     ORDER BY c.id DESC LIMIT 2000`,
+     ORDER BY c.id DESC`,
   ).all();
 }
 
