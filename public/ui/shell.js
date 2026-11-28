@@ -90,6 +90,8 @@
   /** Nur echte LinkedIn-Adressen als Link verwenden (kein javascript: o. Ä. aus CSV-Daten). */
   const isLinkedIn = (u) => /^https:\/\/([a-z]+\.)?linkedin\.com\//i.test(u ?? "");
   const parseSteps = (json) => { try { const s = JSON.parse(json); return Array.isArray(s) ? s : []; } catch { return []; } };
+  /** Zahl im deutschen Format, z. B. 16,7 */
+  const num = (n, digits = 0) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits });
   const initials = (a, b) => ((a?.[0] ?? "") + (b?.[0] ?? "")).toUpperCase() || "?";
   const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
     <div class="who"><b>${esc(`${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
@@ -214,7 +216,7 @@
         <nav class="ob-nav">${nav}</nav>
         <div class="ob-side-foot">
           <div class="ob-runner"><span class="dot"></span>Lade Status …</div>
-          <button class="ob-theme" type="button">Hell/Dunkel wechseln</button>
+          <button class="ob-theme" type="button"></button>
         </div>
       </aside>
       <main class="ob-main"></main>`;
@@ -233,11 +235,18 @@
       if (document.body.classList.contains("ob-open") && !e.target.closest(".ob-side, .ob-burger")) document.body.classList.remove("ob-open");
     });
 
-    app.querySelector(".ob-theme").onclick = () => {
-      const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
-      try { localStorage.setItem("ob-theme", dark ? "light" : "dark"); } catch {}
-      applyTheme();
+    const themeBtn = app.querySelector(".ob-theme");
+    const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    const drawTheme = () => {
+      themeBtn.innerHTML = isDark()
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Helles Design'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>Dunkles Design';
     };
+    themeBtn.onclick = () => {
+      try { localStorage.setItem("ob-theme", isDark() ? "light" : "dark"); } catch {}
+      applyTheme(); drawTheme();
+    };
+    drawTheme();
 
     for (const n of NAV.filter((x) => x.module && x.id !== page)) {
       moduleExists(n.href).then((ok) => {
@@ -253,7 +262,7 @@
   }
 
   window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
-    isLinkedIn, parseSteps, refreshStatus, get status() { return lastStatus; } };
+    isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
