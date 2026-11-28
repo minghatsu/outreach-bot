@@ -112,6 +112,25 @@ export function smtpErrorResult(e: unknown, to: string): StepResult {
   return { kind: "fail", detail: msg };
 }
 
+/** Aufeinanderfolgende vorübergehende Fehler pro Postfach (Netzwerk, 4xx). */
+const failures = new Map<string, number>();
+
+/**
+ * Begrenzt "später erneut versuchen": Nach EMAIL_MAX_TEMP_FAILURES (Standard 3) vorübergehenden Fehlern
+ * in Folge pausiert der Planer, statt z. B. bei falscher SMTP-Einstellung endlos stündlich neu zu versuchen.
+ */
+export function withFailureLimit(account: string, r: StepResult): StepResult {
+  if (r.kind !== "retry_later") return r;
+  const n = (failures.get(account) ?? 0) + 1;
+  failures.set(account, n);
+  const max = Math.max(1, Number(process.env.EMAIL_MAX_TEMP_FAILURES ?? 3) || 3);
+  if (n >= max) {
+    failures.delete(account);
+    return { kind: "pause", detail: `${n} Versandfehler in Folge bei ${account}, bitte SMTP-Einstellungen und Internetverbindung prüfen. Letzter Fehler: ${r.detail ?? ""}` };
+  }
+  return { ...r, detail: `${r.detail ?? ""} (Versuch ${n} von ${max})` };
+}
+
 export interface SendPlan {
   account: MailAccount;
   subject: string;
@@ -170,8 +189,9 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
       headers: { "List-Unsubscribe": `<${plan.mailto}>` },
     });
   } catch (e) {
-    return smtpErrorResult(e, to);
+    return withFailureLimit(plan.account.user, smtpErrorResult(e, to));
   }
+  failures.delete(plan.account.user);
   store.recordSent({
     account: plan.account.user,
     to,

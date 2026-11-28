@@ -7,7 +7,8 @@ import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
-import { isPaused, pause, resume, startLoop } from "./engine.ts";
+import { isPaused, pause, resume, startLoop, stopLoop } from "./engine.ts";
+import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { emailRouter } from "./email/routes.ts";
@@ -176,6 +177,35 @@ app.post("/api/email/test", wrap(async () => {
   await mail.verifySmtp();
   return { ok: true };
 }));
+
+// ---- Sauberes Beenden (Windows-Programm "Beenden", Strg+C, Update) ----
+let stopping = false;
+async function shutdown(why: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`Outreach-Bot wird beendet (${why})`);
+  // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
+  await stopLoop(60_000);
+  // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
+  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown("Strg+C"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+// Nur für das Windows-Programm: es setzt OB_SHUTDOWN_TOKEN beim Start und schickt ihn hier mit.
+// Nie über den Handy-Zugang erreichbar.
+const shutdownToken = process.env.OB_SHUTDOWN_TOKEN ?? "";
+app.post("/api/app/shutdown", (req, res) => {
+  const given = Buffer.from(String(req.body?.token ?? ""));
+  const want = Buffer.from(shutdownToken);
+  if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
+    return res.status(404).json({ error: "Nicht gefunden" });
+  }
+  // Erst die Antwort fertig senden, dann beenden
+  res.on("finish", () => void shutdown("Programm beendet"));
+  res.json({ ok: true });
+});
 
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {

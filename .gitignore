@@ -4,3 +4,6 @@ data/
 *.log
 .test-data/
 .test-data*/
+dist/
+build/
+out/

@@ -1,10 +1,10 @@
-process.env.DATA_DIR = ".test-data/finder"; // eigene DB, damit parallele Testdateien sich nicht sperren
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "./db.ts";
 import express from "express";
 import { hunter, dropcontact, domainFromCompany, ProviderStopError, providerFromEnv } from "./finder/providers.ts";
 import { finderRouter } from "./finder/routes.ts";
+import { localOnly } from "./security.ts";
 import { findEmail, findAndStore, setProvider, startBulk, bulkStatus, cancelBulk, contactsMissingEmail, parseMinScore } from "./finder/finder.ts";
 import type { Contact } from "./types.ts";
 
@@ -138,10 +138,11 @@ test("Massen-Suche lässt sich mitten in einer Abfrage abbrechen", async () => {
 
 test("Fremde Webseiten können keine Suche starten", async () => {
   const app = express();
+  app.use(localOnly);
   app.use(express.json());
   app.use(finderRouter);
   const server = app.listen(0);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const base = `http://localhost:${(server.address() as { port: number }).port}`;
   try {
     // so sähe ein "no-cors"-Aufruf einer fremden Seite aus
     const r1 = await fetch(`${base}/api/finder/bulk`, { method: "POST", headers: { "Content-Type": "text/plain", Origin: "https://boese.example" }, body: "{}" });
