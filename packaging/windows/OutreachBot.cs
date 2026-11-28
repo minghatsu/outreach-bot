@@ -387,6 +387,7 @@ static class Program
     const string ReleaseApi = "https://api.github.com/repos/minghatsu/outreach-bot/releases/latest";
     static System.Windows.Forms.Timer updateTimer;
     static volatile bool updating;
+    static volatile bool installerStarted;
 
     static void StartUpdater()
     {
@@ -402,7 +403,11 @@ static class Program
 
     static void CheckForUpdateAsync(bool manual)
     {
-        if (updating || quitting) return;
+        if (updating || quitting)
+        {
+            if (manual) Balloon("Update läuft bereits.", ToolTipIcon.Info);
+            return;
+        }
         if (!manual && !AutoUpdateEnabled()) return;
         updating = true;
         Thread t = new Thread(delegate ()
@@ -413,7 +418,8 @@ static class Program
                 WriteLog("Update-Prüfung fehlgeschlagen: " + e.Message);
                 if (manual) Balloon("Update-Prüfung fehlgeschlagen: " + e.Message, ToolTipIcon.Warning);
             }
-            finally { updating = false; }
+            // Läuft der Installer schon, bleibt "updating" gesetzt, bis er uns beendet
+            finally { if (!installerStarted) updating = false; }
         });
         t.IsBackground = true;
         t.Start();
@@ -444,7 +450,7 @@ static class Program
 
         string dir = Path.Combine(homeDir, "updates");
         Directory.CreateDirectory(dir);
-        foreach (string old in Directory.GetFiles(dir, "*.exe")) { try { File.Delete(old); } catch { } }
+        foreach (string old in Directory.GetFiles(dir)) { try { File.Delete(old); } catch { } }
         string file = Path.Combine(dir, "OutreachBot-Setup-" + latest + ".exe");
         WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
         HttpDownload(exeUrl, file);
@@ -468,6 +474,7 @@ static class Program
         ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
         psi.UseShellExecute = false;
         using (Process.Start(psi)) { }
+        installerStarted = true;
         // Der Installer ruft "OutreachBot.exe --quit" auf; das beendet uns sauber.
     }
 
@@ -509,10 +516,13 @@ static class Program
             foreach (string raw in File.ReadAllLines(envPath))
             {
                 string line = raw.Trim();
-                if (!line.StartsWith("AUTO_UPDATE")) continue;
+                if (line.StartsWith("export ")) line = line.Substring(7).Trim();
                 int eq = line.IndexOf('=');
                 if (eq < 0 || line.Substring(0, eq).Trim() != "AUTO_UPDATE") continue;
-                string v = line.Substring(eq + 1).Trim().Trim('"', '\'').ToLowerInvariant();
+                string v = line.Substring(eq + 1);
+                int hash = v.IndexOf('#');
+                if (hash >= 0) v = v.Substring(0, hash);
+                v = v.Trim().Trim('"', '\'').ToLowerInvariant();
                 if (v == "false" || v == "0" || v == "nein" || v == "no") return false;
             }
         }

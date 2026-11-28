@@ -82,7 +82,7 @@ LinkedIn- oder E-Mail-Aktion wird vorher noch fertig. Danach startet der Bot von
 dauert etwa eine Minute. Deine Daten bleiben erhalten.
 
 - Sofort prüfen: Rechtsklick auf das Symbol neben der Uhr, *Nach Updates suchen*.
-- Abschalten: in der `.env` die Zeile `AUTO_UPDATE=false` eintragen und *Neu starten* wählen.
+- Abschalten: in der `.env` die Zeile `AUTO_UPDATE=false` eintragen. Das gilt ab der nächsten Prüfung, ein Neustart ist nicht nötig.
 - Von Version 0.2.0 auf 0.3.0 musst du noch einmal von Hand aktualisieren: neue Version wie oben
   herunterladen und einfach drüber installieren.
 
