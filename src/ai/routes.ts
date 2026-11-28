@@ -41,7 +41,8 @@ aiRouter.post("/settings", wrap((req) => store.saveProfile(req.body ?? {})));
 // ---- Kontakte ----
 aiRouter.get("/contacts", wrap(() => store.contactOverview()));
 aiRouter.post("/contacts/:id/context", wrap((req) => {
-  store.setContext(Number(req.params.id), String(req.body?.notes ?? ""));
+  if (typeof req.body?.notes !== "string") throw new Error("notes fehlt");
+  store.setContext(Number(req.params.id), req.body.notes);
 }));
 aiRouter.get("/contacts/:id/suggestions", wrap((req) => store.listSuggestions(Number(req.params.id))));
 aiRouter.get("/contacts/:id/chosen/:kind", wrap((req, res) => {
