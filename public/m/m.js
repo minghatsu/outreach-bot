@@ -8,6 +8,17 @@
   const { api, post, esc, rel, icon, initials, isLinkedIn, num } = OB;
   const $ = (s) => document.querySelector(s);
   const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
+  // Ergänzende Linien-Icons im Stil von shell.js (24er-Raster, gleicher Strich)
+  const MICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    chevron: '<path d="M6 9l6 6 6-6"/>',
+    logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  };
+  const micon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${MICONS[n]}</svg>`;
+  // Neu seit dem letzten Öffnen: Punkt an der Zeile
+  let lastSeen = 0;
+  try { lastSeen = Number(localStorage.getItem("ob-m-seen") || 0); } catch {}
   const plural = (n, [one, many]) => `${num(n)} ${n === 1 ? one : many}`;
 
   // Wer die Handy-Ansicht öffnet, will sie: Desktop-Wunsch zurücksetzen
@@ -54,9 +65,10 @@
 
   function replyRow(r) {
     const sub = [r.position, r.company].filter(Boolean).join(" bei ") || r.email || "";
-    return `<li class="m-row ${r.handled_at ? "" : "m-new"}" data-id="${r.id}">
-      <div class="m-acts" aria-hidden="true"><span class="go">${icon("msg", "m-ico")}Antworten</span><span class="ok">Erledigt${icon("check", "m-ico")}</span></div>
-      <button class="m-main" type="button" aria-label="${esc(`${r.first_name} ${r.last_name}`)}, ${esc(r.campaign)}, ${esc(rel(r.at))}">
+    const fresh = !r.handled_at && OB.toDate(r.at)?.getTime() > lastSeen;
+    return `<li class="m-row ${fresh ? "m-new" : ""}" data-id="${r.id}">
+      <div class="m-acts" aria-hidden="true"><span class="go">${icon("msg", "m-ico")}</span><span class="ok">${icon("check", "m-ico")}</span></div>
+      <button class="m-main" type="button" aria-label="${esc(`${r.first_name} ${r.last_name}`)}, ${esc(r.campaign)}, ${esc(rel(r.at))}${fresh ? ", neu" : ""}">
         <span class="avatar">${esc(initials(r.first_name, r.last_name))}</span>
         <span class="m-txt">
           <span class="m-line1"><b>${esc(`${r.first_name} ${r.last_name}`.trim() || r.email || "Ohne Namen")}</b><span class="m-time">${esc(rel(r.at))}</span></span>
@@ -74,8 +86,6 @@
     $("#doneBox").hidden = !d.length;
     $("#doneLabel").textContent = `Erledigt (${num(d.length)})`;
     $("#repliesDone").innerHTML = d.map(replyRow).join("");
-    $("#count").hidden = !o.length || view !== "replies";
-    $("#count").textContent = `${num(o.length)} offen`;
     $("#tabReplies").innerHTML = `Antworten${o.length ? `<span class="n">${num(o.length)}</span>` : ""}`;
     document.querySelectorAll(".m-row").forEach(bindRow);
   }
@@ -86,6 +96,7 @@
       const total = k.enrolled || 0;
       const pct = (n) => (total ? (100 * (n || 0)) / total : 0);
       const parts = [
+        k.active ? "" : "Gestoppt",
         k.running ? `${num(k.running)} ${k.active ? "laufen" : "warten"}` : "",
         k.replied ? plural(k.replied, ["Antwort", "Antworten"]) : "",
         k.done ? `${num(k.done)} fertig` : "",
@@ -94,8 +105,8 @@
       return `<li class="m-camp ${k.active ? "" : "off"}">
         <span class="m-txt">
           <b>${esc(k.name)}</b>
-          <span class="m-meta">${total ? esc(parts.join(" · ") || `${num(total)} Kontakte`) : "Noch keine Kontakte"}${k.active ? "" : " · gestoppt"}</span>
-          ${total ? `<span class="m-bar" aria-hidden="true"><i class="b-run" style="width:${pct(k.running)}%"></i><i class="b-rep" style="width:${pct(k.replied)}%"></i><i class="b-done" style="width:${pct(k.done)}%"></i><i class="b-fail" style="width:${pct(k.failed)}%"></i></span>` : ""}
+          <span class="m-meta">${total ? esc(parts.join(" · ") || `${num(total)} Kontakte`) : `${k.active ? "" : "Gestoppt · "}Noch keine Kontakte`}</span>
+          ${total ? `<span class="m-bar" aria-hidden="true"><i class="b-prog" style="width:${pct((k.replied || 0) + (k.done || 0))}%"></i><i class="b-fail" style="width:${pct(k.failed)}%"></i></span>` : ""}
         </span>
         <button class="m-switch" type="button" role="switch" aria-checked="${k.active ? "true" : "false"}" aria-label="${esc(k.name)} ${k.active ? "läuft" : "gestoppt"}" data-camp="${k.id}"></button>
       </li>`;
@@ -138,7 +149,7 @@
 
   function renderPlanner() {
     const s = plannerState();
-    $("#plSub").textContent = `${s.title}. ${s.sub}`;
+    $("#plSub").textContent = data.pause.paused ? `${s.title}: ${s.sub}` : `${s.title}.`;
     $("#quota").innerHTML = Object.entries(ACT).map(([t, names]) => {
       const u = data.usage[t];
       const p = u.quota ? Math.min(100, (100 * u.today) / u.quota) : 0;
@@ -223,11 +234,12 @@
       const now = Math.abs(dx) >= THRESHOLD;
       if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
     });
-    const end = () => {
+    const end = (e) => {
       if (mode !== "drag") { mode = null; return; }
       mode = null; swiped = true; li.classList.remove("dragging", "armed");
       main.style.transform = "";
-      if (Math.abs(dx) >= THRESHOLD) {
+      // abgebrochene Gesten (z. B. Anruf, System-Wischgeste) lösen nichts aus
+      if (e.type === "pointerup" && Math.abs(dx) >= THRESHOLD) {
         if (dx > 0) answer(r); else markDone(r, true);
       }
     };
@@ -245,7 +257,7 @@
     $("#scrim").hidden = false; sh.hidden = false;
     requestAnimationFrame(() => { $("#scrim").classList.add("on"); sh.classList.add("on"); });
     openSheet = sh;
-    sh.querySelector("button, a, [tabindex]")?.focus({ preventScroll: true });
+    sh.querySelector("[data-close]")?.focus({ preventScroll: true });
     document.body.style.overflow = "hidden";
   }
   function hideSheet(instant = false) {
@@ -259,6 +271,7 @@
     lastFocus?.focus?.({ preventScroll: true });
   }
   $("#scrim").onclick = () => hideSheet();
+  document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => hideSheet());
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideSheet(); });
   // Blatt nach unten ziehen zum Schließen
   document.querySelectorAll(".m-sheet").forEach((sh) => {
@@ -303,9 +316,9 @@
     const items = [
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
-      `<a href="/" data-desktop>${icon("home")}Zur PC-Ansicht wechseln</a>`,
-      `<button type="button" data-act="theme">${icon("eye")}Hell oder dunkel<small id="themeNow"></small></button>`,
-      remote ? `<button type="button" data-act="logout">${icon("x")}Abmelden</button>` : "",
+      `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
+      `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
+      remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
     ];
     $("#menu").innerHTML = items.join("");
     $("#menu").querySelectorAll("[data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
@@ -346,7 +359,6 @@
     $("#pReplies").hidden = v !== "replies";
     $("#pCampaigns").hidden = v !== "campaigns";
     $("#title").textContent = v === "replies" ? "Antworten" : "Kampagnen";
-    if (data) $("#count").hidden = v !== "replies" || !open().length;
     if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : location.pathname);
     window.scrollTo({ top: 0 });
   }
@@ -388,5 +400,11 @@
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
   setView(location.hash === "#kampagnen" ? "campaigns" : "replies", { push: false });
+  // "Erledigt"-Aufklapper mit dem SVG-Pfeil
+  $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
+  // Beim Verlassen merken, bis wann alles gesehen ist
+  const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });
+  window.addEventListener("pagehide", markSeen);
   load();
 })();

@@ -13,7 +13,6 @@
 <header class="m-head">
   <div class="m-titlebar">
     <h1 id="title">Antworten</h1>
-    <span class="m-count num" id="count" hidden></span>
     <button class="m-iconbtn" id="btnMore" type="button" aria-label="Mehr"></button>
   </div>
   <div class="m-seg" role="tablist" aria-label="Ansicht">
@@ -51,7 +50,7 @@
 
 <div class="m-sheet" id="sheetPlanner" role="dialog" aria-modal="true" aria-labelledby="plTitle" hidden>
   <div class="m-grab" aria-hidden="true"></div>
-  <h2 id="plTitle">Heute</h2>
+  <div class="m-sheet-head"><h2 id="plTitle">Heute</h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
   <p class="m-sheet-sub" id="plSub"></p>
   <ul class="m-quota" id="quota"></ul>
   <h3>Zuletzt erledigt</h3>
@@ -60,12 +59,13 @@
 
 <div class="m-sheet" id="sheetReply" role="dialog" aria-modal="true" aria-labelledby="rpName" hidden>
   <div class="m-grab" aria-hidden="true"></div>
+  <div class="m-sheet-head m-sheet-head-end"><button class="m-done-btn" type="button" data-close>Fertig</button></div>
   <div id="rpBody"></div>
 </div>
 
 <div class="m-sheet" id="sheetMore" role="dialog" aria-modal="true" aria-labelledby="moTitle" hidden>
   <div class="m-grab" aria-hidden="true"></div>
-  <h2 id="moTitle">Mehr</h2>
+  <div class="m-sheet-head"><h2 id="moTitle">Mehr</h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
   <nav class="m-menu" id="menu"></nav>
 </div>
 

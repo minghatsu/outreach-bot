@@ -57,7 +57,7 @@ mobileRouter.get("/overview", wrap(() => {
        GROUP BY k.id ORDER BY k.active DESC, k.id DESC`).all(),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, c.first_name, c.last_name FROM actions a
-       LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.id DESC LIMIT 12`).all(),
+       LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.at DESC, a.id DESC LIMIT 12`).all(),
   };
 }));
 
