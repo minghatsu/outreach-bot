@@ -37,6 +37,15 @@ export function remoteHosts(): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Eigener Port nur für den Tunnel ("tailscale serve" zeigt hierhin, nicht auf PORT).
+ * Alles, was auf diesem Port ankommt, gilt als Fernzugriff, egal welchen Host-Kopf es mitbringt.
+ * So kann ein Gerät im Tailnet sich nicht per "Host: localhost" als PC ausgeben.
+ */
+export function remotePort(): number {
+  return Number(process.env.REMOTE_PORT ?? 3001);
+}
+
 /** Hostname der Anfrage ohne Port, klein geschrieben. */
 export function hostOf(req: Request): string {
   return (req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");

@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { hasSession, hostOf, isLocalHost, isPublicPath, remoteHosts } from "./remote.ts";
+import { hasSession, hostOf, isLocalHost, isPublicPath, remoteHosts, remotePort } from "./remote.ts";
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 // Inhaltstypen, die eine fremde Webseite ohne CORS-Vorabprüfung senden kann
@@ -7,16 +7,16 @@ const SIMPLE_TYPES = /^(text\/plain|application\/x-www-form-urlencoded|multipart
 
 /**
  * Gemeinsamer Schutz für alle Routen (Kern und Module):
- * - nur Host localhost/127.0.0.1 oder ein freigegebener Fernzugriffs-Host aus REMOTE_HOST (gegen DNS-Rebinding)
+ * - auf PORT nur Host localhost/127.0.0.1 (gegen DNS-Rebinding)
+ * - auf REMOTE_PORT (nur für den Tailscale-Tunnel) nur Hosts aus REMOTE_HOST und immer mit Login (siehe remote.ts)
  * - schreibende Anfragen nur ohne fremden Origin und nicht mit "einfachen" Inhaltstypen (gegen CSRF)
- * - über den Fernzugriffs-Host nur mit Login (siehe remote.ts)
  * Module brauchen nichts extra zu tun, solange ihr Router in server.ts nach dieser Middleware eingebunden wird.
  */
 export function localOnly(req: Request, res: Response, next: NextFunction) {
   const host = hostOf(req);
-  const local = isLocalHost(host);
-  const remote = !local && host !== "" && remoteHosts().includes(host);
-  if (!local && !remote) {
+  // Lokal oder Fernzugriff entscheidet der Port, auf dem die Anfrage ankommt, nicht der Host-Kopf
+  const remote = req.socket.localPort === remotePort();
+  if (remote ? !remoteHosts().includes(host) : !isLocalHost(host)) {
     return res.status(403).send("Nur lokal erlaubt");
   }
   res.locals.remote = remote;

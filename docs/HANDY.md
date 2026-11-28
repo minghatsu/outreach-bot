@@ -10,8 +10,11 @@ Planer pausieren.
 - [Tailscale](https://tailscale.com) baut ein privates, verschlüsseltes Netz zwischen deinen
   eigenen Geräten auf. `tailscale serve` gibt die App nur in diesem Netz frei, mit
   echtem HTTPS-Zertifikat.
-- Die App akzeptiert außer `localhost` nur den Hostnamen aus `REMOTE_HOST`. Über diesen Weg
-  ist **immer ein Login** nötig. Das Passwort wird nur als scrypt-Hash gespeichert.
+- Für den Tunnel öffnet die App einen eigenen Eingang auf `127.0.0.1:3001` (`REMOTE_PORT`).
+  Alles, was dort ankommt, gilt als Zugriff von außen und braucht **immer einen Login**,
+  egal was die Anfrage über sich behauptet. Dort ist nur der Hostname aus `REMOTE_HOST`
+  erlaubt. Der normale Eingang `localhost:3000` bleibt nur für den PC selbst.
+  Das Passwort wird nur als scrypt-Hash gespeichert.
   Das Sitzungs-Cookie gilt 30 Tage ab der letzten Nutzung und ist `HttpOnly`, `Secure` und
   `SameSite=Strict`. Nach 5 Fehlversuchen ist der Login 15 Minuten gesperrt.
 - Das Passwort lässt sich nur am PC selbst setzen oder ändern.
@@ -39,10 +42,10 @@ anmelden. Den Schalter auf „Verbunden“ stellen.
 Im PowerShell-Fenster auf dem PC:
 
 ```
-tailscale serve --bg http://127.0.0.1:3000
+tailscale serve --bg http://127.0.0.1:3001
 ```
 
-Tailscale zeigt danach die Adresse an, zum Beispiel
+Wichtig ist Port **3001**, nicht 3000. Tailscale zeigt danach die Adresse an, zum Beispiel
 `https://mein-pc.tail1234.ts.net/`. Das `--bg` sorgt dafür, dass die Freigabe auch nach
 einem Neustart bestehen bleibt.
 
@@ -55,7 +58,8 @@ einem Neustart bestehen bleibt.
 REMOTE_HOST=mein-pc.tail1234.ts.net
 ```
 
-Danach den Outreach-Bot neu starten (`npm start`).
+`REMOTE_PORT=3001` kann so bleiben. Danach den Outreach-Bot neu starten (`npm start`).
+Im Fenster erscheint dann zusätzlich „Zugriff vom Handy: https://…“.
 
 ### 5. Passwort festlegen
 

@@ -11,9 +11,8 @@ process.env.REMOTE_HOST = `https://${REMOTE}/`;
 
 type Res = { status: number; headers: http.IncomingHttpHeaders; body: string };
 
-async function withServer(fn: (send: (o: {
-  method?: string; path: string; host?: string; headers?: Record<string, string>; body?: string;
-}) => Promise<Res>) => Promise<void>) {
+type Send = (o: { method?: string; path: string; host?: string; headers?: Record<string, string>; body?: string }) => Promise<Res>;
+async function withServer(fn: (send: Send, tunnelPort: number, localPort: number) => Promise<void>) {
   const app = express();
   app.use(localOnly);
   app.use(express.json());
@@ -22,19 +21,26 @@ async function withServer(fn: (send: (o: {
   app.post("/api/pause", (_req, res) => res.json({ ok: true }));
   app.get("/campaigns.html", (_req, res) => res.send("<html>Kampagnen</html>"));
   app.get("/login.html", (_req, res) => res.send("<html>Login</html>"));
+  // wie in server.ts: ein lokaler Eingang und ein eigener Eingang für den Tunnel
   const server = app.listen(0, "127.0.0.1");
-  await new Promise((r) => server.once("listening", r));
-  const port = (server.address() as AddressInfo).port;
-  const send = ({ method = "GET", path, host = REMOTE, headers = {}, body }: {
+  const tunnel = app.listen(0, "127.0.0.1");
+  await Promise.all([server, tunnel].map((s) => new Promise((r) => s.once("listening", r))));
+  const localPort = (server.address() as AddressInfo).port;
+  const tunnelPort = (tunnel.address() as AddressInfo).port;
+  process.env.REMOTE_PORT = String(tunnelPort);
+  const send = ({ method = "GET", path, host, headers = {}, body }: {
     method?: string; path: string; host?: string; headers?: Record<string, string>; body?: string;
   }) => new Promise<Res>((resolve, reject) => {
-    const r = http.request({ host: "127.0.0.1", port, path, method, headers: { Host: host, ...headers } }, (res) => {
+    // Host "localhost…" heißt hier: am PC selbst über den lokalen Eingang; sonst über den Tunnel
+    const local = host?.startsWith("localhost") ?? false;
+    const r = http.request({ host: "127.0.0.1", port: local ? localPort : tunnelPort, path, method,
+      headers: { Host: host ?? REMOTE, ...headers } }, (res) => {
       let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: b }));
     });
     r.on("error", reject);
     r.end(body);
   });
-  try { await fn(send); } finally { server.close(); }
+  try { await fn(send, tunnelPort, localPort); } finally { server.close(); tunnel.close(); }
 }
 
 const json = { "Content-Type": "application/json", Origin: `https://${REMOTE}` };
@@ -116,5 +122,30 @@ test("Passwort setzen: Mindestlänge und neues Passwort meldet alle Geräte ab",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "zweites-langes-passwort" }) });
     assert.equal(local.status, 200);
     assert.equal((await send({ path: "/api/status", headers: { Cookie: cookie } })).status, 401);
+  });
+});
+
+test("Fernzugriff: über den Tunnel hilft kein gefälschter Host-Kopf", async () => {
+  resetLoginFails();
+  setPassword("richtig-langes-passwort");
+  await withServer(async (_send, tunnelPort) => {
+    const raw = (method: string, path: string, host: string, body?: string) => new Promise<number>((resolve, reject) => {
+      const r = http.request({ host: "127.0.0.1", port: tunnelPort, path, method,
+        headers: { Host: host, "Content-Type": "application/json" } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      r.on("error", reject); r.end(body);
+    });
+    for (const h of ["localhost", "localhost:3000", "127.0.0.1"]) {
+      assert.equal(await raw("GET", "/api/status", h), 403, h);
+      assert.equal(await raw("POST", "/api/auth/password", h, JSON.stringify({ password: "angreifer-passwort" })), 403, h);
+    }
+  });
+  // und der lokale Eingang nimmt den Tunnel-Host nicht an
+  await withServer(async (_send, _tunnelPort, localPort) => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const r = http.request({ host: "127.0.0.1", port: localPort, path: "/api/status", headers: { Host: REMOTE } },
+        (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      r.on("error", reject); r.end();
+    });
+    assert.equal(status, 403);
   });
 });

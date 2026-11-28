@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import { localOnly } from "./security.ts";
-import { authRouter } from "./remote.ts";
+import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
@@ -170,3 +170,11 @@ app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   void startLoop();
 });
+// Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
+if (remoteHosts().length) {
+  const rport = remotePort();
+  if (rport === port) throw new Error("REMOTE_PORT muss sich von PORT unterscheiden");
+  app.listen(rport, "127.0.0.1", () => {
+    console.log(`Zugriff vom Handy: https://${remoteHosts()[0]} (Tunnel auf Port ${rport})`);
+  });
+}

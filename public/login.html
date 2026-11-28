@@ -36,8 +36,14 @@
 </main>
 <script>
 // Nur auf Pfade dieser App weiterleiten, nie auf fremde Seiten
-const raw = new URLSearchParams(location.search).get("next") || "/";
-const next = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") && !raw.startsWith("/login.html") ? raw : "/";
+function safeNext(raw) {
+  try {
+    const u = new URL(raw || "/", location.origin);
+    if (u.origin !== location.origin || u.pathname === "/login.html") return "/";
+    return u.pathname + u.search + u.hash;
+  } catch { return "/"; }
+}
+const next = safeNext(new URLSearchParams(location.search).get("next"));
 const msg = document.getElementById("msg");
 fetch("/api/auth/status").then((r) => r.json()).then((s) => {
   if (s.loggedIn) location.replace(next);
