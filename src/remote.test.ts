@@ -149,3 +149,11 @@ test("Fernzugriff: über den Tunnel hilft kein gefälschter Host-Kopf", async ()
     assert.equal(status, 403);
   });
 });
+
+test("REMOTE_HOST darf Schema, Port und Schrägstrich enthalten", async () => {
+  const { remoteHosts } = await import("./remote.ts");
+  const before = process.env.REMOTE_HOST;
+  process.env.REMOTE_HOST = "https://Mein-PC.tailnet.ts.net:8443/, zweiter.ts.net";
+  assert.deepEqual(remoteHosts(), ["mein-pc.tailnet.ts.net", "zweiter.ts.net"]);
+  process.env.REMOTE_HOST = before;
+});

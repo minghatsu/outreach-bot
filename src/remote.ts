@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS remote_sessions (
 export function remoteHosts(): string[] {
   return (process.env.REMOTE_HOST ?? "")
     .split(",")
-    .map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+    .map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, ""))
     .filter(Boolean);
 }
 
@@ -43,7 +43,9 @@ export function remoteHosts(): string[] {
  * So kann ein Gerät im Tailnet sich nicht per "Host: localhost" als PC ausgeben.
  */
 export function remotePort(): number {
-  return Number(process.env.REMOTE_PORT ?? 3001);
+  const n = Number(process.env.REMOTE_PORT || 3001);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`REMOTE_PORT ungültig: ${process.env.REMOTE_PORT}`);
+  return n;
 }
 
 /** Hostname der Anfrage ohne Port, klein geschrieben. */
@@ -113,7 +115,7 @@ function cookieHeader(value: string, maxAgeSec: number) {
 const touched = new Map<string, number>();
 
 /** true, wenn die Anfrage ein gültiges Sitzungs-Cookie mitbringt. Verlängert die Sitzung bei Nutzung. */
-export function hasSession(req: Request): boolean {
+export function hasSession(req: Request, res?: Response): boolean {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return false;
   const h = sha(token);
@@ -126,6 +128,8 @@ export function hasSession(req: Request): boolean {
     db.prepare(
       `UPDATE remote_sessions SET last_seen = datetime('now'), expires_at = datetime('now', ? || ' days') WHERE token_hash = ?`,
     ).run(String(SESSION_DAYS), h);
+    // Cookie mitverlängern, sonst wirft der Browser es 30 Tage nach dem Login trotzdem weg
+    res?.setHeader("Set-Cookie", cookieHeader(token, SESSION_DAYS * 86400));
   }
   return true;
 }
@@ -143,7 +147,7 @@ function createSession(req: Request, res: Response) {
 /** Pfade, die über den Fernzugang auch ohne Login erreichbar sind (nur Login-Seite und App-Hülle ohne Daten). */
 export function isPublicPath(p: string): boolean {
   return [
-    "/login.html", "/offline.html", "/manifest.webmanifest", "/sw.js", "/ui/app.css",
+    "/login.html", "/offline.html", "/manifest.webmanifest", "/sw.js", "/ui/app.css", "/ui/shell.js",
     "/api/auth/login", "/api/auth/status",
   ].includes(p) || /^\/icons\/[\w.-]+\.(png|svg)$/.test(p);
 }
@@ -184,6 +188,7 @@ authRouter.post("/login", (req, res) => {
     console.warn(`[Fernzugriff] Fehlgeschlagener Login (${fails.length}/${MAX_FAILS})`);
     return res.status(401).json({ error: "Passwort falsch" });
   }
+  resetLoginFails();
   createSession(req, res);
   console.log("[Fernzugriff] Neues Gerät angemeldet");
   res.json({ ok: true });

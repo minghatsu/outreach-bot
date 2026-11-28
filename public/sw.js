@@ -29,7 +29,7 @@ self.addEventListener("fetch", (e) => {
   if (/^\/(ui|icons)\//.test(url.pathname)) {
     // Netz zuerst, damit Updates sofort ankommen; Kopie nur für den Offline-Fall
     e.respondWith(fetch(req).then((res) => {
-      if (res.ok && res.type === "basic") {
+      if (res.ok && res.type === "basic" && !res.redirected) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));
       }

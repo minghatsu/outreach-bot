@@ -15,7 +15,7 @@ const SIMPLE_TYPES = /^(text\/plain|application\/x-www-form-urlencoded|multipart
 export function localOnly(req: Request, res: Response, next: NextFunction) {
   const host = hostOf(req);
   // Lokal oder Fernzugriff entscheidet der Port, auf dem die Anfrage ankommt, nicht der Host-Kopf
-  const remote = req.socket.localPort === remotePort();
+  const remote = remoteHosts().length > 0 && req.socket.localPort === remotePort();
   if (remote ? !remoteHosts().includes(host) : !isLocalHost(host)) {
     return res.status(403).send("Nur lokal erlaubt");
   }
@@ -45,7 +45,7 @@ export function localOnly(req: Request, res: Response, next: NextFunction) {
 
   if (remote) {
     if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
-    if (!isPublicPath(req.path) && !hasSession(req)) {
+    if (!isPublicPath(req.path) && !hasSession(req, res)) {
       if (req.path.startsWith("/api/")) return res.status(401).json({ error: "Bitte anmelden", login: true });
       if (req.method !== "GET" && req.method !== "HEAD") return res.status(401).send("Bitte anmelden");
       const nextPath = req.originalUrl.startsWith("/") && !req.originalUrl.startsWith("//") ? req.originalUrl : "/";
