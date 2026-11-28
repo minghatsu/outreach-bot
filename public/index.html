@@ -11,11 +11,12 @@
 <div class="ob-top">
   <h1>Übersicht</h1>
   <span class="spacer"></span>
-  <a class="btn sec" href="/contacts.html">Kontakte importieren</a>
+  <a class="btn sec" href="/contacts.html#import">Kontakte importieren</a>
   <a class="btn" href="/campaigns.html#neu"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Kampagne</a>
 </div>
 
 <div id="banner"></div>
+<div id="onboard"></div>
 
 <div class="card kpis" id="kpis">
   <div class="kpi"><div class="label">Kontakte</div><div class="value">–</div></div>
@@ -24,15 +25,15 @@
   <div class="kpi"><div class="label">Aktive Kampagnen</div><div class="value">–</div></div>
 </div>
 
-<div class="grid g-side" style="margin-top:16px">
+<div class="grid g-side dash" style="margin-top:16px">
   <div class="stack">
     <div class="card">
       <div class="card-head"><h2>Kampagnen</h2><span class="spacer"></span><a class="btn ghost sm" href="/campaigns.html">Alle ansehen</a></div>
-      <div class="table-wrap"><table id="campTable"></table></div>
+      <div class="table-wrap"><table id="campTable"><tbody><tr><td><span class="skel" style="width:60%"></span></td></tr><tr><td><span class="skel" style="width:45%"></span></td></tr></tbody></table></div>
     </div>
     <div class="card">
       <div class="card-head"><h2>Letzte Aktionen</h2><span class="spacer"></span><span class="muted">aktualisiert alle 30 Sekunden</span></div>
-      <div class="table-wrap"><table id="recent"></table></div>
+      <div class="table-wrap"><table id="recent"><tbody><tr><td><span class="skel" style="width:70%"></span></td></tr><tr><td><span class="skel" style="width:55%"></span></td></tr><tr><td><span class="skel" style="width:65%"></span></td></tr></tbody></table></div>
     </div>
   </div>
   <div class="stack">
@@ -78,24 +79,39 @@ function renderStatus(s) {
 
   $("#recent").innerHTML = s.recent.length
     ? `<thead><tr><th>Wann</th><th>Kontakt</th><th>Aktion</th><th>Ergebnis</th></tr></thead><tbody>` +
-      s.recent.slice(0, 12).map((a) => `<tr><td class="small" title="${esc(fmtDate(a.at))}">${esc(rel(a.at))}</td>
+      s.recent.slice(0, 12).map((a) => `<tr><td class="small nowrap" title="${esc(fmtDate(a.at))}">${esc(rel(a.at))}</td>
         <td>${a.first_name || a.last_name ? person(a) : '<span class="muted">–</span>'}</td>
         <td class="small">${esc(ACTION[a.type] ?? a.type)}</td>
         <td class="small">${a.ok ? '<span class="badge ok">OK</span>' : '<span class="badge err">Fehler</span>'} <span class="muted">${esc(a.detail ?? "")}</span></td></tr>`).join("") + "</tbody>"
     : `<tbody><tr><td><div class="empty"><b>Noch keine Aktionen</b>Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten.</div></td></tr></tbody>`;
 
   const replied = s.enrollments.find((e) => e.state === "replied")?.n ?? 0;
+  renderOnboarding(s, total);
   const kpi = document.querySelectorAll("#kpis .kpi");
   kpi[0].innerHTML = `<div class="label">Kontakte</div><div class="value">${contactsCount ?? "–"}</div><div class="sub">in deiner Datenbank</div>`;
   kpi[1].innerHTML = `<div class="label">In Kampagnen</div><div class="value">${total}</div><div class="sub">${s.enrollments.find((e) => e.state === "active")?.n ?? 0} davon aktiv</div>`;
-  kpi[2].innerHTML = `<div class="label">Antworten</div><div class="value">${replied}</div><div class="sub">Antwortquote ${total ? Math.round((1000 * replied) / total) / 10 : 0} %</div>`;
+  kpi[2].innerHTML = `<div class="label">Antworten</div><div class="value">${replied}</div><div class="sub">Antwortquote ${OB.num(total ? (100 * replied) / total : 0, 1)} %</div>`;
   kpi[3].innerHTML = `<div class="label">Aktive Kampagnen</div><div class="value">${campaigns.filter((c) => c.active).length}</div><div class="sub">von ${campaigns.length} insgesamt</div>`;
+}
+
+// Erste Schritte, bis alles einmal eingerichtet ist
+function renderOnboarding(s, total) {
+  const steps = [
+    { done: !!s.linkedinName, title: "LinkedIn verbinden", text: "Im Browser anmelden und deinen Namen eintragen.", href: "/settings.html", link: "Zu den Einstellungen" },
+    { done: (contactsCount ?? 0) !== 0, title: "Kontakte importieren", text: "CSV aus Sales Navigator oder einer Tabelle.", href: "/contacts.html#import", link: "CSV importieren" },
+    { done: campaigns.length > 0, title: "Kampagne anlegen", text: "Sequenz aus Besuch, Einladung und Nachrichten.", href: "/campaigns.html#neu", link: "Neue Kampagne" },
+    { done: total > 0, title: "Kontakte hinzufügen", text: "Der Planer startet dann in deinen Arbeitszeiten.", href: "/contacts.html", link: "Kontakte auswählen" },
+  ];
+  if (steps.every((x) => x.done) || contactsCount === null) { $("#onboard").innerHTML = ""; return; }
+  $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte">${steps.map((x, i) => `<div class="ob-step ${x.done ? "done" : ""}">
+    <span class="ob-num">${x.done ? OB.icon("check") : i + 1}</span>
+    <div><b>${x.title}</b><div class="muted">${x.text}</div>${x.done ? "" : `<a href="${x.href}">${x.link}</a>`}</div></div>`).join("")}</div>`;
 }
 
 function renderCampaigns() {
   $("#campTable").innerHTML = campaigns.length
     ? `<thead><tr><th>Kampagne</th><th>Kontakte</th><th>Antworten</th><th>Quote</th><th>Status</th></tr></thead><tbody>` +
-      campaigns.slice(0, 6).map((c) => `<tr><td><a href="/campaigns.html#k${c.id}"><b>${esc(c.name)}</b></a><div class="muted">${OB.parseSteps(c.steps_json).length} Schritte</div></td>
+      campaigns.slice(0, 6).map((c) => `<tr><td><a class="row-link" href="/campaigns.html#k${c.id}">${esc(c.name)}</a><div class="muted">${((n) => `${n} ${n === 1 ? "Schritt" : "Schritte"}`)(OB.parseSteps(c.steps_json).length)}</div></td>
         <td class="num">${c.enrolled}</td><td class="num">${c.replied}</td>
         <td class="num">${c.enrolled ? Math.round((100 * c.replied) / c.enrolled) : 0} %</td>
         <td>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</td></tr>`).join("") + "</tbody>"
