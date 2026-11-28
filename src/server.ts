@@ -12,6 +12,7 @@ import { emailRouter } from "./email/routes.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
+import { aiRouter } from "./ai/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -34,6 +35,7 @@ const wrap =
   };
 
 app.use("/api/integrations", integrationsRouter());
+app.use("/api/ai", aiRouter);
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {
