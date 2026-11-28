@@ -28,6 +28,7 @@ const ctx = {
   ownAddresses: ["sascha@example.de"],
   recipientOfMessageId: (id: string) => (id === "<abc@example.de>" ? "anna@firma.de" : null),
   recipientOfToken: (t: string) => (t === "0123456789ab" ? "anna@firma.de" : null),
+  wasSentTo: (e: string) => e === "anna@firma.de",
 };
 const base: InboundMail = {
   from: "anna@firma.de", subject: "Re: Kurze Frage", text: "", headers: {}, inReplyTo: null, references: [], raw: "", contentType: "text/plain",
@@ -74,6 +75,8 @@ test("Bounces: dauerhaft vs. vorübergehend, Empfänger aus DSN", () => {
   assert.deepEqual(hard.emails, ["anna@firma.de"]);
   const soft = classify({ ...base, from: "mailer-daemon@ionos.de", subject: "Delivery delayed", raw: raw.replace("5.1.1", "4.2.2") }, ctx);
   assert.equal(soft.kind, "bounce_soft");
+  const forged = classify({ ...base, from: "mailer-daemon@angreifer.example", subject: "Mail delivery failed", raw: raw.replace("anna@firma.de", "fremd@kunde.de") }, ctx);
+  assert.deepEqual(forged.emails, [], "gefälschter Bounce sperrt keine fremden Adressen");
   const okReport = classify({ ...base, from: "postmaster@firma.de", subject: "Delivery Status Notification (Relay)", raw: raw.replace("5.1.1", "2.0.0") }, ctx);
   assert.equal(okReport.kind, "info");
 });
@@ -159,11 +162,11 @@ test("processInbound: Bounce sperrt, doppelte Mails werden ignoriert", async () 
   const src = Buffer.from(
     "From: MAILER-DAEMON@ionos.de\r\nTo: sascha@example.de\r\nSubject: Mail delivery failed\r\nMessage-ID: <b1@ionos>\r\n" +
       "Content-Type: multipart/report; report-type=delivery-status; boundary=XX\r\n\r\n--XX\r\nContent-Type: message/delivery-status\r\n\r\n" +
-      "Final-Recipient: rfc822; dora@firma.de\r\nStatus: 5.1.1\r\n\r\n--XX--\r\n",
+      "Final-Recipient: rfc822; anna@firma.de\r\nStatus: 5.1.1\r\n\r\n--XX--\r\n",
   );
   const r = await mail.processInbound("<b1@ionos>", "sascha@example.de", src, ["sascha@example.de"]);
   assert.equal(r?.kind, "bounce_hard");
-  assert.ok(mail.isUnsubscribed("dora@firma.de"));
+  assert.ok(mail.isUnsubscribed("anna@firma.de"));
   assert.equal(await mail.processInbound("<b1@ionos>", "sascha@example.de", src, ["sascha@example.de"]), null);
 
   const reply = Buffer.from(

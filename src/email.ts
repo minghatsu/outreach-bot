@@ -240,6 +240,7 @@ export async function processInbound(key: string, account: string, source: Buffe
     ownAddresses,
     recipientOfMessageId: store.recipientOfMessageId,
     recipientOfToken: store.recipientOfToken,
+    wasSentTo: store.wasSentTo,
   });
   if (c.kind === "bounce_hard") for (const e of c.emails) store.suppress(e, "bounce");
   if (c.kind === "unsubscribe") for (const e of c.emails) store.suppress(e, "abgemeldet");

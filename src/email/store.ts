@@ -129,6 +129,10 @@ export function recipientOfMessageId(id: string): string | null {
   return r?.to_email ?? null;
 }
 
+export function wasSentTo(email: string): boolean {
+  return !!db.prepare("SELECT 1 FROM email_messages WHERE to_email = ? LIMIT 1").get(email.trim().toLowerCase());
+}
+
 export function recipientOfToken(token: string): string | null {
   const r = db.prepare("SELECT to_email FROM email_messages WHERE unsub_token = ? LIMIT 1").get(token) as
     | { to_email: string }

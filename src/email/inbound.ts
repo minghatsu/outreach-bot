@@ -32,6 +32,8 @@ export interface LookupCtx {
   recipientOfMessageId: (id: string) => string | null;
   /** Empfänger zu einem Abmelde-Code */
   recipientOfToken: (token: string) => string | null;
+  /** Haben wir an diese Adresse schon geschrieben? (Schutz vor gefälschten Bounces) */
+  wasSentTo: (email: string) => boolean;
 }
 
 const lc = (s: string) => s.trim().toLowerCase();
@@ -114,7 +116,8 @@ export function classify(m: InboundMail, ctx: LookupCtx): Classified {
     const parsed = parseBounce(m.raw);
     const known = ourRecipientsInRaw(m.raw, ctx);
     // Nur Adressen sperren, an die wir wirklich geschrieben haben
-    const emails = (known.length > 0 ? known : parsed.recipients).filter((r) => !own.includes(r));
+    // Nur Adressen sperren, an die wir wirklich geschrieben haben. Bounce-Mails kann jeder fälschen.
+    const emails = [...new Set([...known, ...parsed.recipients.filter((r) => ctx.wasSentTo(r))])].filter((r) => !own.includes(r));
     // 5.x.x = dauerhaft; ohne lesbaren Status nur bei eindeutigem Fehler-Betreff; 2.x.x = nur Zustellbericht
     const failedSubject = /(undeliver|unzustellbar|nicht zustellbar|delivery failed|mail delivery failed|failure|fehlgeschlagen|returned mail)/i.test(m.subject);
     const st = parsed.status;
