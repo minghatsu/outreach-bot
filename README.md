@@ -50,6 +50,40 @@ Der Rechner muss eingeschaltet sein und `npm start` laufen, solange Kampagnen ar
 - Für kalte E-Mails besser eine eigene Zweit-Domain nutzen und SPF, DKIM und DMARC bei IONOS einrichten
 - In Deutschland sind Werbe-E-Mails ohne Einwilligung meist unzulässig (UWG § 7); bitte für deine Zielgruppe prüfen
 
+## E-Mail-Kampagnen über IONOS
+
+E-Mail-Schritte laufen über dein eigenes IONOS-Postfach (SMTP smtp.ionos.de:587 für den Versand, IMAP imap.ionos.de:993 für Antworten). Die Seite **E-Mail** (http://localhost:3000/email.html) zeigt Postfächer, Versandlog, Eingang und Sperrliste.
+
+**Versand**
+- Jede Mail geht als Text plus schlichte HTML-Variante raus (abschaltbar mit `EMAIL_HTML=false`)
+- Footer mit Firma und Anschrift (`SENDER_COMPANY`, `SENDER_ADDRESS`) und einem persönlichen Abmeldelink; dazu der Header `List-Unsubscribe`, damit Gmail, Outlook und Co. einen „Abmelden“-Knopf anzeigen
+- **Folge-Mails im selben Verlauf:** Beginnt der Betreff eines E-Mail-Schritts mit „Re:“ (oder ist leer), wird die Mail als Antwort auf deine letzte Mail an diese Person gesendet. Ohne vorherige Mail wird das „Re:“ weggelassen, damit nichts vorgetäuscht wird
+- **Mehrere Absender:** Weitere IONOS-Postfächer als `MAIL_USER_2` … `MAIL_USER_9` eintragen. Neue Kontakte werden gleichmäßig verteilt, Folge-Mails gehen immer vom selben Postfach raus. Jedes Postfach hat ein eigenes Tageslimit (`EMAIL_DAILY_LIMIT_PER_ACCOUNT`, Standard 40), zusätzlich zum Gesamtlimit in den Einstellungen
+- Ungültige Adressen und Adressen auf der Sperrliste werden übersprungen. Lehnt IONOS die Anmeldung oder den Versand ab (falsches Passwort, Spam-Schutz), pausiert der Planer, statt weiter Fehler zu sammeln
+
+**Posteingang** (alle 15 Minuten oder per Knopf „Postfach jetzt prüfen“)
+- **Antwort:** Sequenz stoppt. Antworten von einer anderen Adresse derselben Person werden über den Mail-Verlauf zugeordnet
+- **Abmeldung:** Antwort mit „Abmelden“, „keine weiteren E-Mails“ o. Ä. oder Klick auf den Abmeldelink. Die Adresse kommt dauerhaft auf die Sperrliste. Zitierte Footer in normalen Antworten zählen nicht als Abmeldung
+- **Abwesenheitsnotiz:** wird erkannt und stoppt die Sequenz nicht (einstellbar mit `EMAIL_STOP_ON_AUTOREPLY`)
+- **Unzustellbar (Bounce):** dauerhafte Fehler (5.x.x) setzen die Adresse auf die Sperrliste, vorübergehende (4.x.x) werden nur protokolliert
+- Mit `EMAIL_IMAP_FOLDERS=INBOX,Spam` wird auch der Spam-Ordner geprüft
+
+**Bewusst nicht eingebaut:** Öffnungs-Tracking per Zählpixel. Es braucht nach § 25 TDDDG eine Einwilligung, verschlechtert die Zustellbarkeit und ist bei Apple Mail ohnehin unzuverlässig. Antworten sind die bessere Kennzahl.
+
+### Rechtliches (kurz, keine Rechtsberatung)
+
+- **UWG § 7 Abs. 2 Nr. 2:** Werbe-E-Mails brauchen eine vorherige ausdrückliche Einwilligung, auch gegenüber Firmen (B2B). Anders als beim Telefon reicht eine „mutmaßliche Einwilligung“ bei E-Mail nicht. Ausnahme nach § 7 Abs. 3 UWG: Bestandskunden, wenn du die Adresse beim Verkauf bekommen hast, für ähnliche eigene Produkte wirbst, nicht widersprochen wurde und du bei Erhebung und in jeder Mail auf das Widerspruchsrecht hinweist. Kaltakquise per E-Mail an Personen ohne Einwilligung ist in Deutschland deshalb abmahnfähig
+- **DSGVO:** Für das Speichern und Anschreiben brauchst du eine Rechtsgrundlage (Art. 6). Hast du die Daten nicht von der Person selbst (z. B. von LinkedIn), musst du sie spätestens mit der ersten Mail informieren (Art. 14), am einfachsten mit einem Link zu deiner Datenschutzerklärung in der Signatur (`EMAIL_SIGNATURE`). Widersprüche (Art. 21) und Löschwünsche (Art. 17) sofort umsetzen: Die Sperrliste verhindert erneutes Anschreiben, den Kontakt selbst löschst du unter „Kontakte“
+- **Pflichtangaben:** Name und Anschrift im Footer (§ 5 DDG), Absender und Werbecharakter nicht verschleiern, kein irreführender Betreff
+- Abgemeldete Adressen nicht von der Sperrliste nehmen, außer die Person wünscht das ausdrücklich
+
+### Zustellbarkeit
+
+- Für Kaltakquise eine eigene Zweit-Domain mit eigenem IONOS-Postfach nutzen, damit die Hauptdomain geschützt bleibt
+- Bei IONOS SPF und DKIM aktivieren und einen DMARC-Eintrag setzen (DNS-Einstellungen der Domain)
+- Neue Postfächer langsam aufwärmen: in der ersten Woche 5 bis 10 Mails pro Tag, dann steigern
+- Kurze, persönliche Texte ohne Bilder und mit höchstens einem Link
+
 ## Aufbau
 
 ```
@@ -59,10 +93,24 @@ src/
   limits.ts     Tages-/Wochenlimits, Arbeitszeiten, Pausen
   linkedin.ts   Browser-Steuerung (Playwright)
   email.ts      IONOS SMTP-Versand und IMAP-Antworterkennung
+  email/        Absender-Postfächer, Mail-Aufbau, Einordnung eingehender Mails, API der E-Mail-Seite
   db.ts         SQLite-Datenbank (data/outreach.db)
   csv.ts        CSV-Import
   templates.ts  Platzhalter {{Vorname}} und Varianten {Hallo|Hi}
-public/index.html  Oberfläche
+public/            Oberfläche: index, campaigns, contacts, inbox, settings
+public/ui/         gemeinsame Hülle (app.css, shell.js), siehe docs/UI.md
+public/email.html  E-Mail-Seite
 ```
 
 Tests: `npm test`, Typprüfung: `npm run typecheck`.
+
+## E-Mail-Finder
+
+Sucht zu Kontakten ohne E-Mail die geschäftliche Adresse über einen Anbieter. Oberfläche: http://localhost:3000/finder.html
+
+- **Dropcontact** (DSGVO-konform, nutzt auch das LinkedIn-Profil): `DROPCONTACT_API_KEY` in `.env`
+- **Hunter.io** (braucht Vor-, Nachname und Firma bzw. Domain): `HUNTER_API_KEY` in `.env`
+- Sind beide gesetzt, gewinnt Dropcontact, außer `FINDER_PROVIDER=hunter`.
+- Adressen mit Vertrauenswert unter `FINDER_MIN_SCORE` (Standard 50) werden gespeichert, aber nicht beim Kontakt eingetragen.
+- Die Massen-Suche hält an, wenn der Key ungültig oder das Guthaben leer ist. Bereits erfolglos gesuchte Kontakte werden übersprungen, außer „erfolglose erneut versuchen“ ist angehakt.
+- Im Code: `findEmail(contact)` aus `src/finder/finder.ts` liefert die Adresse oder `null`.
