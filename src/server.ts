@@ -7,12 +7,14 @@ import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./lim
 import { isPaused, pause, resume, startLoop } from "./engine.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
+import { emailRouter } from "./email/routes.ts";
 import type { ActionType, Step } from "./types.ts";
 
 const app = express();
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 app.use(express.static(path.resolve("public")));
+app.use(emailRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
