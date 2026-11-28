@@ -56,6 +56,8 @@ static class Program
             // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen.
             // Beim Autostart nichts tun, damit sich kein Fenster öffnet.
             if (autostart && !quit) return;
+            // Der laufenden Instanz erlauben, das Programmfenster nach vorne zu holen
+            AllowSetForegroundWindow(ASFW_ANY);
             SignalOther(quit ? QuitEventName : OpenEventName);
             if (quit) WaitForExit(mutex);
             return;
@@ -146,14 +148,14 @@ static class Program
         tray.Text = Title;
         tray.Icon = LoadIcon();
         tray.ContextMenuStrip = BuildMenu();
-        tray.DoubleClick += delegate { OpenUi("/"); };
+        tray.DoubleClick += delegate { OpenUi("/", false); };
         tray.Visible = true;
 
-        StartListener(openEvent, delegate { OpenUi("/"); });
+        StartListener(openEvent, delegate { OpenUi("/", false); });
         StartListener(quitEvent, delegate { Quit(); });
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
-        StartNode(!autostart);
+        StartNode(!autostart, false);
         Application.Run();
         tray.Visible = false;
         tray.Dispose();
@@ -174,9 +176,8 @@ static class Program
     static ContextMenuStrip BuildMenu()
     {
         ContextMenuStrip m = new ContextMenuStrip();
-        ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/"); });
+        ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/", false); });
         open.Font = new Font(open.Font, FontStyle.Bold);
-        m.Items.Add("Einstellungen", null, delegate { OpenUi("/settings.html"); });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Zugangsdaten (.env) bearbeiten", null, delegate { EditEnv(); });
         m.Items.Add("Protokoll anzeigen", null, delegate { Shell("notepad.exe", Quote(logPath)); });
@@ -203,7 +204,7 @@ static class Program
 
     // ---- Server (node.exe) ----
 
-    static void StartNode(bool openBrowser)
+    static void StartNode(bool openWindow, bool reload)
     {
         port = ReadPort();
         ProcessStartInfo psi = new ProcessStartInfo();
@@ -236,11 +237,11 @@ static class Program
         p.BeginErrorReadLine();
         node = p;
 
-        if (openBrowser)
+        if (openWindow)
         {
             Thread t = new Thread(delegate ()
             {
-                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/"); });
+                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/", reload); });
             });
             t.IsBackground = true;
             t.Start();
@@ -266,7 +267,7 @@ static class Program
             tray.ShowBalloonTip(5000, Title, "Der Outreach-Bot wurde unerwartet beendet und startet neu.", ToolTipIcon.Warning);
             System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
             timer.Interval = 5000;
-            timer.Tick += delegate { timer.Stop(); timer.Dispose(); if (!quitting && node == null) StartNode(false); };
+            timer.Tick += delegate { timer.Stop(); timer.Dispose(); if (!quitting && node == null) StartNode(false, false); };
             timer.Start();
         }
         else
@@ -355,7 +356,7 @@ static class Program
         quitting = false;
         restartsInWindow = 0;
         token = NewToken();
-        StartNode(true);
+        StartNode(true, true);
     }
 
     static void Quit()
@@ -368,6 +369,7 @@ static class Program
         if (quitting) return;
         quitting = true;
         StopNode();
+        CloseAppWindow();
         WriteLog("---- Ende " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ----");
         Application.Exit();
     }
@@ -378,35 +380,56 @@ static class Program
     // Edge (auf jedem Windows 11 vorhanden) oder Chrome im App-Modus: eigenes Fenster ohne
     // Adress- und Tableiste, mit eigenem Profil, damit es unabhängig vom normalen Browser ist.
     // Schließen des Fensters beendet den Bot nicht; er arbeitet im Infobereich weiter.
+    // Es gibt immer nur ein Programmfenster. Erkannt wird es am Seitentitel (alle Seiten enden
+    // auf "Outreach-Bot"); normale Browserfenster tragen zusätzlich den Browsernamen im Titel.
 
-    static Process window;
-
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool FlashWindow(IntPtr hWnd, bool invert);
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     const int SW_RESTORE = 9;
+    const uint GW_OWNER = 4;
+    const uint WM_CLOSE = 0x0010;
+    public const int ASFW_ANY = -1;
 
-    static void OpenUi(string path)
+    /// <summary>Öffnet das Programmfenster oder holt es nach vorne. reload: vorhandenes Fenster neu öffnen.</summary>
+    static void OpenUi(string path, bool reload)
     {
-        string url = "http://localhost:" + port + path;
-        // Ist das Fenster schon offen, nur nach vorne holen (gilt für die Startseite)
-        if (path == "/" && BringWindowToFront()) return;
+        IntPtr h = FindAppWindow();
+        if (h != IntPtr.Zero)
+        {
+            if (!reload)
+            {
+                if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+                if (!SetForegroundWindow(h)) FlashWindow(h, true);
+                return;
+            }
+            CloseAppWindow();
+        }
 
+        string url = "http://localhost:" + port + path;
         string browser = FindAppBrowser();
         if (browser == null)
         {
             Shell(url, null);
             return;
         }
-        string profile = Path.Combine(homeDir, "window");
+        string profile = Path.Combine(homeDir, "programmfenster");
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo(browser);
             psi.Arguments = "--app=" + Quote(url) + " --user-data-dir=" + Quote(profile) +
                 " --no-first-run --no-default-browser-check --window-size=1360,900";
             psi.UseShellExecute = false;
-            Process p = Process.Start(psi);
-            if (path == "/") window = p;
+            using (Process.Start(psi)) { }
         }
         catch (Exception e)
         {
@@ -415,21 +438,41 @@ static class Program
         }
     }
 
-    static bool BringWindowToFront()
+    static IntPtr FindAppWindow()
     {
-        try
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate (IntPtr h, IntPtr l)
         {
-            if (window == null || window.HasExited) return false;
-            window.Refresh();
-            IntPtr h = window.MainWindowHandle;
-            if (h == IntPtr.Zero) return false;
-            if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-            SetForegroundWindow(h);
-            return true;
-        }
-        catch
-        {
+            if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) != IntPtr.Zero) return true;
+            StringBuilder sb = new StringBuilder(512);
+            GetWindowText(h, sb, sb.Capacity);
+            string title = sb.ToString();
+            if (!title.EndsWith("Outreach-Bot") && !title.StartsWith("Outreach-Bot")) return true;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    string name = p.ProcessName.ToLowerInvariant();
+                    if (name != "msedge" && name != "chrome") return true;
+                }
+            }
+            catch { return true; }
+            found = h;
             return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    static void CloseAppWindow()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            IntPtr h = FindAppWindow();
+            if (h == IntPtr.Zero) return;
+            PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(150);
         }
     }
 
@@ -462,6 +505,7 @@ static class Program
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe"),
         };
         foreach (string k in known) if (File.Exists(k)) return k;
         return null;
