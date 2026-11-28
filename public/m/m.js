@@ -97,7 +97,7 @@
       const pct = (n) => (total ? (100 * (n || 0)) / total : 0);
       const parts = [
         k.active ? "" : "Gestoppt",
-        k.running ? `${num(k.running)} ${k.active ? "laufen" : "warten"}` : "",
+        k.running && k.active ? `${num(k.running)} laufen` : "",
         k.replied ? plural(k.replied, ["Antwort", "Antworten"]) : "",
         k.done ? `${num(k.done)} fertig` : "",
         k.failed ? `${num(k.failed)} Fehler` : "",

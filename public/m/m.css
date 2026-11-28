@@ -164,8 +164,9 @@ body.m {
 .m-grab { width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin: 4px auto 14px; }
 .m-sheet h2 { font-size: 20px; font-weight: 650; margin: 0; }
 .m-sheet-head { display: flex; align-items: center; gap: 12px; }
-.m-sheet-head-end { justify-content: flex-end; margin-bottom: 4px; }
-.m-done-btn { margin-left: auto; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer; }
+.m-sheet-head-end { position: absolute; top: 14px; right: max(14px, env(safe-area-inset-right)); }
+.m-sheet-head-end + #rpBody .m-person { padding-right: 64px; }
+.m .m-done-btn { margin-left: auto; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer; }
 .m-sheet h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 22px 0 6px; }
 .m-sheet-sub { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
 

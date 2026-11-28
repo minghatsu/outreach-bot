@@ -77,6 +77,25 @@ Am PC http://localhost:3000/settings.html öffnen, Karte **Zugriff vom Handy**, 
 Die App öffnet sich dann im Vollbild mit eigenem Symbol und einer Leiste unten
 (Übersicht, Kampagnen, Inbox, Kontakte, Mehr).
 
+## So bedienst du die Handy-App
+
+Die Handy-App (`/m/`) ist eine eigene Oberfläche, keine verkleinerte PC-Ansicht. Handys landen
+automatisch dort. Über „Mehr“ kommst du jederzeit zur PC-Ansicht zurück.
+
+- **Antworten:** Die App startet mit der Liste der Personen, die geantwortet haben. Neu seit dem
+  letzten Öffnen ist mit einem Punkt markiert.
+  - Nach **rechts wischen:** in LinkedIn antworten. Das Profil öffnet sich in der LinkedIn-App,
+    oder per E-Mail, wenn es kein Profil gibt.
+  - Nach **links wischen:** als erledigt markieren, mit „Rückgängig“.
+  - **Antippen:** zeigt Details und dieselben Aktionen als Knöpfe.
+- **Kampagnen:** Über den Umschalter oben erreichst du die Kampagnen. Jede Kampagne hat einen
+  Schalter zum Stoppen und Starten.
+- **Planer:** Die dunkle Leiste unten zeigt, ob der Planer läuft. Daneben sitzt der Knopf
+  Pausieren oder Fortsetzen. Ein Tipp auf die Leiste öffnet die heutigen Kontingente und die
+  letzten Aktionen.
+- **Aktualisieren:** Zum Neuladen ziehst du die Liste nach unten. Sonst lädt die App jede Minute
+  von selbst neu.
+
 ## Damit der PC erreichbar bleibt
 
 - **Energieoptionen:** Windows-Einstellungen > System > Bildschirm und Energie >
