@@ -1,4 +1,3 @@
-process.env.DATA_DIR = ".test-data";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render } from "./templates.ts";
@@ -31,4 +30,20 @@ test("Arbeitszeiten", () => {
   assert.equal(isWorkingTime(DEFAULT_LIMITS, new Date(2026, 10, 30, 10)), true); // Montag
   assert.equal(isWorkingTime(DEFAULT_LIMITS, new Date(2026, 10, 29, 10)), false); // Sonntag
   assert.equal(isWorkingTime(DEFAULT_LIMITS, new Date(2026, 10, 30, 19)), false);
+});
+
+import { wantsUnsubscribe } from "./email.ts";
+test("Abmeldung nur bei eigenem Text, nicht durch zitierten Footer", () => {
+  const quoted = "Gerne, lass uns telefonieren!\n\nAm 28.11.2026 schrieb Sascha:\n> Hallo\n> --\n> antworte einfach mit „Abmelden“.";
+  assert.equal(wantsUnsubscribe("Re: Kurze Frage", quoted), false);
+  assert.equal(wantsUnsubscribe("Re: Kurze Frage", "Bitte abmelden.\n\nAm 28.11. schrieb Sascha:\n> ..."), true);
+  assert.equal(wantsUnsubscribe("Abmelden", ""), true);
+});
+
+import { normalizeLinkedInUrl } from "./csv.ts";
+test("Nur echte LinkedIn-Profil-URLs werden übernommen", () => {
+  assert.equal(normalizeLinkedInUrl("linkedin.com/in/x"), "https://www.linkedin.com/in/x/");
+  assert.equal(normalizeLinkedInUrl("https://evil.example/linkedin.com/in/x"), "");
+  assert.equal(normalizeLinkedInUrl("file:///C:/x"), "");
+  assert.equal(normalizeLinkedInUrl("https://de.linkedin.com/in/Max-M/?a=1"), "https://www.linkedin.com/in/max-m/");
 });

@@ -69,7 +69,14 @@ function setState(e: Enrollment, state: string, detail?: string) {
 
 async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Promise<StepResult> {
   const needsLinkedIn = ["visit", "invite", "wait_accept", "message"].includes(step.type);
-  if (needsLinkedIn && !c.linkedin_url) return { kind: "skip", detail: "Keine LinkedIn-URL" };
+  if (needsLinkedIn && !c.linkedin_url) {
+    // Multichannel: ohne LinkedIn-Profil direkt zum nächsten E-Mail-Schritt
+    const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
+    if (emailIdx > 0 && c.email) {
+      return { kind: "jump", toIndex: emailIdx, detail: "Keine LinkedIn-URL, weiter per E-Mail", counts: false };
+    }
+    return { kind: "skip", detail: "Keine LinkedIn-URL" };
+  }
 
   switch (step.type) {
     case "wait":
@@ -82,17 +89,18 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       const r = await li.isConnected(c.linkedin_url!);
       if (r.kind !== "done") return r;
       if (r.connected) return { kind: "done", detail: "Einladung angenommen" };
+      const maxDays = step.maxDays || 14;
       const started = new Date(e.step_started_at.replace(" ", "T") + "Z").getTime();
-      if (Date.now() - started > step.maxDays * DAY) {
+      if (Date.now() - started > maxDays * DAY) {
         // Multichannel: Wenn später ein E-Mail-Schritt kommt, dorthin springen statt abzubrechen.
         const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
         if (emailIdx > 0 && c.email) {
-          return { kind: "jump", toIndex: emailIdx, detail: `Nicht angenommen nach ${step.maxDays} Tagen, weiter per E-Mail` };
+          return { kind: "jump", toIndex: emailIdx, detail: `Nicht angenommen nach ${maxDays} Tagen, weiter per E-Mail` };
         }
-        return { kind: "skip", detail: `Einladung nach ${step.maxDays} Tagen nicht angenommen` };
+        return { kind: "skip", detail: `Einladung nach ${maxDays} Tagen nicht angenommen`, counts: true };
       }
       // einmal am Tag erneut prüfen, mit etwas Streuung
-      return { kind: "retry_later", minutes: 20 * 60 + Math.random() * 6 * 60, detail: "wartet auf Annahme" };
+      return { kind: "retry_later", minutes: 20 * 60 + Math.random() * 6 * 60, detail: "wartet auf Annahme", counts: true };
     }
     case "message": {
       // Wurde schon eine Nachricht geschickt? Dann vorher prüfen, ob eine Antwort kam.
@@ -100,11 +108,17 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (sentBefore && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
-      return li.sendMessage(c.linkedin_url!, render(step.text, c));
+      return li.sendMessage(c.linkedin_url!, render(step.text, c), fullName(c));
     }
-    case "email":
+    case "email": {
       if (!c.email) return { kind: "skip", detail: "Keine E-Mail-Adresse" };
+      // Kam vorher schon eine LinkedIn-Nachricht? Dann erst prüfen, ob dort geantwortet wurde.
+      const messagedBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
+      if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
+        return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
+      }
       return mail.sendEmail(c.email, render(step.subject, c), render(step.text, c));
+    }
   }
 }
 
@@ -157,7 +171,10 @@ export async function tick(): Promise<boolean> {
   }
 
   // Nur echte Aktionen zählen für die Limits
-  if (t && step.type !== "wait") logAction(t, r.kind === "done" || r.kind === "jump", r.detail ?? step.type, c.id, campaignId);
+  if (t && step.type !== "wait") {
+    const counted = r.counts ?? (r.kind === "done" || r.kind === "jump");
+    logAction(t, counted, r.detail ?? step.type, c.id, campaignId);
+  }
 
   switch (r.kind) {
     case "done":
