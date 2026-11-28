@@ -54,7 +54,24 @@ export function mapContact(rec: Record<string, string>) {
   };
 }
 
+/** Gibt eine saubere Profil-URL zurück oder "" wenn es keine LinkedIn-Profil-URL ist. */
 export function normalizeLinkedInUrl(url: string): string {
-  const m = url.match(/linkedin\.com\/in\/([^/?#]+)/i);
-  return m ? `https://www.linkedin.com/in/${decodeURIComponent(m[1]).toLowerCase()}/` : url;
+  let u: URL;
+  try {
+    const raw = url.trim();
+    u = new URL(/^(www\.|[a-z]{2}\.)?linkedin\.com\//i.test(raw) ? `https://${raw}` : raw);
+  } catch {
+    return "";
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+  if (!/^([a-z]{2,3}\.|www\.)?linkedin\.com$/i.test(u.hostname)) return "";
+  const m = u.pathname.match(/^\/in\/([^/?#]+)/i);
+  if (!m) return "";
+  let slug = m[1];
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    // fehlerhafte %-Kodierung: Slug unverändert übernehmen
+  }
+  return `https://www.linkedin.com/in/${slug.toLowerCase()}/`;
 }

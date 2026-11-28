@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: 520px; padding: 0; overflow: hidden; }
+  .inbox-list { border-right: 1px solid var(--line); overflow-y: auto; max-height: 72vh; }
+  #list button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; font: inherit; color: var(--text); cursor: pointer; }
+  #list button:hover { background: var(--surface-2); }
+  #list button.on { background: var(--accent-soft); }
+  .inbox-list .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .inbox-detail { padding: 22px; }
+  .inbox-filter { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; }
+  @media (max-width: 860px) { .inbox { grid-template-columns: minmax(0, 1fr); } .inbox-list { border-right: 0; max-height: none; } .inbox-detail { border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body data-page="inbox">
+<div class="ob-top">
+  <h1>Inbox</h1>
+  <span class="muted" id="sum"></span>
+</div>
+
+<div class="banner info"><div class="grow">Hier landen alle Kontakte, die auf LinkedIn oder per E-Mail geantwortet haben. Ihre Sequenz ist automatisch gestoppt, damit keine Follow-ups mehr rausgehen. Die Antworten selbst liest und beantwortest du direkt in LinkedIn oder deinem Postfach.</div></div>
+
+<div class="card inbox">
+  <div class="inbox-list">
+    <div class="inbox-filter" id="filter">
+      <button class="btn sm" data-f="replied">Antworten</button>
+      <button class="btn sec sm" data-f="unsubscribed">Abgemeldet</button>
+      <button class="btn sec sm" data-f="failed">Fehler</button>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div class="inbox-detail" id="detail"></div>
+</div>
+
+<script>
+const { api, esc, fmtDate, rel, person, stateBadge, icon, guard } = OB;
+const $ = (s) => document.querySelector(s);
+let items = [], contacts = new Map(), filter = "replied", current = null;
+
+async function load() {
+  const [camps, cs] = await Promise.all([api("/api/campaigns"), api("/api/contacts")]);
+  contacts = new Map(cs.map((c) => [c.id, c]));
+  const lists = await Promise.all(camps.map((k) => api(`/api/campaigns/${k.id}/enrollments`).then((rows) => rows.map((e) => ({ ...e, campaign: k })))));
+  items = lists.flat().filter((e) => ["replied", "unsubscribed", "failed"].includes(e.state))
+    .sort((a, b) => String(b.step_started_at).localeCompare(String(a.step_started_at)));
+  const n = items.filter((e) => e.state === "replied").length;
+  $("#sum").textContent = n ? `${n} ${n === 1 ? "Antwort" : "Antworten"}` : "";
+  draw();
+}
+
+function draw() {
+  document.querySelectorAll("#filter button").forEach((b) => {
+    const n = items.filter((e) => e.state === b.dataset.f).length;
+    b.className = `btn sm ${b.dataset.f === filter ? "" : "sec"}`;
+    b.textContent = `${{ replied: "Antworten", unsubscribed: "Abgemeldet", failed: "Fehler" }[b.dataset.f]} (${n})`;
+  });
+  const list = items.filter((e) => e.state === filter);
+  if (!list.some((e) => e.id === current)) current = list[0]?.id ?? null;
+  $("#list").innerHTML = list.length ? list.map((e) => `<button data-id="${e.id}" class="${e.id === current ? "on" : ""}">
+      ${person(e, e.company)}
+      <div class="meta"><span>${esc(e.campaign.name)}</span><span title="Beginn des letzten Schritts: ${esc(fmtDate(e.step_started_at))}">${esc(rel(e.step_started_at))}</span></div></button>`).join("")
+    : `<div class="empty"><b>${{ replied: "Noch keine Antworten", unsubscribed: "Niemand abgemeldet", failed: "Keine Fehler" }[filter]}</b>${filter === "replied" ? "Sobald jemand antwortet, erscheint die Person hier." : ""}</div>`;
+  document.querySelectorAll("#list [data-id]").forEach((b) => b.onclick = () => { current = +b.dataset.id; draw(); });
+  drawDetail(list.find((e) => e.id === current));
+}
+
+function drawDetail(e) {
+  if (!e) { $("#detail").innerHTML = items.some((x) => x.state === filter) ? `<div class="empty">Wähle links einen Kontakt aus.</div>` : `<div class="empty"><b>Hier ist gerade nichts zu tun</b>Der Planer prüft Antworten auf LinkedIn vor jedem Follow-up und dein Postfach alle 15 Minuten.<br><a class="btn sec" href="/campaigns.html">Zu den Kampagnen</a></div>`; return; }
+  const c = contacts.get(e.contact_id) ?? e;
+  const steps = (() => { try { return JSON.parse(e.campaign.steps_json); } catch { return []; } })();
+  $("#detail").innerHTML = `
+    <div class="row between"><div class="person"><span class="avatar" style="width:44px;height:44px;font-size:15px">${esc(OB.initials(c.first_name, c.last_name))}</span>
+      <div class="who"><b style="font-size:17px">${esc(c.first_name)} ${esc(c.last_name)}</b><span>${esc([c.position, c.company].filter(Boolean).join(" bei "))}</span></div></div>
+      ${stateBadge(e.state)}</div>
+    <div class="row" style="margin-top:16px">
+      ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}LinkedIn-Profil öffnen</a>
+        <a class="btn sec" href="https://www.linkedin.com/messaging/" target="_blank" rel="noopener">${icon("msg")}LinkedIn-Nachrichten</a>` : ""}
+      ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}${esc(c.email)}</a>` : ""}
+    </div>
+    <table style="margin-top:22px"><tbody>
+      <tr><td class="muted" style="width:170px">Kampagne</td><td><a href="/campaigns.html#k${e.campaign.id}">${esc(e.campaign.name)}</a></td></tr>
+      <tr><td class="muted">Gestoppt bei</td><td>Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}</td></tr>
+      <tr><td class="muted">Zeitpunkt</td><td>${esc(fmtDate(e.step_started_at))} <span class="muted">(Beginn dieses Schritts)</span></td></tr>
+      <tr><td class="muted">Hinweis</td><td>${esc(e.last_error ?? "–")}</td></tr>
+    </tbody></table>`;
+}
+
+document.querySelectorAll("#filter button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
+guard(load)();
+</script>
+</body>
+</html>
