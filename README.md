@@ -97,8 +97,20 @@ src/
   db.ts         SQLite-Datenbank (data/outreach.db)
   csv.ts        CSV-Import
   templates.ts  Platzhalter {{Vorname}} und Varianten {Hallo|Hi}
-public/index.html  Oberfläche
+public/            Oberfläche: index, campaigns, contacts, inbox, settings
+public/ui/         gemeinsame Hülle (app.css, shell.js), siehe docs/UI.md
 public/email.html  E-Mail-Seite
 ```
 
 Tests: `npm test`, Typprüfung: `npm run typecheck`.
+
+## E-Mail-Finder
+
+Sucht zu Kontakten ohne E-Mail die geschäftliche Adresse über einen Anbieter. Oberfläche: http://localhost:3000/finder.html
+
+- **Dropcontact** (DSGVO-konform, nutzt auch das LinkedIn-Profil): `DROPCONTACT_API_KEY` in `.env`
+- **Hunter.io** (braucht Vor-, Nachname und Firma bzw. Domain): `HUNTER_API_KEY` in `.env`
+- Sind beide gesetzt, gewinnt Dropcontact, außer `FINDER_PROVIDER=hunter`.
+- Adressen mit Vertrauenswert unter `FINDER_MIN_SCORE` (Standard 50) werden gespeichert, aber nicht beim Kontakt eingetragen.
+- Die Massen-Suche hält an, wenn der Key ungültig oder das Guthaben leer ist. Bereits erfolglos gesuchte Kontakte werden übersprungen, außer „erfolglose erneut versuchen“ ist angehakt.
+- Im Code: `findEmail(contact)` aus `src/finder/finder.ts` liefert die Adresse oder `null`.

@@ -12,22 +12,45 @@ import { DATA_DIR } from "./db.ts";
 import type { StepResult } from "./types.ts";
 
 let context: BrowserContext | null = null;
+let contextPromise: Promise<BrowserContext> | null = null;
+
+/** Alle Browser-Aktionen laufen nacheinander, nie gleichzeitig auf derselben Seite. */
+let queue: Promise<unknown> = Promise.resolve();
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const human = (min = 800, max = 2500) => sleep(min + Math.random() * (max - min));
 
 export async function getContext(): Promise<BrowserContext> {
   if (context) return context;
-  const channel = process.env.BROWSER_CHANNEL === "chromium" ? undefined : "chrome";
-  context = await chromium.launchPersistentContext(path.join(DATA_DIR, "browser-profile"), {
-    headless: false,
-    channel,
-    viewport: null,
-    locale: "de-DE",
-    args: ["--start-maximized"],
-  });
-  context.on("close", () => (context = null));
-  return context;
+  if (!contextPromise) {
+    const channel = process.env.BROWSER_CHANNEL === "chromium" ? undefined : "chrome";
+    contextPromise = chromium
+      .launchPersistentContext(path.join(DATA_DIR, "browser-profile"), {
+        headless: false,
+        channel,
+        viewport: null,
+        locale: "de-DE",
+        args: ["--start-maximized"],
+      })
+      .then((ctx) => {
+        context = ctx;
+        ctx.on("close", () => {
+          context = null;
+          contextPromise = null;
+        });
+        return ctx;
+      })
+      .catch((err) => {
+        contextPromise = null;
+        throw err;
+      });
+  }
+  return contextPromise;
 }
 
 async function getPage(): Promise<Page> {
@@ -41,12 +64,18 @@ export async function closeBrowser(): Promise<void> {
 }
 
 /** Öffnet LinkedIn, damit du dich einmal selbst anmelden kannst. */
-export async function openLogin(): Promise<void> {
-  const page = await getPage();
-  await page.goto("https://www.linkedin.com/login");
+export function openLogin(): Promise<void> {
+  return exclusive(async () => {
+    const page = await getPage();
+    await page.goto("https://www.linkedin.com/login");
+  });
 }
 
-export async function isLoggedIn(): Promise<boolean> {
+export function isLoggedIn(): Promise<boolean> {
+  return exclusive(() => isLoggedInInner());
+}
+
+async function isLoggedInInner(): Promise<boolean> {
   const page = await getPage();
   await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
   await human();
@@ -59,23 +88,31 @@ async function detectDanger(page: Page): Promise<string | null> {
   if (/\/checkpoint|\/challenge|\/authwall|\/login/.test(url)) {
     return `LinkedIn verlangt eine Prüfung oder Anmeldung (${url}). Bitte im Browserfenster erledigen.`;
   }
-  const text = (await page.locator("body").innerText().catch(() => "")).toLowerCase();
+  // Nur Dialoge, Warnhinweise und Banner prüfen, nicht den Profiltext selbst.
+  const alerts = page.locator("[role=dialog], [role=alertdialog], [role=alert], .artdeco-toast-item, .artdeco-inline-feedback");
+  const texts = await alerts.allInnerTexts().catch(() => [] as string[]);
+  const text = texts.join("\n").toLowerCase();
   const warnings = [
     "weekly invitation limit",
     "wöchentliche einladungslimit",
-    "wöchentliches limit",
+    "wöchentliches limit für einladungen",
     "you've reached the weekly",
     "sie haben das wöchentliche",
     "unusual activity",
     "ungewöhnliche aktivität",
-    "restricted",
-    "eingeschränkt",
+    "your account has been restricted",
+    "ihr konto wurde eingeschränkt",
+    "ihr konto ist vorübergehend eingeschränkt",
+    "temporarily restricted",
   ];
   const hit = warnings.find((w) => text.includes(w));
   return hit ? `LinkedIn-Warnung erkannt („${hit}“). Planer pausiert.` : null;
 }
 
 async function openProfile(page: Page, url: string): Promise<StepResult | null> {
+  if (!/^https:\/\/www\.linkedin\.com\/in\/[^/]+\/$/.test(url)) {
+    return { kind: "skip", detail: "Keine gültige LinkedIn-Profil-URL" };
+  }
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await human(2000, 5000);
   const danger = await detectDanger(page);
@@ -118,20 +155,27 @@ export async function connectionState(page: Page): Promise<ConnectionState> {
   return "unknown";
 }
 
-export async function visitProfile(url: string): Promise<StepResult> {
-  const page = await getPage();
-  const r = await openProfile(page, url);
-  return r ?? { kind: "done" };
+export function visitProfile(url: string): Promise<StepResult> {
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    return r ?? { kind: "done" };
+  });
 }
 
-export async function sendInvite(url: string, note?: string): Promise<StepResult> {
+export function sendInvite(url: string, note?: string): Promise<StepResult> {
+  return exclusive(() => sendInviteInner(url, note));
+}
+
+async function sendInviteInner(url: string, note?: string): Promise<StepResult> {
   const page = await getPage();
   const r = await openProfile(page, url);
   if (r) return r;
 
   const state = await connectionState(page);
-  if (state === "connected") return { kind: "done", detail: "bereits vernetzt" };
-  if (state === "pending") return { kind: "done", detail: "Einladung bereits ausstehend" };
+  // Keine echte Einladung gesendet: zählt nicht gegen das Einladungslimit
+  if (state === "connected") return { kind: "done", detail: "bereits vernetzt", counts: false };
+  if (state === "pending") return { kind: "done", detail: "Einladung bereits ausstehend", counts: false };
 
   const card = topCard(page);
   let connect = await firstVisible(card.getByRole("button", { name: /^(vernetzen|connect)$/i }),
@@ -174,18 +218,39 @@ export async function sendInvite(url: string, note?: string): Promise<StepResult
   return { kind: "done" };
 }
 
-export async function isConnected(url: string): Promise<StepResult & { connected?: boolean }> {
-  const page = await getPage();
-  const r = await openProfile(page, url);
-  if (r) return r;
-  const state = await connectionState(page);
-  return { kind: "done", connected: state === "connected" };
+export function isConnected(url: string): Promise<StepResult & { connected?: boolean }> {
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    if (r) return r;
+    const state = await connectionState(page);
+    return { kind: "done" as const, connected: state === "connected" };
+  });
 }
 
-export async function sendMessage(url: string, text: string): Promise<StepResult> {
+/** Alle offenen Chatfenster unten rechts schließen, damit nichts im falschen Chat landet. */
+async function closeAllChats(page: Page): Promise<void> {
+  const buttons = page.getByRole("button", { name: /unterhaltung schließen|close your conversation|close your draft/i });
+  for (let i = 0; i < 10; i++) {
+    const b = buttons.first();
+    if (!(await b.isVisible().catch(() => false))) break;
+    await b.click().catch(() => {});
+    await human(300, 800);
+    // ggf. Entwurf verwerfen
+    const discard = await firstVisible(page.getByRole("button", { name: /verwerfen|discard/i }));
+    await discard?.click().catch(() => {});
+  }
+}
+
+export function sendMessage(url: string, text: string, fullName: string): Promise<StepResult> {
+  return exclusive(() => sendMessageInner(url, text, fullName));
+}
+
+async function sendMessageInner(url: string, text: string, fullName: string): Promise<StepResult> {
   const page = await getPage();
   const r = await openProfile(page, url);
   if (r) return r;
+  await closeAllChats(page);
 
   const msgBtn = await firstVisible(topCard(page).getByRole("button", { name: /nachricht|message/i }),
     topCard(page).getByRole("link", { name: /nachricht|message/i }));
@@ -193,19 +258,24 @@ export async function sendMessage(url: string, text: string): Promise<StepResult
   await msgBtn.click();
   await human(1500, 3000);
 
-  const box = page.locator("div[role=textbox][contenteditable=true]").last();
+  // Nur im Chatfenster dieser Person arbeiten (Kopfzeile enthält ihren Namen).
+  const firstName = fullName.split(" ")[0] ?? "";
+  const windows = page.locator(".msg-overlay-conversation-bubble, .msg-convo-wrapper, [class*=conversation-bubble]");
+  const chat = windows.filter({ hasText: firstName }).last();
+  if (!firstName || !(await chat.isVisible().catch(() => false))) {
+    return { kind: "fail", detail: "Chatfenster für diese Person nicht eindeutig gefunden, nichts gesendet" };
+  }
+  const box = chat.locator("div[role=textbox][contenteditable=true]").first();
   if (!(await box.isVisible().catch(() => false))) {
     return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
   }
   await typeHuman(box, text);
   await human();
-  const send = await firstVisible(page.getByRole("button", { name: /^(senden|send)$/i }));
+  const send = await firstVisible(chat.getByRole("button", { name: /^(senden|send)$/i }));
   if (!send) return { kind: "fail", detail: "Senden-Knopf im Nachrichtenfenster nicht gefunden" };
   await send.click();
   await human(1500, 3000);
-  // Chatfenster wieder schließen
-  const close = await firstVisible(page.getByRole("button", { name: /schließen|close your conversation/i }));
-  await close?.click().catch(() => {});
+  await closeAllChats(page);
 
   const danger = await detectDanger(page);
   if (danger) return { kind: "pause", detail: danger };
@@ -216,7 +286,11 @@ export async function sendMessage(url: string, text: string): Promise<StepResult
  * Prüft, ob in der Unterhaltung mit dieser Person die letzte Nachricht von ihr stammt.
  * Einfache Variante über das Messaging-Postfach: sucht nach dem Namen und liest die Vorschau.
  */
-export async function hasReplied(fullName: string, myName: string): Promise<boolean> {
+export function hasReplied(fullName: string, myName: string): Promise<boolean> {
+  return exclusive(() => hasRepliedInner(fullName, myName));
+}
+
+async function hasRepliedInner(fullName: string, myName: string): Promise<boolean> {
   const page = await getPage();
   await page.goto("https://www.linkedin.com/messaging/", { waitUntil: "domcontentloaded" });
   await human(2000, 4000);
