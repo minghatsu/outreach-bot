@@ -1,14 +1,15 @@
 // Outreach-Bot für Windows: startet den Server unsichtbar im Hintergrund, zeigt ein Symbol
-// im Infobereich (neben der Uhr) und öffnet die Oberfläche im Browser.
+// im Infobereich (neben der Uhr) und öffnet die Oberfläche in einem eigenen Programmfenster.
 //
 // Bewusst C# 5, damit es mit dem csc.exe aus .NET Framework 4 baut, das auf jedem Windows liegt.
 //
 // Aufruf:
 //   OutreachBot.exe              starten (läuft er schon: nur Oberfläche öffnen)
-//   OutreachBot.exe --autostart  starten ohne Browserfenster (Autostart mit Windows)
+//   OutreachBot.exe --autostart  starten ohne Programmfenster (Autostart mit Windows)
 //   OutreachBot.exe --quit       laufenden Outreach-Bot beenden (für Installer und Startmenü)
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Drawing;
 using System.IO;
 using System.Net;
@@ -53,7 +54,7 @@ static class Program
         if (!createdNew)
         {
             // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen.
-            // Beim Autostart nichts tun, damit sich kein Browserfenster öffnet.
+            // Beim Autostart nichts tun, damit sich kein Fenster öffnet.
             if (autostart && !quit) return;
             SignalOther(quit ? QuitEventName : OpenEventName);
             if (quit) WaitForExit(mutex);
@@ -373,9 +374,97 @@ static class Program
 
     // ---- Hilfen ----
 
+    // ---- Eigenes Programmfenster ----
+    // Edge (auf jedem Windows 11 vorhanden) oder Chrome im App-Modus: eigenes Fenster ohne
+    // Adress- und Tableiste, mit eigenem Profil, damit es unabhängig vom normalen Browser ist.
+    // Schließen des Fensters beendet den Bot nicht; er arbeitet im Infobereich weiter.
+
+    static Process window;
+
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    const int SW_RESTORE = 9;
+
     static void OpenUi(string path)
     {
-        Shell("http://localhost:" + port + path, null);
+        string url = "http://localhost:" + port + path;
+        // Ist das Fenster schon offen, nur nach vorne holen (gilt für die Startseite)
+        if (path == "/" && BringWindowToFront()) return;
+
+        string browser = FindAppBrowser();
+        if (browser == null)
+        {
+            Shell(url, null);
+            return;
+        }
+        string profile = Path.Combine(homeDir, "window");
+        try
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(browser);
+            psi.Arguments = "--app=" + Quote(url) + " --user-data-dir=" + Quote(profile) +
+                " --no-first-run --no-default-browser-check --window-size=1360,900";
+            psi.UseShellExecute = false;
+            Process p = Process.Start(psi);
+            if (path == "/") window = p;
+        }
+        catch (Exception e)
+        {
+            WriteLog("Programmfenster konnte nicht geöffnet werden: " + e.Message);
+            Shell(url, null);
+        }
+    }
+
+    static bool BringWindowToFront()
+    {
+        try
+        {
+            if (window == null || window.HasExited) return false;
+            window.Refresh();
+            IntPtr h = window.MainWindowHandle;
+            if (h == IntPtr.Zero) return false;
+            if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+            SetForegroundWindow(h);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static string FindAppBrowser()
+    {
+        foreach (string exe in new string[] { "msedge.exe", "chrome.exe" })
+        {
+            foreach (Microsoft.Win32.RegistryKey root in new Microsoft.Win32.RegistryKey[] {
+                Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey k = root.OpenSubKey(
+                        @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
+                    {
+                        if (k == null) continue;
+                        string v = k.GetValue(null) as string;
+                        if (!string.IsNullOrEmpty(v))
+                        {
+                            v = v.Trim('"');
+                            if (File.Exists(v)) return v;
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+        string[] known = {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+        };
+        foreach (string k in known) if (File.Exists(k)) return k;
+        return null;
     }
 
     static void EditEnv()

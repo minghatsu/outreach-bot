@@ -19,7 +19,7 @@ Zwei Teile: das **Programm auf dem PC** (macht die eigentliche Arbeit) und die *
 3. Im Installer die Häkchen lassen:
    - **Symbol auf dem Desktop**
    - **Beim Anmelden an Windows automatisch starten** (damit Kampagnen nach einem Neustart weiterlaufen)
-4. **Installieren**, dann **Fertigstellen**. Der Outreach-Bot startet und öffnet sich im Browser.
+4. **Installieren**, dann **Fertigstellen**. Der Outreach-Bot startet und öffnet sich in seinem eigenen Programmfenster.
 
 Administratorrechte sind nicht nötig. Google Chrome sollte installiert sein, denn darüber steuert
 der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
@@ -28,8 +28,11 @@ der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
 
 - Der Bot läuft unsichtbar im Hintergrund. Du erkennst ihn am **Symbol im Infobereich** unten rechts
   neben der Uhr (eventuell hinter dem kleinen Pfeil ^).
-- **Doppelklick** auf das Symbol oder auf das Desktop-Symbol öffnet die Oberfläche
-  (http://localhost:3000).
+- **Doppelklick** auf das Symbol oder auf das Desktop-Symbol öffnet das **Programmfenster**: ein
+  eigenes Fenster ohne Adress- und Tableiste (technisch Microsoft Edge im App-Modus, das auf
+  jedem Windows 11 vorhanden ist, sonst Chrome). Es ist unabhängig von deinem normalen Browser.
+- **Fenster schließen beendet den Bot nicht.** Kampagnen laufen im Hintergrund weiter. Ganz
+  beenden geht über Rechtsklick auf das Symbol neben der Uhr, *Beenden*.
 - **Rechtsklick** auf das Symbol:
   - *Zugangsdaten (.env) bearbeiten*: IONOS-Postfach, API-Keys, Handy-Adresse eintragen.
     Danach speichern und **Neu starten** wählen.
