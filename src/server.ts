@@ -1,0 +1,153 @@
+import "dotenv/config";
+import express from "express";
+import path from "node:path";
+import { db, getSetting, setSetting } from "./db.ts";
+import { parseCsv, mapContact } from "./csv.ts";
+import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
+import { isPaused, pause, resume, startLoop } from "./engine.ts";
+import * as li from "./linkedin.ts";
+import * as mail from "./email.ts";
+import type { ActionType, Step } from "./types.ts";
+
+const app = express();
+app.use(express.json({ limit: "5mb" }));
+app.use(express.text({ type: "text/csv", limit: "10mb" }));
+app.use(express.static(path.resolve("public")));
+
+const wrap =
+  (fn: (req: express.Request, res: express.Response) => unknown) =>
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const out = await fn(req, res);
+      if (!res.headersSent) res.json(out ?? { ok: true });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  };
+
+// ---- Status ----
+app.get("/api/status", wrap(() => {
+  const cfg = getLimits();
+  const types: ActionType[] = ["visit", "invite", "message", "email"];
+  return {
+    pause: isPaused(),
+    limits: cfg,
+    usage: Object.fromEntries(types.map((t) => [t, {
+      ...usage(t), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
+    }])),
+    linkedinName: getSetting("linkedinName", ""),
+    enrollments: db.prepare("SELECT state, COUNT(*) AS n FROM enrollments GROUP BY state").all(),
+    recent: db.prepare(
+      `SELECT a.at, a.type, a.ok, a.detail, c.first_name, c.last_name FROM actions a
+       LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.id DESC LIMIT 30`).all(),
+  };
+}));
+
+app.post("/api/pause", wrap(() => pause("Manuell pausiert")));
+app.post("/api/resume", wrap(() => resume()));
+
+app.post("/api/settings", wrap((req) => {
+  const { limits, linkedinName } = req.body ?? {};
+  if (limits) setSetting("limits", { ...getLimits(), ...limits });
+  if (typeof linkedinName === "string") setSetting("linkedinName", linkedinName);
+}));
+app.post("/api/settings/reset-limits", wrap(() => setSetting("limits", DEFAULT_LIMITS)));
+app.post("/api/settings/warmup", wrap((req) => {
+  const days = Number(req.body?.days ?? 7);
+  const until = new Date(Date.now() + days * 86400000);
+  const key = `${until.getFullYear()}-${String(until.getMonth() + 1).padStart(2, "0")}-${String(until.getDate()).padStart(2, "0")}`;
+  setSetting("limits", { ...getLimits(), warmupUntil: key });
+  return { warmupUntil: key };
+}));
+
+// ---- Kontakte ----
+app.get("/api/contacts", wrap(() =>
+  db.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 2000").all()));
+
+app.post("/api/contacts/import", wrap((req) => {
+  const rows = parseCsv(String(req.body ?? ""));
+  const ins = db.prepare(
+    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(linkedin_url) DO UPDATE SET
+       email = COALESCE(NULLIF(excluded.email, ''), contacts.email),
+       company = COALESCE(NULLIF(excluded.company, ''), contacts.company)`);
+  let n = 0;
+  for (const r of rows) {
+    const c = mapContact(r);
+    if (!c.linkedin_url && !c.email) continue;
+    ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null);
+    n++;
+  }
+  return { imported: n, total: rows.length };
+}));
+
+app.delete("/api/contacts/:id", wrap((req) => {
+  db.prepare("DELETE FROM contacts WHERE id = ?").run(Number(req.params.id));
+}));
+
+// ---- Kampagnen ----
+function validateSteps(steps: unknown): Step[] {
+  if (!Array.isArray(steps) || steps.length === 0) throw new Error("Mindestens ein Schritt nötig");
+  for (const s of steps as Step[]) {
+    if (!["visit", "invite", "wait_accept", "message", "email", "wait"].includes(s.type)) {
+      throw new Error(`Unbekannter Schritt: ${(s as { type: string }).type}`);
+    }
+    if (s.type === "invite" && s.note && s.note.length > 300) throw new Error("Einladungsnotiz max. 300 Zeichen");
+  }
+  return steps as Step[];
+}
+
+app.get("/api/campaigns", wrap(() =>
+  db.prepare(
+    `SELECT k.*, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id) AS enrolled,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied
+     FROM campaigns k ORDER BY id DESC`).all()));
+
+app.post("/api/campaigns", wrap((req) => {
+  const { name, steps } = req.body ?? {};
+  if (!name) throw new Error("Name fehlt");
+  const r = db.prepare("INSERT INTO campaigns (name, steps_json) VALUES (?, ?)").run(
+    name, JSON.stringify(validateSteps(steps)));
+  return { id: Number(r.lastInsertRowid) };
+}));
+
+app.post("/api/campaigns/:id/active", wrap((req) => {
+  db.prepare("UPDATE campaigns SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, Number(req.params.id));
+}));
+
+app.post("/api/campaigns/:id/enroll", wrap((req) => {
+  const ids: number[] = req.body?.contactIds === "all"
+    ? (db.prepare(
+        `SELECT id FROM contacts WHERE id NOT IN (SELECT contact_id FROM enrollments WHERE campaign_id = ?)`,
+      ).all(Number(req.params.id)) as { id: number }[]).map((r) => r.id)
+    : req.body?.contactIds ?? [];
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at)
+     VALUES (?, ?, datetime('now', ? || ' minutes'))`);
+  let n = 0;
+  for (const id of ids) {
+    // Startzeitpunkte etwas streuen
+    n += Number(ins.run(Number(req.params.id), id, String(Math.floor(Math.random() * 120))).changes);
+  }
+  return { enrolled: n };
+}));
+
+app.get("/api/campaigns/:id/enrollments", wrap((req) =>
+  db.prepare(
+    `SELECT e.*, c.first_name, c.last_name, c.company FROM enrollments e
+     JOIN contacts c ON c.id = e.contact_id WHERE e.campaign_id = ? ORDER BY e.id`).all(Number(req.params.id))));
+
+// ---- Verbindungen ----
+app.post("/api/linkedin/login", wrap(() => li.openLogin()));
+app.get("/api/linkedin/check", wrap(async () => ({ loggedIn: await li.isLoggedIn() })));
+app.post("/api/email/test", wrap(async () => {
+  await mail.verifySmtp();
+  return { ok: true };
+}));
+
+const port = Number(process.env.PORT ?? 3000);
+app.listen(port, "127.0.0.1", () => {
+  console.log(`Outreach-Bot läuft: http://localhost:${port}`);
+  void startLoop();
+});

@@ -1,0 +1,60 @@
+/** Kleiner CSV-Parser (Komma oder Semikolon, Anführungszeichen) für Kontaktimporte. */
+export function parseCsv(text: string): Record<string, string>[] {
+  text = text.replace(/^﻿/, "");
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  const delim = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delim) { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((f) => f.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim() !== "")) rows.push(row);
+
+  const [header, ...data] = rows;
+  if (!header) return [];
+  const keys = header.map((h) => h.trim());
+  return data.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
+}
+
+const ALIASES: Record<string, string[]> = {
+  first_name: ["first_name", "firstname", "first name", "vorname"],
+  last_name: ["last_name", "lastname", "last name", "nachname"],
+  company: ["company", "firma", "unternehmen", "company name"],
+  position: ["position", "title", "job title", "titel"],
+  linkedin_url: ["linkedin_url", "linkedin", "linkedin url", "profile url", "profil", "url"],
+  email: ["email", "e-mail", "mail", "email address", "e-mail-adresse"],
+};
+
+export function mapContact(rec: Record<string, string>) {
+  const lower = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
+  const out: Record<string, string> = {};
+  for (const [field, names] of Object.entries(ALIASES)) {
+    out[field] = names.map((n) => lower[n]).find((v) => v) ?? "";
+  }
+  if (out.linkedin_url) out.linkedin_url = normalizeLinkedInUrl(out.linkedin_url);
+  return out as {
+    first_name: string; last_name: string; company: string;
+    position: string; linkedin_url: string; email: string;
+  };
+}
+
+export function normalizeLinkedInUrl(url: string): string {
+  const m = url.match(/linkedin\.com\/in\/([^/?#]+)/i);
+  return m ? `https://www.linkedin.com/in/${decodeURIComponent(m[1]).toLowerCase()}/` : url;
+}

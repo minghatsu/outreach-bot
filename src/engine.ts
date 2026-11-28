@@ -1,0 +1,239 @@
+/**
+ * Der Planer: eine einzige globale Warteschlange über alle Kampagnen (wie bei Waalaxy).
+ * Pro Durchlauf wird höchstens EINE Aktion ausgeführt, danach folgt eine zufällige Pause.
+ */
+import { db, getSetting, setSetting, logAction } from "./db.ts";
+import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limits.ts";
+import { render } from "./templates.ts";
+import * as li from "./linkedin.ts";
+import * as mail from "./email.ts";
+import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const DAY = 24 * 3600 * 1000;
+
+export function isPaused(): { paused: boolean; reason?: string } {
+  return getSetting("pause", { paused: false });
+}
+export function pause(reason: string) {
+  setSetting("pause", { paused: true, reason, at: new Date().toISOString() });
+  console.warn(`[Planer] PAUSIERT: ${reason}`);
+}
+export function resume() {
+  setSetting("pause", { paused: false });
+}
+
+/** Welcher Aktionstyp (für Limits) gehört zu einem Schritt? */
+export function actionTypeOf(step: Step): ActionType | null {
+  switch (step.type) {
+    case "visit":
+    case "wait_accept": // prüft das Profil, zählt wie ein Besuch
+      return "visit";
+    case "invite":
+      return "invite";
+    case "message":
+      return "message";
+    case "email":
+      return "email";
+    default:
+      return null;
+  }
+}
+
+function fullName(c: Contact) {
+  return `${c.first_name} ${c.last_name}`.trim();
+}
+
+function advance(e: Enrollment, steps: Step[], detail?: string) {
+  const next = e.step_index + 1;
+  if (next >= steps.length) {
+    db.prepare("UPDATE enrollments SET state='done', step_index=?, last_error=? WHERE id=?").run(
+      next, detail ?? null, e.id);
+    return;
+  }
+  const nextStep = steps[next];
+  const runAt = nextStep.type === "wait" ? new Date(Date.now() + nextStep.days * DAY) : new Date();
+  db.prepare(
+    "UPDATE enrollments SET step_index=?, step_started_at=datetime('now'), next_run_at=?, attempts=0, last_error=NULL WHERE id=?",
+  ).run(next, toSqlUtc(runAt), e.id);
+}
+
+function later(e: Enrollment, minutes: number, detail?: string) {
+  db.prepare("UPDATE enrollments SET next_run_at=?, last_error=? WHERE id=?").run(
+    toSqlUtc(new Date(Date.now() + minutes * 60_000)), detail ?? null, e.id);
+}
+
+function setState(e: Enrollment, state: string, detail?: string) {
+  db.prepare("UPDATE enrollments SET state=?, last_error=? WHERE id=?").run(state, detail ?? null, e.id);
+}
+
+async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Promise<StepResult> {
+  const needsLinkedIn = ["visit", "invite", "wait_accept", "message"].includes(step.type);
+  if (needsLinkedIn && !c.linkedin_url) return { kind: "skip", detail: "Keine LinkedIn-URL" };
+
+  switch (step.type) {
+    case "wait":
+      return { kind: "done" };
+    case "visit":
+      return li.visitProfile(c.linkedin_url!);
+    case "invite":
+      return li.sendInvite(c.linkedin_url!, step.note ? render(step.note, c) : undefined);
+    case "wait_accept": {
+      const r = await li.isConnected(c.linkedin_url!);
+      if (r.kind !== "done") return r;
+      if (r.connected) return { kind: "done", detail: "Einladung angenommen" };
+      const started = new Date(e.step_started_at.replace(" ", "T") + "Z").getTime();
+      if (Date.now() - started > step.maxDays * DAY) {
+        // Multichannel: Wenn später ein E-Mail-Schritt kommt, dorthin springen statt abzubrechen.
+        const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
+        if (emailIdx > 0 && c.email) {
+          return { kind: "jump", toIndex: emailIdx, detail: `Nicht angenommen nach ${step.maxDays} Tagen, weiter per E-Mail` };
+        }
+        return { kind: "skip", detail: `Einladung nach ${step.maxDays} Tagen nicht angenommen` };
+      }
+      // einmal am Tag erneut prüfen, mit etwas Streuung
+      return { kind: "retry_later", minutes: 20 * 60 + Math.random() * 6 * 60, detail: "wartet auf Annahme" };
+    }
+    case "message": {
+      // Wurde schon eine Nachricht geschickt? Dann vorher prüfen, ob eine Antwort kam.
+      const sentBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
+      if (sentBefore && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
+        return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
+      }
+      return li.sendMessage(c.linkedin_url!, render(step.text, c));
+    }
+    case "email":
+      if (!c.email) return { kind: "skip", detail: "Keine E-Mail-Adresse" };
+      return mail.sendEmail(c.email, render(step.subject, c), render(step.text, c));
+  }
+}
+
+/** Sucht die nächste fällige Aktion, deren Limit noch nicht erreicht ist. */
+function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; campaignId: number } | null {
+  const rows = db
+    .prepare(
+      `SELECT e.*, k.steps_json FROM enrollments e
+       JOIN campaigns k ON k.id = e.campaign_id
+       WHERE e.state = 'active' AND k.active = 1 AND e.next_run_at <= datetime('now')
+       ORDER BY e.next_run_at LIMIT 200`,
+    )
+    .all() as unknown as (Enrollment & { steps_json: string })[];
+  const cfg = getLimits();
+  for (const row of rows) {
+    const steps = JSON.parse(row.steps_json) as Step[];
+    const step = steps[row.step_index];
+    if (!step) {
+      setState(row, "done");
+      continue;
+    }
+    const t = actionTypeOf(step);
+    if (t && !canDo(t, cfg)) continue;
+    const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(row.contact_id) as unknown as Contact;
+    return { e: row, step, steps, c, campaignId: row.campaign_id };
+  }
+  return null;
+}
+
+/** Führt höchstens eine Aktion aus. Gibt true zurück, wenn etwas getan wurde. */
+export async function tick(): Promise<boolean> {
+  if (isPaused().paused) return false;
+  if (!isWorkingTime(getLimits())) return false;
+  const job = nextDue();
+  if (!job) return false;
+  const { e, step, steps, c, campaignId } = job;
+  const t = actionTypeOf(step);
+
+  let r: StepResult;
+  try {
+    r = await runStep(e, step, c, steps);
+  } catch (err) {
+    r = { kind: "fail", detail: (err as Error).message };
+  }
+
+  if (r.kind === "replied") {
+    setState(e, "replied", r.detail);
+    logAction("reply_detected", true, r.detail, c.id, campaignId);
+    return true;
+  }
+
+  // Nur echte Aktionen zählen für die Limits
+  if (t && step.type !== "wait") logAction(t, r.kind === "done" || r.kind === "jump", r.detail ?? step.type, c.id, campaignId);
+
+  switch (r.kind) {
+    case "done":
+      advance(e, steps, r.detail);
+      break;
+    case "jump":
+      advance({ ...e, step_index: r.toIndex - 1 }, steps, r.detail);
+      break;
+    case "retry_later":
+      later(e, r.minutes, r.detail);
+      break;
+    case "skip":
+      setState(e, "skipped", r.detail);
+      break;
+    case "fail": {
+      const attempts = e.attempts + 1;
+      if (attempts >= 3) setState(e, "failed", r.detail);
+      else {
+        db.prepare("UPDATE enrollments SET attempts=? WHERE id=?").run(attempts, e.id);
+        later(e, 120, r.detail);
+      }
+      break;
+    }
+    case "pause":
+      pause(r.detail);
+      later(e, 60, r.detail);
+      break;
+  }
+  return step.type !== "wait";
+}
+
+/** Prüft das IONOS-Postfach auf Antworten und stoppt die betroffenen Sequenzen. */
+export async function checkEmailReplies(): Promise<number> {
+  if (!process.env.MAIL_USER || !process.env.MAIL_PASSWORD) return 0;
+  const last = getSetting<string | null>("lastImapCheck", null);
+  const since = last ? new Date(last) : new Date(Date.now() - 14 * DAY);
+  const senders = await mail.fetchRepliesSince(since);
+  setSetting("lastImapCheck", new Date().toISOString());
+  let n = 0;
+  for (const addr of senders) {
+    const res = db
+      .prepare(
+        `UPDATE enrollments SET state = CASE WHEN EXISTS (SELECT 1 FROM unsubscribes u WHERE u.email = ?) THEN 'unsubscribed' ELSE 'replied' END,
+           last_error = 'Antwort per E-Mail'
+         WHERE state = 'active' AND contact_id IN (SELECT id FROM contacts WHERE lower(email) = ?)`,
+      )
+      .run(addr, addr);
+    n += Number(res.changes);
+  }
+  return n;
+}
+
+let running = false;
+export async function startLoop(): Promise<void> {
+  if (running) return;
+  running = true;
+  let lastImap = 0;
+  console.log("[Planer] gestartet");
+  while (running) {
+    try {
+      if (Date.now() - lastImap > 15 * 60_000) {
+        lastImap = Date.now();
+        const n = await checkEmailReplies().catch((err) => {
+          console.error("[IMAP]", (err as Error).message);
+          return 0;
+        });
+        if (n) console.log(`[IMAP] ${n} Antwort(en) erkannt`);
+      }
+      const did = await tick();
+      await sleep(did ? randomDelayMs(getLimits()) : 60_000);
+    } catch (err) {
+      console.error("[Planer]", err);
+      await sleep(60_000);
+    }
+  }
+}
+export function stopLoop() {
+  running = false;
+}
