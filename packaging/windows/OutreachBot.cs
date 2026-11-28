@@ -1,19 +1,21 @@
 // Outreach-Bot für Windows: startet den Server unsichtbar im Hintergrund, zeigt ein Symbol
-// im Infobereich (neben der Uhr) und öffnet die Oberfläche im Browser.
+// im Infobereich (neben der Uhr) und öffnet die Oberfläche in einem eigenen Programmfenster.
 //
 // Bewusst C# 5, damit es mit dem csc.exe aus .NET Framework 4 baut, das auf jedem Windows liegt.
 //
 // Aufruf:
 //   OutreachBot.exe              starten (läuft er schon: nur Oberfläche öffnen)
-//   OutreachBot.exe --autostart  starten ohne Browserfenster (Autostart mit Windows)
+//   OutreachBot.exe --autostart  starten ohne Programmfenster (Autostart mit Windows)
 //   OutreachBot.exe --quit       laufenden Outreach-Bot beenden (für Installer und Startmenü)
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -53,8 +55,10 @@ static class Program
         if (!createdNew)
         {
             // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen.
-            // Beim Autostart nichts tun, damit sich kein Browserfenster öffnet.
+            // Beim Autostart nichts tun, damit sich kein Fenster öffnet.
             if (autostart && !quit) return;
+            // Der laufenden Instanz erlauben, das Programmfenster nach vorne zu holen
+            AllowSetForegroundWindow(ASFW_ANY);
             SignalOther(quit ? QuitEventName : OpenEventName);
             if (quit) WaitForExit(mutex);
             return;
@@ -145,14 +149,15 @@ static class Program
         tray.Text = Title;
         tray.Icon = LoadIcon();
         tray.ContextMenuStrip = BuildMenu();
-        tray.DoubleClick += delegate { OpenUi("/"); };
+        tray.DoubleClick += delegate { OpenUi("/", false); };
         tray.Visible = true;
 
-        StartListener(openEvent, delegate { OpenUi("/"); });
+        StartListener(openEvent, delegate { OpenUi("/", false); });
         StartListener(quitEvent, delegate { Quit(); });
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
-        StartNode(!autostart);
+        StartNode(!autostart, false);
+        StartUpdater();
         Application.Run();
         tray.Visible = false;
         tray.Dispose();
@@ -173,14 +178,14 @@ static class Program
     static ContextMenuStrip BuildMenu()
     {
         ContextMenuStrip m = new ContextMenuStrip();
-        ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/"); });
+        ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/", false); });
         open.Font = new Font(open.Font, FontStyle.Bold);
-        m.Items.Add("Einstellungen", null, delegate { OpenUi("/settings.html"); });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Zugangsdaten (.env) bearbeiten", null, delegate { EditEnv(); });
         m.Items.Add("Protokoll anzeigen", null, delegate { Shell("notepad.exe", Quote(logPath)); });
         m.Items.Add("Datenordner öffnen", null, delegate { Shell("explorer.exe", Quote(homeDir)); });
         m.Items.Add(new ToolStripSeparator());
+        m.Items.Add("Nach Updates suchen", null, delegate { CheckForUpdateAsync(true); });
         m.Items.Add("Neu starten", null, delegate { Restart(); });
         m.Items.Add("Beenden", null, delegate { Quit(); });
         return m;
@@ -202,7 +207,7 @@ static class Program
 
     // ---- Server (node.exe) ----
 
-    static void StartNode(bool openBrowser)
+    static void StartNode(bool openWindow, bool reload)
     {
         port = ReadPort();
         ProcessStartInfo psi = new ProcessStartInfo();
@@ -235,11 +240,11 @@ static class Program
         p.BeginErrorReadLine();
         node = p;
 
-        if (openBrowser)
+        if (openWindow)
         {
             Thread t = new Thread(delegate ()
             {
-                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/"); });
+                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/", reload); });
             });
             t.IsBackground = true;
             t.Start();
@@ -265,7 +270,7 @@ static class Program
             tray.ShowBalloonTip(5000, Title, "Der Outreach-Bot wurde unerwartet beendet und startet neu.", ToolTipIcon.Warning);
             System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
             timer.Interval = 5000;
-            timer.Tick += delegate { timer.Stop(); timer.Dispose(); if (!quitting && node == null) StartNode(false); };
+            timer.Tick += delegate { timer.Stop(); timer.Dispose(); if (!quitting && node == null) StartNode(false, false); };
             timer.Start();
         }
         else
@@ -354,7 +359,7 @@ static class Program
         quitting = false;
         restartsInWindow = 0;
         token = NewToken();
-        StartNode(true);
+        StartNode(true, true);
     }
 
     static void Quit()
@@ -367,15 +372,337 @@ static class Program
         if (quitting) return;
         quitting = true;
         StopNode();
+        CloseAppWindow();
         WriteLog("---- Ende " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ----");
         Application.Exit();
     }
 
+    // ---- Automatische Updates ----
+    // Prüft 2 Minuten nach dem Start und danach alle 6 Stunden das neueste GitHub-Release.
+    // Ist es neuer, wird der Installer heruntergeladen, per SHA256 geprüft und still installiert.
+    // Der Installer beendet den Bot über "--quit" sauber: eine laufende LinkedIn- oder E-Mail-Aktion
+    // wird vorher fertig (siehe StopNode). Danach startet er ihn ohne Fenster neu.
+    // Abschalten: AUTO_UPDATE=false in der .env.
+
+    const string ReleaseApi = "https://api.github.com/repos/minghatsu/outreach-bot/releases/latest";
+    static System.Windows.Forms.Timer updateTimer;
+    static volatile bool updating;
+    static volatile bool installerStarted;
+
+    static void StartUpdater()
+    {
+        updateTimer = new System.Windows.Forms.Timer();
+        updateTimer.Interval = 2 * 60 * 1000;
+        updateTimer.Tick += delegate
+        {
+            updateTimer.Interval = 6 * 60 * 60 * 1000;
+            CheckForUpdateAsync(false);
+        };
+        updateTimer.Start();
+    }
+
+    static void CheckForUpdateAsync(bool manual)
+    {
+        if (updating || quitting)
+        {
+            if (manual) Balloon("Update läuft bereits.", ToolTipIcon.Info);
+            return;
+        }
+        if (!manual && !AutoUpdateEnabled()) return;
+        updating = true;
+        Thread t = new Thread(delegate ()
+        {
+            try { CheckForUpdate(manual); }
+            catch (Exception e)
+            {
+                WriteLog("Update-Prüfung fehlgeschlagen: " + e.Message);
+                if (manual) Balloon("Update-Prüfung fehlgeschlagen: " + e.Message, ToolTipIcon.Warning);
+            }
+            // Läuft der Installer schon, bleibt "updating" gesetzt, bis er uns beendet
+            finally { if (!installerStarted) updating = false; }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static void CheckForUpdate(bool manual)
+    {
+        // .NET Framework nutzt sonst evtl. kein TLS 1.2, das GitHub verlangt
+        ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+
+        string json = HttpGetString(ReleaseApi);
+        Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([0-9]+\\.[0-9]+\\.[0-9]+)\"");
+        if (!tag.Success) throw new Exception("Keine Version im Release gefunden");
+        Version latest = new Version(tag.Groups[1].Value);
+        Version current = CurrentVersion();
+        if (latest <= current)
+        {
+            if (manual) Balloon("Du hast die neueste Version (" + current + ").", ToolTipIcon.Info);
+            return;
+        }
+
+        string exeUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe");
+        string shaUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe.sha256");
+        if (exeUrl == null || shaUrl == null) throw new Exception("Installer oder Prüfsumme fehlt im Release " + latest);
+
+        string expected = HttpGetString(shaUrl).Trim().Split(' ', '\t', '\r', '\n')[0].ToLowerInvariant();
+        if (!Regex.IsMatch(expected, "^[0-9a-f]{64}$")) throw new Exception("Ungültige Prüfsumme im Release");
+
+        string dir = Path.Combine(homeDir, "updates");
+        Directory.CreateDirectory(dir);
+        foreach (string old in Directory.GetFiles(dir)) { try { File.Delete(old); } catch { } }
+        string file = Path.Combine(dir, "OutreachBot-Setup-" + latest + ".exe");
+        WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
+        HttpDownload(exeUrl, file);
+
+        string actual;
+        using (SHA256 sha = SHA256.Create())
+        using (FileStream fs = File.OpenRead(file))
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (byte b in sha.ComputeHash(fs)) sb.Append(b.ToString("x2"));
+            actual = sb.ToString();
+        }
+        if (actual != expected)
+        {
+            try { File.Delete(file); } catch { }
+            throw new Exception("Prüfsumme des Updates stimmt nicht, Update verworfen");
+        }
+
+        WriteLog("Update auf " + latest + " wird installiert");
+        Balloon("Update auf Version " + latest + " wird installiert. Der Outreach-Bot startet danach von selbst neu.", ToolTipIcon.Info);
+        ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        psi.UseShellExecute = false;
+        using (Process.Start(psi)) { }
+        installerStarted = true;
+        // Der Installer ruft "OutreachBot.exe --quit" auf; das beendet uns sauber.
+    }
+
+    static string AssetUrl(string json, string name)
+    {
+        Match m = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/minghatsu/outreach-bot/releases/download/[^\"]*/" +
+            Regex.Escape(name) + ")\"");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    static Version CurrentVersion()
+    {
+        try
+        {
+            string v = File.ReadAllText(Path.Combine(appDir, "version.txt")).Trim();
+            int dash = v.IndexOf('-');
+            // Testversionen (z. B. 0.3.0-build.5) zählen als älter als das gleichnamige Release
+            if (dash >= 0) return DecrementRevision(new Version(v.Substring(0, dash)));
+            return new Version(v);
+        }
+        catch
+        {
+            return new Version(0, 0, 0);
+        }
+    }
+
+    static Version DecrementRevision(Version v)
+    {
+        if (v.Build > 0) return new Version(v.Major, v.Minor, v.Build - 1, 9999);
+        if (v.Minor > 0) return new Version(v.Major, v.Minor - 1, 9999);
+        if (v.Major > 0) return new Version(v.Major - 1, 9999, 9999);
+        return v;
+    }
+
+    static bool AutoUpdateEnabled()
+    {
+        try
+        {
+            foreach (string raw in File.ReadAllLines(envPath))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("export ")) line = line.Substring(7).Trim();
+                int eq = line.IndexOf('=');
+                if (eq < 0 || line.Substring(0, eq).Trim() != "AUTO_UPDATE") continue;
+                string v = line.Substring(eq + 1);
+                int hash = v.IndexOf('#');
+                if (hash >= 0) v = v.Substring(0, hash);
+                v = v.Trim().Trim('"', '\'').ToLowerInvariant();
+                if (v == "false" || v == "0" || v == "nein" || v == "no") return false;
+            }
+        }
+        catch { }
+        return true;
+    }
+
+    static HttpWebRequest NewRequest(string url)
+    {
+        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent = "OutreachBot-Updater";
+        req.Accept = "application/vnd.github+json, application/octet-stream, */*";
+        req.Timeout = 30000;
+        req.ReadWriteTimeout = 60000;
+        return req;
+    }
+
+    static string HttpGetString(string url)
+    {
+        using (HttpWebResponse res = (HttpWebResponse)NewRequest(url).GetResponse())
+        using (StreamReader r = new StreamReader(res.GetResponseStream(), Encoding.UTF8))
+            return r.ReadToEnd();
+    }
+
+    static void HttpDownload(string url, string file)
+    {
+        string tmp = file + ".part";
+        using (HttpWebResponse res = (HttpWebResponse)NewRequest(url).GetResponse())
+        using (Stream s = res.GetResponseStream())
+        using (FileStream fs = File.Create(tmp))
+            s.CopyTo(fs);
+        if (File.Exists(file)) File.Delete(file);
+        File.Move(tmp, file);
+    }
+
+    static void Balloon(string text, ToolTipIcon icon)
+    {
+        try
+        {
+            ui.BeginInvoke((MethodInvoker)delegate { tray.ShowBalloonTip(8000, Title, text, icon); });
+        }
+        catch { }
+    }
+
     // ---- Hilfen ----
 
-    static void OpenUi(string path)
+    // ---- Eigenes Programmfenster ----
+    // Edge (auf jedem Windows 11 vorhanden) oder Chrome im App-Modus: eigenes Fenster ohne
+    // Adress- und Tableiste, mit eigenem Profil, damit es unabhängig vom normalen Browser ist.
+    // Schließen des Fensters beendet den Bot nicht; er arbeitet im Infobereich weiter.
+    // Es gibt immer nur ein Programmfenster. Erkannt wird es am Seitentitel (alle Seiten enden
+    // auf "Outreach-Bot"); normale Browserfenster tragen zusätzlich den Browsernamen im Titel.
+
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool FlashWindow(IntPtr hWnd, bool invert);
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+    const int SW_RESTORE = 9;
+    const uint GW_OWNER = 4;
+    const uint WM_CLOSE = 0x0010;
+    public const int ASFW_ANY = -1;
+
+    /// <summary>Öffnet das Programmfenster oder holt es nach vorne. reload: vorhandenes Fenster neu öffnen.</summary>
+    static void OpenUi(string path, bool reload)
     {
-        Shell("http://localhost:" + port + path, null);
+        IntPtr h = FindAppWindow();
+        if (h != IntPtr.Zero)
+        {
+            if (!reload)
+            {
+                if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+                if (!SetForegroundWindow(h)) FlashWindow(h, true);
+                return;
+            }
+            CloseAppWindow();
+        }
+
+        string url = "http://localhost:" + port + path;
+        string browser = FindAppBrowser();
+        if (browser == null)
+        {
+            Shell(url, null);
+            return;
+        }
+        string profile = Path.Combine(homeDir, "programmfenster");
+        try
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(browser);
+            psi.Arguments = "--app=" + Quote(url) + " --user-data-dir=" + Quote(profile) +
+                " --no-first-run --no-default-browser-check --window-size=1360,900";
+            psi.UseShellExecute = false;
+            using (Process.Start(psi)) { }
+        }
+        catch (Exception e)
+        {
+            WriteLog("Programmfenster konnte nicht geöffnet werden: " + e.Message);
+            Shell(url, null);
+        }
+    }
+
+    static IntPtr FindAppWindow()
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate (IntPtr h, IntPtr l)
+        {
+            if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) != IntPtr.Zero) return true;
+            StringBuilder sb = new StringBuilder(512);
+            GetWindowText(h, sb, sb.Capacity);
+            string title = sb.ToString();
+            // Nur Titel, die auf "Outreach-Bot" enden: normale Browserfenster haben den Browsernamen am Ende
+            if (!title.EndsWith("Outreach-Bot")) return true;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    string name = p.ProcessName.ToLowerInvariant();
+                    if (name != "msedge" && name != "chrome") return true;
+                }
+            }
+            catch { return true; }
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    static void CloseAppWindow()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            IntPtr h = FindAppWindow();
+            if (h == IntPtr.Zero) return;
+            PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(150);
+        }
+    }
+
+    static string FindAppBrowser()
+    {
+        foreach (string exe in new string[] { "msedge.exe", "chrome.exe" })
+        {
+            foreach (Microsoft.Win32.RegistryKey root in new Microsoft.Win32.RegistryKey[] {
+                Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey k = root.OpenSubKey(
+                        @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
+                    {
+                        if (k == null) continue;
+                        string v = k.GetValue(null) as string;
+                        if (!string.IsNullOrEmpty(v))
+                        {
+                            v = v.Trim('"');
+                            if (File.Exists(v)) return v;
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+        string[] known = {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe"),
+        };
+        foreach (string k in known) if (File.Exists(k)) return k;
+        return null;
     }
 
     static void EditEnv()

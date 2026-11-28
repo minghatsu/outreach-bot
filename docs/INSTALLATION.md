@@ -19,7 +19,7 @@ Zwei Teile: das **Programm auf dem PC** (macht die eigentliche Arbeit) und die *
 3. Im Installer die Häkchen lassen:
    - **Symbol auf dem Desktop**
    - **Beim Anmelden an Windows automatisch starten** (damit Kampagnen nach einem Neustart weiterlaufen)
-4. **Installieren**, dann **Fertigstellen**. Der Outreach-Bot startet und öffnet sich im Browser.
+4. **Installieren**, dann **Fertigstellen**. Der Outreach-Bot startet und öffnet sich in seinem eigenen Programmfenster.
 
 Administratorrechte sind nicht nötig. Google Chrome sollte installiert sein, denn darüber steuert
 der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
@@ -28,8 +28,11 @@ der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
 
 - Der Bot läuft unsichtbar im Hintergrund. Du erkennst ihn am **Symbol im Infobereich** unten rechts
   neben der Uhr (eventuell hinter dem kleinen Pfeil ^).
-- **Doppelklick** auf das Symbol oder auf das Desktop-Symbol öffnet die Oberfläche
-  (http://localhost:3000).
+- **Doppelklick** auf das Symbol oder auf das Desktop-Symbol öffnet das **Programmfenster**: ein
+  eigenes Fenster ohne Adress- und Tableiste (technisch Microsoft Edge im App-Modus, das auf
+  jedem Windows 11 vorhanden ist, sonst Chrome). Es ist unabhängig von deinem normalen Browser.
+- **Fenster schließen beendet den Bot nicht.** Kampagnen laufen im Hintergrund weiter. Ganz
+  beenden geht über Rechtsklick auf das Symbol neben der Uhr, *Beenden*.
 - **Rechtsklick** auf das Symbol:
   - *Zugangsdaten (.env) bearbeiten*: IONOS-Postfach, API-Keys, Handy-Adresse eintragen.
     Danach speichern und **Neu starten** wählen.
@@ -70,10 +73,18 @@ deinem alten Projektordner nach `%LOCALAPPDATA%\OutreachBot` kopieren und vorhan
 ersetzen. Danach den Bot wieder starten. Bitte nicht beide Varianten gleichzeitig laufen lassen,
 sie würden sich um Port 3000 streiten.
 
-### Update
+### Updates
 
-Neue Version wie oben herunterladen und einfach drüber installieren. Der Installer beendet den
-laufenden Bot vorher selbst. Deine Daten bleiben erhalten.
+Ab Version 0.3.0 aktualisiert sich der Outreach-Bot **automatisch**. Zwei Minuten nach dem Start und
+danach alle sechs Stunden schaut er bei GitHub nach einer neuen Version. Gibt es eine, lädt er
+sie herunter, prüft die Prüfsumme und installiert sie still im Hintergrund. Eine gerade laufende
+LinkedIn- oder E-Mail-Aktion wird vorher noch fertig. Danach startet der Bot von selbst neu, das
+dauert etwa eine Minute. Deine Daten bleiben erhalten.
+
+- Sofort prüfen: Rechtsklick auf das Symbol neben der Uhr, *Nach Updates suchen*.
+- Abschalten: in der `.env` die Zeile `AUTO_UPDATE=false` eintragen. Das gilt ab der nächsten Prüfung, ein Neustart ist nicht nötig.
+- Von Version 0.2.0 auf 0.3.0 musst du noch einmal von Hand aktualisieren: neue Version wie oben
+  herunterladen und einfach drüber installieren.
 
 ### Deinstallieren
 

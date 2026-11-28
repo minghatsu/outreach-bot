@@ -32,6 +32,8 @@ SolidCompression=yes
 WizardStyle=modern
 ShowLanguageDialog=no
 CloseApplications=no
+; Nie zwei Installer gleichzeitig (z. B. automatisches Update und Handstart)
+SetupMutex=OutreachBotSetup
 
 [Languages]
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
@@ -57,6 +59,8 @@ Name: "{userstartup}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Parameter
 
 [Run]
 Filename: "{app}\OutreachBot.exe"; Description: "Outreach-Bot jetzt starten"; Flags: nowait postinstall skipifsilent
+; Nach einem automatischen Update (still installiert) ohne Fenster wieder starten
+Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitOutreachBot"
@@ -75,7 +79,8 @@ end;
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  if not ChromeInstalled() then
+  // Beim stillen Update keine Rückfrage, sonst bliebe der Installer unsichtbar hängen
+  if not ChromeInstalled() and not WizardSilent() then
     MsgBox('Google Chrome wurde nicht gefunden.' #13#10#13#10 +
       'Der Outreach-Bot steuert LinkedIn über dein Google Chrome. ' +
       'Bitte installiere Chrome von https://www.google.com/chrome, bevor du Kampagnen startest.' #13#10#13#10 +
@@ -113,4 +118,31 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
     KillStrayNode(ExpandConstant('{app}'));
+end;
+
+// Nach einem stillen Update den Bot auch dann wieder starten, wenn die Installation abbricht
+var
+  InstallDone: Boolean;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssDone then
+    InstallDone := True;
+end;
+
+procedure DeinitializeSetup();
+var
+  Exe: String;
+  Code: Integer;
+begin
+  if WizardSilent() and not InstallDone then
+  begin
+    try
+      Exe := ExpandConstant('{app}\OutreachBot.exe');
+      if FileExists(Exe) then
+        Exec(Exe, '--autostart', '', SW_SHOWNORMAL, ewNoWait, Code);
+    except
+      // {app} ist noch nicht bekannt, wenn sehr früh abgebrochen wurde
+    end;
+  end;
 end;
