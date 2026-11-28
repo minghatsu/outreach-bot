@@ -64,7 +64,7 @@ function draw() {
   if (!list.some((e) => e.id === current)) current = list[0]?.id ?? null;
   $("#list").innerHTML = list.length ? list.map((e) => `<button data-id="${e.id}" class="${e.id === current ? "on" : ""}">
       ${person(e, e.company)}
-      <div class="meta"><span>${esc(e.campaign.name)}</span><span title="${esc(fmtDate(e.step_started_at))}">${esc(rel(e.step_started_at))}</span></div></button>`).join("")
+      <div class="meta"><span>${esc(e.campaign.name)}</span><span title="Beginn des letzten Schritts: ${esc(fmtDate(e.step_started_at))}">${esc(rel(e.step_started_at))}</span></div></button>`).join("")
     : `<div class="empty"><b>${{ replied: "Noch keine Antworten", unsubscribed: "Niemand abgemeldet", failed: "Keine Fehler" }[filter]}</b>${filter === "replied" ? "Sobald jemand antwortet, erscheint die Person hier." : ""}</div>`;
   document.querySelectorAll("#list [data-id]").forEach((b) => b.onclick = () => { current = +b.dataset.id; draw(); });
   drawDetail(list.find((e) => e.id === current));

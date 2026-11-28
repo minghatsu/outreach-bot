@@ -96,13 +96,18 @@ function fill(s) {
   $("#days").innerHTML = DAYNAMES.map(([d, n]) => `<label><input type="checkbox" value="${d}" ${L.workingHours.days.includes(d) ? "checked" : ""}>${n}</label>`).join("");
   $("#whStart").value = L.workingHours.start; $("#whEnd").value = L.workingHours.end;
   $("#dMin").value = L.delayMinutes.min; $("#dMax").value = L.delayMinutes.max;
-  const today = new Date().toISOString().slice(0, 10);
-  const warm = L.warmupUntil && L.warmupUntil >= today;
-  $("#warmupBadge").innerHTML = warm ? `<span class="badge warn">Aufwärmphase bis ${esc(new Date(L.warmupUntil).toLocaleDateString("de-DE"))}</span>` : "";
-  $("#warmupInfo").textContent = warm ? "Läuft gerade; ein erneuter Klick verlängert sie ab heute." : "";
+  drawWarmup(L.warmupUntil);
   document.querySelectorAll("#limitRows input").forEach((el) => el.oninput = () => { const t = el.id.slice(2); if (el.id.startsWith("d_")) $("#r_" + t).innerHTML = risk(t, +el.value); markDirty(); });
   document.querySelectorAll("#days input, #whStart, #whEnd, #dMin, #dMax, #liName").forEach((el) => el.oninput = markDirty);
   $("#dirty").textContent = "";
+}
+// Datum wie der Server in Ortszeit vergleichen (YYYY-MM-DD)
+const localKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const deDate = (key) => { const [y, m, d] = key.split("-"); return `${d}.${m}.${y}`; };
+function drawWarmup(until) {
+  const warm = until && until >= localKey(new Date());
+  $("#warmupBadge").innerHTML = warm ? `<span class="badge warn">Aufwärmphase bis ${esc(deDate(until))}</span>` : "";
+  $("#warmupInfo").textContent = warm ? "Läuft gerade; ein erneuter Klick verlängert sie ab heute." : "";
 }
 const markDirty = () => { $("#dirty").textContent = "Ungespeicherte Änderungen"; };
 
@@ -129,7 +134,7 @@ $("#btnReset").onclick = guard(async () => {
   if (!(await OB.confirm("Limits zurücksetzen?", "Tages- und Wochenlimits, Arbeitszeiten und Pausen gehen auf die vorsichtigen Standardwerte zurück.", { ok: "Zurücksetzen" }))) return;
   await post("/api/settings/reset-limits"); toast("Standardwerte wiederhergestellt"); OB.refreshStatus(); load();
 });
-$("#btnWarmup").onclick = guard(async () => { const r = await post("/api/settings/warmup", { days: 7 }); toast(`Aufwärmphase bis ${new Date(r.warmupUntil).toLocaleDateString("de-DE")}`); load(); });
+$("#btnWarmup").onclick = guard(async () => { const r = await post("/api/settings/warmup", { days: 7 }); toast(`Aufwärmphase bis ${deDate(r.warmupUntil)}`); drawWarmup(r.warmupUntil); OB.refreshStatus(); });
 $("#btnLogin").onclick = guard(async () => { await post("/api/linkedin/login"); $("#liState").innerHTML = '<span class="badge info">Browser geöffnet</span> Bitte dort bei LinkedIn anmelden und danach „Anmeldung prüfen“ klicken.'; });
 $("#btnCheck").onclick = guard(async () => {
   $("#liState").innerHTML = '<span class="muted">Prüfe …</span>';

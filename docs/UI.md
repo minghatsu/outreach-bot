@@ -55,4 +55,5 @@ Diese Punkte brauchen neue Routen im Backend und sind in der Oberfläche bewusst
 - Bestehende Kampagnen ändern oder löschen (heute: duplizieren)
 - Kontakte bearbeiten, Listen oder Tags
 - Nachrichtenverläufe in der Inbox und Antworten direkt aus dem Tool
+- `/api/campaigns/:id/enrollments` liefert kein `email`, `linkedin_url` und keinen Zeitpunkt der Antwort; die Inbox holt diese Daten aus `/api/contacts` (nur die neuesten 2000) und zeigt den Beginn des letzten Schritts
 - Verlauf der Aktionen über mehrere Tage für ein Diagramm (`/api/status` liefert nur die letzten 30)

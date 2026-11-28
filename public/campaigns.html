@@ -83,6 +83,11 @@ function render(t, c) {
   return String(t ?? "").replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => v[k.toLowerCase()] ?? "")
     .replace(/\{([^{}]*\|[^{}]*)\}/g, (_, o) => o.split("|")[0]).replace(/[ \t]+\n/g, "\n").trim();
 }
+/** Längste mögliche Fassung (längste Variante), um die 300-Zeichen-Grenze sicher zu prüfen. */
+function longest(t, c) {
+  const pick = String(t ?? "").replace(/\{([^{}]*\|[^{}]*)\}/g, (_, o) => o.split("|").reduce((a, b) => (b.length > a.length ? b : a)));
+  return render(pick, c);
+}
 const stepsOf = (c) => { try { return JSON.parse(c.steps_json); } catch { return []; } };
 const seqMini = (steps) => `<div class="seq-mini">${steps.map((s) => `<span class="${STEP[s.type]?.ch}">${esc(s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? "bis angenommen" : STEP[s.type]?.label)}</span>`).join("")}</div>`;
 
@@ -259,8 +264,8 @@ function drawSteps() {
 }
 function updateCounters() {
   document.querySelectorAll("[data-count]").forEach((el) => {
-    const s = draft.steps[+el.dataset.count]; const len = render(s.note, sample).length;
-    el.textContent = `${len} / 300 Zeichen (mit Platzhaltern ersetzt)`; el.classList.toggle("over", len > 300);
+    const s = draft.steps[+el.dataset.count]; const len = longest(s.note, sample).length;
+    el.textContent = `${len} / 300 Zeichen (längste Variante, Platzhalter ersetzt)`; el.classList.toggle("over", len > 300);
   });
 }
 function drawPreview() {
@@ -276,14 +281,18 @@ function problems() {
   draft.steps.forEach((s, i) => {
     if (s.type === "message" && !s.text.trim()) p.push(`Schritt ${i + 1}: Die LinkedIn-Nachricht ist leer.`);
     if (s.type === "email" && (!s.subject.trim() || !s.text.trim())) p.push(`Schritt ${i + 1}: Betreff oder Text der E-Mail fehlt.`);
-    if (s.type === "invite" && (s.note ?? "").length > 300) p.push(`Schritt ${i + 1}: Die Notiz ist länger als 300 Zeichen.`);
+    if (s.type === "invite" && longest(s.note, sample).length > 300) p.push(`Schritt ${i + 1}: Die Notiz wird mit Platzhaltern länger als 300 Zeichen. LinkedIn erlaubt nicht mehr.`);
   });
   return p;
 }
 async function saveDraft() {
   const p = problems();
   if (p.length) { toast(p[0], "err"); return; }
-  const r = await post("/api/campaigns", { name: draft.name.trim(), steps: draft.steps });
+  const btn = $("#save");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  let r;
+  try { r = await post("/api/campaigns", { name: draft.name.trim(), steps: draft.steps }); } finally { btn.disabled = false; }
   toast("Kampagne angelegt. Füge jetzt Kontakte hinzu.");
   location.hash = `k${r.id}`;
 }

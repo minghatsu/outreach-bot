@@ -89,6 +89,7 @@
   };
   /** Nur echte LinkedIn-Adressen als Link verwenden (kein javascript: o. Ä. aus CSV-Daten). */
   const isLinkedIn = (u) => /^https:\/\/([a-z]+\.)?linkedin\.com\//i.test(u ?? "");
+  const parseSteps = (json) => { try { const s = JSON.parse(json); return Array.isArray(s) ? s : []; } catch { return []; } };
   const initials = (a, b) => ((a?.[0] ?? "") + (b?.[0] ?? "")).toUpperCase() || "?";
   const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
     <div class="who"><b>${esc(`${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
@@ -181,10 +182,11 @@
   // ---------- Hülle aufbauen ----------
   async function moduleExists(href) {
     const key = `ob-mod:${href}`;
-    try { const c = sessionStorage.getItem(key); if (c) return c === "1"; } catch {}
+    // nur Treffer merken, damit eine neu hinzugekommene Seite beim nächsten Laden erscheint
+    try { if (sessionStorage.getItem(key) === "1") return true; } catch {}
     let ok = false;
     try { ok = (await fetch(href, { method: "HEAD" })).ok; } catch {}
-    try { sessionStorage.setItem(key, ok ? "1" : "0"); } catch {}
+    if (ok) try { sessionStorage.setItem(key, "1"); } catch {}
     return ok;
   }
 
@@ -251,7 +253,7 @@
   }
 
   window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
-    isLinkedIn, refreshStatus, get status() { return lastStatus; } };
+    isLinkedIn, parseSteps, refreshStatus, get status() { return lastStatus; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();

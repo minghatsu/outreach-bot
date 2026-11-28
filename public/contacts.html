@@ -100,8 +100,6 @@ async function load() {
     campaigns.map((c) => `<option value="${c.id}">in „${esc(c.name)}“</option>`).join("");
   $("#bulkCamp").innerHTML = campaigns.length ? campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("") : `<option value="">Keine Kampagne vorhanden</option>`;
   $("#total").textContent = contacts.length ? `${contacts.length}${contacts.length >= 2000 ? "+" : ""} insgesamt` : "";
-  const fromHash = new URLSearchParams(location.hash.slice(1));
-  if (fromHash.get("import") !== null) openImport();
   draw();
 }
 
@@ -224,6 +222,7 @@ $("#impGo").onclick = guard(async () => {
 $("#btnImport").onclick = openImport;
 
 guard(load)();
+if (location.hash === "#import") { history.replaceState(null, "", location.pathname); openImport(); }
 </script>
 </body>
 </html>

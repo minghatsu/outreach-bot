@@ -95,7 +95,7 @@ function renderStatus(s) {
 function renderCampaigns() {
   $("#campTable").innerHTML = campaigns.length
     ? `<thead><tr><th>Kampagne</th><th>Kontakte</th><th>Antworten</th><th>Quote</th><th>Status</th></tr></thead><tbody>` +
-      campaigns.slice(0, 6).map((c) => `<tr><td><a href="/campaigns.html#k${c.id}"><b>${esc(c.name)}</b></a><div class="muted">${JSON.parse(c.steps_json).length} Schritte</div></td>
+      campaigns.slice(0, 6).map((c) => `<tr><td><a href="/campaigns.html#k${c.id}"><b>${esc(c.name)}</b></a><div class="muted">${OB.parseSteps(c.steps_json).length} Schritte</div></td>
         <td class="num">${c.enrolled}</td><td class="num">${c.replied}</td>
         <td class="num">${c.enrolled ? Math.round((100 * c.replied) / c.enrolled) : 0} %</td>
         <td>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</td></tr>`).join("") + "</tbody>"
