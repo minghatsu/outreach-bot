@@ -1,6 +1,6 @@
 import { db, logAction } from "../db.ts";
 import type { Contact, FinderResult } from "../types.ts";
-import { ProviderStopError, providerFromEnv, type FinderProvider } from "./providers.ts";
+import { ProviderStopError, providerFromEnv, sleep, type FinderProvider } from "./providers.ts";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS finder_results (
@@ -21,7 +21,11 @@ export function setProvider(p: FinderProvider | null): void { override = p; }
 export function currentProvider(): FinderProvider | null { return override ?? providerFromEnv(); }
 
 /** Mindestwert, ab dem eine gefundene Adresse beim Kontakt eingetragen wird. */
-export const MIN_SCORE = Number(process.env.FINDER_MIN_SCORE ?? 50);
+export function parseMinScore(v: string | undefined): number {
+  const n = v === undefined || v.trim() === "" ? NaN : Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50;
+}
+export const MIN_SCORE = parseMinScore(process.env.FINDER_MIN_SCORE);
 
 /** Sucht die E-Mail-Adresse eines Kontakts. Gibt null zurück, wenn nichts Brauchbares gefunden wurde. */
 export async function findEmail(contact: Contact): Promise<string | null> {
@@ -29,15 +33,15 @@ export async function findEmail(contact: Contact): Promise<string | null> {
   return r.email && (r.score ?? 100) >= MIN_SCORE ? r.email : null;
 }
 
-export async function findDetailed(contact: Contact): Promise<FinderResult> {
+export async function findDetailed(contact: Contact, signal?: AbortSignal): Promise<FinderResult> {
   const p = currentProvider();
   if (!p) throw new ProviderStopError("Kein E-Mail-Finder eingerichtet: HUNTER_API_KEY oder DROPCONTACT_API_KEY in .env eintragen");
-  return p.find(contact);
+  return p.find(contact, signal);
 }
 
 /** Sucht, speichert das Ergebnis und trägt die Adresse beim Kontakt ein, falls dort noch keine steht. */
-export async function findAndStore(contact: Contact): Promise<FinderResult & { saved: boolean }> {
-  const r = await findDetailed(contact);
+export async function findAndStore(contact: Contact, signal?: AbortSignal): Promise<FinderResult & { saved: boolean }> {
+  const r = await findDetailed(contact, signal);
   db.prepare("INSERT INTO finder_results (contact_id, provider, email, score, status) VALUES (?, ?, ?, ?, ?)")
     .run(contact.id, r.provider, r.email, r.score, r.status);
   let saved = false;
@@ -62,16 +66,20 @@ export interface BulkJob {
 }
 
 const job: BulkJob = { running: false, total: 0, done: 0, found: 0, saved: 0, error: null, startedAt: null };
-let cancelRequested = false;
+let abort: AbortController | null = null;
 
 export function bulkStatus(): BulkJob { return { ...job }; }
-export function cancelBulk(): void { cancelRequested = true; }
+/** Bricht die Massen-Suche sofort ab, auch mitten in einer laufenden Abfrage. */
+export function cancelBulk(): void { abort?.abort(); }
 
-/** Kontakte ohne E-Mail, die noch nicht erfolglos gesucht wurden (bei retry auch die). */
+/**
+ * Kontakte ohne E-Mail, die noch nicht erfolglos gesucht wurden (bei retry auch die).
+ * "missing_data" zählt nicht als Suche: Ergänzt man später die Firma, ist der Kontakt wieder dabei.
+ */
 export function contactsMissingEmail(retry = false): Contact[] {
   return db.prepare(
     `SELECT * FROM contacts c WHERE (c.email IS NULL OR c.email = '')
-     ${retry ? "" : "AND NOT EXISTS (SELECT 1 FROM finder_results f WHERE f.contact_id = c.id)"}
+     ${retry ? "" : "AND NOT EXISTS (SELECT 1 FROM finder_results f WHERE f.contact_id = c.id AND f.status <> 'missing_data')"}
      ORDER BY c.id`).all() as unknown as Contact[];
 }
 
@@ -81,23 +89,31 @@ export function startBulk(contacts: Contact[], opts: { delayMs?: number; max?: n
   const list = contacts.filter((c) => !c.email).slice(0, opts.max ?? Infinity);
   Object.assign(job, { running: true, total: list.length, done: 0, found: 0, saved: 0, error: null,
     startedAt: new Date().toISOString() });
-  cancelRequested = false;
+  const ac = new AbortController();
+  abort = ac;
   const delay = opts.delayMs ?? 1500;
   void (async () => {
-    for (const c of list) {
-      if (cancelRequested) { job.error = "Abgebrochen"; break; }
-      try {
-        const r = await findAndStore(c);
-        if (r.email) job.found++;
-        if (r.saved) job.saved++;
-      } catch (e) {
-        if (e instanceof ProviderStopError) { job.error = e.message; break; }
-        logAction("find_email", false, (e as Error).message, c.id);
+    try {
+      for (const c of list) {
+        if (ac.signal.aborted) { job.error = "Abgebrochen"; break; }
+        try {
+          const r = await findAndStore(c, ac.signal);
+          if (r.email) job.found++;
+          if (r.saved) job.saved++;
+        } catch (e) {
+          if (ac.signal.aborted) { job.error = "Abgebrochen"; break; }
+          if (e instanceof ProviderStopError) { job.error = e.message; break; }
+          logAction("find_email", false, (e as Error).message, c.id);
+        }
+        job.done++;
+        if (delay) await sleep(delay, ac.signal).catch(() => {});
       }
-      job.done++;
-      if (delay) await new Promise((r) => setTimeout(r, delay));
+    } catch (e) {
+      job.error = (e as Error).message;
+    } finally {
+      job.running = false;
+      abort = null;
     }
-    job.running = false;
   })();
   return bulkStatus();
 }

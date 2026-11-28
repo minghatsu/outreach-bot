@@ -84,7 +84,7 @@ async function loadTables() {
   const cs = await api("/api/finder/contacts");
   $("#contacts").innerHTML = `<tr><th><input type="checkbox" id="all" style="width:auto"></th><th>Name</th><th>Firma</th><th>Position</th><th>Letzte Suche</th><th></th></tr>` +
     cs.map((c) => `<tr><td><input type="checkbox" class="sel" value="${c.id}" style="width:auto"></td>
-      <td>${c.linkedin_url ? `<a href="${esc(c.linkedin_url)}" target="_blank">${esc(c.first_name)} ${esc(c.last_name)}</a>` : `${esc(c.first_name)} ${esc(c.last_name)}`}</td>
+      <td>${/^https?:\/\//i.test(c.linkedin_url ?? "") ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${esc(c.first_name)} ${esc(c.last_name)}</a>` : `${esc(c.first_name)} ${esc(c.last_name)}`}</td>
       <td>${esc(c.company)}</td><td>${esc(c.position)}</td><td class="muted">${esc(fmt(c.last_status))}</td>
       <td><button class="btn sec one" data-id="${c.id}">Suchen</button></td></tr>`).join("");
   $("#all").onchange = (e) => document.querySelectorAll(".sel").forEach((x) => x.checked = e.target.checked);
