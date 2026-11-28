@@ -3,117 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E-Mail-Finder · Outreach-Bot</title>
+<title>Lead-Finder · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6a7280; --line:#e2e5ea; --accent:#0a66c2; --warn:#b42318; --ok:#067647; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
-  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:16px; align-items:center; }
-  header h1 { font-size:18px; margin:0; } header a { color:var(--accent); text-decoration:none; }
-  main { max-width:1100px; margin:20px auto; padding:0 16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  button.btn { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; font:inherit; }
-  button.btn.sec { background:#fff; color:var(--text); border:1px solid var(--line); }
-  button.btn:disabled { opacity:.5; cursor:default; }
-  input { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; width:90px; }
-  table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:500; }
-  .muted { color:var(--muted); font-size:13px; }
-  .banner { padding:12px 16px; border-radius:8px; margin-bottom:16px; }
-  .banner.warn { background:#fef3f2; color:var(--warn); border:1px solid #fecdca; }
-  .banner.ok { background:#ecfdf3; color:var(--ok); border:1px solid #abefc6; }
-  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:8px; } .bar i { display:block; height:100%; background:var(--accent); }
+  .bulk-opts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .bulk-opts label { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 14px; color: var(--muted); }
+  .bulk-opts input[type="number"] { width: 84px; }
+  td.mono { font-variant-numeric: tabular-nums; }
 </style>
 </head>
-<body>
-<header><a href="/">← Outreach-Bot</a><h1>E-Mail-Finder</h1></header>
-<main>
-  <div id="banner"></div>
-  <div class="card">
-    <div class="row" style="justify-content:space-between">
-      <div><strong>Massen-Suche</strong><div class="muted" id="counts"></div></div>
-      <div class="row">
-        <label class="muted">höchstens <input type="number" id="max" min="1" value="50"> Kontakte</label>
-        <label class="muted"><input type="checkbox" id="retry" style="width:auto"> erfolglose erneut versuchen</label>
-        <button class="btn" id="btnBulk">E-Mails für alle ohne Adresse suchen</button>
-        <button class="btn sec" id="btnSel">Nur ausgewählte</button>
-        <button class="btn sec" id="btnCancel">Abbrechen</button>
-      </div>
-    </div>
-    <div id="progress"></div>
+<body data-page="finder">
+<div class="ob-top">
+  <h1>Lead-Finder</h1>
+  <span class="muted" id="counts"></span>
+  <span class="spacer"></span>
+  <span id="provider"></span>
+</div>
+
+<div id="banner"></div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>E-Mail-Adressen suchen</h2>
+    <span class="spacer"></span>
+    <button class="btn" id="btnBulk">Alle ohne Adresse suchen</button>
+    <button class="btn sec" id="btnSel">Nur ausgewählte</button>
+    <button class="btn danger" id="btnCancel" hidden>Abbrechen</button>
   </div>
-  <div class="card">
-    <strong>Kontakte ohne E-Mail</strong>
-    <table id="contacts"></table>
+  <div class="bulk-opts">
+    <label>höchstens <input type="number" id="max" min="1" value="50"> Kontakte pro Lauf</label>
+    <label><input type="checkbox" id="retry"> erfolglose erneut versuchen</label>
   </div>
-  <div class="card">
-    <strong>Letzte Suchergebnisse</strong>
-    <table id="results"></table>
-  </div>
-</main>
+  <p class="hint">Jede Suche kann beim Anbieter ein Credit kosten. Gefundene Adressen werden nur eingetragen, wenn der Kontakt noch keine hat und der Anbieter sich sicher genug ist.</p>
+  <div id="progress"></div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Kontakte ohne E-Mail</h2></div>
+  <div class="table-wrap"><table id="contacts"></table></div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Letzte Suchergebnisse</h2></div>
+  <div class="table-wrap"><table id="results"></table></div>
+</div>
+
 <script>
+const { api, post, esc, toast, guard, fmtDate, person, isLinkedIn } = window.OB;
 const $ = (s) => document.querySelector(s);
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
-async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
-  return data;
-}
-const post = (p, body) => api(p, { method: "POST", body: JSON.stringify(body ?? {}) });
-const STATUS = { not_found: "nicht gefunden", missing_data: "Name/Firma fehlt", valid: "geprüft", accept_all: "Catch-all-Domain",
-  "nominative@pro": "geprüft", "nominative@pro_nocatchall": "geprüft" };
-const fmt = (s) => STATUS[s] ?? s ?? "";
+const STATUS = {
+  not_found: ["nicht gefunden", ""], missing_data: ["Name oder Firma fehlt", "warn"],
+  valid: ["geprüft", "ok"], accept_all: ["Catch-all-Domain", "warn"], unknown: ["ungeprüft", ""],
+  "nominative@pro": ["geprüft", "ok"], "nominative@pro_nocatchall": ["geprüft", "ok"],
+};
+const statusBadge = (s) => {
+  if (!s) return "";
+  const [label, cls] = STATUS[s] ?? [s, ""];
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
+};
 
 async function loadStatus() {
   const s = await api("/api/finder/status");
-  $("#banner").innerHTML = s.provider
-    ? `<div class="banner ok">Anbieter: <b>${esc(s.provider)}</b></div>`
-    : `<div class="banner warn"><b>Kein Anbieter eingerichtet.</b> Trage DROPCONTACT_API_KEY oder HUNTER_API_KEY in die Datei .env ein und starte neu.</div>`;
-  $("#counts").textContent = `${s.missing} Kontakte ohne E-Mail, davon ${s.missingUnsearched} noch nie gesucht`;
+  $("#provider").innerHTML = s.provider ? `<span class="badge accent">Anbieter: ${esc(s.provider)}</span>` : "";
+  $("#banner").innerHTML = s.provider ? "" : `<div class="banner warn"><div class="grow"><b>Kein Anbieter eingerichtet.</b>
+    Trage <code>DROPCONTACT_API_KEY</code> oder <code>HUNTER_API_KEY</code> in die Datei <code>.env</code> ein und starte den Bot neu.</div></div>`;
+  $("#counts").textContent = `${s.missing} ohne E-Mail, davon ${s.missingUnsearched} noch nie gesucht`;
   const j = s.job;
   $("#btnBulk").disabled = $("#btnSel").disabled = j.running || !s.provider;
-  $("#btnCancel").style.display = j.running ? "" : "none";
-  $("#progress").innerHTML = j.total
-    ? `<div class="muted" style="margin-top:10px">${j.running ? "Läuft" : "Fertig"}: ${j.done} / ${j.total} durchsucht, ${j.found} gefunden, ${j.saved} eingetragen${j.error ? ` · <b>${esc(j.error)}</b>` : ""}</div>
-       <div class="bar"><i style="width:${100 * j.done / Math.max(1, j.total)}%"></i></div>` : "";
+  $("#btnCancel").hidden = !j.running;
+  $("#progress").innerHTML = j.total ? `<div class="muted" style="margin-top:12px">${j.running ? "Läuft" : "Fertig"}:
+      ${j.done} von ${j.total} durchsucht, ${j.found} gefunden, ${j.saved} eingetragen${j.failed ? `, ${j.failed} fehlgeschlagen (${esc(j.lastFailure)})` : ""}${j.error ? ` · <b>${esc(j.error)}</b>` : ""}</div>
+    <div class="meter"><i style="width:${100 * j.done / Math.max(1, j.total)}%"></i></div>` : "";
   return s;
 }
+
 async function loadTables() {
   const cs = await api("/api/finder/contacts");
-  $("#contacts").innerHTML = `<tr><th><input type="checkbox" id="all" style="width:auto"></th><th>Name</th><th>Firma</th><th>Position</th><th>Letzte Suche</th><th></th></tr>` +
-    cs.map((c) => `<tr><td><input type="checkbox" class="sel" value="${c.id}" style="width:auto"></td>
-      <td>${/^https?:\/\//i.test(c.linkedin_url ?? "") ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${esc(c.first_name)} ${esc(c.last_name)}</a>` : `${esc(c.first_name)} ${esc(c.last_name)}`}</td>
-      <td>${esc(c.company)}</td><td>${esc(c.position)}</td><td class="muted">${esc(fmt(c.last_status))}</td>
-      <td><button class="btn sec one" data-id="${c.id}">Suchen</button></td></tr>`).join("");
-  $("#all").onchange = (e) => document.querySelectorAll(".sel").forEach((x) => x.checked = e.target.checked);
+  $("#contacts").innerHTML = cs.length
+    ? `<tr><th><input type="checkbox" id="all" aria-label="Alle auswählen"></th><th>Kontakt</th><th>Firma</th><th>Letzte Suche</th><th></th></tr>` +
+      cs.map((c) => `<tr><td><input type="checkbox" class="sel" value="${c.id}" aria-label="Auswählen"></td>
+        <td>${isLinkedIn(c.linkedin_url) ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${person(c, c.position)}</a>` : person(c, c.position)}</td>
+        <td>${esc(c.company)}</td><td>${statusBadge(c.last_status)}</td>
+        <td style="text-align:right"><button class="btn sec sm one" data-id="${c.id}">Suchen</button></td></tr>`).join("")
+    : `<tr><td><div class="empty"><b>Alle Kontakte haben eine E-Mail-Adresse</b>Neue Kontakte importierst du unter Kontakte.</div></td></tr>`;
+  const all = $("#all");
+  if (all) all.onchange = (e) => document.querySelectorAll(".sel").forEach((x) => x.checked = e.target.checked);
   document.querySelectorAll(".one").forEach((b) => b.onclick = async () => {
-    b.disabled = true; b.textContent = "…";
-    try { const r = await post(`/api/finder/contacts/${b.dataset.id}`); b.textContent = r.email ?? "nichts"; }
-    catch (e) { alert(e.message); b.textContent = "Fehler"; }
-    loadStatus(); setTimeout(refresh, 1500);
+    b.disabled = true; b.textContent = "Sucht …";
+    try {
+      const r = await post(`/api/finder/contacts/${b.dataset.id}`);
+      toast(r.email ? (r.saved ? `Gefunden und eingetragen: ${r.email}` : `Gefunden, aber unsicher: ${r.email}`) : "Keine Adresse gefunden");
+    } catch (e) { toast(e.message, "err"); }
+    refresh();
   });
+
   const rs = await api("/api/finder/results");
-  $("#results").innerHTML = `<tr><th>Zeit</th><th>Kontakt</th><th>Firma</th><th>E-Mail</th><th>Wert</th><th>Status</th><th>Anbieter</th></tr>` +
-    rs.map((r) => `<tr><td>${new Date(r.at.replace(" ", "T") + "Z").toLocaleString("de-DE")}</td>
-      <td>${esc(r.first_name)} ${esc(r.last_name)}</td><td>${esc(r.company)}</td><td>${esc(r.email ?? "–")}</td>
-      <td>${r.score ?? ""}</td><td>${esc(fmt(r.status))}</td><td class="muted">${esc(r.provider)}</td></tr>`).join("");
+  $("#results").innerHTML = rs.length
+    ? `<tr><th>Zeit</th><th>Kontakt</th><th>E-Mail</th><th>Wert</th><th>Status</th><th>Anbieter</th></tr>` +
+      rs.map((r) => `<tr><td class="muted">${esc(fmtDate(r.at))}</td><td>${person(r, r.company)}</td>
+        <td>${esc(r.email ?? "–")}</td><td class="mono">${r.score ?? ""}</td><td>${statusBadge(r.status)}</td>
+        <td class="muted">${esc(r.provider)}</td></tr>`).join("")
+    : `<tr><td><div class="empty"><b>Noch keine Suchen</b>Starte oben eine Suche für einzelne oder alle Kontakte.</div></td></tr>`;
 }
 async function refresh() { await loadStatus(); await loadTables(); }
 
-async function bulk(contactIds) {
-  try { await post("/api/finder/bulk", { contactIds, retry: $("#retry").checked, max: Number($("#max").value) || undefined }); }
-  catch (e) { alert(e.message); }
+const bulk = guard(async (contactIds) => {
+  await post("/api/finder/bulk", { contactIds, retry: $("#retry").checked, max: Number($("#max").value) || undefined });
   poll();
-}
+});
 $("#btnBulk").onclick = () => bulk("missing");
 $("#btnSel").onclick = () => {
   const ids = [...document.querySelectorAll(".sel:checked")].map((x) => Number(x.value));
-  if (!ids.length) return alert("Bitte Kontakte auswählen");
+  if (!ids.length) return toast("Bitte zuerst Kontakte auswählen", "err");
   bulk(ids);
 };
-$("#btnCancel").onclick = () => post("/api/finder/bulk/cancel").then(loadStatus);
+$("#btnCancel").onclick = guard(async () => { await post("/api/finder/bulk/cancel"); loadStatus(); });
 
 let timer;
 async function poll() {
@@ -121,7 +126,7 @@ async function poll() {
   const s = await loadStatus();
   if (s.job.running) timer = setTimeout(poll, 2000); else loadTables();
 }
-refresh().then(poll);
+guard(async () => { await refresh(); poll(); })();
 </script>
 </body>
 </html>
