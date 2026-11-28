@@ -18,7 +18,7 @@
   .days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .savebar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .risk { font-size: 12px; }
-  @media (max-width: 860px) { .savebar { bottom: calc(61px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 860px) { .savebar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
   .devices { list-style: none; padding: 0; margin: 8px 0 0; }
   .devices li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
 </style>

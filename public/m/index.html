@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/m/m.css">
+<script src="/ui/shell.js"></script>
+</head>
+<body data-shell="off" class="m">
+
+<header class="m-head">
+  <div class="m-titlebar">
+    <h1 id="title">Antworten</h1>
+    <span class="m-count num" id="count" hidden></span>
+    <button class="m-iconbtn" id="btnMore" type="button" aria-label="Mehr"></button>
+  </div>
+  <div class="m-seg" role="tablist" aria-label="Ansicht">
+    <button role="tab" id="tabReplies" aria-controls="pReplies" aria-selected="true" data-view="replies">Antworten</button>
+    <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns">Kampagnen</button>
+  </div>
+</header>
+
+<div class="m-pull" id="pull" aria-hidden="true"><span></span></div>
+
+<main class="m-body" id="body">
+  <div class="m-banner" id="banner" role="alert" hidden></div>
+  <section id="pReplies" role="tabpanel" aria-labelledby="tabReplies">
+    <ul class="m-list" id="replies"></ul>
+    <details class="m-done" id="doneBox" hidden>
+      <summary><span id="doneLabel">Erledigt</span></summary>
+      <ul class="m-list" id="repliesDone"></ul>
+    </details>
+  </section>
+  <section id="pCampaigns" role="tabpanel" aria-labelledby="tabCampaigns" hidden>
+    <ul class="m-list" id="campaigns"></ul>
+    <p class="m-foot-hint">Kampagnen anlegen und Kontakte hinzufügen geht am PC.</p>
+  </section>
+</main>
+
+<footer class="m-dock" id="dock">
+  <button class="m-dock-info" id="dockInfo" type="button" aria-haspopup="dialog" aria-controls="sheetPlanner">
+    <span class="m-dot" id="dockDot"></span>
+    <span class="m-dock-text"><b id="dockTitle">Lade …</b><span id="dockSub"></span></span>
+  </button>
+  <button class="m-dock-btn" id="dockBtn" type="button" hidden></button>
+</footer>
+
+<div class="m-scrim" id="scrim" hidden></div>
+
+<div class="m-sheet" id="sheetPlanner" role="dialog" aria-modal="true" aria-labelledby="plTitle" hidden>
+  <div class="m-grab" aria-hidden="true"></div>
+  <h2 id="plTitle">Heute</h2>
+  <p class="m-sheet-sub" id="plSub"></p>
+  <ul class="m-quota" id="quota"></ul>
+  <h3>Zuletzt erledigt</h3>
+  <ul class="m-recent" id="recent"></ul>
+</div>
+
+<div class="m-sheet" id="sheetReply" role="dialog" aria-modal="true" aria-labelledby="rpName" hidden>
+  <div class="m-grab" aria-hidden="true"></div>
+  <div id="rpBody"></div>
+</div>
+
+<div class="m-sheet" id="sheetMore" role="dialog" aria-modal="true" aria-labelledby="moTitle" hidden>
+  <div class="m-grab" aria-hidden="true"></div>
+  <h2 id="moTitle">Mehr</h2>
+  <nav class="m-menu" id="menu"></nav>
+</div>
+
+<div class="m-toast" id="toast" role="status" hidden></div>
+
+<script src="/m/m.js"></script>
+</body>
+</html>

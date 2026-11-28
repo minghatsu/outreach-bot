@@ -4,7 +4,7 @@
   "description": "LinkedIn- und E-Mail-Kampagnen von unterwegs steuern",
   "lang": "de",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/m/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -17,7 +17,7 @@
     { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Inbox", "url": "/inbox.html", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Kampagnen", "url": "/campaigns.html", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Antworten", "url": "/m/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Kampagnen", "url": "/m/#kampagnen", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

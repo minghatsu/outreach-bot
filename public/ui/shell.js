@@ -171,7 +171,7 @@
       refreshStatus();
     });
     const replied = (lastStatus.enrollments ?? []).find((e) => e.state === "replied")?.n ?? 0;
-    for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"], .ob-tabbar a[data-id="inbox"]')) {
+    for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"]')) {
       inbox.querySelector(".count")?.remove();
       if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied}</span>`);
     }
@@ -222,13 +222,16 @@
   }
   setupPwa();
 
-  // Unten am Handy: die wichtigsten Seiten mit dem Daumen erreichbar
-  const TABS = [
-    { id: "dashboard", href: "/", label: "Übersicht", icon: "home" },
-    { id: "campaigns", href: "/campaigns.html", label: "Kampagnen", icon: "flag" },
-    { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
-    { id: "contacts", href: "/contacts.html", label: "Kontakte", icon: "users" },
-  ];
+  // Am Handy startet die eigene Handy-Ansicht (public/m/). "Desktop-Ansicht" dort schaltet das ab.
+  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/", campaigns: "/m/#kampagnen" };
+  function toMobile() {
+    let desktop = false;
+    try { desktop = localStorage.getItem("ob-desktop") === "1"; } catch {}
+    const phone = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+    const target = MOBILE_TARGET[document.body?.dataset.page ?? ""];
+    if (phone && !desktop && target) { location.replace(target); return true; }
+    return false;
+  }
 
   async function setupRemote(app) {
     let s = null;
@@ -248,7 +251,8 @@
   applyTheme();
 
   function build() {
-    if (document.querySelector(".ob-app")) return;
+    // data-shell="off": Seite baut ihre eigene Oberfläche (Handy-Ansicht) und nutzt nur die Hilfsfunktionen
+    if (document.querySelector(".ob-app") || document.body.dataset.shell === "off" || toMobile()) return;
     const page = document.body.dataset.page ?? "";
     const app = document.createElement("div");
     app.className = "ob-app";
@@ -267,11 +271,7 @@
           <button class="ob-theme" type="button"></button>
         </div>
       </aside>
-      <main class="ob-main"></main>
-      <nav class="ob-tabbar" aria-label="Schnellnavigation">
-        ${TABS.map((t) => `<a href="${t.href}" data-id="${t.id}" class="${t.id === page ? "on" : ""}" ${t.id === page ? 'aria-current="page"' : ""}>${icon(t.icon)}<span>${esc(t.label)}</span></a>`).join("")}
-        <button type="button" class="ob-tab-more" aria-label="Weitere Seiten">${icon("menu")}<span>Mehr</span></button>
-      </nav>`;
+      <main class="ob-main"></main>`;
     const main = app.querySelector(".ob-main");
     while (document.body.firstChild) main.append(document.body.firstChild);
     document.body.append(app);
@@ -283,9 +283,8 @@
     burger.onclick = () => document.body.classList.toggle("ob-open");
     const top = main.querySelector(".ob-top");
     (top ?? main).prepend(burger);
-    app.querySelector(".ob-tab-more").onclick = () => document.body.classList.toggle("ob-open");
     document.addEventListener("click", (e) => {
-      if (document.body.classList.contains("ob-open") && !e.target.closest(".ob-side, .ob-burger, .ob-tab-more")) document.body.classList.remove("ob-open");
+      if (document.body.classList.contains("ob-open") && !e.target.closest(".ob-side, .ob-burger")) document.body.classList.remove("ob-open");
     });
 
     const themeBtn = app.querySelector(".ob-theme");

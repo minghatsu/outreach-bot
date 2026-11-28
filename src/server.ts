@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { localOnly } from "./security.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
+import { mobileRouter } from "./mobile/routes.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
@@ -18,6 +19,8 @@ app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 // Login für den Zugriff vom Handy (docs/HANDY.md)
 app.use("/api/auth", authRouter);
+// Daten für die Handy-Oberfläche (public/m/)
+app.use("/api/m", mobileRouter);
 app.use(express.static(path.resolve("public")));
 
 const wrap =
