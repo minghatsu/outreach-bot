@@ -8,11 +8,13 @@ import { isPaused, pause, resume, startLoop } from "./engine.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import type { ActionType, Step } from "./types.ts";
+import { finderRouter } from "./finder/routes.ts";
 
 const app = express();
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 app.use(express.static(path.resolve("public")));
+app.use(finderRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
