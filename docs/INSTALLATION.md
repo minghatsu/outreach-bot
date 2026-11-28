@@ -139,7 +139,7 @@ Der Installer wird von GitHub automatisch gebaut (Workflow „Windows-Installer�
 
 - **Testversion:** In GitHub unter *Actions* > *Windows-Installer* > *Run workflow*. Die Datei liegt
   danach unten auf der Seite des Laufs unter *Artifacts*.
-- **Neues Release:** einen Tag wie `v0.2.0` anlegen und hochladen. Dann erscheint die Version unter
+- **Neues Release:** Version in `package.json` erhöhen, dann *Actions* > *Windows-Installer* > *Run workflow* auf `main` mit Häkchen „Als Release veröffentlichen“ (oder einen Tag wie `v0.3.0` hochladen). Dann erscheint die Version unter
   *Releases*.
 
 Der Aufbau: `packaging/windows/build.ps1` bündelt den Server mit esbuild, legt Node.js 22 für Windows
