@@ -228,6 +228,15 @@ export async function checkEmailReplies(): Promise<number> {
 }
 
 let running = false;
+/** Die gerade laufende Arbeit (Aktion oder Postfach-Prüfung), damit Beenden darauf warten kann. */
+let current: Promise<unknown> | null = null;
+function track<T>(p: Promise<T>): Promise<T> {
+  current = p;
+  return p.finally(() => {
+    if (current === p) current = null;
+  });
+}
+
 export async function startLoop(): Promise<void> {
   if (running) return;
   running = true;
@@ -237,13 +246,14 @@ export async function startLoop(): Promise<void> {
     try {
       if (Date.now() - lastImap > 15 * 60_000) {
         lastImap = Date.now();
-        const n = await checkEmailReplies().catch((err) => {
+        const n = await track(checkEmailReplies()).catch((err) => {
           console.error("[IMAP]", (err as Error).message);
           return 0;
         });
         if (n) console.log(`[IMAP] ${n} Antwort(en) erkannt`);
       }
-      const did = await tick();
+      if (!running) break;
+      const did = await track(tick());
       await sleep(did ? randomDelayMs(getLimits()) : 60_000);
     } catch (err) {
       console.error("[Planer]", err);
@@ -251,6 +261,13 @@ export async function startLoop(): Promise<void> {
     }
   }
 }
-export function stopLoop() {
+
+/**
+ * Hält den Planer an. Mit waitMs wird zusätzlich gewartet, bis die laufende Aktion fertig
+ * und gespeichert ist (höchstens waitMs), damit beim Beenden nichts doppelt gesendet wird.
+ */
+export async function stopLoop(waitMs = 0): Promise<void> {
   running = false;
+  const p = current;
+  if (p && waitMs > 0) await Promise.race([p.catch(() => {}), sleep(waitMs)]);
 }

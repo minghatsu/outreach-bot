@@ -23,7 +23,11 @@ Standardlimits (in den Einstellungen änderbar):
 | LinkedIn-Nachrichten | 30 | 150 |
 | E-Mails | 40 | 200 |
 
-## Einrichtung unter Windows 11
+## Installation (empfohlen)
+
+Installer herunterladen, doppelklicken, fertig: Node.js ist dabei, es gibt ein Desktop-Symbol, ein Symbol neben der Uhr und auf Wunsch Autostart mit Windows. Die Handy-App legst du danach über den Browser auf den Startbildschirm. Schritt für Schritt in **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
+
+## Einrichtung für Entwickler (ohne Installer)
 
 1. **Node.js 22 LTS** installieren: https://nodejs.org (Version 22.13 oder neuer)
 2. **Google Chrome** sollte installiert sein. Alternativ in `.env` `BROWSER_CHANNEL=chromium` setzen und `npx playwright install chromium` ausführen.
