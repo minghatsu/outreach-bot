@@ -42,3 +42,26 @@ export type StepResult =
   | { kind: "replied"; detail: string }
   /** Zu einem anderen Schritt springen (z. B. E-Mail, wenn die Einladung nicht angenommen wurde). */
   | { kind: "jump"; toIndex: number; detail: string };
+
+// ---- Integrationen (CSV-Export, Webhooks) ----
+
+/** Ereignisse, die an Webhooks (Zapier, Make, n8n, HubSpot …) gemeldet werden können. */
+export type IntegrationEventType =
+  | "invite_sent"
+  | "invite_accepted"
+  | "message_sent"
+  | "email_sent"
+  | "replied"
+  | "unsubscribed"
+  | "sequence_finished";
+
+export interface IntegrationEvent {
+  type: IntegrationEventType;
+  /** ISO-Zeitpunkt (UTC) */
+  occurredAt: string;
+  contactId: number;
+  campaignId: number | null;
+  detail: string | null;
+  /** Bei Antworten: über welchen Kanal */
+  channel?: "linkedin" | "email";
+}
