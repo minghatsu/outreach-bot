@@ -21,6 +21,15 @@
   @media (max-width: 860px) { .savebar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
   .devices { list-style: none; padding: 0; margin: 8px 0 0; }
   .devices li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .designs { list-style: none; padding: 0; margin: 4px 0 0; }
+  .designs li { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .designs .thumb { width: 88px; height: 64px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; flex: none; overflow: hidden; }
+  .designs .thumb .art { width: 76px; height: 56px; margin: 0; color: var(--accent); }
+  .designs .thumb .art .fill { fill: var(--accent-soft); stroke: none; }
+  .designs .thumb .art .ink { stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .designs .thumb .art .paper { fill: var(--surface); }
+  .designs .thumb .art .soft { stroke: var(--muted); opacity: .55; }
+  .designs .grow { flex: 1; min-width: 200px; }
 </style>
 </head>
 <body data-page="settings">
@@ -60,6 +69,16 @@
     <h3 style="margin-top:16px">Angemeldete Geräte</h3>
     <ul class="devices" id="devices"></ul>
     <div class="row" style="margin-top:8px"><button class="btn ghost" id="btnLogoutAll">Alle Geräte abmelden</button></div>
+  </div>
+
+  <div class="card" id="designs">
+    <div class="card-head"><h2>Eigene Designs</h2><span class="spacer"></span>
+      <button class="btn sec sm" id="btnDesignsOpen"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="folder"></svg>Ordner öffnen</button></div>
+    <p class="muted" style="margin-top:-6px">Hier ersetzt du die Bilder auf den leeren Seiten durch eigene, zum Beispiel Gratis-Bilder von Freepik. Klick bei einer Seite auf „Bild wählen“. Deine Bilder bleiben bei Updates erhalten.</p>
+    <ul class="designs" id="designRows"><li class="muted">Lade …</li></ul>
+    <label class="f" for="designCredit" style="margin-top:14px">Quellenangabe unten links</label>
+    <div class="row"><input id="designCredit" maxlength="120" style="max-width:360px"><button class="btn sec sm" id="btnCredit">Speichern</button></div>
+    <div class="hint">Erscheint nur, solange eigene Bilder da sind. Die kostenlose Freepik-Lizenz verlangt diese Angabe.</div>
   </div>
 
   <div class="card" id="limits">
@@ -211,6 +230,35 @@ $("#btnLogoutAll").onclick = guard(async () => {
 loadRemote();
 window.addEventListener("beforeunload", (e) => { if ($("#dirty").textContent) e.preventDefault(); });
 load();
+// ---- Eigene Bilder (src/designs/routes.ts) ----
+async function loadDesigns() {
+  const d = await api("/api/designs");
+  $("#designCredit").value = d.creditSetting ?? "";
+  $("#designRows").innerHTML = Object.entries(d.slots).map(([k, v]) => `<li>
+    <span class="thumb">${v.url ? `<img class="art" src="${esc(v.url)}" alt="">` : OB.art(k).replace(/ data-art="[^"]*"/, "")}</span>
+    <div class="grow"><b>${esc(v.label)}</b><div class="muted">${v.url ? "Eigenes Bild" : "Eingebautes Bild"}</div></div>
+    <label class="btn sec sm"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Bild wählen<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-slot="${k}" hidden></label>
+    ${v.url ? `<button class="btn ghost sm" data-rm="${k}">Entfernen</button>` : ""}</li>`).join("");
+  OB.fillIcons(document.querySelector("#designRows"));
+  document.querySelectorAll("#designRows input[type=file]").forEach((inp) => inp.onchange = guard(async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) throw new Error("Das Bild ist größer als 8 MB. Bitte eine kleinere Datei wählen.");
+    await api(`/api/designs/${inp.dataset.slot}`, { method: "POST", headers: { "Content-Type": f.type }, body: f });
+    toast("Bild übernommen"); await loadDesigns(); OB.loadOwn();
+  }));
+  document.querySelectorAll("#designRows [data-rm]").forEach((b) => b.onclick = guard(async () => {
+    await api(`/api/designs/${b.dataset.rm}`, { method: "DELETE" });
+    toast("Eingebautes Bild wiederhergestellt"); await loadDesigns(); OB.loadOwn();
+  }));
+}
+$("#btnDesignsOpen").onclick = guard(async () => {
+  const r = await post("/api/designs-open");
+  toast(r.ok ? "Ordner wird geöffnet" : `Der Ordner liegt hier: ${r.folder}`);
+});
+$("#btnCredit").onclick = guard(async () => {
+  await post("/api/designs-credit", { credit: $("#designCredit").value }); toast("Gespeichert"); OB.loadOwn();
+});
+guard(loadDesigns)();
 </script>
 </body>
 </html>

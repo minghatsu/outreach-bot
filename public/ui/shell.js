@@ -51,6 +51,7 @@
     test: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
     flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    folder: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
     monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
 
@@ -87,23 +88,22 @@
       <path class="ink soft" d="M32 32h30M32 42h40M32 52h22"/>
       <circle class="fill" cx="84" cy="46" r="15"/><circle class="ink" cx="84" cy="46" r="15"/><path class="ink" d="M95 57l13 13"/>`,
   };
-  // Eigene Bilder (z. B. von Freepik) liegen nur lokal in public/ui/eigene/ (gitignored, siehe docs/UI.md).
-  // manifest.json: { "art": { "contacts": "kontakte.png", ... }, "credit": "Illustrationen von Freepik", "creditUrl": "https://www.freepik.com" }
+  // Eigene Bilder (z. B. von Freepik) liegen im Datenordner unter "Eigene Designs" und kommen
+  // über /api/designs (src/designs/routes.ts). Ohne eigene Bilder bleiben die Zeichnungen unten.
   let own = null;
-  const OWN_FILE = /^[\w.-]+\.(svg|png|jpe?g|webp)$/i;
   const ownArt = (name) => {
-    const f = own?.art?.[name];
-    return typeof f === "string" && OWN_FILE.test(f) ? `<img class="art" src="/ui/eigene/${encodeURIComponent(f)}" alt="" data-art="${esc(name)}">` : null;
+    const u = own?.slots?.[name]?.url;
+    return typeof u === "string" && u.startsWith("/eigene-designs/") ? `<img class="art" src="${esc(u)}" alt="" data-art="${esc(name)}">` : null;
   };
   const art = (name) => ownArt(name) ?? `<svg class="art" viewBox="0 0 132 96" aria-hidden="true" data-art="${esc(name)}">${ARTS[name] ?? ""}</svg>`;
   async function loadOwn() {
     try {
-      const res = await fetch("/ui/eigene/manifest.json", { cache: "no-cache" });
-      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return;
+      const res = await fetch("/api/designs", { headers: { "X-Outreach": "1" } });
+      if (!res.ok) return;
       own = await res.json();
     } catch { return; }
     // schon gezeichnete Leerzustände austauschen
-    for (const el of document.querySelectorAll("svg.art[data-art]")) {
+    for (const el of document.querySelectorAll(".art[data-art]")) {
       const html = ownArt(el.dataset.art);
       if (html) el.outerHTML = html;
     }
@@ -112,12 +112,12 @@
   /** Namensnennung, die die kostenlose Freepik-Lizenz verlangt; erscheint nur, wenn eigene Bilder da sind. */
   function drawCredit() {
     const foot = document.querySelector(".ob-side-foot");
-    if (!foot || !own?.credit || foot.querySelector(".ob-credit")) return;
-    const url = /^https:\/\/[\w.-]+(\/[^\s"']*)?$/i.test(own.creditUrl ?? "") ? own.creditUrl : null;
-    foot.insertAdjacentHTML("beforeend", url
-      ? `<a class="ob-credit" href="${esc(url)}" target="_blank" rel="noopener">${esc(own.credit)}</a>`
-      : `<span class="ob-credit">${esc(own.credit)}</span>`);
+    if (!foot) return;
+    foot.querySelector(".ob-credit")?.remove();
+    if (!own?.credit) return;
+    foot.insertAdjacentHTML("beforeend", `<span class="ob-credit">${esc(own.credit)}</span>`);
   }
+
   const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 
   // Navigation. "module": Seite wird von einem anderen Teil gebaut; sie wird
@@ -425,7 +425,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   loadOwn();

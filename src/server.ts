@@ -20,6 +20,7 @@ import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
+import { designsRouter } from "./designs/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -34,6 +35,8 @@ app.use("/api/inbox", inboxRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);
 app.use(finderRouter);
+// Eigene Designs (z. B. Freepik) aus dem Datenordner, siehe src/designs/routes.ts
+app.use(designsRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
