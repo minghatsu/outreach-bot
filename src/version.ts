@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.46",
+    items: ["Bei abgelehnter Postfach-Anmeldung zeigt die Meldung auch den verwendeten Benutzernamen"],
+  },
+  {
     version: "0.4.45",
     items: ["Postfach-Prüfung probiert verschiedene Schreibweisen des Benutzernamens durch und merkt sich die funktionierende"],
   },
