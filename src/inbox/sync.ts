@@ -1,7 +1,7 @@
 /**
  * Zeitplan für den automatischen Import:
  * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
- * - LinkedIn kurz nach dem Start, danach alle 90–150 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
+ * - LinkedIn kurz nach dem Start, danach alle 30–50 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
 import { getSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
@@ -12,8 +12,8 @@ import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 
 const EMAIL_EVERY_MS = 5 * 60_000;
-const LI_MIN_MS = 90 * 60_000;
-const LI_MAX_MS = 150 * 60_000;
+const LI_MIN_MS = 30 * 60_000;
+const LI_MAX_MS = 50 * 60_000;
 /** Manuell angestoßener LinkedIn-Abruf frühestens 15 Minuten nach dem letzten. */
 export const LI_MANUAL_GAP_MS = 15 * 60_000;
 

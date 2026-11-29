@@ -9,10 +9,10 @@ import { normalizeLinkedInUrl } from "../csv.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 
-export const LI_MAX_OPENS_PER_RUN = 10;
+export const LI_MAX_OPENS_PER_RUN = 60;
 /** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
-export const LI_MAX_NEW_PER_RUN = 40;
-export const LI_MAX_OPENS_PER_DAY = 150;
+export const LI_MAX_NEW_PER_RUN = 300;
+export const LI_MAX_OPENS_PER_DAY = 500;
 
 const MONTHS: Record<string, number> = {
   jan: 0, januar: 0, january: 0, feb: 1, februar: 1, february: 1, mär: 2, märz: 2, mar: 2, march: 2, maerz: 2,
@@ -197,7 +197,7 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
   const todo = [...fresh.slice(0, LI_MAX_NEW_PER_RUN), ...changedKnown.slice(0, LI_MAX_OPENS_PER_RUN)].slice(0, Math.max(0, LI_MAX_OPENS_PER_DAY - opensToday));
 
   let imported = 0, opened = 0;
-  const [dmin, dmax] = opts.delayMs ?? [8_000, 20_000];
+  const [dmin, dmax] = opts.delayMs ?? [3_000, 7_000];
   for (const s of todo) {
     if (opened) await sleep(dmin + Math.random() * (dmax - dmin));
     const t = await li.readThread(s.url);
