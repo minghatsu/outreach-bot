@@ -11,11 +11,11 @@ test("Versionen werden als Zahlen verglichen", () => {
 
 test("Nach einem Update erscheint der Hinweis mit den Neuerungen, bis er bestätigt ist", () => {
   setSetting("seenVersion", "0.4.0");
-  const n = updateNotice("0.4.57");
-  assert.equal(n?.version, "0.4.57");
+  const n = updateNotice("0.4.5");
+  assert.equal(n?.version, "0.4.5");
   assert.deepEqual(n?.items, CHANGES.find((c) => c.version === "0.4.1")!.items, "nur das, was nach 0.4.0 kam");
   assert.equal(updateNotice("0.4.0"), null, "gleiche Version: kein Hinweis");
-  markVersionSeen("0.4.57");
-  assert.equal(updateNotice("0.4.57"), null);
-  assert.deepEqual(updateNotice("0.4.58")?.items, ["Kleinere Verbesserungen und Fehlerbehebungen"]);
+  markVersionSeen("0.4.5");
+  assert.equal(updateNotice("0.4.5"), null);
+  assert.deepEqual(updateNotice("0.4.6")?.items, ["Kleinere Verbesserungen und Fehlerbehebungen"]);
 });
