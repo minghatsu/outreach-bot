@@ -4,9 +4,9 @@ import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
 import { formatFrom, loadAccounts, type MailAccount } from "../email/accounts.ts";
 import { getTransport, imapClient } from "../email.ts";
-import { findRole, fmtAddr, labelOf, roleOf, safeFilename, sortFolders, type Addr, type Role } from "./folders.ts";
+import { dedupeRoles, findRole, fmtAddr, labelOf, roleOf, safeFilename, sortFolders, type Addr, type Role } from "./folders.ts";
 
-export interface FolderInfo { path: string; label: string; role: Role; unseen: number; total: number; depth: number }
+export interface FolderInfo { special?: boolean; path: string; label: string; role: Role; unseen: number; total: number; depth: number }
 export interface ListItem {
   uid: number; from: Addr; to: Addr[]; subject: string; date: string | null;
   seen: boolean; flagged: boolean; answered: boolean; attachments: boolean; size: number;
@@ -85,9 +85,9 @@ export async function listFolders(a: MailAccount): Promise<FolderInfo[]> {
         const st = await c.status(f.path, { messages: true, unseen: true });
         unseen = st.unseen ?? 0; total = st.messages ?? 0;
       } catch { /* Ordner nicht lesbar */ }
-      out.push({ path: f.path, label: labelOf(f), role: roleOf(f), unseen, total, depth: roleOf(f) === "other" ? Math.max(0, f.path.split(f.delimiter || "/").length - 1) : 0 });
+      out.push({ special: !!f.specialUse, path: f.path, label: labelOf(f), role: roleOf(f), unseen, total, depth: roleOf(f) === "other" ? Math.max(0, f.path.split(f.delimiter || "/").length - 1) : 0 });
     }
-    return sortFolders(out);
+    return sortFolders(dedupeRoles(out));
   });
 }
 

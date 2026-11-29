@@ -14,15 +14,25 @@ db.exec(`CREATE TABLE IF NOT EXISTS mail_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, recipients TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
   envelope TEXT NOT NULL, send_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'queued', error TEXT,
   batch TEXT, created INTEGER NOT NULL, done_at INTEGER)`);
+try { db.exec("ALTER TABLE mail_outbox ADD COLUMN reply_to TEXT"); } catch { /* Spalte gibt es schon */ }
 const DIR = () => path.join(DATA_DIR, "mail-outbox");
 const file = (id: number) => path.join(DIR(), `${id}.eml`);
 
+/** Ersetzt das Date-Kopfzeile der fertigen Mail durch die aktuelle Zeit. */
+export function withNowDate(raw: Buffer, now = new Date()): Buffer {
+  const i = raw.indexOf("\r\n\r\n");
+  const head = raw.subarray(0, i < 0 ? raw.length : i).toString("latin1");
+  const rest = raw.subarray(i < 0 ? raw.length : i);
+  const h = head.replace(/^Date:[^\r\n]*(\r?\n[ \t][^\r\n]*)*/im, `Date: ${now.toUTCString().replace("GMT", "+0000")}`);
+  return Buffer.concat([Buffer.from(h, "latin1"), rest]);
+}
+
 export interface OutboxRow { id: number; account: string; recipients: string; subject: string; send_at: number; status: string; error: string | null; batch: string | null; created: number; done_at: number | null }
 
-export function enqueue(account: string, m: im.OutMail, raw: Buffer, sendAt: number, batch: string | null = null): number {
+export function enqueue(account: string, m: im.OutMail, raw: Buffer, sendAt: number, batch: string | null = null, replyTo: { folder: string; uid: number } | null = null): number {
   mkdirSync(DIR(), { recursive: true });
-  const r = db.prepare("INSERT INTO mail_outbox (account, recipients, subject, envelope, send_at, batch, created) VALUES (?,?,?,?,?,?,?)")
-    .run(account, im.envelopeOf(m).join(", "), m.subject, JSON.stringify(im.envelopeOf(m)), sendAt, batch, Date.now());
+  const r = db.prepare("INSERT INTO mail_outbox (account, recipients, subject, envelope, send_at, batch, created, reply_to) VALUES (?,?,?,?,?,?,?,?)")
+    .run(account, im.envelopeOf(m).join(", "), m.subject, JSON.stringify(im.envelopeOf(m)), sendAt, batch, Date.now(), replyTo ? JSON.stringify(replyTo) : null);
   const id = Number(r.lastInsertRowid);
   writeFileSync(file(id), raw);
   return id;
@@ -58,14 +68,20 @@ export async function processDue(now = Date.now()): Promise<number> {
   let n = 0;
   try {
     for (;;) {
-      const row = db.prepare("SELECT * FROM mail_outbox WHERE status='queued' AND send_at <= ? ORDER BY send_at, id LIMIT 1").get(now) as unknown as (OutboxRow & { envelope: string }) | undefined;
+      const row = db.prepare("SELECT * FROM mail_outbox WHERE status='queued' AND send_at <= ? ORDER BY send_at, id LIMIT 1").get(now) as unknown as (OutboxRow & { envelope: string; reply_to: string | null }) | undefined;
       if (!row) break;
       db.prepare("UPDATE mail_outbox SET status='sending' WHERE id=?").run(row.id);
       try {
         const a = loadAccounts().find((x) => x.user === row.account);
         if (!a) throw new Error("Postfach nicht mehr vorhanden");
-        await im.deliverRaw(a, readFileSync(file(row.id)), JSON.parse(row.envelope));
-        db.prepare("UPDATE mail_outbox SET status='sent', done_at=? WHERE id=?").run(Date.now(), row.id);
+        // Datum erst jetzt setzen, nicht beim Planen
+        const raw = withNowDate(readFileSync(file(row.id)));
+        const r = await im.deliverRaw(a, raw, JSON.parse(row.envelope));
+        db.prepare("UPDATE mail_outbox SET status='sent', done_at=?, error=? WHERE id=?").run(Date.now(), r.savedCopy ? null : "Gesendet, aber die Kopie konnte nicht in „Gesendet“ gespeichert werden", row.id);
+        if (row.reply_to) {
+          const rt = JSON.parse(row.reply_to) as { folder: string; uid: number };
+          await im.setFlags(a, rt.folder, [rt.uid], ["\\Answered"], []).catch(() => {});
+        }
         rmSync(file(row.id), { force: true });
         n++;
       } catch (e) {

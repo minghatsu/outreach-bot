@@ -29,6 +29,13 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.67",
+    items: [
+      "Mailprogramm: geplante Mails tragen das Sendedatum, Unterordner stehen unter ihrem Ordner, doppelte Ordner (z. B. bei GMX) werden richtig zugeordnet",
+      "Mailprogramm: Postausgang öffnet sofort, Fehler beim Senden werden angezeigt, Signatur wechselt mit dem Absender",
+    ],
+  },
+  {
     version: "0.4.54",
     items: [
       "E-Mail ist jetzt ein richtiges Mailprogramm: Postfächer mit Ordnern, Mail-Liste, Lesebereich, Suche, Ungelesen, Markieren, Archiv, Spam, Papierkorb",

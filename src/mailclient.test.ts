@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { roleOf, sortFolders, wrapMailHtml, prefixSubject, safeFilename, hasRemoteContent } from "./mailclient/folders.ts";
+import { dedupeRoles, roleOf, sortFolders, wrapMailHtml, prefixSubject, safeFilename, hasRemoteContent } from "./mailclient/folders.ts";
 import * as im from "./mailclient/imap.ts";
 import * as outbox from "./mailclient/outbox.ts";
 import { FakeBox, fakeFactory } from "./mailclient/fake-imap.ts";
@@ -102,4 +102,19 @@ test("Postfach: Liste, Lesen, Flags, Verschieben, Senden, Planen", async () => {
   assert.equal(outbox.cancel(0 + (db.prepare("SELECT id FROM mail_outbox WHERE batch=? LIMIT 1").get(r.batch) as { id: number }).id, true), 2);
   im.__setImapFactory(null);
   __setTransportFactory(null);
+});
+
+test("Doppelte Ordner-Rollen und Unterordner-Reihenfolge", () => {
+  const f = (path: string, role: "inbox" | "trash" | "other", total = 0) => ({ path, label: path, role, total });
+  const d = dedupeRoles([f("INBOX", "inbox", 5), f("Gelöscht", "trash", 0), f("Trash", "trash", 2800)]);
+  assert.equal(d.find((x) => x.path === "Trash")!.role, "trash");
+  assert.equal(d.find((x) => x.path === "Gelöscht")!.role, "other");
+  const s = sortFolders([f("Aufträge/Artur", "other"), f("Papierkorb", "trash"), f("Aufträge", "other"), f("INBOX", "inbox"), f("Archives/2024", "other")]);
+  assert.deepEqual(s.map((x) => x.path), ["INBOX", "Papierkorb", "Archives/2024", "Aufträge", "Aufträge/Artur"]);
+});
+
+test("Geplante Mail bekommt das Sendedatum", () => {
+  const raw = Buffer.from("From: a@b.de\r\nDate: Mon, 1 Jan 2024 10:00:00 +0000\r\nSubject: x\r\n\r\nDate: bleibt im Text\r\n");
+  const out = outbox.withNowDate(raw, new Date("2026-11-30T08:00:00Z")).toString();
+  assert.match(out, /^From: a@b\.de\r\nDate: Mon, 30 Nov 2026 08:00:00 \+0000\r\nSubject: x\r\n\r\nDate: bleibt im Text/);
 });
