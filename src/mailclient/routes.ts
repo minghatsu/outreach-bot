@@ -46,7 +46,7 @@ mailRouter.get("/api/mail/folders", wrap(async (req) => ({ folders: await im.lis
 mailRouter.get("/api/mail/messages", wrap((req) =>
   im.listMessages(acc(req), {
     folder: folderOf(req.query.folder), q: String(req.query.q ?? "").slice(0, 200),
-    unread: req.query.unread === "1", flagged: req.query.flagged === "1", page: Number(req.query.page ?? 0) || 0,
+    unread: req.query.unread === "1", flagged: req.query.flagged === "1", page: Number(req.query.page ?? 0) || 0, pageSize: Number(req.query.pageSize ?? 0) || undefined,
   })));
 
 mailRouter.get("/api/mail/message", wrap(async (req) => {

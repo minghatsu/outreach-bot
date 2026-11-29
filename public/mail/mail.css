@@ -101,3 +101,5 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 .mb-res { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: col-resize; z-index: 5; }
 .mb-res:hover, .mb-res.drag { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
 @media (max-width: 860px) { .mb-res { display: none; } body.mailpage .mb { height: calc(100vh - 150px); flex: none; } }
+.mb-all { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.mb-row.on-sel, .mb-row:has(input:checked) { background: var(--accent-soft); }

@@ -19,17 +19,22 @@
   <section class="mb-list">
     <div class="mb-tools">
       <button class="btn sm ghost mb-back" id="backF">‹ Ordner</button>
-      <input type="search" id="q" placeholder="Suchen in Absender, Betreff, Text …">
+      <label class="mb-all" title="Alle Mails auswählen (Strg+A)"><input type="checkbox" id="selAll"> Alle</label>
+      <input type="search" id="q" placeholder="Suchen …" title="Suche in Absender, Betreff und Text">
       <button class="btn sm sec" id="fUnread" title="Nur ungelesene">Ungelesen</button>
       <button class="btn sm sec" id="fFlag" title="Nur markierte">★</button>
       <button class="btn sm sec" id="reload" title="Neu laden">↻</button>
     </div>
     <div class="mb-tools" id="bulkbar" hidden>
       <span id="selN"></span>
+      <button class="btn sm sec" data-b="allfolder" id="allFolder" hidden></button>
       <button class="btn sm sec" data-b="read">Gelesen</button>
+      <button class="btn sm sec" data-b="unread">Ungelesen</button>
+      <button class="btn sm sec" data-b="flag">★ Markieren</button>
       <button class="btn sm sec" data-b="archive">Archiv</button>
       <button class="btn sm sec" data-b="junk">Spam</button>
       <button class="btn sm sec" data-b="trash">Löschen</button>
+      <button class="btn sm sec" data-b="moveto">Verschieben ▾</button>
       <button class="btn sm ghost" data-b="none">Auswahl aufheben</button>
     </div>
     <div class="mb-rows" id="rows"></div>
@@ -60,7 +65,7 @@
 (async () => {
   const $ = (s) => document.querySelector(s);
   const mb = $("#mb");
-  const state = { account: null, folder: null, folders: {}, items: [], total: 0, page: 0, sel: new Set(), cur: null, q: "", unread: false, flagged: false, outbox: false };
+  const state = { account: null, folder: null, folders: {}, items: [], total: 0, page: 0, sel: new Set(), anchor: null, cur: null, q: "", unread: false, flagged: false, outbox: false };
   const ROLE_ICON = { inbox: "📥", drafts: "📝", sent: "📤", archive: "🗄", junk: "🚫", trash: "🗑", other: "📁" };
   let accounts = [];
   const hash = () => location.hash.slice(1);
@@ -129,9 +134,13 @@
     rows.querySelectorAll(".mb-row").forEach((r) => {
       const uid = Number(r.dataset.uid), m = state.items.find((x) => x.uid === uid);
       r.onclick = (e) => {
-        if (e.target.matches("input")) { e.target.checked ? state.sel.add(uid) : state.sel.delete(uid); bulk(); return; }
+        if (e.target.matches("input")) {
+          if (e.shiftKey && state.anchor != null) { rangeSelect(uid, true); drawRows(); return; }
+          e.target.checked ? state.sel.add(uid) : state.sel.delete(uid); state.anchor = uid; bulk(); return;
+        }
         if (e.target.matches(".star")) { toggleFlag(m); return; }
-        if (e.ctrlKey || e.shiftKey) { state.sel.has(uid) ? state.sel.delete(uid) : state.sel.add(uid); drawRows(); return; }
+        if (e.shiftKey && state.anchor != null) { rangeSelect(uid, e.ctrlKey || e.metaKey); drawRows(); return; }
+        if (e.ctrlKey || e.metaKey) { state.sel.has(uid) ? state.sel.delete(uid) : state.sel.add(uid); state.anchor = uid; drawRows(); return; }
         read(m);
       };
       r.ondblclick = (e) => { if (!e.target.matches("input,.star")) MB.openView({ account: state.account, folder: state.folder, uid }); };
@@ -139,10 +148,40 @@
     });
     bulk();
   }
+  function rangeSelect(uid, keep) {
+    const ids = state.items.map((x) => x.uid), a = ids.indexOf(state.anchor), b = ids.indexOf(uid);
+    if (a < 0 || b < 0) return;
+    if (!keep) state.sel.clear();
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) state.sel.add(ids[i]);
+  }
+  function selectAll(on) {
+    state.sel.clear();
+    if (on) state.items.forEach((m) => state.sel.add(m.uid));
+    drawRows();
+  }
   function bulk() {
     $("#bulkbar").hidden = !state.sel.size;
     $("#selN").textContent = `${state.sel.size} ausgewählt`;
+    const all = $("#selAll"); all.checked = !!state.items.length && state.sel.size >= state.items.length; all.indeterminate = state.sel.size > 0 && state.sel.size < state.items.length;
+    const af = $("#allFolder"), more = state.total - state.items.length;
+    af.hidden = !(state.sel.size >= state.items.length && more > 0 && state.items.length);
+    af.textContent = `Alle ${state.total} im Ordner auswählen`;
   }
+  async function selectWholeFolder() {
+    MB.toast("Lade alle Mails …");
+    const cap = 5000;
+    while (state.items.length < Math.min(state.total, cap)) {
+      const r = await MB.get("/api/mail/messages", { account: state.account, folder: state.folder, q: state.q, unread: state.unread ? 1 : undefined, flagged: state.flagged ? 1 : undefined, page: Math.floor(state.items.length / 200), pageSize: 200 });
+      if (!r.items.length) break;
+      const seen = new Set(state.items.map((x) => x.uid));
+      state.items = [...state.items, ...r.items.filter((x) => !seen.has(x.uid))];
+      if (r.items.length < 200) break;
+    }
+    state.page = Math.floor(state.items.length / 50);
+    selectAll(true);
+    if (state.total > state.items.length) MB.toast(`Es sind die ersten ${state.items.length} von ${state.total} ausgewählt.`);
+  }
+  $("#selAll").onchange = (e) => selectAll(e.target.checked);
   async function toggleFlag(m) {
     await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids: [m.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }).catch(MB.fail);
     m.flagged = !m.flagged; drawRows();
@@ -169,13 +208,29 @@
     const uids = [...state.sel], k = b.dataset.b;
     try {
       if (k === "none") { state.sel.clear(); drawRows(); }
+      else if (k === "allfolder") await selectWholeFolder();
+      else if (k === "unread") { await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids, remove: ["\\Seen"] }); state.items.forEach((m) => state.sel.has(m.uid) && (m.seen = false)); state.sel.clear(); drawRows(); await loadFolders(state.account); drawFolders(); }
+      else if (k === "flag") {
+        const sel = state.items.filter((m) => state.sel.has(m.uid)), allFlagged = sel.every((m) => m.flagged);
+        await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids, ...(allFlagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) });
+        sel.forEach((m) => (m.flagged = !allFlagged)); state.sel.clear(); drawRows();
+      }
+      else if (k === "moveto") {
+        const fl = (state.folders[state.account] ?? []).filter((f) => f.path !== state.folder);
+        MB.menu(b, fl.map((f) => ({ label: f.label, fn: () => moveTo([...state.sel], f.path).catch(MB.fail) })));
+      }
       else if (k === "read") { await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids, add: ["\\Seen"] }); state.items.forEach((m) => state.sel.has(m.uid) && (m.seen = true)); state.sel.clear(); drawRows(); await loadFolders(state.account); drawFolders(); }
       else await moveTo(uids, k);
     } catch (e) { MB.fail(e); }
   });
   document.addEventListener("keydown", (e) => {
-    if (e.target.matches("input,textarea") || !state.cur || state.outbox) return;
-    if (e.key === "Delete") moveTo([state.cur], "trash").catch(MB.fail);
+    if (e.target.matches("input,textarea,select") || state.outbox) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); selectAll(true); return; }
+    if (e.key === "Escape" && state.sel.size) { state.sel.clear(); drawRows(); return; }
+    if (e.key === "Delete") {
+      const ids = state.sel.size ? [...state.sel] : state.cur ? [state.cur] : [];
+      if (ids.length) moveTo(ids, "trash").catch(MB.fail);
+    }
   });
 
   // ---- Postausgang ----
