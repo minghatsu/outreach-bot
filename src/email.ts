@@ -63,7 +63,7 @@ export function resetTransports(): void {
 }
 
 /** Prüft SMTP und IMAP eines einzelnen Postfachs (auch eines noch nicht gespeicherten). Wirft eine verständliche Meldung. */
-type TestResult = { smtpHost: string; smtpPort: number } | void;
+type TestResult = { smtpHost: string; smtpPort: number; login?: string } | void;
 let accountTester: ((a: MailAccount) => Promise<TestResult>) | null = null;
 /** Nur für Tests: die Verbindungsprüfung ersetzen. */
 export function __setAccountTester(f: typeof accountTester): void {
@@ -83,6 +83,21 @@ function smtpCandidates(a: MailAccount): { host: string; port: number }[] {
  *  Gibt die funktionierende Versandeinstellung zurück, damit sie gespeichert werden kann. */
 export async function testAccount(a: MailAccount): Promise<TestResult> {
   if (accountTester) return accountTester(a);
+  // Manche Anbieter (z. B. GMX) sind beim Anmeldenamen empfindlich: Schreibweisen und Kurzform durchprobieren
+  const local = (v: string) => v.split("@")[0];
+  const variants = [...new Set([a.login || a.user, a.user, local(a.login || a.user), local(a.user)].filter(Boolean))];
+  let imapOk = false;
+  for (const v of variants) {
+    const c0 = imapClient({ ...a, login: v });
+    c0.on("error", () => {});
+    try {
+      await c0.connect();
+      await c0.logout();
+      a = { ...a, login: v };
+      imapOk = true;
+      break;
+    } catch { /* nächste Schreibweise */ }
+  }
   let firstErr = "";
   let working: { host: string; port: number } | null = null;
   for (const c of smtpCandidates(a)) {
@@ -104,7 +119,9 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
     const pw = `Das Passwort hat ${a.pass.length} Zeichen und beginnt mit „${a.pass[0] ?? ""}“, endet auf „${a.pass.slice(-1)}“.`;
     const isAuth = /535|auth|credentials|login/i.test(firstErr);
     let imapInfo = "";
-    if (isAuth) {
+    if (isAuth && imapOk) {
+      imapInfo = " Der Empfang (IMAP) funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme (SMTP) nicht oder braucht dafür ein anderes Passwort.";
+    } else if (isAuth) {
       const c2 = imapClient(a);
       c2.on("error", () => {});
       try {
@@ -117,15 +134,17 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
     }
     throw new Error(`Versand (SMTP ${a.smtpHost}): ${firstErr}${isAuth ? ` – ${pw}${imapInfo}` : ""}`);
   }
-  const client = imapClient(a);
-  client.on("error", () => {});
-  try {
-    await client.connect();
-    await client.logout();
-  } catch (e) {
-    throw new Error(`Empfang (IMAP ${a.imapHost}): ${(e as Error).message}`);
+  if (!imapOk) {
+    const client = imapClient(a);
+    client.on("error", () => {});
+    try {
+      await client.connect();
+      await client.logout();
+    } catch (e) {
+      throw new Error(`Empfang (IMAP ${a.imapHost}): ${(e as Error).message}`);
+    }
   }
-  return { smtpHost: working.host, smtpPort: working.port };
+  return { smtpHost: working.host, smtpPort: working.port, login: a.login };
 }
 
 /** Prüft die SMTP-Anmeldung aller Postfächer. */

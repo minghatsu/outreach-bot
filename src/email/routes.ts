@@ -178,6 +178,7 @@ emailRouter.post("/api/email/accounts", wrap(async (req) => {
   const acc = accountFromBody(req.body ?? {}, old);
   const m = await mailMod();
   const ok = await m.testAccount(toAccount(acc));
+  if (ok?.login) acc.login = ok.login;
   if (ok && acc.provider !== "custom") { acc.smtpHost = ok.smtpHost; acc.smtpPort = ok.smtpPort; }
   saveStoredAccounts([...list.filter((a) => a.user !== acc.user), acc]);
   m.resetTransports();
