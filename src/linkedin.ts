@@ -8,7 +8,7 @@
  */
 import { chromium, type BrowserContext, type Page, type Locator } from "playwright";
 import path from "node:path";
-import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import type { StepResult } from "./types.ts";
 
@@ -426,27 +426,37 @@ export function readConversationList(max = 20): Promise<LiThreadSummary[] | { da
     await human(2500, 5000);
     const danger = await detectDanger(page);
     if (danger) return { danger };
-    // ein wenig in der Liste scrollen, damit mehr Einträge geladen werden
-    const list = page.locator(".msg-conversations-container__conversations-list, .msg-conversations-container").first();
+    // Warten, bis LinkedIn die Liste wirklich geladen hat (die Seite baut sich nach dem Laden erst auf)
+    const threadLink = page.locator('a[href*="/messaging/thread/"]').first();
+    await threadLink.waitFor({ state: "attached", timeout: 20_000 }).catch(() => {});
     for (let i = 0; i < 2; i++) {
-      await list.hover().catch(() => {});
+      await threadLink.hover().catch(() => {});
       await page.mouse.wheel(0, 600 + Math.random() * 400);
       await human(1200, 2500);
     }
+    // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
     const rows = await page.evaluate(() => {
-      const txt = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-      return [...document.querySelectorAll("li.msg-conversation-listitem, li[class*=msg-conversation-listitem]")].map((li) => {
-        const a = li.querySelector<HTMLAnchorElement>('a[href*="/messaging/thread/"]');
-        return {
-          href: a?.href ?? "",
-          name: txt(li.querySelector(".msg-conversation-listitem__participant-names, .msg-conversation-card__participant-names")),
-          preview: txt(li.querySelector(".msg-conversation-card__message-snippet, .msg-conversation-card__message-snippet-body")),
-          timeLabel: txt(li.querySelector(".msg-conversation-listitem__time-stamp, .msg-conversation-card__time-stamp")),
-          unread:
-            !!li.querySelector(".msg-conversation-card__unread-count, .notification-badge--show") ||
-            /unread/i.test(li.className + " " + (li.firstElementChild?.className ?? "")),
-        };
-      });
+      const seen = new Set<string>();
+      const res: { href: string; name: string; preview: string; timeLabel: string; unread: boolean }[] = [];
+      for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href*="/messaging/thread/"]')) {
+        if (!a.href || seen.has(a.href)) continue;
+        seen.add(a.href);
+        const item = a.closest("li, [role=listitem], [role=option]") ?? a.parentElement ?? a;
+        const lines: string[] = [];
+        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const t = (n.textContent ?? "").replace(/\s+/g, " ").trim();
+          if (t && !/^(status|online|offline)\b/i.test(t)) lines.push(t);
+        }
+        const nameEl = item.querySelector("h3, h4, [class*=participant-names], [class*=name]");
+        const name = (nameEl?.textContent ?? lines[0] ?? "").replace(/\s+/g, " ").trim();
+        const rest = lines.filter((l) => l !== name);
+        const timeLabel = rest.find((l) => /^(\d{1,2}:\d{2}|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?\w+|\w{3,9}\.? \d{1,2})/i.test(l) && l.length <= 14) ?? "";
+        const preview = rest.filter((l) => l !== timeLabel).join(" ").slice(0, 300);
+        const unread = !!item.querySelector('[class*=unread], [class*=notification-badge--show]') || /unread|ungelesen/i.test((item as HTMLElement).innerText ?? "");
+        res.push({ href: a.href, name, preview, timeLabel, unread });
+      }
+      return res;
     });
     const out: LiThreadSummary[] = [];
     for (const r of rows) {
@@ -454,6 +464,15 @@ export function readConversationList(max = 20): Promise<LiThreadSummary[] | { da
       if (!m || !r.name) continue;
       out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
       if (out.length >= max) break;
+    }
+    if (!out.length) {
+      // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
+      const dir = path.join(DATA_DIR, "diagnose");
+      mkdirSync(dir, { recursive: true });
+      await page.screenshot({ path: path.join(dir, "linkedin-nachrichten.png") }).catch(() => {});
+      const text = await page.evaluate(() => document.body.innerText.slice(0, 1500)).catch(() => "");
+      writeFileSync(path.join(dir, "linkedin-nachrichten.txt"), `${page.url()}\n${await page.title().catch(() => "")}\n\n${text}`);
+      throw new Error(`Keine Unterhaltungen auf der LinkedIn-Nachrichtenseite gefunden (Seite: ${page.url().slice(0, 80)}). Bild und Text liegen im Datenordner unter „diagnose“.`);
     }
     return out;
   });
@@ -489,6 +508,16 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
         for (const b of li.querySelectorAll<HTMLElement>(".msg-s-event-listitem__body")) {
           const text = (b.innerText ?? b.textContent ?? "").trim();
           if (text) messages.push({ sender, dayLabel: day, timeLabel: time, text });
+        }
+      }
+      if (!messages.length) {
+        // Ersatz, falls LinkedIn die Zeilen anders aufbaut: alle Nachrichtentexte samt nächstem Absendernamen
+        for (const b of document.querySelectorAll<HTMLElement>('[class*="event-listitem__body"], [class*="msg-s-event__content"] p')) {
+          const text = (b.innerText ?? b.textContent ?? "").trim();
+          const grp = b.closest('[class*="message-group"], li');
+          const n = grp?.querySelector('[class*="message-group__name"]');
+          const t = grp?.querySelector("time");
+          if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text });
         }
       }
       return { name, profileUrl: prof?.href ?? null, messages };
