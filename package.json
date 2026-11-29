@@ -1,6 +1,6 @@
 {
   "name": "outreach-bot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Persönliches Tool für LinkedIn- und E-Mail-Kampagnen mit vorsichtigen Limits",
   "type": "module",
