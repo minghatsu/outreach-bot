@@ -5,6 +5,7 @@ import express from "express";
 import { localOnly } from "./security.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { mobileRouter } from "./mobile/routes.ts";
+import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
@@ -36,6 +37,8 @@ app.use(express.text({ type: "text/csv", limit: "10mb" }));
 app.use("/api/auth", authRouter);
 // Daten für die Handy-Oberfläche (public/m/)
 app.use("/api/m", mobileRouter);
+app.use("/api/push", pushRouter);
+startPush();
 app.use("/api/inbox", inboxRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);

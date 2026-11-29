@@ -101,6 +101,17 @@ automatisch dort. Über „Mehr“ kommst du jederzeit zur PC-Ansicht zurück.
 - **Aktualisieren:** Zum Neuladen ziehst du die Liste nach unten. Sonst lädt die App jede Minute
   von selbst neu.
 
+## Benachrichtigungen
+
+Neue E-Mails und LinkedIn-Nachrichten melden sich auf dem Handy, auch wenn die App zu ist.
+Einschalten: in der Handy-App oben rechts auf das Menü, dann „Benachrichtigungen“, und die Abfrage erlauben.
+Es kommt sofort eine Testnachricht. Ausschalten geht an derselben Stelle.
+
+- Auf dem iPhone geht das nur, wenn die App über Teilen > „Zum Home-Bildschirm“ installiert ist und von dort geöffnet wird.
+- Mehrere Nachrichten kurz hintereinander werden zu einer Meldung gebündelt.
+- Der PC schickt sie über den Push-Dienst deines Handys (Google oder Apple). Der Inhalt ist verschlüsselt und nur für dein Handy lesbar.
+- Der PC und der Bot müssen laufen, sonst gibt es nichts zu melden.
+
 ## Damit der PC erreichbar bleibt
 
 - **Energieoptionen:** Windows-Einstellungen > System > Bildschirm und Energie >
