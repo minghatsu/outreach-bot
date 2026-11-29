@@ -177,6 +177,11 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
   }
   const firstRun = !status.lastOk;
   const changed = list.filter((s) => store.conversationByKey(`li:${s.threadId}`)?.remote_preview !== `${s.preview}|${s.timeLabel}`);
+  // Profilbilder aus der Liste auch für unveränderte Unterhaltungen auffrischen (ohne sie zu öffnen)
+  for (const s of list) {
+    const c = s.avatarUrl ? store.conversationByKey(`li:${s.threadId}`) : undefined;
+    if (c && s.avatarUrl && c.avatar_url !== s.avatarUrl) store.updateConversation(c.id, { avatar_url: s.avatarUrl });
+  }
   const todo = changed.slice(0, Math.min(firstRun ? 15 : LI_MAX_OPENS_PER_RUN, LI_MAX_OPENS_PER_DAY - opensToday));
 
   let imported = 0, opened = 0;
