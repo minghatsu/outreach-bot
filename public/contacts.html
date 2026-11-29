@@ -7,59 +7,108 @@
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
 <style>
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-  .toolbar input[type="search"] { max-width: 320px; }
-  .toolbar select { width: auto; }
-  .bulk { display: none; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 14px; flex-wrap: wrap; }
+  /* Aufbau wie bei Waalaxy: Listen links, Tabelle rechts, Seitenpanel beim Klick auf einen Kontakt */
+  .lists-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 28px; align-items: start; }
+  @media (max-width: 1000px) { .lists-layout { grid-template-columns: minmax(0, 1fr); } .lists { position: static; } }
+  .lists { position: sticky; top: 90px; }
+  .lists .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .lists h1 { font-size: 26px; font-weight: 800; }
+  .lists input[type="search"] { background: var(--surface); border-color: transparent; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .lists nav { display: grid; gap: 4px; max-height: calc(100vh - 250px); overflow-y: auto; padding: 2px 12px 12px 2px; margin-right: -12px; }
+  .lists .cap { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 10px 4px; }
+  .lists button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 10px; border-radius: 12px; font: inherit; font-size: 14.5px; font-weight: 650; color: var(--text); cursor: pointer; text-align: left; }
+  .lists button:hover { background: var(--side-hover); }
+  .lists button.on { background: var(--surface); box-shadow: var(--shadow); color: var(--accent); }
+  .lists button .lico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .lists button .lico svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .lists button .lname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lists button .n { font-size: 12px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ct-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .ct-head h2 { font-size: 24px; font-weight: 800; margin: 0; }
+  .ct-head .cnt-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13.5px; padding: 5px 12px; border-radius: 9px; }
+  .ct-head .cnt-chip svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.2; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .toolbar input[type="search"] { flex: 1; min-width: 220px; background: var(--surface); border-color: transparent; box-shadow: var(--shadow); padding: 11px 14px; }
+  .toolbar .btn { padding: 11px 18px; }
+  .bulk { display: none; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); margin-bottom: 14px; flex-wrap: wrap; }
   .bulk.on { display: flex; }
-  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.sel { background: var(--accent-soft) !important; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
   .drop.over, .drop:hover { border-color: var(--accent); color: var(--accent); }
   .drop svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; display: block; margin: 0 auto 6px; }
   .map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; font-size: 13px; }
-  .map span { padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
-  .map span { display: flex; gap: 6px; align-items: center; }
+  .map span { padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); display: flex; gap: 6px; align-items: center; }
   .map svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.4; flex: none; }
   .map span.hit { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-  td.chk, th.chk { width: 36px; padding-right: 0; }
+  td.chk, th.chk { width: 40px; padding-right: 0; }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
+  /* Seitenpanel */
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); background: var(--surface); box-shadow: -12px 0 40px rgba(31, 38, 104, .14); z-index: 60; transform: translateX(105%); transition: transform .2s; display: flex; flex-direction: column; }
+  .panel.open { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+  .panel .ph { display: flex; justify-content: flex-end; padding: 14px 16px 0; }
+  .panel .pb { padding: 4px 26px 26px; overflow-y: auto; flex: 1; }
+  .panel .who { display: flex; gap: 16px; align-items: center; }
+  .panel .who .avatar { width: 64px; height: 64px; font-size: 20px; }
+  .panel .who b { display: block; font-size: 19px; font-weight: 800; }
+  .panel .who > div span { display: block; color: var(--muted); font-size: 13.5px; }
+  .panel .acts { display: flex; gap: 8px; margin: 18px 0; flex-wrap: wrap; }
+  .panel .box { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .panel .box .cap { font-size: 12px; color: var(--muted); }
+  .panel dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px 10px; margin: 0; font-size: 14px; }
+  .panel dt { color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .panel dt svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .panel dd { margin: 0; overflow-wrap: anywhere; }
+  .panel .nodata { font-size: 12px; background: var(--surface-2); color: var(--muted); border-radius: 6px; padding: 1px 8px; }
+  .hist { display: grid; gap: 0; }
+  .hist .it { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .hist .it:first-child { border-top: 0; }
+  .hist .ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .hist .ico.err { background: var(--err-soft); color: var(--err); }
+  .hist .ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .hist b { font-size: 14px; }
+  .hist .muted { display: block; }
+  .scrim { position: fixed; inset: 0; z-index: 55; background: rgba(15, 18, 50, .2); }
 </style>
 </head>
 <body data-page="contacts">
-<div class="ob-top">
-  <h1>Kontakte</h1>
-  <span class="muted" id="total"></span>
-  <span class="spacer"></span>
-  <button class="btn" id="btnImport"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>CSV importieren</button>
+<div class="lists-layout">
+  <aside class="lists" aria-label="Listen">
+    <div class="head"><h1>Listen</h1></div>
+    <input type="search" id="lq" placeholder="Liste suchen" aria-label="Listen durchsuchen">
+    <nav id="lists"></nav>
+  </aside>
+  <section>
+    <div class="ct-head"><h2 id="listTitle">Alle Kontakte</h2><span class="cnt-chip" id="total"></span><span class="spacer" style="flex:1"></span><span class="muted" id="shown"></span></div>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail suchen" aria-label="Kontakte durchsuchen">
+      <button class="btn" id="btnImport"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Importieren</button>
+    </div>
+    <div class="bulk" id="bulk">
+      <b id="selCount"></b>
+      <select id="bulkCamp" style="width:auto" aria-label="Kampagne wählen"></select>
+      <button class="btn sm" id="btnEnroll"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Zur Kampagne hinzufügen</button>
+      <button class="btn sec sm" id="btnDelete">Löschen</button>
+      <button class="btn ghost sm" id="btnClear">Auswahl aufheben</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap" style="margin:-20px">
+        <table>
+          <thead><tr><th class="chk"><input type="checkbox" id="all" aria-label="Alle sichtbaren auswählen"></th><th>Name</th><th>Position</th><th>Firma</th><th>Kanäle</th><th>Kampagnen</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="6"><div class="empty">Lade Kontakte …</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="row" style="justify-content:center;margin-top:24px"><button class="btn sec" id="more" hidden>Weitere anzeigen</button></div>
+  </section>
 </div>
 
-<div class="card">
-  <div class="toolbar">
-    <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail suchen" aria-label="Kontakte durchsuchen">
-    <select id="fChannel" aria-label="Kanal filtern">
-      <option value="">Alle Kanäle</option>
-      <option value="li">mit LinkedIn-Profil</option>
-      <option value="mail">mit E-Mail-Adresse</option>
-      <option value="both">mit beidem</option>
-    </select>
-    <select id="fCamp" aria-label="Kampagne filtern"><option value="">Alle Kontakte</option><option value="none">in keiner Kampagne</option></select>
-    <span class="spacer" style="flex:1"></span>
-    <span class="muted" id="shown"></span>
-  </div>
-  <div class="bulk" id="bulk">
-    <b id="selCount"></b>
-    <select id="bulkCamp" style="width:auto" aria-label="Kampagne wählen"></select>
-    <button class="btn sm" id="btnEnroll"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Zur Kampagne hinzufügen</button>
-    <button class="btn sec sm" id="btnDelete">Löschen</button>
-    <button class="btn ghost sm" id="btnClear">Auswahl aufheben</button>
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th class="chk"><input type="checkbox" id="all" aria-label="Alle sichtbaren auswählen"></th><th>Kontakt</th><th>Firma</th><th>Kanäle</th><th>Kampagnen</th><th>Hinzugefügt</th><th></th></tr></thead>
-      <tbody id="rows"><tr><td colspan="7"><div class="empty">Lade Kontakte …</div></td></tr></tbody>
-    </table>
-  </div>
-  <div class="row" style="justify-content:center;margin-top:30px"><button class="btn sec" id="more" hidden>Weitere anzeigen</button></div>
-</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="panel" id="panel" aria-label="Kontakt" aria-hidden="true">
+  <div class="ph"><button class="btn ghost icon" id="pClose" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="x"></svg></button></div>
+  <div class="pb" id="pBody"></div>
+</aside>
 
 <dialog id="dlgImport" class="wide">
   <div class="dlg-body">
@@ -73,10 +122,10 @@
 </dialog>
 
 <script>
-const { api, post, esc, fmtDate, person, icon, toast, guard } = OB;
+const { api, post, esc, fmtDate, rel, person, icon, toast, guard, stateBadge, initials, ACTION } = OB;
 const $ = (s) => document.querySelector(s);
 const PAGE = 100;
-let contacts = [], campaigns = [], member = new Map(), selected = new Set(), limit = PAGE, csvText = "";
+let contacts = [], campaigns = [], member = new Map(), selected = new Set(), limit = PAGE, csvText = "", listSel = "all", openId = null;
 
 const ALIASES = {
   first_name: ["first_name", "firstname", "first name", "vorname"],
@@ -88,6 +137,19 @@ const ALIASES = {
 };
 const FIELD_LABEL = { first_name: "Vorname", last_name: "Nachname", company: "Firma", position: "Position", linkedin_url: "LinkedIn", email: "E-Mail" };
 
+const LISTS = [
+  ["all", "Alle Kontakte", "list", () => true],
+  ["none", "In keiner Kampagne", "userplus", (c) => !(member.get(c.id) ?? []).length],
+  ["li", "Mit LinkedIn-Profil", "link", (c) => !!c.linkedin_url],
+  ["mail", "Mit E-Mail-Adresse", "mail", (c) => !!c.email],
+];
+const listFn = (key) => {
+  const fixed = LISTS.find((l) => l[0] === key);
+  if (fixed) return fixed[3];
+  const id = Number(key.slice(1));
+  return (c) => (member.get(c.id) ?? []).some((x) => x.id === id);
+};
+
 async function load() {
   [contacts, campaigns] = await Promise.all([api("/api/contacts"), api("/api/campaigns")]);
   member = new Map();
@@ -96,55 +158,54 @@ async function load() {
     if (!member.has(e.contact_id)) member.set(e.contact_id, []);
     member.get(e.contact_id).push({ id: c.id, name: c.name, state: e.state });
   }
-  $("#fCamp").innerHTML = `<option value="">Alle Kontakte</option><option value="none">in keiner Kampagne</option>` +
-    campaigns.map((c) => `<option value="${c.id}">in „${esc(c.name)}“</option>`).join("");
+  if (listSel.startsWith("c") && !campaigns.some((c) => `c${c.id}` === listSel)) listSel = "all";
   $("#bulkCamp").innerHTML = campaigns.length ? campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("") : `<option value="">Keine Kampagne vorhanden</option>`;
-  $("#total").textContent = contacts.length ? `${contacts.length}${contacts.length >= 2000 ? "+" : ""} insgesamt` : "";
-  draw();
+  drawLists(); draw();
+}
+
+function drawLists() {
+  const lq = $("#lq").value.trim().toLowerCase();
+  const item = (key, name, ic, n) => `<button data-l="${esc(key)}" class="${key === listSel ? "on" : ""}" ${key === listSel ? 'aria-current="true"' : ""}><span class="lico">${icon(ic)}</span><span class="lname">${esc(name)}</span><span class="n">${OB.num(n)}</span></button>`;
+  const fixed = LISTS.filter((l) => !lq || l[1].toLowerCase().includes(lq)).map(([k, n, ic, f]) => item(k, n, ic, contacts.filter(f).length)).join("");
+  const camps = campaigns.filter((c) => !lq || c.name.toLowerCase().includes(lq)).map((c) => item(`c${c.id}`, c.name, "rocket", c.enrolled)).join("");
+  $("#lists").innerHTML = fixed + (camps ? `<div class="cap">Kampagnen</div>${camps}` : "") || `<p class="muted" style="padding:0 10px">Keine Liste gefunden.</p>`;
+  document.querySelectorAll("#lists [data-l]").forEach((b) => b.onclick = () => { listSel = b.dataset.l; limit = PAGE; selected.clear(); drawLists(); draw(); });
 }
 
 function filtered() {
-  const q = $("#q").value.trim().toLowerCase(), ch = $("#fChannel").value, k = $("#fCamp").value;
-  return contacts.filter((c) => {
-    if (q && ![c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)) return false;
-    if (ch === "li" && !c.linkedin_url) return false;
-    if (ch === "mail" && !c.email) return false;
-    if (ch === "both" && !(c.linkedin_url && c.email)) return false;
-    const m = member.get(c.id) ?? [];
-    if (k === "none" && m.length) return false;
-    if (k && k !== "none" && !m.some((x) => String(x.id) === k)) return false;
-    return true;
-  });
+  const q = $("#q").value.trim().toLowerCase(), inList = listFn(listSel);
+  return contacts.filter((c) => inList(c) && (!q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)));
 }
 
 function draw() {
   const list = filtered();
-  $("#shown").textContent = list.length === contacts.length ? "" : `${list.length} gefunden`;
+  const fixed = LISTS.find((l) => l[0] === listSel);
+  $("#listTitle").textContent = fixed ? fixed[1] : (campaigns.find((c) => `c${c.id}` === listSel)?.name ?? "Kontakte");
+  $("#total").innerHTML = `${OB.num(contacts.filter(listFn(listSel)).length)}${icon("users")}`;
+  $("#shown").textContent = $("#q").value.trim() ? `${list.length} gefunden` : "";
   if (!contacts.length) {
-    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty">${OB.art("contacts")}<b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">${OB.icon("upload")}CSV importieren</button></div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="6"><div class="empty">${OB.art("contacts")}<b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">${OB.icon("upload")}CSV importieren</button></div></td></tr>`;
   } else if (!list.length) {
-    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty">${OB.art("search")}<b>Keine Treffer</b>Ändere die Suche oder die Filter.</div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="6"><div class="empty">${OB.art("search")}<b>Keine Treffer</b>Wähle links eine andere Liste oder ändere die Suche.</div></td></tr>`;
   } else {
     $("#rows").innerHTML = list.slice(0, limit).map((c) => {
       const m = member.get(c.id) ?? [];
-      return `<tr>
+      return `<tr class="click ${c.id === openId ? "sel" : ""}" data-open="${c.id}">
         <td class="chk"><input type="checkbox" data-id="${c.id}" ${selected.has(c.id) ? "checked" : ""} aria-label="Auswählen"></td>
-        <td>${person(c, c.position)}</td>
-        <td>${esc(c.company)}</td>
-        <td><div class="row" style="gap:4px">${OB.isLinkedIn(c.linkedin_url) ? `<a class="badge info" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}${c.email ? `<span class="badge accent" title="${esc(c.email)}">E-Mail</span>` : ""}</div></td>
-        <td class="small">${m.length ? m.map((x) => `<a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>`).join(", ") : '<span class="muted">–</span>'}</td>
-        <td class="small muted">${esc(fmtDate(c.created_at, false))}</td>
-        <td class="actions"><button class="btn ghost icon" data-del="${c.id}" aria-label="Kontakt löschen">${icon("trash")}</button></td></tr>`;
+        <td>${person(c)}</td>
+        <td class="small">${esc(c.position)}</td>
+        <td class="small">${esc(c.company)}</td>
+        <td><div class="row" style="gap:4px">${OB.isLinkedIn(c.linkedin_url) ? '<span class="badge info">LinkedIn</span>' : ""}${c.email ? '<span class="badge ok">E-Mail</span>' : ""}</div></td>
+        <td class="small">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
     }).join("");
   }
   $("#more").hidden = list.length <= limit;
   $("#all").checked = list.length > 0 && list.slice(0, limit).every((c) => selected.has(c.id));
-  document.querySelectorAll("#rows [data-id]").forEach((el) => el.onchange = () => { el.checked ? selected.add(+el.dataset.id) : selected.delete(+el.dataset.id); drawBulk(); });
-  document.querySelectorAll("#rows [data-del]").forEach((b) => b.onclick = guard(async () => {
-    const c = contacts.find((x) => x.id === +b.dataset.del);
-    if (!(await OB.confirm("Kontakt löschen?", `${c.first_name} ${c.last_name} wird auch aus allen Kampagnen entfernt.`, { ok: "Löschen", danger: true }))) return;
-    await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); load();
-  }));
+  document.querySelectorAll("#rows [data-id]").forEach((el) => {
+    el.onclick = (e) => e.stopPropagation();
+    el.onchange = () => { el.checked ? selected.add(+el.dataset.id) : selected.delete(+el.dataset.id); drawBulk(); };
+  });
+  document.querySelectorAll("#rows [data-open]").forEach((tr) => tr.onclick = () => openPanel(+tr.dataset.open));
   drawBulk();
 }
 function drawBulk() {
@@ -153,8 +214,60 @@ function drawBulk() {
   $("#btnEnroll").disabled = !campaigns.length;
 }
 
+// ---------- Seitenpanel: Infos und Verlauf ----------
+let pTab = "info";
+const HIST_ICON = { visit: "eye", invite: "link", message: "msg", email: "mail", reply_detected: "reply", wait_accept: "clock" };
+const openPanel = guard(async (id) => {
+  const c = contacts.find((x) => x.id === id);
+  if (!c) return;
+  openId = id;
+  draw();
+  const m = member.get(c.id) ?? [];
+  const name = `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen";
+  const nd = '<span class="nodata">Keine Daten</span>';
+  const body = (hist) => `<div class="who"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
+      <div><b>${esc(name)}</b><span>${esc(c.position)}</span><span>${esc(c.company)}</span></div></div>
+    <div class="acts">
+      ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn sec" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
+      ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}E-Mail schreiben</a>` : ""}
+      <button class="btn ghost" id="pDel">${icon("trash")}Löschen</button>
+    </div>
+    <div class="box"><div class="cap">Kampagnen</div>${m.length ? m.map((x) => `<div class="row between" style="margin-top:6px"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<div class="muted" style="margin-top:4px">In keiner Kampagne. Wähle den Kontakt in der Tabelle aus, um ihn hinzuzufügen.</div>`}</div>
+    <div class="tabs" id="pTabs" style="margin-top:16px"><button data-p="info">Infos</button><button data-p="hist">Verlauf</button></div>
+    <div id="pInfo"><dl>
+      <dt>${icon("users")}Firma</dt><dd>${c.company ? esc(c.company) : nd}</dd>
+      <dt>${icon("pencil")}Position</dt><dd>${c.position ? esc(c.position) : nd}</dd>
+      <dt>${icon("mail")}E-Mail</dt><dd>${c.email ? esc(c.email) : nd}</dd>
+      <dt>${icon("link")}LinkedIn</dt><dd>${OB.isLinkedIn(c.linkedin_url) ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">Profil öffnen</a>` : nd}</dd>
+      <dt>${icon("clock")}Hinzugefügt</dt><dd>${esc(fmtDate(c.created_at, false))}</dd>
+    </dl></div>
+    <div id="pHist" class="hist">${hist.length ? hist.map((h) => `<div class="it"><span class="ico ${h.ok ? "" : "err"}">${icon(HIST_ICON[h.type] ?? "clock")}</span>
+      <div><b>${esc(ACTION[h.type] ?? h.type)}</b>${h.ok ? "" : ' <span class="badge err">Fehler</span>'}<span class="muted" title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span class="muted">${esc(h.detail)}</span>` : ""}</div></div>`).join("")
+      : `<div class="empty" style="padding:20px 0">${OB.art("activity")}<b>Noch nichts passiert</b>Hier stehen Besuche, Einladungen und Nachrichten an diesen Kontakt.</div>`}</div>`;
+  $("#pBody").innerHTML = body([]);
+  showPanel(true);
+  const hist = await api(`/api/contacts/${id}/history`);
+  if (openId !== id) return;
+  $("#pBody").innerHTML = body(hist);
+  const tab = (t) => { pTab = t; $("#pInfo").hidden = t !== "info"; $("#pHist").hidden = t !== "hist"; document.querySelectorAll("#pTabs button").forEach((b) => b.classList.toggle("on", b.dataset.p === t)); };
+  document.querySelectorAll("#pTabs button").forEach((b) => b.onclick = () => tab(b.dataset.p));
+  tab(pTab);
+  $("#pDel").onclick = guard(async () => {
+    if (!(await OB.confirm("Kontakt löschen?", `${name} wird auch aus allen Kampagnen entfernt.`, { ok: "Löschen", danger: true }))) return;
+    await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); closePanel(); load();
+  });
+});
+function showPanel(on) {
+  $("#panel").classList.toggle("open", on); $("#panel").setAttribute("aria-hidden", String(!on)); $("#scrim").hidden = !on;
+  if (on) $("#pClose").focus();
+}
+function closePanel() { openId = null; showPanel(false); draw(); }
+$("#pClose").onclick = closePanel;
+$("#scrim").onclick = closePanel;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId !== null && !document.querySelector("dialog[open]")) closePanel(); });
+
 $("#q").oninput = () => { limit = PAGE; draw(); };
-$("#fChannel").onchange = $("#fCamp").onchange = () => { limit = PAGE; draw(); };
+$("#lq").oninput = drawLists;
 $("#more").onclick = () => { limit += PAGE; draw(); };
 $("#all").onchange = (e) => { for (const c of filtered().slice(0, limit)) e.target.checked ? selected.add(c.id) : selected.delete(c.id); draw(); };
 $("#btnClear").onclick = () => { selected.clear(); draw(); };

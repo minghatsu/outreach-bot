@@ -8,66 +8,99 @@
 <script src="/ui/shell.js"></script>
 </head>
 <body data-page="dashboard">
-<div class="ob-top">
-  <h1>Übersicht</h1>
+<div class="ob-top" style="margin-bottom:0">
+  <h1 class="hello" id="hello">Hallo,</h1>
   <span class="spacer"></span>
   <a class="btn sec" href="/contacts.html#import"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Kontakte importieren</a>
   <span id="newMenu"></span>
+</div>
+<div class="dash-filters">
+  <select id="fDays" aria-label="Zeitraum">
+    <option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option>
+  </select>
+  <select id="fCamp" aria-label="Kampagne"><option value="">Alle Kampagnen</option></select>
 </div>
 
 <div id="banner"></div>
 <div id="onboard"></div>
 
-<div class="card kpis" id="kpis">
-  <div class="kpi"><div class="label">Kontakte</div><div class="value">–</div></div>
-  <div class="kpi"><div class="label">In Kampagnen</div><div class="value">–</div></div>
-  <div class="kpi"><div class="label">Antworten</div><div class="value">–</div></div>
-  <div class="kpi"><div class="label">Aktive Kampagnen</div><div class="value">–</div></div>
+<div class="dash-row">
+  <div class="card profile" id="profile"><span class="skel" style="width:40%;margin:30px auto"></span></div>
+  <div class="card planner" id="planner"><span class="skel" style="width:50%"></span></div>
 </div>
 
-<div class="card" style="margin-top:16px">
-  <div class="card-head"><h2>Ergebnisse</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div>
+<div class="dash-row">
+  <div class="hero li" id="heroLi"></div>
+  <div class="hero mail" id="heroMail"></div>
+</div>
+
+<div class="sec-title"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="link"></svg></span>LinkedIn</div>
+<div class="dash-row" id="rates">
+  <div class="card ratecard"><span class="skel"></span></div>
+  <div class="card ratecard"><span class="skel"></span></div>
+</div>
+
+<div class="card" style="margin-top:20px">
+  <div class="card-head"><h2>Gesendete Aktionen</h2><span class="spacer"></span><span class="muted" id="insRange"></span></div>
   <div id="ins"><span class="skel" style="width:40%"></span></div>
 </div>
 
-<div class="grid g-side dash" style="margin-top:16px">
-  <div class="stack">
-    <div class="card">
-      <div class="card-head"><h2>Kampagnen</h2><span class="spacer"></span><a class="btn ghost sm" href="/campaigns.html">Alle ansehen</a></div>
-      <div class="table-wrap"><table id="campTable"><tbody><tr><td><span class="skel" style="width:60%"></span></td></tr><tr><td><span class="skel" style="width:45%"></span></td></tr></tbody></table></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>Letzte Aktionen</h2><span class="spacer"></span><span class="muted">aktualisiert alle 30 Sekunden</span></div>
-      <div class="table-wrap"><table id="recent"><tbody><tr><td><span class="skel" style="width:70%"></span></td></tr><tr><td><span class="skel" style="width:55%"></span></td></tr><tr><td><span class="skel" style="width:65%"></span></td></tr></tbody></table></div>
-    </div>
+<div class="dash-row" style="margin-top:20px">
+  <div class="card">
+    <div class="card-head"><h2>Kampagnen</h2><span class="spacer"></span><a class="btn ghost sm" href="/campaigns.html">Alle ansehen</a></div>
+    <div class="table-wrap"><table id="campTable"><tbody><tr><td><span class="skel" style="width:60%"></span></td></tr></tbody></table></div>
   </div>
-  <div class="stack">
-    <div class="card">
-      <div class="card-head"><h2>Warteschlange</h2><span class="spacer"></span><a class="btn ghost sm" href="/queue.html">Ansehen</a></div>
-      <div id="queue"><span class="skel" style="width:50%"></span></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>Tagesquoten</h2><span class="spacer"></span><a class="btn ghost sm" href="/settings.html#limits">Limits</a></div>
-      <div id="quotas"></div>
-      <p class="hint">Die Tagesquote liegt jeden Tag zufällig bei 80 bis 100 Prozent deines Maximums. Die Woche zählt die letzten 7 Tage.</p>
-    </div>
-    <div class="card">
-      <h2>Status der Kontakte</h2>
-      <div id="states"></div>
-    </div>
+  <div class="card">
+    <div class="card-head"><h2>Tagesquoten</h2><span class="spacer"></span><a class="btn ghost sm" href="/settings.html#limits">Limits</a></div>
+    <div id="quotas"></div>
+    <p class="hint">Die Tagesquote liegt jeden Tag zufällig bei 80 bis 100 Prozent deines Maximums. Die Woche zählt die letzten 7 Tage.</p>
   </div>
 </div>
 
+<div class="card" style="margin-top:20px">
+  <div class="card-head"><h2>Letzte Aktionen</h2><span class="spacer"></span><span class="muted">aktualisiert alle 30 Sekunden</span></div>
+  <div class="table-wrap"><table id="recent"><tbody><tr><td><span class="skel" style="width:70%"></span></td></tr></tbody></table></div>
+</div>
+
 <script>
-const { api, esc, fmtDate, rel, person, stateBadge, STATES, ACTIONS, ACTION, guard } = OB;
+const { api, post, esc, fmtDate, rel, person, ACTIONS, ACTION, guard, icon, ring, num, initials } = OB;
 const $ = (s) => document.querySelector(s);
-let campaigns = [], contactsCount = null;
+let campaigns = [], contactsCount = null, ins = null, queue = { counts: { linkedin: 0, email: 0 } };
 
 function renderStatus(s) {
   const p = s.pause;
+  const name = String(s.linkedinName ?? "").trim();
+  $("#hello").textContent = name ? `Hallo ${name.split(/\s+/)[0]},` : "Hallo,";
   $("#banner").innerHTML = p.paused
     ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> ${esc(p.reason ?? "")}<br><span class="small">Prüfe bei einem Sicherheitsstopp zuerst LinkedIn im geöffneten Browserfenster, bevor du fortsetzt.</span></div></div>`
-    : !s.linkedinName ? `<div class="banner info"><div class="grow">Trag in den <a href="/settings.html">Einstellungen</a> deinen LinkedIn-Namen ein und melde dich im Browser an, damit Antworten erkannt werden.</div></div>` : "";
+    : !name ? `<div class="banner info"><div class="grow">Trag in den <a href="/settings.html">Einstellungen</a> deinen LinkedIn-Namen ein und melde dich im Browser an, damit Antworten erkannt werden.</div></div>` : "";
+
+  const [a, b] = name.split(/\s+/);
+  const pending = ins ? Math.max(0, ins.invited - ins.accepted) : 0;
+  $("#profile").innerHTML = `<span class="badge accent corner">${icon("link")}LinkedIn</span>
+    <span class="avatar xl">${esc(name ? initials(a, b) : "?")}</span>
+    <div class="name">${esc(name || "LinkedIn noch nicht verbunden")}</div>
+    <div class="stats">
+      <div><b class="num">${contactsCount ?? "–"}</b><span>Kontakte</span></div>
+      <div><b class="num">${num(pending)}</b><span>offene Einladungen</span></div>
+      <div><b class="num">${ins ? num(ins.replied) : "–"}</b><span>Antworten</span></div>
+    </div>`;
+
+  const n = queue.counts.linkedin + queue.counts.email;
+  $("#planner").innerHTML = `<div class="head">Status des Planers ${p.paused ? '<span class="badge err">Aus</span>' : '<span class="badge ok">An</span>'}</div>
+    <div class="stats">
+      <div class="stat"><span class="ico">${icon("rocket")}</span><div><b class="num">${campaigns.filter((c) => c.active).length}</b><span>aktive Kampagnen</span></div></div>
+      <div class="stat"><span class="ico">${icon("queue")}</span><div><b class="num">${num(n)}</b><span>Aktionen in der Warteschlange</span></div></div>
+    </div>
+    <div class="row" style="flex-wrap:nowrap">
+      <a class="btn sec" href="/queue.html">Warteschlange ansehen</a>
+      <button class="btn" id="btnRun">${p.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`}</button>
+    </div>`;
+  $("#btnRun").onclick = guard(async () => {
+    await post(p.paused ? "/api/resume" : "/api/pause");
+    OB.toast(p.paused ? "Planer läuft wieder" : "Planer pausiert");
+    OB.refreshStatus();
+  });
 
   $("#quotas").innerHTML = Object.entries(ACTIONS).map(([t, label]) => {
     const u = s.usage[t];
@@ -77,30 +110,33 @@ function renderStatus(s) {
       <div class="hint num">Woche: ${u.week} / ${u.weeklyQuota}</div></div>`;
   }).join("");
 
-  const total = s.enrollments.reduce((a, e) => a + e.n, 0);
-  $("#states").innerHTML = total
-    ? Object.keys(STATES).map((k) => {
-        const n = s.enrollments.find((e) => e.state === k)?.n ?? 0;
-        if (!n) return "";
-        return `<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)">${stateBadge(k)}<span class="num"><b>${n}</b> <span class="muted">(${Math.round((100 * n) / total)} %)</span></span></div>`;
-      }).join("")
-    : `<p class="muted">Noch keine Kontakte in Kampagnen.</p>`;
-
   $("#recent").innerHTML = s.recent.length
     ? `<thead><tr><th>Wann</th><th>Kontakt</th><th>Aktion</th><th>Ergebnis</th></tr></thead><tbody>` +
-      s.recent.slice(0, 12).map((a) => `<tr><td class="small nowrap" title="${esc(fmtDate(a.at))}">${esc(rel(a.at))}</td>
-        <td>${a.first_name || a.last_name ? person(a) : '<span class="muted">–</span>'}</td>
-        <td class="small">${esc(ACTION[a.type] ?? a.type)}</td>
-        <td class="small">${a.ok ? '<span class="badge ok">OK</span>' : '<span class="badge err">Fehler</span>'} <span class="muted">${esc(a.detail ?? "")}</span></td></tr>`).join("") + "</tbody>"
+      s.recent.slice(0, 12).map((x) => `<tr><td class="small nowrap" title="${esc(fmtDate(x.at))}">${esc(rel(x.at))}</td>
+        <td>${x.first_name || x.last_name ? person(x) : '<span class="muted">–</span>'}</td>
+        <td class="small">${esc(ACTION[x.type] ?? x.type)}</td>
+        <td class="small">${x.ok ? '<span class="badge ok">OK</span>' : '<span class="badge err">Fehler</span>'} <span class="muted">${esc(x.detail ?? "")}</span></td></tr>`).join("") + "</tbody>"
     : `<tbody><tr><td><div class="empty">${OB.art("activity")}<b>Noch keine Aktionen</b>Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten.</div></td></tr></tbody>`;
 
-  const replied = s.enrollments.find((e) => e.state === "replied")?.n ?? 0;
+  const total = s.enrollments.reduce((acc, e) => acc + e.n, 0);
   renderOnboarding(s, total);
-  const kpi = document.querySelectorAll("#kpis .kpi");
-  kpi[0].innerHTML = `<div class="label">Kontakte</div><div class="value">${contactsCount ?? "–"}</div><div class="sub">in deiner Datenbank</div>`;
-  kpi[1].innerHTML = `<div class="label">In Kampagnen</div><div class="value">${total}</div><div class="sub">${s.enrollments.find((e) => e.state === "active")?.n ?? 0} davon aktiv</div>`;
-  kpi[2].innerHTML = `<div class="label">Antworten</div><div class="value">${replied}</div><div class="sub">Antwortquote ${OB.num(total ? (100 * replied) / total : 0, 1)} %</div>`;
-  kpi[3].innerHTML = `<div class="label">Aktive Kampagnen</div><div class="value">${campaigns.filter((c) => c.active).length}</div><div class="sub">von ${campaigns.length} insgesamt</div>`;
+}
+
+function renderInsights() {
+  if (!ins) return;
+  $("#insRange").textContent = `letzte ${ins.days} Tage`;
+  $("#heroLi").innerHTML = `<div class="grow"><h3>${icon("link")}LinkedIn</h3>
+      <div class="big"><span class="ico">${icon("reply")}</span><span class="num">${num(ins.replied)}</span></div>
+      <p>beantwortete Nachrichten von ${num(ins.messaged)} angeschriebenen Kontakten</p></div>${ring(ins.replyRate, "lg on-dark")}`;
+  $("#heroMail").innerHTML = `<div class="grow"><h3>${icon("mail")}E-Mails</h3>
+      <div class="big"><span class="ico">${icon("send")}</span><span class="num">${num(ins.sent.email)}</span></div>
+      <p>${ins.sent.email ? "E-Mails in diesem Zeitraum verschickt." : "Mit E-Mails in der Sequenz erreichst du auch Kontakte, die die Einladung nicht annehmen."}
+      <br><a href="/email.html">E-Mail-Konten verwalten</a></p></div>`;
+  const side = (ic, cls, n, label) => `<div class="side"><span class="ico ${cls}">${icon(ic)}</span><b class="num">${num(n)}</b><span>${label}</span></div>`;
+  const r = $("#rates").children;
+  r[0].innerHTML = `${side("link", "", ins.accepted, "Einladungen angenommen")}<span class="sep"></span><div class="side">${ring(ins.acceptRate)}<span>Annahmequote</span></div>`;
+  r[1].innerHTML = `${side("send", "green", ins.replied, "beantwortete Nachrichten")}<span class="sep"></span><div class="side">${ring(ins.replyRate, "green")}<span>Antwortquote</span></div>`;
+  OB.drawInsights($("#ins"), ins, "message", { rates: false });
 }
 
 // Erste Schritte, bis alles einmal eingerichtet ist
@@ -113,37 +149,37 @@ function renderOnboarding(s, total) {
   ];
   if (steps.every((x) => x.done) || contactsCount === null) { $("#onboard").innerHTML = ""; return; }
   $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte">${steps.map((x, i) => `<div class="ob-step ${x.done ? "done" : ""}">
-    <span class="ob-num">${x.done ? OB.icon("check") : i + 1}</span>
+    <span class="ob-num">${x.done ? icon("check") : i + 1}</span>
     <div><b>${x.title}</b><div class="muted">${x.text}</div>${x.done ? "" : `<a href="${x.href}">${x.link}</a>`}</div></div>`).join("")}</div>`;
 }
 
 function renderCampaigns() {
+  const camp = $("#fCamp"), keep = camp.value;
+  camp.innerHTML = `<option value="">Alle Kampagnen</option>` + campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  if (campaigns.some((c) => String(c.id) === keep)) camp.value = keep;
   $("#campTable").innerHTML = campaigns.length
-    ? `<thead><tr><th>Kampagne</th><th>Kontakte</th><th>Antworten</th><th>Quote</th><th>Status</th></tr></thead><tbody>` +
-      campaigns.slice(0, 6).map((c) => `<tr><td><a class="row-link" href="/campaigns.html#k${c.id}">${esc(c.name)}</a><div class="muted">${((n) => `${n} ${n === 1 ? "Schritt" : "Schritte"}`)(OB.parseSteps(c.steps_json).length)}</div></td>
+    ? `<thead><tr><th>Kampagne</th><th>Kontakte</th><th>Antworten</th><th>Status</th></tr></thead><tbody>` +
+      campaigns.slice(0, 6).map((c) => `<tr><td><a class="row-link" href="/campaigns.html#k${c.id}">${esc(c.name)}</a><div class="muted">${esc(OB.seqSummary(OB.parseSteps(c.steps_json)))}</div></td>
         <td class="num">${c.enrolled}</td><td class="num">${c.replied}</td>
-        <td class="num">${c.enrolled ? Math.round((100 * c.replied) / c.enrolled) : 0} %</td>
         <td>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</td></tr>`).join("") + "</tbody>"
     : `<tbody><tr><td><div class="empty">${OB.art("campaign")}<b>Noch keine Kampagne</b>Lege eine Sequenz an und füge Kontakte hinzu.<br><a class="btn" href="/campaigns.html#neu">Erste Kampagne anlegen</a></div></td></tr></tbody>`;
 }
 
 $("#newMenu").innerHTML = OB.newCampaignMenu();
 const loadInsights = guard(async () => {
-  const [ins, q] = await Promise.all([api("/api/insights?days=30"), api("/api/queue?limit=1")]);
-  OB.drawInsights($("#ins"), ins);
-  const n = q.counts.linkedin + q.counts.email, next = q.items[0];
-  $("#queue").innerHTML = n
-    ? `<div class="row between"><span><b class="num" style="font-size:22px">${OB.num(n)}</b> <span class="muted">Aktionen geplant</span></span></div>
-       <div class="muted" style="margin-top:4px">${OB.num(q.counts.linkedin)} LinkedIn, ${OB.num(q.counts.email)} E-Mail${next ? `. Nächste: ${esc(ACTION[next.type] ?? "Aktion")} für ${esc(`${next.first_name} ${next.last_name}`.trim())}, ${esc(rel(next.next_run_at))}` : ""}</div>`
-    : `<p class="muted" style="margin:0">Nichts geplant. Starte eine Kampagne und füge Kontakte hinzu.</p>`;
+  const days = $("#fDays").value, camp = $("#fCamp").value;
+  [ins, queue] = await Promise.all([api(`/api/insights?days=${days}${camp ? `&campaign=${camp}` : ""}`), api("/api/queue?limit=1")]);
+  renderInsights();
+  if (OB.status) renderStatus(OB.status);
 });
+$("#fDays").onchange = loadInsights;
+$("#fCamp").onchange = loadInsights;
 
 const load = guard(async () => {
-  loadInsights();
   const [c, k] = await Promise.all([api("/api/campaigns"), api("/api/contacts")]);
   campaigns = c; contactsCount = k.length >= 2000 ? "2000+" : k.length;
   renderCampaigns();
-  if (OB.status) renderStatus(OB.status);
+  await loadInsights();
 });
 document.addEventListener("ob:status", (e) => renderStatus(e.detail));
 load();

@@ -29,6 +29,15 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.26",
+    items: [
+      "Neuer Aufbau wie bei Waalaxy: helle Seitenleiste, die sich auf Detailseiten einklappt, und oben „Kampagne starten“",
+      "Übersicht mit Begrüßung, Planer-Status, Annahme- und Antwortquote als Ringe und Diagramm der gesendeten Aktionen",
+      "Kampagnen als Karten mit Status-Leiste (Laufend, Gestoppt), Detailseite mit Kopf, „Bearbeiten“-Menü und Reitern Kontakte und Analytik",
+      "Kontakte mit Listen links und Seitenpanel (Infos und Verlauf) beim Klick auf einen Kontakt",
+    ],
+  },
+  {
     version: "0.4.25",
     items: [
       "Die Inbox holt LinkedIn-Nachrichten jetzt jeden Tag von 8 bis 21 Uhr, auch am Wochenende und wenn du den Planer pausiert hast",
