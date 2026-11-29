@@ -10,7 +10,9 @@ import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 
 export const LI_MAX_OPENS_PER_RUN = 10;
-export const LI_MAX_OPENS_PER_DAY = 60;
+/** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
+export const LI_MAX_NEW_PER_RUN = 40;
+export const LI_MAX_OPENS_PER_DAY = 150;
 
 const MONTHS: Record<string, number> = {
   jan: 0, januar: 0, january: 0, feb: 1, februar: 1, february: 1, mär: 2, märz: 2, mar: 2, march: 2, maerz: 2,
@@ -164,13 +166,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Ein Abruf. Öffnet nur geänderte Unterhaltungen. `onDanger` pausiert den Planer bei Warnzeichen.
  * `delayMs` (Pause zwischen zwei Unterhaltungen) ist nur für Tests verstellbar.
  */
-export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; delayMs?: [number, number] }): Promise<{ imported: number; opened: number }> {
+export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; delayMs?: [number, number] }): Promise<{ imported: number; opened: number; backlog: number }> {
   const status = store.syncStatus().linkedin;
   const today = localDay();
   let opensToday = status.opensToday.day === today ? status.opensToday.n : 0;
   const myName = getSetting("linkedinName", "");
 
-  const list = await li.readConversationList(25);
+  // bekannte Unterhaltungen (Name → ID), damit beim Einlesen der Liste nicht jede erneut angeklickt werden muss
+  const known = new Map<string, string>();
+  for (const c of db.prepare("SELECT thread_key, counterpart_name FROM inbox_conversations WHERE channel = 'linkedin' AND thread_key LIKE 'li:%' AND thread_key NOT LIKE 'li:contact:%'").all() as { thread_key: string; counterpart_name: string }[]) {
+    const k = store.cleanName(c.counterpart_name).toLowerCase();
+    known.set(k, known.has(k) ? "" : c.thread_key.slice(3)); // doppelte Namen: nicht eindeutig, dann klicken
+  }
+  for (const [k, v] of known) if (!v) known.delete(k);
+  const list = await li.readConversationList(300, known);
   if ("danger" in list) {
     opts.onDanger(list.danger);
     throw new Error(list.danger);
@@ -182,10 +191,13 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     const c = s.avatarUrl ? store.conversationByKey(`li:${s.threadId}`) : undefined;
     if (c && s.avatarUrl && c.avatar_url !== s.avatarUrl) store.updateConversation(c.id, { avatar_url: s.avatarUrl });
   }
-  const todo = changed.slice(0, Math.min(firstRun ? 15 : LI_MAX_OPENS_PER_RUN, LI_MAX_OPENS_PER_DAY - opensToday));
+  // neue Unterhaltungen (Erstimport) dürfen in größerer Zahl, geänderte bekannte nur wenige
+  const fresh = changed.filter((s) => !store.conversationByKey(`li:${s.threadId}`));
+  const changedKnown = changed.filter((s) => store.conversationByKey(`li:${s.threadId}`));
+  const todo = [...fresh.slice(0, LI_MAX_NEW_PER_RUN), ...changedKnown.slice(0, LI_MAX_OPENS_PER_RUN)].slice(0, Math.max(0, LI_MAX_OPENS_PER_DAY - opensToday));
 
   let imported = 0, opened = 0;
-  const [dmin, dmax] = opts.delayMs ?? [20_000, 60_000];
+  const [dmin, dmax] = opts.delayMs ?? [8_000, 20_000];
   for (const s of todo) {
     if (opened) await sleep(dmin + Math.random() * (dmax - dmin));
     const t = await li.readThread(s.url);
@@ -198,5 +210,6 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     }
     imported += importThread(s, t, myName, new Date(), firstRun);
   }
-  return { imported, opened };
+  // so viele neue Unterhaltungen stehen noch zum Erstimport aus (dann zeitnah weitermachen)
+  return { imported, opened, backlog: Math.max(0, fresh.length - LI_MAX_NEW_PER_RUN) };
 }
