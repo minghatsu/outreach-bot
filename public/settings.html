@@ -71,6 +71,16 @@
     <div class="hint">Damit erkennt das Tool, welche Nachrichten im Verlauf von dir sind und welche Antworten.</div>
   </div>
 
+  <div class="card" id="notify">
+    <h2>Benachrichtigungen</h2>
+    <p class="muted" style="margin-top:-6px">Windows meldet neue Nachrichten rechts unten. Ein Klick darauf öffnet sie im Outreach-Bot.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nWin"> Windows-Benachrichtigungen insgesamt</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nMail"> Neue E-Mails</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nLi"> LinkedIn-Nachrichten und Antworten</label>
+    <h3 style="margin-top:12px">Pro Postfach</h3>
+    <div id="nAcc"></div>
+  </div>
+
   <div class="card" id="remote">
     <h2>Zugriff vom Handy</h2>
     <p class="muted" style="margin-top:-6px">Über Tailscale erreichst du den Outreach-Bot von deinem Handy, ohne dass er offen im Internet steht. Die Einrichtung steht in <code>docs/HANDY.md</code>.</p>
@@ -192,6 +202,20 @@ $("#btnReset").onclick = guard(async () => {
 });
 $("#btnWarmup").onclick = guard(async () => { const r = await post("/api/settings/warmup", { days: 7 }); toast(`Aufwärmphase bis ${deDate(r.warmupUntil)}`); drawWarmup(r.warmupUntil); OB.refreshStatus(); });
 // Anmeldestatus sofort zeigen (ohne den Browser zu öffnen)
+async function loadNotify() {
+  try {
+    const [n, acc] = await Promise.all([OB.api("/api/notify/settings"), OB.api("/api/mail/accounts")]);
+    $("#nWin").checked = n.windows; $("#nMail").checked = n.email; $("#nLi").checked = n.linkedin;
+    $("#nAcc").innerHTML = acc.accounts.map((a) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-acc="${OB.esc(a.user)}" ${n.mutedAccounts.includes(a.user) ? "" : "checked"}> ${OB.esc(a.user)}</label>`).join("") || '<span class="muted">Noch kein Postfach.</span>';
+    const save = OB.guard(async () => {
+      await OB.post("/api/notify/settings", { windows: $("#nWin").checked, email: $("#nMail").checked, linkedin: $("#nLi").checked,
+        mutedAccounts: [...document.querySelectorAll("[data-acc]")].filter((c) => !c.checked).map((c) => c.dataset.acc) });
+      OB.toast("Gespeichert");
+    });
+    document.querySelectorAll("#notify input").forEach((c) => (c.onchange = save));
+  } catch (e) { OB.toast(e.message, "err"); }
+}
+loadNotify();
 async function drawLiSession() {
   try {
     const r = await api("/api/linkedin/session");

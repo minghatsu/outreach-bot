@@ -29,6 +29,18 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.69",
+    items: [
+      "Windows-Benachrichtigungen bei neuen Mails und LinkedIn-Nachrichten (Klick öffnet sie), einstellbar je Kanal und Postfach unter Einstellungen",
+      "Neue Mails erscheinen sofort (IMAP IDLE) statt erst nach Minuten",
+      "Outreach-Bot ist als Mailprogramm in Windows eingetragen: Tray-Menü „Als Standard-Mailprogramm festlegen“, dann öffnen mailto-Links das Schreibfenster",
+    ],
+  },
+  {
+    version: "0.4.68",
+    items: ["Mailprogramm füllt jetzt das ganze Fenster (Lesebereich groß), die Spaltenbreiten lassen sich mit der Maus ziehen"],
+  },
+  {
     version: "0.4.67",
     items: [
       "Mailprogramm: geplante Mails tragen das Sendedatum, Unterordner stehen unter ihrem Ordner, doppelte Ordner (z. B. bei GMX) werden richtig zugeordnet",

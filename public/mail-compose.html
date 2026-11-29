@@ -21,13 +21,22 @@
 (async () => {
   const $ = (s) => document.querySelector(s);
   const p = Object.fromEntries(new URLSearchParams(location.search));
+  // mailto:-Link (Standard-Mailprogramm): mailto:adresse?subject=…&body=…&cc=…
+  if (p.mailto) {
+    const m = String(p.mailto).replace(/^mailto:/i, "");
+    const [addr, qs = ""] = m.split("?");
+    const q = new URLSearchParams(qs);
+    p.to = decodeURIComponent(addr || "") || q.get("to") || "";
+    p.subject = q.get("subject") || ""; p.body = q.get("body") || ""; p.cc = q.get("cc") || "";
+  }
   const mode = p.mode || "new";
   const esc = MB.esc;
   const accounts = (await MB.get("/api/mail/accounts")).accounts;
+  if (!p.account && accounts[0]) p.account = accounts[0].user;
   const prefs = await MB.get("/api/mail/prefs").catch(() => ({ signatures: {}, templates: [] }));
   if (mode === "prefs") return prefsUi();
 
-  const init = await MB.get("/api/mail/compose-init", { account: p.account, mode: mode === "bulk" ? "new" : mode, folder: p.folder, uid: p.uid, to: p.to }).catch((e) => { MB.fail(e); return {}; });
+  const init = await MB.get("/api/mail/compose-init", { account: p.account, mode: mode === "bulk" ? "new" : mode, folder: p.folder, uid: p.uid, to: p.to, cc: p.cc, subject: p.subject, body: p.body }).catch((e) => { MB.fail(e); return {}; });
   const bulk = mode === "bulk";
   const st = { uploads: [], forwardOf: init.forwardOf, replyTo: init.replyTo, inReplyTo: init.inReplyTo ?? "", references: init.references ?? [], fwdAtts: init.attachments ?? [] };
   document.title = (bulk ? "Serienmail" : init.subject || "Neue Mail") + " · Outreach-Bot";

@@ -19,6 +19,8 @@ import * as mail from "./email.ts";
 import { emailRouter } from "./email/routes.ts";
 import { mailRouter } from "./mailclient/routes.ts";
 import { startOutbox } from "./mailclient/outbox.ts";
+import { startMailWatch } from "./mailclient/watch.ts";
+import { startNotifications, notificationsAfter, lastNotificationId, notifySettings, saveNotifySettings } from "./notify.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
@@ -217,6 +219,18 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 // Nur für das Windows-Programm: es setzt OB_SHUTDOWN_TOKEN beim Start und schickt ihn hier mit.
 // Nie über den Handy-Zugang erreichbar.
 const shutdownToken = process.env.OB_SHUTDOWN_TOKEN ?? "";
+// Windows-Programm holt neue Meldungen ab (Toast), gleicher Token wie beim Beenden
+app.post("/api/app/notifications", (req, res) => {
+  const given = Buffer.from(String(req.body?.token ?? ""));
+  const want = Buffer.from(shutdownToken);
+  if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
+    return res.status(404).json({ error: "Nicht gefunden" });
+  }
+  const after = Number(req.body?.after);
+  res.json(Number.isFinite(after) && after > 0 ? { items: notificationsAfter(after), last: lastNotificationId() } : { items: [], last: lastNotificationId() });
+});
+app.get("/api/notify/settings", wrap(() => notifySettings()));
+app.post("/api/notify/settings", wrap((req) => saveNotifySettings(req.body ?? {})));
 app.post("/api/app/shutdown", (req, res) => {
   const given = Buffer.from(String(req.body?.token ?? ""));
   const want = Buffer.from(shutdownToken);
@@ -234,6 +248,8 @@ app.listen(port, "127.0.0.1", () => {
   void startLoop();
   startInboxSync();
   startOutbox();
+  startMailWatch();
+  startNotifications();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {
