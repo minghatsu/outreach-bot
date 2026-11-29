@@ -133,7 +133,9 @@ emailRouter.get("/api/email/accounts", wrap(() => {
 function accountFromBody(b: Record<string, unknown>, old?: StoredAccount): StoredAccount {
   const user = String(b.user ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
-  const pass = typeof b.pass === "string" && b.pass ? b.pass : old?.pass ?? "";
+  // Beim Einfügen rutschen oft Leerzeichen, Zeilenumbrüche oder unsichtbare Zeichen mit hinein
+  const typed = typeof b.pass === "string" ? b.pass.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "") : "";
+  const pass = typed || old?.pass || "";
   if (!pass) throw new Error("Bitte das Passwort eingeben");
   const provider = providerById(String(b.provider ?? ""))?.id ?? guessProvider(user).id;
   const limit = Math.round(Number(b.dailyLimit));
@@ -174,7 +176,8 @@ emailRouter.post("/api/email/accounts", wrap(async (req) => {
   if (!old && loadAccounts().some((a) => a.user === user)) throw new Error("Diese Adresse ist schon in der .env-Datei eingetragen");
   const acc = accountFromBody(req.body ?? {}, old);
   const m = await mailMod();
-  await m.testAccount(toAccount(acc));
+  const ok = await m.testAccount(toAccount(acc));
+  if (ok && acc.provider !== "custom") { acc.smtpHost = ok.smtpHost; acc.smtpPort = ok.smtpPort; }
   saveStoredAccounts([...list.filter((a) => a.user !== acc.user), acc]);
   m.resetTransports();
   return { ok: true };

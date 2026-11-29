@@ -54,7 +54,7 @@
         <form id="mailForm" hidden style="margin-top:12px;display:grid;gap:8px;max-width:420px">
           <div><label class="f" for="mUser">E-Mail-Adresse</label><input id="mUser" type="email" autocomplete="off" placeholder="du@deine-domain.de" required></div>
           <div><label class="f" for="mProv">Anbieter</label><select id="mProv"></select></div>
-          <div><label class="f" for="mPass" id="mPassLabel">Passwort</label><input id="mPass" type="password" autocomplete="new-password"><div class="hint" id="mHint"></div></div>
+          <div><label class="f" for="mPass" id="mPassLabel">Passwort</label><div style="display:flex;gap:6px"><input id="mPass" type="password" autocomplete="new-password" spellcheck="false" style="flex:1"><button type="button" class="btn sec" id="mPassEye" title="Passwort anzeigen" onclick="var i=document.getElementById('mPass');i.type=i.type==='password'?'text':'password'">👁</button></div><div class="hint" id="mHint"></div></div>
           <div id="mCustom" hidden style="display:grid;gap:8px">
             <div><label class="f" for="mSmtp">SMTP-Server (Versand)</label><input id="mSmtp" placeholder="smtp.beispiel.de"></div>
             <div><label class="f" for="mImap">IMAP-Server (Empfang)</label><input id="mImap" placeholder="imap.beispiel.de"></div>
