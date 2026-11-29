@@ -29,6 +29,12 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.95",
+    items: [
+      "Postfach: „Alle“-Kästchen, Strg+A, Shift-Klick für Bereiche und „Alle im Ordner auswählen“; Aktionsleiste mit Gelesen/Ungelesen, Markieren, Archiv, Spam, Löschen und Verschieben",
+    ],
+  },
+  {
     version: "0.4.90",
     items: [
       "Obere Leiste (Kampagne starten, Status, Name) ist jetzt eine feste Kopfzeile in voller Breite und verdeckt keine Überschriften mehr",
