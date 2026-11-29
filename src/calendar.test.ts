@@ -40,3 +40,14 @@ test("Termin anlegen, ändern, Erinnerung und Löschen", () => {
   cal.remove(a.id);
   assert.equal(cal.get(a.id), undefined);
 });
+
+test("Eigener Meeting-Link ersetzt den Jitsi-Raum", async () => {
+  const { setSetting } = await import("./db.ts");
+  assert.match(cal.create({ title: "A", starts_at: "2099-03-01 10:00:00" }).link, /^https:\/\/meet\.jit\.si\//);
+  setSetting("calendarMeetingLink", "https://meet.google.com/abc-defg-hij");
+  assert.equal(cal.create({ title: "B", starts_at: "2099-03-01 11:00:00" }).link, "https://meet.google.com/abc-defg-hij");
+  const r = cal.create({ title: "C", status: "request" });
+  assert.equal(r.link, "");
+  assert.equal(cal.update(r.id, { status: "confirmed", starts_at: "2099-03-02 10:00:00" }).link, "https://meet.google.com/abc-defg-hij");
+  setSetting("calendarMeetingLink", "");
+});

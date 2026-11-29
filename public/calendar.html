@@ -49,6 +49,7 @@
 <div class="ob-top">
   <h1>Kalender</h1>
   <span class="spacer"></span>
+  <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13.5px">Mein Meeting-Link <input id="myLink" style="width:230px" placeholder="leer = neuer Jitsi-Raum je Termin"></label>
   <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13.5px" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
   <button class="btn" id="btnNew"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Termin eintragen</button>
 </div>
@@ -87,7 +88,7 @@ const { api, post, esc, toast, guard, toDate } = OB;
 const $ = (s) => document.querySelector(s);
 const DOW = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const SRC = { manual: "", linkedin: "aus LinkedIn", email: "aus E-Mail", website: "von der Homepage" };
-let mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null;
+let myLink = "", mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null;
 cursor.setHours(0, 0, 0, 0);
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -207,7 +208,7 @@ $("#btnNew").onclick = () => openDlg(null);
 $("#btnCancel").onclick = () => $("#dlg").close();
 $("#btnSave").onclick = guard(async (e) => { e.preventDefault(); if (!$("#frm").reportValidity()) return; await save(); });
 $("#btnDel").onclick = guard(async () => { if (editing && await OB.confirm("Termin löschen?", "", { ok: "Löschen", danger: true })) { await api(`/api/calendar/${editing.id}`, { method: "DELETE" }); $("#dlg").close(); load(); } });
-$("#btnNewLink").onclick = () => { $("#fLink").value = `https://meet.jit.si/Termin-${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("")}`; };
+$("#btnNewLink").onclick = () => { if (myLink) { $("#fLink").value = myLink; return; } $("#fLink").value = `https://meet.jit.si/Termin-${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("")}`; };
 $("#btnCopyInv").onclick = async () => {
   if (!$("#fLink").value) $("#btnNewLink").click();
   const start = $("#fStart").value;
@@ -215,11 +216,13 @@ $("#btnCopyInv").onclick = async () => {
   try { await navigator.clipboard.writeText(invite({ start, link: $("#fLink").value, name: $("#fContact").value.split(" ")[0] })); toast("Einladungstext kopiert"); } catch { toast("Kopieren nicht möglich"); }
 };
 $("#fStatus").onchange = () => { if ($("#fStatus").value === "request") $("#fStart").value = ""; };
+$("#myLink").onchange = () => post("/api/calendar/settings", { meetingLink: $("#myLink").value }).then((r) => { $("#myLink").value = myLink = r.meetingLink; toast("Meeting-Link gespeichert"); }).catch((e) => toast(e.message));
 $("#auto").onchange = () => post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message));
 
 (async () => {
   try {
-    $("#auto").checked = (await api("/api/calendar/settings")).auto;
+    const st = await api("/api/calendar/settings");
+    $("#auto").checked = st.auto; $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
     contacts = await api("/api/contacts");
     $("#contactList").innerHTML = contacts.map((c) => `<option value="${esc(`${c.first_name} ${c.last_name}`.trim())}">${esc(c.company)}</option>`).join("");
     await load();

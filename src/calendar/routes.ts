@@ -30,11 +30,18 @@ calendarRouter.get("/", wrap((req) => {
   return { items: cal.list(from, to), requests: cal.openRequests() };
 }));
 calendarRouter.get("/upcoming", wrap(() => ({ items: cal.upcoming(8), requests: cal.openRequests() })));
-calendarRouter.get("/settings", wrap(() => ({ auto: getSetting("calendarAuto", true) })));
+const settings = () => ({ auto: getSetting("calendarAuto", true), meetingLink: getSetting("calendarMeetingLink", "") });
+calendarRouter.get("/settings", wrap(settings));
 calendarRouter.post("/settings", wrap((req) => {
-  const auto = req.body?.auto !== false;
-  setSetting("calendarAuto", auto);
-  return { auto };
+  if (typeof req.body?.auto === "boolean") setSetting("calendarAuto", req.body.auto);
+  if (typeof req.body?.meetingLink === "string") {
+    // Google Meet ohne https:// wird ergänzt
+    let l = req.body.meetingLink.trim();
+    if (l && !/^https?:\/\//i.test(l)) l = `https://${l}`;
+    if (l && !cal.validLink(l)) throw new Error("Der Link ist ungültig");
+    setSetting("calendarMeetingLink", l.slice(0, 300));
+  }
+  return settings();
 }));
 calendarRouter.post("/", wrap((req) => cal.create(req.body ?? {})));
 calendarRouter.put("/:id", wrap((req) => cal.update(idOf(req), req.body ?? {})));
