@@ -87,7 +87,37 @@
       <path class="ink soft" d="M32 32h30M32 42h40M32 52h22"/>
       <circle class="fill" cx="84" cy="46" r="15"/><circle class="ink" cx="84" cy="46" r="15"/><path class="ink" d="M95 57l13 13"/>`,
   };
-  const art = (name) => `<svg class="art" viewBox="0 0 132 96" aria-hidden="true">${ARTS[name] ?? ""}</svg>`;
+  // Eigene Bilder (z. B. von Freepik) liegen nur lokal in public/ui/eigene/ (gitignored, siehe docs/UI.md).
+  // manifest.json: { "art": { "contacts": "kontakte.png", ... }, "credit": "Illustrationen von Freepik", "creditUrl": "https://www.freepik.com" }
+  let own = null;
+  const OWN_FILE = /^[\w.-]+\.(svg|png|jpe?g|webp)$/i;
+  const ownArt = (name) => {
+    const f = own?.art?.[name];
+    return typeof f === "string" && OWN_FILE.test(f) ? `<img class="art" src="/ui/eigene/${encodeURIComponent(f)}" alt="" data-art="${esc(name)}">` : null;
+  };
+  const art = (name) => ownArt(name) ?? `<svg class="art" viewBox="0 0 132 96" aria-hidden="true" data-art="${esc(name)}">${ARTS[name] ?? ""}</svg>`;
+  async function loadOwn() {
+    try {
+      const res = await fetch("/ui/eigene/manifest.json", { cache: "no-cache" });
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return;
+      own = await res.json();
+    } catch { return; }
+    // schon gezeichnete Leerzustände austauschen
+    for (const el of document.querySelectorAll("svg.art[data-art]")) {
+      const html = ownArt(el.dataset.art);
+      if (html) el.outerHTML = html;
+    }
+    drawCredit();
+  }
+  /** Namensnennung, die die kostenlose Freepik-Lizenz verlangt; erscheint nur, wenn eigene Bilder da sind. */
+  function drawCredit() {
+    const foot = document.querySelector(".ob-side-foot");
+    if (!foot || !own?.credit || foot.querySelector(".ob-credit")) return;
+    const url = /^https:\/\/[\w.-]+(\/[^\s"']*)?$/i.test(own.creditUrl ?? "") ? own.creditUrl : null;
+    foot.insertAdjacentHTML("beforeend", url
+      ? `<a class="ob-credit" href="${esc(url)}" target="_blank" rel="noopener">${esc(own.credit)}</a>`
+      : `<span class="ob-credit">${esc(own.credit)}</span>`);
+  }
   const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 
   // Navigation. "module": Seite wird von einem anderen Teil gebaut; sie wird
@@ -390,6 +420,7 @@
     }
 
     setupRemote(app);
+    drawCredit();
     refreshStatus();
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
@@ -397,5 +428,6 @@
   window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
+  loadOwn();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();

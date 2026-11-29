@@ -57,3 +57,31 @@ Diese Punkte brauchen neue Routen im Backend und sind in der Oberfläche bewusst
 - Kontakte bearbeiten, Listen oder Tags
 - LinkedIn-Anhänge, Bilder und Sprachnachrichten erscheinen in der Inbox nur als Text (oder gar nicht)
 - Verlauf der Aktionen über mehrere Tage für ein Diagramm (`/api/status` liefert nur die letzten 30)
+
+## Eigene Design-Dateien (z. B. von Freepik)
+
+Bilder von Freepik und ähnlichen Seiten dürfen nicht ins Repo, weil es öffentlich ist und die
+kostenlose Lizenz das Weitergeben der Dateien verbietet. Deshalb liegen sie nur auf deinem Rechner:
+
+1. Ordner `public/ui/eigene/` anlegen (steht in `.gitignore`, wird nie hochgeladen).
+2. Bilder hineinlegen (SVG, PNG, JPG oder WebP, Dateiname nur aus Buchstaben, Ziffern, `.`, `-`, `_`).
+3. Daneben `manifest.json` anlegen:
+
+```json
+{
+  "art": {
+    "campaign": "kampagne.svg",
+    "contacts": "kontakte.svg",
+    "inbox": "inbox.svg",
+    "done": "erledigt.svg",
+    "activity": "aktivitaet.svg",
+    "search": "suche.svg"
+  },
+  "credit": "Illustrationen von Freepik",
+  "creditUrl": "https://www.freepik.com"
+}
+```
+
+Jeder Eintrag ersetzt die eingebaute Zeichnung für diesen Leerzustand; fehlende Einträge behalten sie.
+`credit` erscheint klein unten in der Seitenleiste; das ist die Namensnennung, die die kostenlose
+Freepik-Lizenz verlangt. Mit Premium-Abo kann sie wegfallen.

@@ -7,3 +7,6 @@ data/
 dist/
 build/
 out/
+
+# Eigene Design-Dateien (z. B. von Freepik), nur lokal, nie ins Repo (Lizenz)
+public/ui/eigene/
