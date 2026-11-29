@@ -36,3 +36,4 @@ OF THIS SOFTWARE.
 ## Illustrationen
 
 Die Bilder in Leerzuständen (`OB.art()` in `shell.js`) sind eigene Zeichnungen für dieses Projekt.
+Bilder aus Freepik o. Ä. liegen nur lokal in `public/ui/eigene/` und sind nicht Teil des Repos (siehe docs/UI.md).

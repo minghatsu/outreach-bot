@@ -97,6 +97,8 @@ h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
 .ob-nav a .count { margin-left: auto; font-size: 11px; background: #2bb3a3; color: #08201d; border-radius: 99px; padding: 0 7px; font-weight: 700; }
 .ob-nav svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ob-side-foot { margin-top: auto; padding-top: 16px; }
+.ob-credit { display: block; margin: 6px 8px 0; font-size: 11px; color: var(--side-muted); text-decoration: none; }
+a.ob-credit:hover { color: var(--side-text); text-decoration: underline; }
 .ob-runner { border: 1px solid #2b3633; border-radius: 10px; padding: 10px; font-size: 13px; }
 .ob-runner .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--side-muted); }
 .ob-runner.run .dot { background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, .18); }
