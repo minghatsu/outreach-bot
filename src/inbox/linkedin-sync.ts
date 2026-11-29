@@ -11,7 +11,7 @@ import * as store from "./store.ts";
 
 export const LI_MAX_OPENS_PER_RUN = 60;
 /** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
-export const LI_MAX_NEW_PER_RUN = 300;
+export const LI_MAX_NEW_PER_RUN = 100;
 export const LI_MAX_OPENS_PER_DAY = 500;
 
 const MONTHS: Record<string, number> = {
@@ -179,7 +179,7 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     known.set(k, known.has(k) ? "" : c.thread_key.slice(3)); // doppelte Namen: nicht eindeutig, dann klicken
   }
   for (const [k, v] of known) if (!v) known.delete(k);
-  const list = await li.readConversationList(300, known);
+  const list = await li.readConversationList(1000, known);
   if ("danger" in list) {
     opts.onDanger(list.danger);
     throw new Error(list.danger);
@@ -211,5 +211,5 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     imported += importThread(s, t, myName, new Date(), firstRun);
   }
   // so viele neue Unterhaltungen stehen noch zum Erstimport aus (dann zeitnah weitermachen)
-  return { imported, opened, backlog: Math.max(0, fresh.length - LI_MAX_NEW_PER_RUN) };
+  return { imported, opened, backlog: Math.max(0, fresh.length - LI_MAX_NEW_PER_RUN) + li.listLeftover() };
 }
