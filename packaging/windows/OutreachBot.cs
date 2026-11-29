@@ -9,6 +9,7 @@
 //   OutreachBot.exe --quit       laufenden Outreach-Bot beenden (für Installer und Startmenü)
 using System;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Drawing;
 using System.IO;
@@ -18,6 +19,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Outreach-Bot")]
+[assembly: AssemblyProduct("Outreach-Bot")]
+[assembly: AssemblyDescription("Outreach-Bot")]
+[assembly: AssemblyCompany("Outreach-Bot")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
 static class Program
 {
@@ -92,6 +99,7 @@ static class Program
         quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
         mailtoEvent = new EventWaitHandle(false, EventResetMode.AutoReset, MailtoEventName);
         pendingMailto = mailto;
+        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { } // Windows meldet: neue Programmzuordnungen (Mail-Handler)
         try
         {
             Run(autostart);
@@ -714,6 +722,7 @@ static class Program
     // auf "Outreach-Bot"); normale Browserfenster tragen zusätzlich den Browsernamen im Titel.
 
     delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("shell32.dll")] static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);

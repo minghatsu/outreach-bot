@@ -29,6 +29,12 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.83",
+    items: [
+      "Outreach-Bot meldet sich vollständiger bei Windows an, damit es unter „Standard-Apps“ für MAILTO auswählbar ist",
+    ],
+  },
+  {
     version: "0.4.76",
     items: [
       "Mailansicht: Spalten scrollen einzeln, der Lesebereich bleibt im Fenster sichtbar",

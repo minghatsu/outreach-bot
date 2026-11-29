@@ -66,6 +66,13 @@ Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot"; ValueType: string; Val
 Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Outreach-Bot"
 Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "E-Mail, LinkedIn und Kampagnen"
 Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities\URLAssociations"; ValueType: string; ValueName: "mailto"; ValueData: "OutreachBot.mailto"
+Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto\DefaultIcon"; ValueType: string; ValueData: "{app}\OutreachBot.exe,0"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\DefaultIcon"; ValueType: string; ValueData: "{app}\OutreachBot.exe,0"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\shell\open\command"; ValueType: string; ValueData: """{app}\OutreachBot.exe"""
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Protocols\mailto"; ValueType: string; ValueData: "URL:MailTo Protocol"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Protocols\mailto"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Protocols\mailto\shell\open\command"; ValueType: string; ValueData: """{app}\OutreachBot.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\OutreachBot.exe,0"
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Outreach-Bot"; ValueData: "Software\Clients\Mail\Outreach-Bot\Capabilities"; Flags: uninsdeletevalue
 
 [Run]
