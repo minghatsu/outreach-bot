@@ -106,7 +106,7 @@ export async function getContext(): Promise<BrowserContext> {
 
 async function getPage(): Promise<Page> {
   const ctx = await getContext();
-  return ctx.pages()[0] ?? (await ctx.newPage());
+  return ctx.pages().find((p) => !p.isClosed()) ?? (await ctx.newPage());
 }
 
 export async function closeBrowser(): Promise<void> {
@@ -420,7 +420,18 @@ const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\
 
 /** Liest die neuesten Unterhaltungen aus der Nachrichtenliste (öffnet keine einzelne Unterhaltung). */
 export function readConversationList(max = 20): Promise<LiThreadSummary[] | { danger: string }> {
-  return exclusive(async () => {
+  // Wurde das Browserfenster mittendrin geschlossen, einmal mit einem frischen Fenster wiederholen
+  return exclusive(() => readConversationListInner(max).catch((e) => {
+    if (!/has been closed/i.test((e as Error).message)) throw e;
+    return readConversationListInner(max).catch((e2) => {
+      if (/has been closed/i.test((e2 as Error).message)) throw new Error("Das LinkedIn-Fenster wurde während des Abrufs geschlossen. Bitte beim Abruf offen lassen.");
+      throw e2;
+    });
+  }));
+}
+
+function readConversationListInner(max: number): Promise<LiThreadSummary[] | { danger: string }> {
+  return (async () => {
     const page = await getPage();
     await page.goto("https://www.linkedin.com/messaging/", { waitUntil: "domcontentloaded" });
     await human(2500, 5000);
@@ -430,8 +441,8 @@ export function readConversationList(max = 20): Promise<LiThreadSummary[] | { da
     const threadLink = page.locator('a[href*="/messaging/thread/"]').first();
     await threadLink.waitFor({ state: "attached", timeout: 20_000 }).catch(() => {});
     for (let i = 0; i < 2; i++) {
-      await threadLink.hover().catch(() => {});
-      await page.mouse.wheel(0, 600 + Math.random() * 400);
+      await threadLink.hover({ timeout: 3000 }).catch(() => {});
+      await page.mouse.wheel(0, 600 + Math.random() * 400).catch(() => {});
       await human(1200, 2500);
     }
     // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
@@ -475,7 +486,7 @@ export function readConversationList(max = 20): Promise<LiThreadSummary[] | { da
       throw new Error(`Keine Unterhaltungen auf der LinkedIn-Nachrichtenseite gefunden (Seite: ${page.url().slice(0, 80)}). Bild und Text liegen im Datenordner unter „diagnose“.`);
     }
     return out;
-  });
+  })();
 }
 
 /** Öffnet eine Unterhaltung und liest die sichtbaren Nachrichten. */
