@@ -1,0 +1,195 @@
+/**
+ * LinkedIn-Nachrichten in die Inbox holen. Bewusst vorsichtig:
+ * - nur alle 90–150 Minuten, nur in den Arbeitszeiten, nie während der Planer pausiert ist
+ * - pro Lauf höchstens 10 Unterhaltungen öffnen (beim allerersten Lauf 15), und nur solche, deren Vorschau sich geändert hat
+ * - höchstens 60 geöffnete Unterhaltungen pro Tag
+ */
+import { db, getSetting, logAction } from "../db.ts";
+import { normalizeLinkedInUrl } from "../csv.ts";
+import * as li from "../linkedin.ts";
+import * as store from "./store.ts";
+
+export const LI_MAX_OPENS_PER_RUN = 10;
+export const LI_MAX_OPENS_PER_DAY = 60;
+
+const MONTHS: Record<string, number> = {
+  jan: 0, januar: 0, january: 0, feb: 1, februar: 1, february: 1, mär: 2, märz: 2, mar: 2, march: 2, maerz: 2,
+  apr: 3, april: 3, mai: 4, may: 4, jun: 5, juni: 5, june: 5, jul: 6, juli: 6, july: 6, aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8, okt: 9, oktober: 9, oct: 9, october: 9, nov: 10, november: 10,
+  dez: 11, dezember: 11, dec: 11, december: 11,
+};
+const WEEKDAYS: Record<string, number> = {
+  sonntag: 0, sunday: 0, montag: 1, monday: 1, dienstag: 2, tuesday: 2, mittwoch: 3, wednesday: 3,
+  donnerstag: 4, thursday: 4, freitag: 5, friday: 5, samstag: 6, saturday: 6,
+};
+
+/** Wandelt LinkedIns Zeitangaben ("Heute", "Montag", "12. Nov.", "10:32") in ein Datum um. */
+export function parseLiTime(dayLabel: string, timeLabel: string, now = new Date()): Date {
+  const d = new Date(now);
+  const day = dayLabel.trim().toLowerCase().replace(/\.$/, "");
+  if (/^(heute|today)$/.test(day) || !day) {
+    // nichts zu tun
+  } else if (/^(gestern|yesterday)$/.test(day)) {
+    d.setDate(d.getDate() - 1);
+  } else if (day in WEEKDAYS) {
+    const diff = (d.getDay() - WEEKDAYS[day] + 7) % 7 || 7;
+    d.setDate(d.getDate() - diff);
+  } else {
+    let m: RegExpMatchArray | null;
+    let dd: number | null = null, mm: number | null = null, yy: number | null = null;
+    if ((m = day.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/))) {
+      dd = +m[1]; mm = +m[2] - 1; yy = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+    } else if ((m = day.match(/^(\d{1,2})\.?\s*([a-zäöü]+)\.?\s*(\d{4})?$/))) {
+      dd = +m[1]; mm = MONTHS[m[2]] ?? null; yy = m[3] ? +m[3] : null;
+    } else if ((m = day.match(/^([a-z]+)\.?\s*(\d{1,2}),?\s*(\d{4})?$/))) {
+      mm = MONTHS[m[1]] ?? null; dd = +m[2]; yy = m[3] ? +m[3] : null;
+    }
+    if (dd !== null && mm !== null) {
+      d.setFullYear(yy ?? d.getFullYear(), mm, dd);
+      if (yy === null && d.getTime() > now.getTime() + 86400_000) d.setFullYear(d.getFullYear() - 1);
+    }
+  }
+  const t = timeLabel.trim().match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+  if (t) {
+    let h = +t[1];
+    if (t[3]) h = (h % 12) + (/pm/i.test(t[3]) ? 12 : 0);
+    d.setHours(h, +t[2], 0, 0);
+  } else if (!day || /^(heute|today)$/.test(day)) {
+    // keine Uhrzeit: jetzt
+  } else {
+    d.setHours(12, 0, 0, 0);
+  }
+  return d;
+}
+
+/**
+ * Stoppt die laufenden Sequenzen eines Kontakts, weil er geantwortet hat. Mit `replyAt` nur Sequenzen,
+ * die vor der Antwort schon etwas an ihn geschickt haben (alte Unterhaltungen stoppen nichts).
+ */
+export function stopSequencesForReply(contactId: number, detail: string, replyAt?: Date): number {
+  const rows = (
+    db
+      .prepare(
+        `SELECT e.id, e.campaign_id,
+           (SELECT min(a.at) FROM actions a WHERE a.contact_id = e.contact_id AND a.campaign_id = e.campaign_id AND a.ok = 1
+              AND a.type NOT IN ('reply_detected')) AS first_at
+         FROM enrollments e WHERE e.contact_id = ? AND e.state = 'active'`,
+      )
+      .all(contactId) as { id: number; campaign_id: number; first_at: string | null }[]
+  ).filter((r) => !replyAt || (r.first_at !== null && store.sqlTime(replyAt) > r.first_at));
+  for (const r of rows) {
+    db.prepare("UPDATE enrollments SET state = 'replied', last_error = ? WHERE id = ?").run(detail, r.id);
+    logAction("reply_detected", true, detail, contactId, r.campaign_id);
+  }
+  return rows.length;
+}
+
+/** Legt eine gelesene Unterhaltung in der Inbox ab. Gibt die Zahl neuer eingehender Nachrichten zurück. */
+export function importThread(
+  summary: Pick<li.LiThreadSummary, "threadId" | "url" | "name" | "preview" | "timeLabel">,
+  thread: li.LiThread,
+  myName: string,
+  now = new Date(),
+  historic = false,
+): number {
+  const name = thread.name || summary.name;
+  const profileUrl = thread.profileUrl ? normalizeLinkedInUrl(thread.profileUrl) || null : null;
+  const contactId = store.contactByLinkedIn(profileUrl, name);
+  const key = `li:${summary.threadId}`;
+  let conv = store.conversationByKey(key);
+  if (!conv && contactId) {
+    // vom Planer angelegte Unterhaltung (vor dem ersten Abruf) übernehmen
+    const pending = store.conversationByKey(`li:contact:${contactId}`);
+    if (pending) {
+      store.updateConversation(pending.id, { thread_key: key, thread_url: summary.url });
+      conv = store.getConversation(pending.id);
+    }
+  }
+  // Unterhaltung zum ersten Mal abgerufen: ältere Nachrichten darin sind Verlauf, nicht ungelesen
+  const firstImport = !conv;
+  conv ??= store.createConversation({ channel: "linkedin", threadKey: key, contactId, name, address: profileUrl, threadUrl: summary.url });
+  store.updateConversation(conv.id, {
+    remote_preview: `${summary.preview}|${summary.timeLabel}`,
+    counterpart_name: name || conv.counterpart_name,
+    ...(profileUrl && !conv.counterpart_address ? { counterpart_address: profileUrl } : {}),
+    ...(contactId && !conv.contact_id ? { contact_id: contactId } : {}),
+    ...(!conv.thread_url ? { thread_url: summary.url } : {}),
+  });
+
+  const me = myName.trim().toLowerCase();
+  const them = name.trim().toLowerCase();
+  const seen = new Map<string, number>();
+  let newIn = 0;
+  let lastNewIn: Date | null = null;
+  let prevAt: Date | null = null;
+  for (const m of thread.messages) {
+    const sender = m.sender.trim();
+    const s = sender.toLowerCase();
+    const mine = me ? s === me || (s !== them && !!them && s !== "") : !!them && s !== them;
+    // Reihenfolge wie auf der Seite beibehalten, auch wenn die Zeitangaben grob sind
+    let at = parseLiTime(m.dayLabel, m.timeLabel, now);
+    if (prevAt && at < prevAt) at = new Date(prevAt);
+    prevAt = at;
+    const base = `${sender}|${store.sqlTime(at).slice(0, 16)}|${m.text}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    const isNew = store.addMessage(conv.id, {
+      externalId: `li:${summary.threadId}:${store.sha(`${base}|${n}`)}`,
+      direction: mine ? "out" : "in",
+      senderName: sender || (mine ? myName : name),
+      senderAddress: mine ? null : profileUrl,
+      body: m.text,
+      at,
+      historic: historic || (firstImport && now.getTime() - at.getTime() > 2 * 86400_000),
+    });
+    if (isNew && !mine) {
+      newIn++;
+      lastNewIn = at;
+    }
+  }
+  const cid = contactId ?? conv.contact_id;
+  if (lastNewIn && cid) stopSequencesForReply(cid, "Antwort auf LinkedIn (Inbox)", lastNewIn);
+  return newIn;
+}
+
+function localDay(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Ein Abruf. Öffnet nur geänderte Unterhaltungen. `onDanger` pausiert den Planer bei Warnzeichen.
+ * `delayMs` (Pause zwischen zwei Unterhaltungen) ist nur für Tests verstellbar.
+ */
+export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; delayMs?: [number, number] }): Promise<{ imported: number; opened: number }> {
+  const status = store.syncStatus().linkedin;
+  const today = localDay();
+  let opensToday = status.opensToday.day === today ? status.opensToday.n : 0;
+  const myName = getSetting("linkedinName", "");
+
+  const list = await li.readConversationList(25);
+  if ("danger" in list) {
+    opts.onDanger(list.danger);
+    throw new Error(list.danger);
+  }
+  const firstRun = !status.lastOk;
+  const changed = list.filter((s) => store.conversationByKey(`li:${s.threadId}`)?.remote_preview !== `${s.preview}|${s.timeLabel}`);
+  const todo = changed.slice(0, Math.min(firstRun ? 15 : LI_MAX_OPENS_PER_RUN, LI_MAX_OPENS_PER_DAY - opensToday));
+
+  let imported = 0, opened = 0;
+  const [dmin, dmax] = opts.delayMs ?? [20_000, 60_000];
+  for (const s of todo) {
+    if (opened) await sleep(dmin + Math.random() * (dmax - dmin));
+    const t = await li.readThread(s.url);
+    opened++;
+    opensToday++;
+    store.setSyncStatus("linkedin", { opensToday: { day: today, n: opensToday } });
+    if ("danger" in t) {
+      opts.onDanger(t.danger);
+      throw new Error(t.danger);
+    }
+    imported += importThread(s, t, myName, new Date(), firstRun);
+  }
+  return { imported, opened };
+}

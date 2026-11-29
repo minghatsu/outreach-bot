@@ -310,3 +310,131 @@ async function hasRepliedInner(fullName: string, myName: string): Promise<boolea
   const mine = /(^|\n)\s*(sie|you|ich)\s*:/i.test(preview) || (myName && preview.includes(`${myName}:`));
   return !mine;
 }
+
+// ---------- Inbox: Unterhaltungen lesen und beantworten ----------
+
+export interface LiThreadSummary {
+  threadId: string;
+  url: string;
+  name: string;
+  preview: string;
+  timeLabel: string;
+  unread: boolean;
+}
+
+export interface LiMessage {
+  sender: string;
+  dayLabel: string;
+  timeLabel: string;
+  text: string;
+}
+
+export interface LiThread {
+  name: string;
+  profileUrl: string | null;
+  messages: LiMessage[];
+}
+
+const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
+
+/** Liest die neuesten Unterhaltungen aus der Nachrichtenliste (öffnet keine einzelne Unterhaltung). */
+export function readConversationList(max = 20): Promise<LiThreadSummary[] | { danger: string }> {
+  return exclusive(async () => {
+    const page = await getPage();
+    await page.goto("https://www.linkedin.com/messaging/", { waitUntil: "domcontentloaded" });
+    await human(2500, 5000);
+    const danger = await detectDanger(page);
+    if (danger) return { danger };
+    // ein wenig in der Liste scrollen, damit mehr Einträge geladen werden
+    const list = page.locator(".msg-conversations-container__conversations-list, .msg-conversations-container").first();
+    for (let i = 0; i < 2; i++) {
+      await list.hover().catch(() => {});
+      await page.mouse.wheel(0, 600 + Math.random() * 400);
+      await human(1200, 2500);
+    }
+    const rows = await page.evaluate(() => {
+      const txt = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+      return [...document.querySelectorAll("li.msg-conversation-listitem, li[class*=msg-conversation-listitem]")].map((li) => {
+        const a = li.querySelector<HTMLAnchorElement>('a[href*="/messaging/thread/"]');
+        return {
+          href: a?.href ?? "",
+          name: txt(li.querySelector(".msg-conversation-listitem__participant-names, .msg-conversation-card__participant-names")),
+          preview: txt(li.querySelector(".msg-conversation-card__message-snippet, .msg-conversation-card__message-snippet-body")),
+          timeLabel: txt(li.querySelector(".msg-conversation-listitem__time-stamp, .msg-conversation-card__time-stamp")),
+          unread:
+            !!li.querySelector(".msg-conversation-card__unread-count, .notification-badge--show") ||
+            /unread/i.test(li.className + " " + (li.firstElementChild?.className ?? "")),
+        };
+      });
+    });
+    const out: LiThreadSummary[] = [];
+    for (const r of rows) {
+      const m = r.href.match(THREAD_URL);
+      if (!m || !r.name) continue;
+      out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
+      if (out.length >= max) break;
+    }
+    return out;
+  });
+}
+
+/** Öffnet eine Unterhaltung und liest die sichtbaren Nachrichten. */
+export function readThread(url: string): Promise<LiThread | { danger: string }> {
+  return exclusive(async () => {
+    if (!THREAD_URL.test(url)) throw new Error("Keine LinkedIn-Unterhaltung");
+    const page = await getPage();
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await human(2500, 5000);
+    const danger = await detectDanger(page);
+    if (danger) return { danger };
+    // einmal nach oben scrollen, um etwas mehr Verlauf zu laden
+    const box = page.locator(".msg-s-message-list, .msg-s-message-list-container").first();
+    await box.hover().catch(() => {});
+    await page.mouse.wheel(0, -1500);
+    await human(1500, 3000);
+    return page.evaluate(() => {
+      const txt = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+      const name = txt(document.querySelector(".msg-entity-lockup__entity-title, #thread-detail-jump-target, .msg-thread__link-to-profile"));
+      const prof = document.querySelector<HTMLAnchorElement>('a.msg-thread__link-to-profile[href*="/in/"], .msg-entity-lockup a[href*="/in/"], .msg-s-message-list a[href*="/in/"]');
+      const messages: { sender: string; dayLabel: string; timeLabel: string; text: string }[] = [];
+      let day = "", sender = "", time = "";
+      for (const li of document.querySelectorAll("li.msg-s-message-list__event")) {
+        const h = li.querySelector("time.msg-s-message-list__time-heading");
+        if (h) day = txt(h);
+        const n = li.querySelector(".msg-s-message-group__name");
+        if (n) sender = txt(n);
+        const t = li.querySelector("time.msg-s-message-group__timestamp");
+        if (t) time = txt(t);
+        for (const b of li.querySelectorAll<HTMLElement>(".msg-s-event-listitem__body")) {
+          const text = (b.innerText ?? b.textContent ?? "").trim();
+          if (text) messages.push({ sender, dayLabel: day, timeLabel: time, text });
+        }
+      }
+      return { name, profileUrl: prof?.href ?? null, messages };
+    });
+  });
+}
+
+/** Antwortet direkt in einer bestehenden Unterhaltung. */
+export function replyInThread(url: string, text: string): Promise<StepResult> {
+  return exclusive(async () => {
+    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Keine LinkedIn-Unterhaltung" };
+    const page = await getPage();
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await human(2000, 4000);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger };
+    const form = page.locator("main form.msg-form, main .msg-form").first();
+    const box = form.locator("div[role=textbox][contenteditable=true]").first();
+    if (!(await box.isVisible().catch(() => false))) return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
+    await typeHuman(box, text);
+    await human();
+    const send = await firstVisible(form.getByRole("button", { name: /^(senden|send)$/i }), form.locator("button.msg-form__send-button"));
+    if (!send) return { kind: "fail", detail: "Senden-Knopf nicht gefunden" };
+    await send.click();
+    await human(1500, 3000);
+    const after = await detectDanger(page);
+    if (after) return { kind: "pause", detail: after };
+    return { kind: "done" };
+  });
+}

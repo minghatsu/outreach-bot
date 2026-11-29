@@ -17,6 +17,7 @@
   </div>
   <div class="m-seg" role="tablist" aria-label="Ansicht">
     <button role="tab" id="tabReplies" aria-controls="pReplies" aria-selected="true" data-view="replies">Antworten</button>
+    <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="false" data-view="messages">Nachrichten</button>
     <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns">Kampagnen</button>
   </div>
 </header>
@@ -31,6 +32,10 @@
       <summary><span id="doneLabel">Erledigt</span></summary>
       <ul class="m-list" id="repliesDone"></ul>
     </details>
+  </section>
+  <section id="pMessages" role="tabpanel" aria-labelledby="tabMessages" hidden>
+    <ul class="m-list" id="convs"></ul>
+    <p class="m-foot-hint" id="convHint"></p>
   </section>
   <section id="pCampaigns" role="tabpanel" aria-labelledby="tabCampaigns" hidden>
     <ul class="m-list" id="campaigns"></ul>
@@ -61,6 +66,14 @@
   <div class="m-grab" aria-hidden="true"></div>
   <div class="m-sheet-head m-sheet-head-end"><button class="m-done-btn" type="button" data-close>Fertig</button></div>
   <div id="rpBody"></div>
+</div>
+
+<div class="m-sheet m-sheet-conv" id="sheetConv" role="dialog" aria-modal="true" aria-labelledby="cvName" hidden>
+  <div class="m-grab" aria-hidden="true"></div>
+  <div class="m-sheet-head"><h2 id="cvName"></h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
+  <p class="m-sheet-sub" id="cvSub"></p>
+  <div class="m-thread" id="cvMsgs" aria-live="polite"></div>
+  <form class="m-compose" id="cvForm"></form>
 </div>
 
 <div class="m-sheet" id="sheetMore" role="dialog" aria-modal="true" aria-labelledby="moTitle" hidden>

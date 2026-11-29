@@ -1,0 +1,267 @@
+/**
+ * Importiert alle E-Mails (Posteingang und Gesendet) aus allen IONOS-Postfächern in die Inbox
+ * und schickt Antworten aus der Inbox im selben Verlauf.
+ */
+import { ImapFlow } from "imapflow";
+import nodemailer from "nodemailer";
+import { simpleParser, type ParsedMail, type AddressObject } from "mailparser";
+import { randomBytes } from "node:crypto";
+import { loadAccounts, formatFrom, type MailAccount } from "../email/accounts.ts";
+import * as store from "./store.ts";
+
+const LOOKBACK_DAYS = () => Math.max(1, Number(process.env.INBOX_EMAIL_DAYS ?? 90));
+const MAX_PER_FOLDER = 300;
+
+const addrList = (a: AddressObject | AddressObject[] | undefined) =>
+  (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value ?? []);
+
+/** Zitierte Originalmail unter einer Antwort abschneiden, damit der Verlauf lesbar bleibt. */
+export function stripQuoted(text: string): string {
+  const out: string[] = [];
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*>/.test(line)) break;
+    // "Am 28.11.2026 um 10:00 schrieb X:" (auch über zwei Zeilen umbrochen)
+    if (/^\s*(am|on)\s.+\b(schrieb|wrote)\b.*:\s*$/i.test(line)) break;
+    if (/^\s*(am|on)\s/i.test(line) && /\b(schrieb|wrote)\b.*:\s*$/i.test(lines[i + 1] ?? "")) break;
+    if (/^\s*-{2,}\s*(original|ursprüngliche)/i.test(line)) break;
+    if (/^\s*(von|from):\s.+/i.test(line) && /^\s*(gesendet|sent|datum|date):/i.test(lines[i + 1] ?? "")) break;
+    out.push(line);
+  }
+  const s = out.join("\n").trim();
+  return s || text.trim();
+}
+
+function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function isBulk(p: Pick<ParsedMail, "headers">, from: string): boolean {
+  const h = p.headers;
+  const prec = String(h.get("precedence") ?? "").toLowerCase();
+  return (
+    h.has("list-unsubscribe") ||
+    h.has("list-id") ||
+    ["bulk", "list", "junk"].includes(prec) ||
+    /^(no-?reply|newsletter|news|marketing|info@.*mailing)/i.test(from)
+  );
+}
+
+export const normSubject = (s: string) => s.replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim();
+
+/**
+ * Wertet eine Mail aus und legt sie in der passenden Unterhaltung ab.
+ * Gibt die Richtung zurück, oder null wenn sie übersprungen wurde (schon da, keine Gegenseite).
+ */
+export async function importEmail(
+  source: Buffer,
+  ctx: { account: string; ownAddresses: string[]; fallbackKey: string; historic?: boolean },
+): Promise<store.Direction | null> {
+  const p = await simpleParser(source);
+  const own = new Set(ctx.ownAddresses.map((a) => a.toLowerCase()));
+  const from = addrList(p.from)[0];
+  const fromAddr = from?.address?.toLowerCase() ?? "";
+  const direction: store.Direction = own.has(fromAddr) ? "out" : "in";
+  const counterpart =
+    direction === "in"
+      ? from
+      : [...addrList(p.to), ...addrList(p.cc)].find((x) => x.address && !own.has(x.address.toLowerCase()));
+  const cAddr = counterpart?.address?.toLowerCase();
+  if (!cAddr) return null;
+
+  const messageId = p.messageId?.trim() || null;
+  const externalId = `mail:${messageId ?? store.sha(`${ctx.account}/${ctx.fallbackKey}`)}`;
+  const refs = (Array.isArray(p.references) ? p.references : p.references ? [p.references] : []).map((r) => r.trim());
+  const related = [...(p.inReplyTo ? [p.inReplyTo.trim()] : []), ...refs.slice().reverse()];
+
+  const contactId = store.contactByEmail(cAddr);
+  let conv = store.conversationOfMessageIds(related);
+  if (!conv) {
+    const key = `email:${refs[0] ?? p.inReplyTo?.trim() ?? messageId ?? store.sha(`${cAddr}|${normSubject(p.subject ?? "")}`)}`;
+    conv = store.createConversation({
+      channel: "email",
+      threadKey: key,
+      contactId,
+      account: ctx.account,
+      name: counterpart?.name || cAddr,
+      address: cAddr,
+      subject: normSubject(p.subject ?? ""),
+      bulk: direction === "in" && isBulk(p, fromAddr),
+    });
+  }
+  if (contactId && !conv.contact_id) store.updateConversation(conv.id, { contact_id: contactId });
+  if (counterpart?.name && conv.counterpart_name === conv.counterpart_address) {
+    store.updateConversation(conv.id, { counterpart_name: counterpart.name });
+  }
+
+  const raw = p.text?.trim() || (typeof p.html === "string" ? htmlToText(p.html) : "");
+  const isNew = store.addMessage(conv.id, {
+    externalId,
+    direction,
+    senderName: from?.name || fromAddr,
+    senderAddress: fromAddr,
+    subject: p.subject ?? "",
+    body: stripQuoted(raw),
+    messageId,
+    at: p.date ?? new Date(),
+    historic: ctx.historic,
+  });
+  return isNew ? direction : null;
+}
+
+function imap(a: MailAccount) {
+  return new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.user, pass: a.pass }, logger: false });
+}
+
+const SENT_NAMES = ["Gesendete Objekte", "Gesendete Elemente", "Gesendet", "Sent", "Sent Items", "INBOX.Sent"];
+
+async function foldersOf(client: ImapFlow): Promise<string[]> {
+  const list = await client.list();
+  const sent =
+    list.find((m) => m.specialUse === "\\Sent")?.path ??
+    list.find((m) => SENT_NAMES.some((n) => n.toLowerCase() === m.path.toLowerCase() || n.toLowerCase() === m.name.toLowerCase()))?.path;
+  const extra = (process.env.EMAIL_IMAP_FOLDERS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((f) => f && f.toUpperCase() !== "INBOX" && list.some((m) => m.path === f));
+  return ["INBOX", ...(sent ? [sent] : []), ...extra];
+}
+
+/** Ein Durchlauf über alle Postfächer. Fehler eines Postfachs stoppen die anderen nicht. */
+export async function syncEmail(): Promise<{ imported: number; errors: string[] }> {
+  const accounts = loadAccounts();
+  if (!accounts.length) return { imported: 0, errors: [] };
+  const own = accounts.map((a) => a.user);
+  let imported = 0;
+  const errors: string[] = [];
+
+  for (const a of accounts) {
+    const client = imap(a);
+    try {
+      await client.connect();
+    } catch (e) {
+      errors.push(`${a.user}: ${(e as Error).message}`);
+      continue;
+    }
+    try {
+      for (const folder of await foldersOf(client)) {
+        let lock;
+        try {
+          lock = await client.getMailboxLock(folder, { readOnly: true });
+        } catch {
+          continue;
+        }
+        try {
+          const box = client.mailbox && typeof client.mailbox === "object" ? client.mailbox : null;
+          const validity = String(box?.uidValidity ?? "0");
+          const ckey = `${a.user}/${folder}`;
+          const cur = store.folderCursor(ckey);
+          let uids: number[];
+          if (cur && cur.validity === validity) {
+            uids = ((await client.search({ uid: `${cur.lastUid + 1}:*` }, { uid: true })) || []).filter((u) => u > cur.lastUid);
+          } else {
+            const since = new Date(Date.now() - LOOKBACK_DAYS() * 86400_000);
+            uids = (await client.search({ since }, { uid: true })) || [];
+          }
+          uids.sort((x, y) => x - y);
+          const batch = uids.slice(0, MAX_PER_FOLDER);
+          let last = cur && cur.validity === validity ? cur.lastUid : 0;
+          // erster Abruf eines Ordners: alte Mails nicht als ungelesen markieren
+          const historic = !(cur && cur.validity === validity);
+          for (const uid of batch) {
+            let msg;
+            try {
+              msg = await client.fetchOne(String(uid), { uid: true, source: true }, { uid: true });
+            } catch (e) {
+              // Abruf fehlgeschlagen (Netz, Zeitüberschreitung): hier aufhören, nächster Lauf versucht es erneut
+              errors.push(`${ckey} UID ${uid}: ${(e as Error).message}`);
+              break;
+            }
+            try {
+              if (msg && msg.source) {
+                const r = await importEmail(msg.source, { account: a.user, ownAddresses: own, fallbackKey: `${folder}/${validity}/${uid}`, historic });
+                if (r) imported++;
+              }
+            } catch (e) {
+              // nicht lesbare Mail: überspringen, sonst bliebe der Ordner dauerhaft hängen
+              errors.push(`${ckey} UID ${uid}: ${(e as Error).message}`);
+            }
+            last = Math.max(last, uid);
+          }
+          // Ohne neue Mails trotzdem den Stand merken, damit der nächste Lauf nur Neues holt
+          if (!batch.length && !(cur && cur.validity === validity)) last = Number(box?.uidNext ?? 1) - 1;
+          store.setFolderCursor(ckey, { validity, lastUid: last });
+        } finally {
+          lock.release();
+        }
+      }
+    } catch (e) {
+      errors.push(`${a.user}: ${(e as Error).message}`);
+    } finally {
+      await client.logout().catch(() => {});
+    }
+  }
+  return { imported, errors };
+}
+
+// ---- Antworten aus der Inbox ----
+
+type Transport = Pick<nodemailer.Transporter, "sendMail">;
+let transportFactory: (a: MailAccount) => Transport = (a) =>
+  nodemailer.createTransport({
+    host: a.smtpHost,
+    port: a.smtpPort,
+    secure: a.smtpPort === 465,
+    requireTLS: a.smtpPort === 587,
+    auth: { user: a.user, pass: a.pass },
+  });
+
+/** Nur für Tests. */
+export function __setReplyTransport(f: ((a: MailAccount) => Transport) | null) {
+  if (f) transportFactory = f;
+}
+
+/** Persönliche Antwort im selben Verlauf (ohne Kampagnen-Footer). */
+export async function replyByEmail(conv: store.Conversation, text: string): Promise<void> {
+  const accounts = loadAccounts();
+  const account = accounts.find((a) => a.user === conv.account) ?? accounts[0];
+  if (!account) throw new Error("Kein E-Mail-Postfach eingerichtet (MAIL_USER/MAIL_PASSWORD in .env)");
+  if (!conv.counterpart_address) throw new Error("Keine Empfängeradresse");
+  const msgs = store.messagesOf(conv.id);
+  const ids = msgs.map((m) => m.message_id).filter((x): x is string => !!x);
+  const lastIn = [...msgs].reverse().find((m) => m.direction === "in" && m.message_id) ?? [...msgs].reverse().find((m) => m.message_id);
+  const subject = `Re: ${normSubject(conv.subject || lastIn?.subject || "")}`.trim();
+  const domain = account.user.split("@")[1] ?? "localhost";
+  const messageId = `<${Date.now().toString(36)}.${randomBytes(8).toString("hex")}@${domain}>`;
+  await transportFactory(account).sendMail({
+    from: formatFrom(account),
+    to: conv.counterpart_address,
+    subject,
+    text,
+    messageId,
+    ...(lastIn?.message_id ? { inReplyTo: lastIn.message_id } : {}),
+    ...(ids.length ? { references: ids.slice(-20) } : {}),
+  });
+  store.addMessage(conv.id, {
+    externalId: `mail:${messageId}`,
+    direction: "out",
+    senderName: account.fromName || account.user,
+    senderAddress: account.user,
+    subject,
+    body: text,
+    messageId,
+    at: new Date(),
+  });
+}

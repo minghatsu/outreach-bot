@@ -1,0 +1,323 @@
+/**
+ * Gemeinsame Inbox: Unterhaltungen und Nachrichten aus LinkedIn und allen E-Mail-Postfächern.
+ * Nur additive Tabellen in der Haupt-Datenbank.
+ */
+import { createHash } from "node:crypto";
+import { db, getSetting, setSetting } from "../db.ts";
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS inbox_conversations (
+  id INTEGER PRIMARY KEY,
+  channel TEXT NOT NULL,                 -- 'email' | 'linkedin'
+  thread_key TEXT NOT NULL UNIQUE,       -- E-Mail: erste Message-ID des Verlaufs; LinkedIn: Thread-ID
+  contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+  account TEXT,                          -- eigenes Postfach (E-Mail)
+  counterpart_name TEXT NOT NULL DEFAULT '',
+  counterpart_address TEXT,              -- E-Mail-Adresse oder LinkedIn-Profil-URL
+  thread_url TEXT,                       -- LinkedIn-Unterhaltung
+  subject TEXT NOT NULL DEFAULT '',
+  last_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_snippet TEXT NOT NULL DEFAULT '',
+  last_direction TEXT NOT NULL DEFAULT 'in',
+  unread INTEGER NOT NULL DEFAULT 0,
+  bulk INTEGER NOT NULL DEFAULT 0,       -- Newsletter/Massenmail
+  remote_preview TEXT                    -- letzte Vorschau aus der LinkedIn-Liste (Änderungserkennung)
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_conv_last ON inbox_conversations(last_at);
+CREATE INDEX IF NOT EXISTS idx_inbox_conv_contact ON inbox_conversations(contact_id);
+
+CREATE TABLE IF NOT EXISTS inbox_messages (
+  id INTEGER PRIMARY KEY,
+  conversation_id INTEGER NOT NULL REFERENCES inbox_conversations(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL UNIQUE,
+  direction TEXT NOT NULL,               -- 'in' | 'out'
+  sender_name TEXT NOT NULL DEFAULT '',
+  sender_address TEXT,
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  message_id TEXT,                       -- E-Mail Message-ID
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_msg_conv ON inbox_messages(conversation_id, at);
+CREATE INDEX IF NOT EXISTS idx_inbox_msg_mid ON inbox_messages(message_id);
+`);
+
+export type Channel = "email" | "linkedin";
+export type Direction = "in" | "out";
+
+export interface Conversation {
+  id: number;
+  channel: Channel;
+  thread_key: string;
+  contact_id: number | null;
+  account: string | null;
+  counterpart_name: string;
+  counterpart_address: string | null;
+  thread_url: string | null;
+  subject: string;
+  last_at: string;
+  last_snippet: string;
+  last_direction: Direction;
+  unread: number;
+  bulk: number;
+  remote_preview: string | null;
+}
+
+export interface Message {
+  id: number;
+  conversation_id: number;
+  external_id: string;
+  direction: Direction;
+  sender_name: string;
+  sender_address: string | null;
+  subject: string;
+  body: string;
+  message_id: string | null;
+  at: string;
+}
+
+export const MAX_BODY = 20_000;
+
+export function sha(s: string): string {
+  return createHash("sha1").update(s).digest("hex").slice(0, 24);
+}
+
+/** SQLite-UTC-Format "YYYY-MM-DD HH:MM:SS". */
+export function sqlTime(d: Date): string {
+  return d.toISOString().replace("T", " ").slice(0, 19);
+}
+
+export function snippet(text: string, n = 140): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+}
+
+export function getConversation(id: number): Conversation | undefined {
+  return db.prepare("SELECT * FROM inbox_conversations WHERE id = ?").get(id) as Conversation | undefined;
+}
+
+export function conversationByKey(key: string): Conversation | undefined {
+  return db.prepare("SELECT * FROM inbox_conversations WHERE thread_key = ?").get(key) as Conversation | undefined;
+}
+
+export function conversationOfMessageIds(ids: string[]): Conversation | undefined {
+  for (const mid of ids) {
+    const r = db
+      .prepare(
+        `SELECT c.* FROM inbox_messages m JOIN inbox_conversations c ON c.id = m.conversation_id
+         WHERE m.message_id = ? LIMIT 1`,
+      )
+      .get(mid) as Conversation | undefined;
+    if (r) return r;
+  }
+  return undefined;
+}
+
+export function contactByEmail(email: string): number | null {
+  const r = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) LIMIT 1").get(email) as
+    | { id: number }
+    | undefined;
+  return r?.id ?? null;
+}
+
+export function contactByLinkedIn(profileUrl: string | null, fullName: string): number | null {
+  if (profileUrl) {
+    const r = db.prepare("SELECT id FROM contacts WHERE linkedin_url = ? LIMIT 1").get(profileUrl) as
+      | { id: number }
+      | undefined;
+    if (r) return r.id;
+  }
+  const name = fullName.trim().toLowerCase();
+  if (!name) return null;
+  const rows = db
+    .prepare("SELECT id FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? LIMIT 2")
+    .all(name) as { id: number }[];
+  return rows.length === 1 ? rows[0].id : null; // nur eindeutige Namen zuordnen
+}
+
+export function createConversation(c: {
+  channel: Channel;
+  threadKey: string;
+  contactId: number | null;
+  account?: string | null;
+  name: string;
+  address?: string | null;
+  threadUrl?: string | null;
+  subject?: string;
+  bulk?: boolean;
+}): Conversation {
+  db.prepare(
+    `INSERT OR IGNORE INTO inbox_conversations
+       (channel, thread_key, contact_id, account, counterpart_name, counterpart_address, thread_url, subject, bulk, last_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1970-01-01 00:00:00')`,
+  ).run(
+    c.channel,
+    c.threadKey,
+    c.contactId,
+    c.account ?? null,
+    c.name,
+    c.address ?? null,
+    c.threadUrl ?? null,
+    c.subject ?? "",
+    c.bulk ? 1 : 0,
+  );
+  return conversationByKey(c.threadKey)!;
+}
+
+export function updateConversation(id: number, fields: Partial<Omit<Conversation, "id">>): void {
+  const keys = Object.keys(fields).filter((k) => /^[a-z_]+$/.test(k));
+  if (!keys.length) return;
+  db.prepare(`UPDATE inbox_conversations SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(
+    ...keys.map((k) => (fields as Record<string, string | number | null>)[k] ?? null),
+    id,
+  );
+}
+
+/**
+ * Speichert eine Nachricht, wenn sie noch nicht da ist. Gleiche eigene Nachrichten mit gleichem Text
+ * innerhalb von 3 Tagen gelten als Duplikat (z. B. vom Planer gesendet und später beim Abruf wiedergefunden).
+ * `historic` (erster Import alter Nachrichten) zählt nicht als ungelesen. Gibt true zurück, wenn sie neu war.
+ */
+export function addMessage(convId: number, m: {
+  externalId: string;
+  direction: Direction;
+  senderName: string;
+  senderAddress?: string | null;
+  subject?: string;
+  body: string;
+  messageId?: string | null;
+  at: Date;
+  historic?: boolean;
+}): boolean {
+  if (db.prepare("SELECT 1 FROM inbox_messages WHERE external_id = ?").get(m.externalId)) return false;
+  const body = m.body.slice(0, MAX_BODY);
+  const at = sqlTime(m.at);
+  if (m.direction === "out" && body.trim()) {
+    const dup = db
+      .prepare(
+        `SELECT id FROM inbox_messages WHERE conversation_id = ? AND direction = 'out' AND body = ?
+         AND abs(julianday(at) - julianday(?)) < 3 LIMIT 1`,
+      )
+      .get(convId, body, at);
+    if (dup) return false;
+  }
+  const latest = (dir: Direction) =>
+    (db.prepare("SELECT max(at) AS t FROM inbox_messages WHERE conversation_id = ? AND direction = ?").get(convId, dir) as { t: string | null }).t;
+  const lastOut = latest("out");
+  const lastIn = latest("in");
+  db.prepare(
+    `INSERT INTO inbox_messages (conversation_id, external_id, direction, sender_name, sender_address, subject, body, message_id, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(convId, m.externalId, m.direction, m.senderName, m.senderAddress ?? null, m.subject ?? "", body, m.messageId ?? null, at);
+
+  const conv = getConversation(convId)!;
+  if (at >= conv.last_at) {
+    updateConversation(convId, {
+      last_at: at,
+      last_snippet: snippet(body || m.subject || ""),
+      last_direction: m.direction,
+    });
+  }
+  if (m.direction === "in") {
+    // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
+    if (!m.historic && (!lastOut || at > lastOut)) {
+      db.prepare("UPDATE inbox_conversations SET unread = unread + 1 WHERE id = ?").run(convId);
+    }
+  } else if (!lastIn || at >= lastIn) {
+    // eigene Antwort nach der letzten eingehenden: die Unterhaltung gilt als gelesen
+    db.prepare("UPDATE inbox_conversations SET unread = 0 WHERE id = ?").run(convId);
+  }
+  return true;
+}
+
+export interface ListFilter {
+  channel?: Channel;
+  unread?: boolean;
+  bulk?: boolean;
+  q?: string;
+  contactId?: number;
+  limit?: number;
+  before?: string;
+}
+
+export function listConversations(f: ListFilter = {}) {
+  const where: string[] = ["c.last_at > '1970-01-01 00:00:00'"];
+  const args: (string | number)[] = [];
+  if (f.channel) { where.push("c.channel = ?"); args.push(f.channel); }
+  if (f.unread) where.push("c.unread > 0");
+  if (!f.bulk) where.push("(c.bulk = 0 OR c.contact_id IS NOT NULL)");
+  if (f.contactId) { where.push("c.contact_id = ?"); args.push(f.contactId); }
+  if (f.before) { where.push("c.last_at < ?"); args.push(f.before); }
+  if (f.q) {
+    const like = `%${f.q.toLowerCase().replace(/[%_]/g, "")}%`;
+    where.push(`(lower(c.counterpart_name) LIKE ? OR lower(coalesce(c.counterpart_address,'')) LIKE ?
+      OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?)`);
+    args.push(like, like, like, like);
+  }
+  const limit = Math.min(Math.max(Number(f.limit) || 50, 1), 200);
+  return db
+    .prepare(
+      `SELECT c.id, c.channel, c.contact_id, c.account, c.counterpart_name, c.counterpart_address, c.thread_url,
+              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk,
+              k.first_name, k.last_name, k.company, k.position, k.linkedin_url, k.email,
+              (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
+       FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
+       WHERE ${where.join(" AND ")}
+       ORDER BY c.last_at DESC LIMIT ${limit}`,
+    )
+    .all(...args);
+}
+
+export function messagesOf(convId: number): Message[] {
+  return db
+    .prepare("SELECT * FROM inbox_messages WHERE conversation_id = ? ORDER BY at, id")
+    .all(convId) as unknown as Message[];
+}
+
+export function markRead(convId: number, read = true): void {
+  db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
+}
+
+export function unreadCount(): number {
+  const r = db
+    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
+    .get() as { n: number };
+  return Number(r.n);
+}
+
+// ---- Abrufstatus ----
+
+export interface SyncStatus {
+  email: { lastRun: string | null; lastOk: string | null; error: string | null; imported: number };
+  linkedin: { lastRun: string | null; lastOk: string | null; error: string | null; imported: number; nextRun: string | null; opensToday: { day: string; n: number } };
+}
+
+const EMPTY: SyncStatus = {
+  email: { lastRun: null, lastOk: null, error: null, imported: 0 },
+  linkedin: { lastRun: null, lastOk: null, error: null, imported: 0, nextRun: null, opensToday: { day: "", n: 0 } },
+};
+
+export function syncStatus(): SyncStatus {
+  const s = getSetting<Partial<SyncStatus>>("inboxSync", {});
+  return {
+    email: { ...EMPTY.email, ...s.email },
+    linkedin: { ...EMPTY.linkedin, ...s.linkedin },
+  };
+}
+
+export function setSyncStatus<K extends keyof SyncStatus>(channel: K, patch: Partial<SyncStatus[K]>): void {
+  const s = syncStatus();
+  s[channel] = { ...s[channel], ...patch };
+  setSetting("inboxSync", s);
+}
+
+/** Merkt sich pro Postfach und Ordner die zuletzt gelesene UID. */
+export function folderCursor(key: string): { validity: string; lastUid: number } | null {
+  return getSetting<Record<string, { validity: string; lastUid: number }>>("inboxImapCursor", {})[key] ?? null;
+}
+
+export function setFolderCursor(key: string, v: { validity: string; lastUid: number }): void {
+  const all = getSetting<Record<string, { validity: string; lastUid: number }>>("inboxImapCursor", {});
+  all[key] = v;
+  setSetting("inboxImapCursor", all);
+}
