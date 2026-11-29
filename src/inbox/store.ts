@@ -2,6 +2,7 @@
  * Gemeinsame Inbox: Unterhaltungen und Nachrichten aus LinkedIn und allen E-Mail-Postfächern.
  * Nur additive Tabellen in der Haupt-Datenbank.
  */
+import { emitNewInbound } from "../events.ts";
 import { createHash } from "node:crypto";
 import { db, getSetting, setSetting } from "../db.ts";
 
@@ -222,6 +223,13 @@ export function addMessage(convId: number, m: {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
     if (!m.historic && (!lastOut || at > lastOut)) {
       db.prepare("UPDATE inbox_conversations SET unread = unread + 1 WHERE id = ?").run(convId);
+      emitNewInbound({
+        channel: conv.channel,
+        conversationId: convId,
+        name: m.senderName || conv.counterpart_name || "Unbekannt",
+        preview: snippet(body || m.subject || "", 100),
+        account: conv.account ?? null,
+      });
     }
   } else if (!lastIn || at >= lastIn) {
     // eigene Antwort nach der letzten eingehenden: die Unterhaltung gilt als gelesen
