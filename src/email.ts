@@ -63,23 +63,47 @@ export function resetTransports(): void {
 }
 
 /** Prüft SMTP und IMAP eines einzelnen Postfachs (auch eines noch nicht gespeicherten). Wirft eine verständliche Meldung. */
-let accountTester: ((a: MailAccount) => Promise<void>) | null = null;
+type TestResult = { smtpHost: string; smtpPort: number } | void;
+let accountTester: ((a: MailAccount) => Promise<TestResult>) | null = null;
 /** Nur für Tests: die Verbindungsprüfung ersetzen. */
 export function __setAccountTester(f: typeof accountTester): void {
   accountTester = f;
 }
-export async function testAccount(a: MailAccount): Promise<void> {
+
+/** Alternative Versandserver, falls die Standardeinstellung abgelehnt wird (z. B. alte 1&1-Postfächer bei IONOS). */
+function smtpCandidates(a: MailAccount): { host: string; port: number }[] {
+  const list = [{ host: a.smtpHost, port: a.smtpPort }];
+  if (a.smtpPort !== 465) list.push({ host: a.smtpHost, port: 465 });
+  if (a.smtpPort !== 587) list.push({ host: a.smtpHost, port: 587 });
+  if (a.smtpHost === "smtp.ionos.de") list.push({ host: "smtp.1und1.de", port: 587 }, { host: "smtp.ionos.com", port: 587 });
+  return list;
+}
+
+/** Prüft SMTP und IMAP eines einzelnen Postfachs (auch eines noch nicht gespeicherten). Wirft eine verständliche Meldung.
+ *  Gibt die funktionierende Versandeinstellung zurück, damit sie gespeichert werden kann. */
+export async function testAccount(a: MailAccount): Promise<TestResult> {
   if (accountTester) return accountTester(a);
-  const smtp = nodemailer.createTransport({
-    host: a.smtpHost, port: a.smtpPort, secure: a.smtpPort === 465, requireTLS: a.smtpPort === 587,
-    auth: { user: a.user, pass: a.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
-  });
-  try {
-    await smtp.verify();
-  } catch (e) {
-    throw new Error(`Versand (SMTP ${a.smtpHost}): ${(e as Error).message}`);
-  } finally {
-    smtp.close();
+  let firstErr = "";
+  let working: { host: string; port: number } | null = null;
+  for (const c of smtpCandidates(a)) {
+    const smtp = nodemailer.createTransport({
+      host: c.host, port: c.port, secure: c.port === 465, requireTLS: c.port === 587,
+      auth: { user: a.user, pass: a.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
+    });
+    try {
+      await smtp.verify();
+      working = c;
+      break;
+    } catch (e) {
+      if (!firstErr) firstErr = (e as Error).message;
+    } finally {
+      smtp.close();
+    }
+  }
+  if (!working) {
+    const pw = `Das Passwort hat ${a.pass.length} Zeichen und beginnt mit „${a.pass[0] ?? ""}“, endet auf „${a.pass.slice(-1)}“.`;
+    const isAuth = /535|auth|credentials|login/i.test(firstErr);
+    throw new Error(`Versand (SMTP ${a.smtpHost}): ${firstErr}${isAuth ? ` – ${pw} Stimmt das? Mit dem Auge-Symbol kannst du das Passwort sichtbar machen.` : ""}`);
   }
   const client = imapClient(a);
   client.on("error", () => {});
@@ -89,6 +113,7 @@ export async function testAccount(a: MailAccount): Promise<void> {
   } catch (e) {
     throw new Error(`Empfang (IMAP ${a.imapHost}): ${(e as Error).message}`);
   }
+  return { smtpHost: working.host, smtpPort: working.port };
 }
 
 /** Prüft die SMTP-Anmeldung aller Postfächer. */

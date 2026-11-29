@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.39",
+    items: ["E-Mail-Postfächer: Passwort wird von Leerzeichen befreit, ist per Auge-Symbol sichtbar, und bei abgelehnter Anmeldung werden automatisch andere Server und Ports probiert"],
+  },
+  {
     version: "0.4.37",
     items: ["Mehrere E-Mail-Postfächer gleichzeitig: unter Einstellungen > E-Mail-Postfächer beliebig viele eintragen (IONOS, Gmail, Outlook, GMX, web.de und mehr), nur Adresse und Passwort nötig"],
   },
