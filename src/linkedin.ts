@@ -437,6 +437,59 @@ export interface LiThread {
 
 const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
 
+const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?[a-zäöü]{3,}\.?|[a-z]{3,4}\.? \d{1,2})$/i;
+
+/**
+ * Ersatzweg: LinkedIn zeigt die Unterhaltungen als anklickbare Zeilen ohne Link. Die Zeilen werden an ihrer
+ * Uhrzeit erkannt (linke Spalte), nacheinander angeklickt, und die Unterhaltungs-ID kommt aus der Adresse.
+ */
+export async function readListByClicking(page: Page, max: number): Promise<LiThreadSummary[]> {
+  const rows = await page.evaluate((timeSrc) => {
+    const timeRe = new RegExp(timeSrc, "i");
+    const txt = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    const leaves = [...document.querySelectorAll("main *")].filter(
+      (e) => e.children.length === 0 && timeRe.test(txt(e)) && e.getBoundingClientRect().left < window.innerWidth * 0.45 && e.getBoundingClientRect().width > 3 && e.getBoundingClientRect().height > 3, // unsichtbare Doppelgänger (für Screenreader) ignorieren
+    );
+    const rowsEls: Element[] = [];
+    for (const t of leaves) {
+      let el: Element = t;
+      for (let i = 0; i < 12 && el.parentElement && el.parentElement.tagName !== "MAIN"; i++) {
+        const par: Element = el.parentElement;
+        if (leaves.some((o) => par.contains(o) && !el.contains(o))) break;
+        el = par;
+      }
+      if (!rowsEls.includes(el)) rowsEls.push(el);
+    }
+    return rowsEls.map((el, i) => {
+      el.setAttribute("data-ob-row", String(i));
+      const lines: string[] = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        const t = (n.textContent ?? "").replace(/\s+/g, " ").trim();
+        if (t && !/^(status|online|offline|erreichbar)/i.test(t) && !timeRe.test(t) && !lines.includes(t)) lines.push(t);
+      }
+      const time = [...el.querySelectorAll("*")].map(txt).find((t) => timeRe.test(t)) ?? "";
+      return { i, name: lines[0] ?? "", preview: lines.slice(1).join(" ").slice(0, 300), timeLabel: time, unread: /ungelesen|unread/i.test(el.textContent ?? "") };
+    });
+  }, TIME_LIKE.source);
+  const out: LiThreadSummary[] = [];
+  for (const r of rows.slice(0, Math.min(max, 12))) {
+    if (!r.name) continue;
+    const before = page.url();
+    try {
+      await page.locator(`[data-ob-row="${r.i}"]`).first().click({ timeout: 5000 });
+      await page.waitForURL((u) => THREAD_URL.test(u.toString()) && (u.toString() !== before || out.length === 0), { timeout: 8000 }).catch(() => {});
+    } catch {
+      continue;
+    }
+    const m = page.url().match(THREAD_URL);
+    if (!m || out.some((o) => o.threadId === m[1])) continue;
+    out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
+    await human(900, 2000);
+  }
+  return out;
+}
+
 /** Liest die neuesten Unterhaltungen aus der Nachrichtenliste (öffnet keine einzelne Unterhaltung). */
 export function readConversationList(max = 20): Promise<LiThreadSummary[] | { danger: string }> {
   // Wurde das Browserfenster mittendrin geschlossen, einmal mit einem frischen Fenster wiederholen
@@ -495,6 +548,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
       out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
       if (out.length >= max) break;
     }
+    if (!out.length) out.push(...(await readListByClicking(page, max)));
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
       const dir = path.join(DATA_DIR, "diagnose");
@@ -502,6 +556,8 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
       await page.screenshot({ path: path.join(dir, "linkedin-nachrichten.png") }).catch(() => {});
       const text = await page.evaluate(() => document.body.innerText.slice(0, 1500)).catch(() => "");
       writeFileSync(path.join(dir, "linkedin-nachrichten.txt"), `${page.url()}\n${await page.title().catch(() => "")}\n\n${text}`);
+      const html = await page.evaluate(() => (document.querySelector("main") ?? document.body).outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "").slice(0, 60000)).catch(() => "");
+      writeFileSync(path.join(dir, "linkedin-nachrichten.html"), html);
       throw new Error(`Keine Unterhaltungen auf der LinkedIn-Nachrichtenseite gefunden (Seite: ${page.url().slice(0, 80)}). Bild und Text liegen im Datenordner unter „diagnose“.`);
     }
     return out;
