@@ -11,7 +11,7 @@ import { syncLinkedIn } from "./linkedin-sync.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 
-const EMAIL_EVERY_MS = 10 * 60_000;
+const EMAIL_EVERY_MS = 5 * 60_000;
 const LI_MIN_MS = 90 * 60_000;
 const LI_MAX_MS = 150 * 60_000;
 /** Manuell angestoßener LinkedIn-Abruf frühestens 15 Minuten nach dem letzten. */

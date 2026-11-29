@@ -5,6 +5,7 @@ import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
 import * as outbox from "./outbox.ts";
+import { mailEvents } from "./watch.ts";
 import { getSetting, setSetting } from "../db.ts";
 
 export const mailRouter = express.Router();
@@ -185,7 +186,7 @@ mailRouter.post("/api/mail/draft", wrap(async (req) => {
 mailRouter.get("/api/mail/compose-init", wrap(async (req) => {
   const a = acc(req);
   const mode = String(req.query.mode ?? "new");
-  if (mode === "new") return { account: a.user, to: String(req.query.to ?? ""), cc: "", subject: "", text: "", references: [], inReplyTo: "" };
+  if (mode === "new") return { account: a.user, to: String(req.query.to ?? ""), cc: String(req.query.cc ?? ""), subject: String(req.query.subject ?? "").slice(0, 300), text: String(req.query.body ?? "").slice(0, 20000), references: [], inReplyTo: "" };
   const m = await im.getMessage(a, folderOf(req.query.folder), uidOf(req.query.uid));
   const own = new Set(loadAccounts().map((x) => x.user));
   const from = fmtAddr(m.from);
@@ -212,3 +213,13 @@ mailRouter.get("/api/mail/compose-init", wrap(async (req) => {
     replyTo: { folder: String(req.query.folder), uid: m.uid },
   };
 }));
+
+/** Live-Meldungen für die offene Mail-Seite (neue Mail eingetroffen). */
+mailRouter.get("/api/mail/events", (req, res) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+  res.write("retry: 5000\n\n");
+  const on = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+  mailEvents.on("mail", on);
+  const ka = setInterval(() => res.write(": ok\n\n"), 25_000);
+  req.on("close", () => { clearInterval(ka); mailEvents.off("mail", on); });
+});

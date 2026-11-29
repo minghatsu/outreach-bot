@@ -202,8 +202,16 @@
   $("#fFlag").onclick = (e) => { state.flagged = !state.flagged; e.target.classList.toggle("on", state.flagged); state.page = 0; loadList(); };
   $("#reload").onclick = async () => { if (state.outbox) return showOutbox(); state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); };
   $("#backF").onclick = () => { mb.classList.remove("s-read"); mb.classList.add("s-folders"); };
+  // Neue Mail sofort anzeigen (Server meldet per IDLE)
+  try {
+    let t2;
+    new EventSource("/api/mail/events").onmessage = () => {
+      clearTimeout(t2);
+      t2 = setTimeout(async () => { if (!state.account || state.outbox) return; state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); }, 3000);
+    };
+  } catch { /* ohne Live-Meldungen */ }
   window.addEventListener("focus", () => { if (state.account && !state.outbox) $("#reload").click(); });
-  setInterval(() => { if (document.visibilityState === "visible" && state.account && !state.outbox && !state.sel.size) { state.page = 0; loadFolders(state.account).then(() => { drawFolders(); loadList(true); }); } }, 90_000);
+  setInterval(() => { if (document.visibilityState === "visible" && state.account && !state.outbox && !state.sel.size) { state.page = 0; loadFolders(state.account).then(() => { drawFolders(); loadList(true); }); } }, 300_000);
 
   try { accounts = (await MB.get("/api/mail/accounts")).accounts; } catch (e) { MB.fail(e); }
   if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }

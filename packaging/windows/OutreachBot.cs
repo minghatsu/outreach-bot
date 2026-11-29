@@ -25,6 +25,7 @@ static class Program
     const string MutexName = @"Local\OutreachBot.Instance";
     const string OpenEventName = @"Local\OutreachBot.Open";
     const string QuitEventName = @"Local\OutreachBot.Quit";
+    const string MailtoEventName = @"Local\OutreachBot.Mailto";
 
     static string appDir;    // Programmordner (wird bei Updates überschrieben)
     static string homeDir;   // %LOCALAPPDATA%\OutreachBot (bleibt bei Updates erhalten)
@@ -37,6 +38,9 @@ static class Program
     static Process node;
     static EventWaitHandle openEvent;
     static EventWaitHandle quitEvent;
+    static EventWaitHandle mailtoEvent;
+    static string pendingMailto;     // mailto:-Link, mit dem der Start erfolgte
+    static string lastToastUrl;      // wohin ein Klick auf die letzte Meldung führt
     static NotifyIcon tray;
     static Control ui;
     static readonly object logLock = new object();
@@ -49,6 +53,8 @@ static class Program
     {
         bool autostart = Array.IndexOf(args, "--autostart") >= 0;
         bool quit = Array.IndexOf(args, "--quit") >= 0;
+        string mailto = null;
+        foreach (string a in args) if (a.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) mailto = a;
 
         bool createdNew;
         Mutex mutex = new Mutex(true, MutexName, out createdNew);
@@ -59,6 +65,18 @@ static class Program
             if (autostart && !quit) return;
             // Der laufenden Instanz erlauben, das Programmfenster nach vorne zu holen
             AllowSetForegroundWindow(ASFW_ANY);
+            if (mailto != null)
+            {
+                try
+                {
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutreachBot");
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "mailto.txt"), mailto, Encoding.UTF8);
+                }
+                catch { }
+                SignalOther(MailtoEventName);
+                return;
+            }
             SignalOther(quit ? QuitEventName : OpenEventName);
             if (quit) WaitForExit(mutex);
             return;
@@ -72,6 +90,8 @@ static class Program
         // Gleich nach dem Mutex anlegen, damit ein "--quit" auch während des Starts ankommt
         openEvent = new EventWaitHandle(false, EventResetMode.AutoReset, OpenEventName);
         quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
+        mailtoEvent = new EventWaitHandle(false, EventResetMode.AutoReset, MailtoEventName);
+        pendingMailto = mailto;
         try
         {
             Run(autostart);
@@ -154,10 +174,13 @@ static class Program
 
         StartListener(openEvent, delegate { OpenUi("/", false); });
         StartListener(quitEvent, delegate { Quit(); });
+        StartListener(mailtoEvent, delegate { OpenMailtoFromFile(); });
+        tray.BalloonTipClicked += delegate { if (lastToastUrl != null) OpenUi(lastToastUrl, true); };
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
         StartNode(!autostart, false);
         StartUpdater();
+        StartNotifier();
         Application.Run();
         tray.Visible = false;
         tray.Dispose();
@@ -188,6 +211,7 @@ static class Program
         m.Items.Add("Datenordner öffnen", null, delegate { Shell("explorer.exe", Quote(homeDir)); });
         m.Items.Add("Eigene Designs öffnen", null, delegate { OpenDesigns(); });
         m.Items.Add(new ToolStripSeparator());
+        m.Items.Add("Als Standard-Mailprogramm festlegen", null, delegate { Shell("ms-settings:defaultapps", null); });
         m.Items.Add("Nach Updates suchen", null, delegate { CheckForUpdateAsync(true); });
         m.Items.Add("Neu starten", null, delegate { Restart(); });
         m.Items.Add("Beenden", null, delegate { Quit(); });
@@ -255,7 +279,11 @@ static class Program
         {
             Thread t = new Thread(delegate ()
             {
-                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate { OpenUi("/", reload); });
+                if (WaitForServer(p, 60)) ui.BeginInvoke((MethodInvoker)delegate
+                {
+                    if (pendingMailto != null) { string m = pendingMailto; pendingMailto = null; OpenMailto(m); }
+                    else OpenUi("/", reload);
+                });
             });
             t.IsBackground = true;
             t.Start();
@@ -575,11 +603,103 @@ static class Program
         File.Move(tmp, file);
     }
 
+    // ---- Benachrichtigungen (neue Mails, LinkedIn-Nachrichten) ----
+    // Der Server sammelt Meldungen (src/notify.ts); hier werden sie alle paar Sekunden abgeholt und
+    // als Windows-Meldung gezeigt. Ein Klick darauf öffnet die Nachricht im Outreach-Bot.
+    static void StartNotifier()
+    {
+        Thread t = new Thread(delegate ()
+        {
+            long after = 0;
+            int errors = 0;
+            while (!quitting)
+            {
+                Thread.Sleep(errors > 5 ? 30000 : 4000);
+                try
+                {
+                    string json = PostJson("/api/app/notifications", "{\"token\":\"" + token + "\",\"after\":" + after + "}");
+                    errors = 0;
+                    Match last = Regex.Match(json, "\"last\":(\\d+)");
+                    long newLast = last.Success ? long.Parse(last.Groups[1].Value) : after;
+                    if (after == 0) { after = newLast; continue; }   // beim Start nichts Altes zeigen
+                    string[] parts = Regex.Split(json, "\\{\"id\":");
+                    for (int i = 1; i < parts.Length; i++)
+                    {
+                        string title = JsonField(parts[i], "title");
+                        string text = JsonField(parts[i], "text");
+                        string url = JsonField(parts[i], "url");
+                        Toast(title, text, url);
+                        Thread.Sleep(1500);
+                    }
+                    after = newLast;
+                }
+                catch (Exception) { errors++; }
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static string JsonField(string obj, string name)
+    {
+        Match m = Regex.Match(obj, "\"" + name + "\":\"((?:[^\"\\\\]|\\\\.)*)\"");
+        return m.Success ? Regex.Unescape(m.Groups[1].Value) : "";
+    }
+
+    static string PostJson(string path, string body)
+    {
+        HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path);
+        req.Proxy = null;
+        req.Method = "POST";
+        req.ContentType = "application/json";
+        req.Timeout = 5000;
+        byte[] data = Encoding.UTF8.GetBytes(body);
+        req.ContentLength = data.Length;
+        using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
+        using (HttpWebResponse res = (HttpWebResponse)req.GetResponse())
+        using (StreamReader r = new StreamReader(res.GetResponseStream(), Encoding.UTF8))
+            return r.ReadToEnd();
+    }
+
+    static void Toast(string title, string text, string url)
+    {
+        try
+        {
+            ui.BeginInvoke((MethodInvoker)delegate
+            {
+                lastToastUrl = url;
+                if (title.Length > 63) title = title.Substring(0, 63);
+                if (text.Length > 250) text = text.Substring(0, 250);
+                tray.ShowBalloonTip(10000, title, text, ToolTipIcon.Info);
+            });
+        }
+        catch { }
+    }
+
+    // ---- Standard-Mailprogramm (mailto:-Links) ----
+    static void OpenMailto(string mailto)
+    {
+        OpenUi("/mail-compose.html?mailto=" + Uri.EscapeDataString(mailto), true);
+    }
+
+    static void OpenMailtoFromFile()
+    {
+        try
+        {
+            string f = Path.Combine(homeDir, "mailto.txt");
+            if (!File.Exists(f)) return;
+            string m = File.ReadAllText(f, Encoding.UTF8).Trim();
+            File.Delete(f);
+            if (m.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) OpenMailto(m);
+        }
+        catch (Exception e) { WriteLog("mailto konnte nicht geöffnet werden: " + e.Message); }
+    }
+
     static void Balloon(string text, ToolTipIcon icon)
     {
         try
         {
-            ui.BeginInvoke((MethodInvoker)delegate { tray.ShowBalloonTip(8000, Title, text, icon); });
+            ui.BeginInvoke((MethodInvoker)delegate { lastToastUrl = null; tray.ShowBalloonTip(8000, Title, text, icon); });
         }
         catch { }
     }

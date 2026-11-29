@@ -57,6 +57,17 @@ Name: "{autoprograms}\Outreach-Bot beenden"; Filename: "{app}\OutreachBot.exe"; 
 Name: "{autodesktop}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Tasks: desktopicon
 Name: "{userstartup}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Tasks: autostart
 
+[Registry]
+; Als Mailprogramm in Windows eintragen (Standard-App wählt man danach in den Windows-Einstellungen, Tray-Menü „Als Standard-Mailprogramm festlegen“)
+Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto"; ValueType: string; ValueData: "URL:MailTo Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto\shell\open\command"; ValueType: string; ValueData: """{app}\OutreachBot.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot"; ValueType: string; ValueData: "Outreach-Bot"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Outreach-Bot"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "E-Mail, LinkedIn und Kampagnen"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities\URLAssociations"; ValueType: string; ValueName: "mailto"; ValueData: "OutreachBot.mailto"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Outreach-Bot"; ValueData: "Software\Clients\Mail\Outreach-Bot\Capabilities"; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\OutreachBot.exe"; Description: "Outreach-Bot jetzt starten"; Flags: nowait postinstall skipifsilent
 ; Nach einem automatischen Update (still installiert) ohne Fenster wieder starten
