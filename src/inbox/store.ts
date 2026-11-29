@@ -46,6 +46,14 @@ try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN avatar_url TEXT"); } c
 // 1 = der andere hat meine letzte Nachricht gesehen (LinkedIn "Gesehen"), 0 = noch nicht bekannt
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
+/** LinkedIn hängt dem Namen unsichtbar „Status: online/offline …“ an. */
+export function cleanName(n: string): string {
+  return (n ?? "").replace(/\s*(Online-)?Status\s*:.*$/i, "").trim();
+}
+for (const r of db.prepare("SELECT id, counterpart_name FROM inbox_conversations WHERE counterpart_name LIKE '%Status%:%'").all() as { id: number; counterpart_name: string }[]) {
+  db.prepare("UPDATE inbox_conversations SET counterpart_name = ? WHERE id = ?").run(cleanName(r.counterpart_name), r.id);
+}
+
 export type Channel = "email" | "linkedin";
 export type Direction = "in" | "out";
 

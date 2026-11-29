@@ -8,7 +8,10 @@
 <script src="/ui/shell.js"></script>
 <style>
   /* Aufbau wie bei Waalaxy: zwei getrennte Karten, links Unterhaltungen, rechts der Verlauf */
-  .inbox { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; height: calc(100vh - 150px); min-height: 520px; }
+  body.inboxpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  body.inboxpage .ob-bar { margin-bottom: 8px; }
+  body.inboxpage .ob-top { margin-bottom: 4px; }
+  .inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; }
   .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .inbox-list h1 { font-size: 24px; font-weight: 800; padding: 20px 18px 4px; }
@@ -27,8 +30,9 @@
   .li-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .unread .li-top b { font-weight: 700; }
   .li-time { font-size: 12px; color: var(--muted); flex: none; }
-  .li-snip { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .li-snip { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
   .unread .li-snip { color: var(--text); }
+  #list button > span:last-child { display: block; min-width: 0; overflow: hidden; }
   .li-ch { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-top: 4px; }
   .li-ch svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); flex: none; align-self: center; }
@@ -56,6 +60,12 @@
   .msg.out .m-meta { color: inherit; opacity: .8; }
   .msg .m-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 8px; }
   .msg .m-subj { font-weight: 600; margin-bottom: 4px; }
+  .mailcard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; width: 100%; }
+  .mailcard .mh { padding: 14px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
+  .mailcard .mh .subj { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+  .mailcard .mh .who, .mailcard .mh .when { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .mailcard.out { border-left: 4px solid var(--accent); }
+  .mailcard .mbody { padding: 16px 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: 14px; }
   .day { align-self: center; font-size: 12px; color: var(--muted); padding: 2px 10px; }
   .composer { border-top: 1px solid var(--line); padding: 12px 20px; display: grid; gap: 8px; }
   .composer textarea { width: 100%; min-height: 80px; resize: vertical; }
@@ -68,7 +78,7 @@
   }
 </style>
 </head>
-<body data-page="inbox">
+<body data-page="inbox" class="inboxpage">
 <div class="ob-top" style="margin-bottom:8px">
   <span class="muted" id="sum"></span>
   <span class="spacer"></span>
@@ -100,7 +110,11 @@ const { api, post, esc, fmtDate, rel, icon, guard, toast, initials, stateBadge, 
 const $ = (s) => document.querySelector(s);
 let convs = [], filter = "all", current = null, status = null, loadingDetail = 0;
 
-const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+const cleanName = (n) => (n ?? "").replace(/\s*(Status|Online-Status)\s*:.*$/i, "").trim();
+const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || cleanName(c.counterpart_name) || c.counterpart_address || "Unbekannt";
+// Adressen, auf die man nicht antworten kann (Systemmails, Newsletter)
+const NO_REPLY = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|mailings?|mailer-daemon|postmaster|newsletter|notifications?|bounce[sd]?|automated|system|alerts?)([-_.+@]|$)/i;
+const noReply = (addr) => NO_REPLY.test(String(addr ?? "").trim());
 const chIcon = (ch) => icon(ch === "linkedin" ? "msg" : "mail");
 const chLabel = (ch) => (ch === "linkedin" ? "LinkedIn" : "E-Mail");
 
@@ -115,7 +129,7 @@ async function loadStatus() {
   const liExtra = status.linkedinBlocked ? ` (gerade nicht: ${esc(status.linkedinBlocked)})` : s.linkedin.nextRun ? `, nächster Abruf ${esc(rel(s.linkedin.nextRun))}` : "";
   const mail = !status.settings.email ? "E-Mail-Import aus"
     : !status.emailAccounts ? "E-Mail: kein Postfach eingerichtet (Rechtsklick auf das Symbol neben der Uhr, „Zugangsdaten (.env) bearbeiten“)"
-    : part("E-Mail", s.email, ", alle 10 Minuten");
+    : part("E-Mail", s.email, ", neue Mails kommen sofort");
   $("#syncInfo").innerHTML = `${mail} · ${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
   $("#sum").textContent = status.unread ? `${status.unread} ungelesen` : "";
 }
@@ -147,7 +161,7 @@ function drawList() {
           <span class="li-snip">${c.last_direction === "out" ? "Du: " : ""}${esc(c.channel === "email" && c.subject ? `${c.subject} – ${c.last_snippet}` : c.last_snippet)}</span>
           <span class="li-ch">${chIcon(c.channel)}${chLabel(c.channel)}${c.company ? ` · ${esc(c.company)}` : ""}</span>
         </span></button>`).join("")
-    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Die Inbox holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
+    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Neue E-Mails erscheinen sofort, LinkedIn-Nachrichten holt die Inbox etwa alle ein bis zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
   document.querySelectorAll("#list [data-id]").forEach((b) => (b.onclick = () => openConv(+b.dataset.id)));
 }
 
@@ -168,10 +182,14 @@ function drawDetail(conv, messages, row) {
     $("#detail").innerHTML = `<div class="empty" style="margin:auto">${OB.art("inbox")}<b style="font-size:18px">Wähle links eine Unterhaltung aus</b>Dann siehst du hier den ganzen Verlauf und kannst direkt antworten.</div>`;
     return;
   }
-  const name = row ? nameOf(row) : conv.counterpart_name || conv.counterpart_address;
+  const name = row ? nameOf(row) : cleanName(conv.counterpart_name) || conv.counterpart_address;
   const profile = row?.linkedin_url || (conv.channel === "linkedin" ? conv.counterpart_address : null);
   let lastDay = "";
-  const bubbles = messages.map((m) => {
+  const bubbles = conv.channel === "email" ? messages.map((m) => `<div class="mailcard ${m.direction}">
+      <div class="mh"><span class="subj">${esc(m.subject || conv.subject || "(kein Betreff)")}</span>
+        <span class="who"><b>${m.direction === "out" ? "Du" : esc(m.sender_name || name)}</b>${m.direction === "in" && m.sender_address ? `&lt;${esc(m.sender_address)}&gt;` : ""}</span>
+        <span class="when">${esc(fmtDate(m.at))} · ${m.direction === "out" ? "gesendet" : "empfangen"}</span></div>
+      <div class="mbody">${esc(m.body)}</div></div>`).join("") : messages.map((m) => {
     const day = fmtDate(m.at).split(",")[0];
     const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : "";
     lastDay = day;
@@ -182,7 +200,8 @@ function drawDetail(conv, messages, row) {
     return `${sep}<div class="row-msg ${m.direction}">${pic}<div class="msg ${m.direction}"><div class="m-meta"><span>${esc(m.direction === "out" ? "Du" : m.sender_name || name)}</span><span>${esc(fmtDate(m.at).split(",")[1] ?? "")}</span></div>
       ${conv.channel === "email" && m.subject ? `<div class="m-subj">${esc(m.subject)}</div>` : ""}<div class="m-text">${esc(m.body)}</div>${state}</div></div>`;
   }).join("");
-  const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
+  const canReply = conv.channel === "email" ? !!conv.counterpart_address && !noReply(conv.counterpart_address) : !!conv.thread_url;
+  const replyHint = conv.channel === "email" && conv.counterpart_address && noReply(conv.counterpart_address) ? "Auf diese Adresse kann nicht geantwortet werden (automatische Nachricht)." : "Antworten ist möglich, sobald die Unterhaltung einmal von LinkedIn abgerufen wurde.";
   $("#detail").innerHTML = `
     <div class="d-head row between">
       <div class="person">${avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""))}
@@ -194,12 +213,12 @@ function drawDetail(conv, messages, row) {
         <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
       </div>
     </div>
-    <div id="msgs" aria-live="polite">${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
+    <div id="msgs" aria-live="polite" ${conv.channel === "email" ? 'style="background:var(--surface-2)"' : ""}>${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
     <form class="composer" id="composer">
       ${canReply ? `<textarea id="text" placeholder="${conv.channel === "email" ? `Antwort an ${esc(conv.counterpart_address)}` : "Antwort auf LinkedIn"}" aria-label="Antwort"></textarea>
       <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet.</span>
       <button class="btn" type="submit" id="send">${icon("check")}Senden</button></div>`
-      : `<span class="hint">Antworten ist möglich, sobald die Unterhaltung einmal von LinkedIn abgerufen wurde.</span>`}
+      : `<span class="hint">${replyHint}</span>`}
     </form>`;
   const box = $("#msgs");
   box.scrollTop = box.scrollHeight;
