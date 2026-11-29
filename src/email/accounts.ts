@@ -9,6 +9,8 @@ export interface MailAccount {
   /** 1 = Hauptpostfach, 2 … 9 = weitere */
   index: number;
   user: string;
+  /** Anmeldename in der Schreibweise, wie er eingegeben wurde (manche Anbieter unterscheiden Groß-/Kleinschreibung) */
+  login?: string;
   pass: string;
   fromName: string;
   dailyLimit: number;
@@ -26,6 +28,7 @@ const num = (v: string | undefined, def: number) => {
 /** In den Einstellungen gespeicherte Postfächer (Passwort liegt wie in der .env lokal auf diesem PC). */
 export interface StoredAccount {
   user: string;
+  login?: string;
   pass: string;
   provider: string;
   fromName: string;
@@ -46,6 +49,7 @@ function fromStored(st: StoredAccount, index: number, defaultLimit: number): Mai
   return {
     index,
     user: st.user.trim().toLowerCase(),
+    login: (st.login || st.user).trim(),
     pass: st.pass,
     fromName: st.fromName ?? "",
     dailyLimit: st.dailyLimit > 0 ? st.dailyLimit : defaultLimit,
@@ -73,6 +77,7 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env, stored: Store
     out.push({
       index: i,
       user: user.toLowerCase(),
+      login: user,
       pass,
       fromName: env[`MAIL_FROM_NAME${sfx}`] ?? env.MAIL_FROM_NAME ?? "",
       dailyLimit: num(env[`MAIL_DAILY_LIMIT${sfx}`], defaultLimit),

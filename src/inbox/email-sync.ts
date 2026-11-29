@@ -122,7 +122,7 @@ export async function importEmail(
 }
 
 function imap(a: MailAccount) {
-  return new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.user, pass: a.pass }, logger: false });
+  return new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.login || a.user, pass: a.pass }, logger: false });
 }
 
 const SENT_NAMES = ["Gesendete Objekte", "Gesendete Elemente", "Gesendet", "Sent", "Sent Items", "INBOX.Sent"];
@@ -225,7 +225,7 @@ let transportFactory: (a: MailAccount) => Transport = (a) =>
     port: a.smtpPort,
     secure: a.smtpPort === 465,
     requireTLS: a.smtpPort === 587,
-    auth: { user: a.user, pass: a.pass },
+    auth: { user: a.login || a.user, pass: a.pass },
   });
 
 /** Nur für Tests. */
