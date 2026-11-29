@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.30",
+    items: ["KI-Texte nutzen jetzt standardmäßig das kleine, günstige Modell Haiku mit kurzen Antworten und sparen so Tokens"],
+  },
+  {
     version: "0.4.29",
     items: ["Die Inbox holt Nachrichten jetzt rund um die Uhr, unabhängig von deinen Arbeitszeiten und Tagen"],
   },
