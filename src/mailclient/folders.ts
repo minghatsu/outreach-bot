@@ -35,9 +35,24 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 const ORDER: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash", "other"];
 
-/** Sortiert wie im Mailprogramm: Posteingang, Entwürfe, Gesendet, Archiv, Spam, Papierkorb, dann eigene Ordner. */
-export function sortFolders<T extends { role: Role; label: string }>(list: T[]): T[] {
-  return [...list].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || a.label.localeCompare(b.label, "de"));
+/** Sortiert wie im Mailprogramm: Posteingang, Entwürfe, Gesendet, Archiv, Spam, Papierkorb, dann eigene Ordner nach Pfad (Unterordner direkt unter ihrem Ordner). */
+export function sortFolders<T extends { role: Role; label: string; path?: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) ||
+    (a.role === "other" ? (a.path ?? a.label).localeCompare(b.path ?? b.label, "de", { numeric: true }) : a.label.localeCompare(b.label, "de")));
+}
+
+/**
+ * Manche Anbieter haben jede Sonderrolle doppelt (z. B. GMX: "Gelöscht" und "Trash").
+ * Es gilt der Ordner mit den meisten Mails (bei Gleichstand der mit Sonderkennzeichen); die anderen werden normale Ordner.
+ */
+export function dedupeRoles<T extends { role: Role; label: string; path: string; total: number; special?: boolean }>(list: T[]): T[] {
+  const best = new Map<Role, T>();
+  for (const f of list) {
+    if (f.role === "other") continue;
+    const cur = best.get(f.role);
+    if (!cur || f.total > cur.total || (f.total === cur.total && f.special && !cur.special)) best.set(f.role, f);
+  }
+  return list.map((f) => (f.role !== "other" && best.get(f.role) !== f && f.path.toUpperCase() !== "INBOX" ? { ...f, role: "other" as Role, label: f.path } : f));
 }
 
 export function labelOf(f: Pick<RawFolder, "path" | "name" | "specialUse">): string {

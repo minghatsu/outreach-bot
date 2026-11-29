@@ -65,7 +65,7 @@
     $("#newMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user });
     $("#bulkMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user, mode: "bulk" });
     $("#prefs").onclick = () => MB.openCompose({ mode: "prefs", account: state.account ?? accounts[0]?.user });
-    el.querySelector("[data-out]").onclick = () => { state.outbox = true; mb.classList.remove("s-folders"); drawFolders(); showOutbox(); };
+    el.querySelector("[data-out]").onclick = () => { state.outbox = true; state.cur = null; mb.classList.remove("s-folders"); drawFolders(); showOutbox(); };
     el.querySelectorAll(".mb-f[data-f]").forEach((d) => {
       d.onclick = () => open(d.dataset.a, d.dataset.f);
       d.ondragover = (e) => { e.preventDefault(); d.classList.add("drop"); };
@@ -87,6 +87,7 @@
     await loadList(keep);
   }
   async function loadList(keep) {
+    if (state.outbox) return;
     const rows = $("#rows");
     if (!keep && !state.page) rows.innerHTML = `<div class="mb-empty">Lade …</div>`;
     try {
@@ -167,7 +168,7 @@
     const r = await MB.get("/api/mail/outbox").catch((e) => { MB.fail(e); return { items: [] }; });
     const lbl = { queued: "geplant", sending: "wird gesendet", sent: "gesendet", failed: "Fehler", canceled: "abgebrochen" };
     rows.innerHTML = r.items.length ? `<div class="mb-out">${r.items.map((i) => `<div class="it"><div><b>${MB.esc(i.subject || "(kein Betreff)")}</b><br><small>An ${MB.esc(i.recipients)} · von ${MB.esc(i.account)}</small>${i.error ? `<br><small style="color:var(--err)">${MB.esc(i.error)}</small>` : ""}</div>
-      <div style="text-align:right"><span class="badge ${i.status === "failed" ? "err" : i.status === "sent" ? "ok" : "info"}">${lbl[i.status] ?? i.status}</span><br><small>${i.status === "queued" ? MB.esc(MB.fmtFull(new Date(i.send_at).toISOString())) : ""}</small>
+      <div style="text-align:right;max-width:210px"><span class="badge ${i.status === "failed" ? "err" : i.status === "sent" ? "ok" : "info"}">${lbl[i.status] ?? i.status}</span><br><small>${i.status === "queued" ? MB.esc(MB.fmtFull(new Date(i.send_at).toISOString())) : ""}</small>
       ${i.status === "queued" ? `<br><button class="btn sm sec" data-now="${i.id}">Jetzt senden</button> <button class="btn sm sec" data-cx="${i.id}" data-batch="${i.batch ?? ""}">Abbrechen</button>` : i.status === "failed" ? `<br><button class="btn sm sec" data-now="${i.id}">Erneut senden</button>` : ""}</div></div>`).join("")}</div>` : `<div class="mb-empty">Der Postausgang ist leer.</div>`;
     rows.querySelectorAll("[data-now]").forEach((b) => b.onclick = async () => { await MB.post(`/api/mail/outbox/${b.dataset.now}/now`).catch(MB.fail); setTimeout(showOutbox, 1500); });
     rows.querySelectorAll("[data-cx]").forEach((b) => b.onclick = async () => {

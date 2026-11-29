@@ -142,9 +142,8 @@ function whenOf(b: Record<string, unknown>): number {
 mailRouter.post("/api/mail/send", wrap(async (req) => {
   const { a, m } = await outMail(req);
   const at = whenOf(req.body ?? {});
-  const id = outbox.enqueue(a.user, m, await im.buildRaw(a, m), at);
   const rep = req.body?.replyTo as { folder?: unknown; uid?: unknown } | undefined;
-  if (rep?.uid) await im.setFlags(a, folderOf(rep.folder), [uidOf(rep.uid)], ["\\Answered"], []).catch(() => {});
+  const id = outbox.enqueue(a.user, m, await im.buildRaw(a, m), at, null, rep?.uid ? { folder: folderOf(rep.folder), uid: uidOf(rep.uid) } : null);
   return { ok: true, id, sendAt: at };
 }));
 
