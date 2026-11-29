@@ -145,3 +145,9 @@ test("LinkedIn-Inbox: liest unabhängig von Uhrzeit und Tagen, auch bei Pause vo
   assert.match(linkedInBlocker(sunday(14)) ?? "", /Prüfung/);
   resume();
 });
+
+test("cleanName entfernt den angehängten LinkedIn-Status", () => {
+  assert.equal(store.cleanName("Dominik Schmid Status: offline"), "Dominik Schmid");
+  assert.equal(store.cleanName("Simon Rüger Status: online"), "Simon Rüger");
+  assert.equal(store.cleanName("Ben Beispiel"), "Ben Beispiel");
+});

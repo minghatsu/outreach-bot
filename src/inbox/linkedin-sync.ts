@@ -92,7 +92,7 @@ export function importThread(
   now = new Date(),
   historic = false,
 ): number {
-  const name = thread.name || summary.name;
+  const name = store.cleanName(thread.name || summary.name);
   const profileUrl = thread.profileUrl ? normalizeLinkedInUrl(thread.profileUrl) || null : null;
   const contactId = store.contactByLinkedIn(profileUrl, name);
   const key = `li:${summary.threadId}`;

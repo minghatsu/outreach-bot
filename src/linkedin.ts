@@ -490,7 +490,7 @@ export async function readListByClicking(page: Page, max: number): Promise<LiThr
     }
     const m = page.url().match(THREAD_URL);
     if (!m || out.some((o) => o.threadId === m[1])) continue;
-    out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
+    out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim(), preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
     await human(900, 2000);
   }
   return out;
@@ -552,7 +552,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
     for (const r of rows) {
       const m = r.href.match(THREAD_URL);
       if (!m || !r.name) continue;
-      out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
+      out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim(), preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
       if (out.length >= max) break;
     }
     if (!out.length) out.push(...(await readListByClicking(page, max)));
