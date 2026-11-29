@@ -56,7 +56,8 @@ export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date())
   let max = cfg.daily[type];
   if (cfg.warmupUntil && key <= cfg.warmupUntil) max = Math.floor(max / 2);
   const factor = 0.8 + 0.2 * dailyJitter(key, type);
-  return Math.floor(max * factor);
+  // Bei kleinen Limits (z. B. 1 pro Tag) nie auf 0 abrunden
+  return max > 0 ? Math.max(1, Math.floor(max * factor)) : 0;
 }
 
 export function weeklyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {

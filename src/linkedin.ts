@@ -258,7 +258,24 @@ export async function connectionState(page: Page): Promise<ConnectionState> {
   return "unknown";
 }
 
+/**
+ * Testmodus ("Trockenlauf"): ersetzt die echten LinkedIn-Aktionen durch eine Attrappe.
+ * Wird nur von Tests gesetzt; echte Aktionen laufen sonst nie über diesen Weg.
+ */
+export interface LinkedInDriver {
+  visitProfile(url: string): Promise<StepResult>;
+  sendInvite(url: string, note?: string): Promise<StepResult>;
+  isConnected(url: string): Promise<StepResult & { connected?: boolean }>;
+  sendMessage(url: string, text: string, fullName: string): Promise<StepResult>;
+  hasReplied(fullName: string, myName: string): Promise<boolean>;
+}
+let driver: LinkedInDriver | null = null;
+export function __setLinkedInDriver(d: LinkedInDriver | null): void {
+  driver = d;
+}
+
 export function visitProfile(url: string): Promise<StepResult> {
+  if (driver) return driver.visitProfile(url);
   return exclusive(async () => {
     const page = await getPage();
     const r = await openProfile(page, url);
@@ -267,6 +284,7 @@ export function visitProfile(url: string): Promise<StepResult> {
 }
 
 export function sendInvite(url: string, note?: string): Promise<StepResult> {
+  if (driver) return driver.sendInvite(url, note);
   return exclusive(() => sendInviteInner(url, note));
 }
 
@@ -322,6 +340,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
 }
 
 export function isConnected(url: string): Promise<StepResult & { connected?: boolean }> {
+  if (driver) return driver.isConnected(url);
   return exclusive(async () => {
     const page = await getPage();
     const r = await openProfile(page, url);
@@ -346,6 +365,7 @@ async function closeAllChats(page: Page): Promise<void> {
 }
 
 export function sendMessage(url: string, text: string, fullName: string): Promise<StepResult> {
+  if (driver) return driver.sendMessage(url, text, fullName);
   return exclusive(() => sendMessageInner(url, text, fullName));
 }
 
@@ -390,6 +410,7 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
  * Einfache Variante über das Messaging-Postfach: sucht nach dem Namen und liest die Vorschau.
  */
 export function hasReplied(fullName: string, myName: string): Promise<boolean> {
+  if (driver) return driver.hasReplied(fullName, myName);
   return exclusive(() => hasRepliedInner(fullName, myName));
 }
 
