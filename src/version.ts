@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.44",
+    items: ["Postfächer: Der Anmeldename wird in der eingegebenen Groß-/Kleinschreibung an den Mailserver geschickt (wichtig z. B. bei GMX)"],
+  },
+  {
     version: "0.4.43",
     items: ["Bei einer abgelehnten Postfach-Anmeldung zeigt die Meldung jetzt, ob Empfang (IMAP) oder nur der Versand (SMTP) abgelehnt wird"],
   },

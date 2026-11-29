@@ -32,7 +32,7 @@ const defaultFactory: TransportFactory = (a) =>
     port: a.smtpPort,
     secure: a.smtpPort === 465,
     requireTLS: a.smtpPort === 587,
-    auth: { user: a.user, pass: a.pass },
+    auth: { user: a.login || a.user, pass: a.pass },
   });
 
 let factory: TransportFactory = defaultFactory;
@@ -88,7 +88,7 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
   for (const c of smtpCandidates(a)) {
     const smtp = nodemailer.createTransport({
       host: c.host, port: c.port, secure: c.port === 465, requireTLS: c.port === 587,
-      auth: { user: a.user, pass: a.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
+      auth: { user: a.login || a.user, pass: a.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
     });
     try {
       await smtp.verify();
@@ -279,7 +279,7 @@ function imapClient(a: MailAccount): ImapFlow {
     host: a.imapHost,
     port: a.imapPort,
     secure: true,
-    auth: { user: a.user, pass: a.pass },
+    auth: { user: a.login || a.user, pass: a.pass },
     logger: false,
   });
 }
