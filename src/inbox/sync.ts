@@ -52,8 +52,14 @@ export async function runEmailSync(): Promise<{ imported: number }> {
   }
 }
 
-function scheduleNextLinkedIn(from = Date.now()) {
-  const next = new Date(from + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS));
+/** Nach einem Fehler früher erneut versuchen (höchstens dreimal hintereinander), sonst im normalen Abstand. */
+const LI_RETRY_MS = 20 * 60_000;
+let liFailStreak = 0;
+
+function scheduleNextLinkedIn(from = Date.now(), failed = false) {
+  liFailStreak = failed ? liFailStreak + 1 : 0;
+  const wait = failed && liFailStreak <= 3 ? LI_RETRY_MS : LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS);
+  const next = new Date(from + wait);
   store.setSyncStatus("linkedin", { nextRun: next.toISOString() });
   return next.getTime();
 }
@@ -80,6 +86,7 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
     throw new Error("LinkedIn wurde gerade erst abgerufen. Zum Schutz deines Kontos frühestens 15 Minuten später erneut.");
   }
   liRunning = true;
+  let ok = false;
   const started = new Date().toISOString();
   try {
     // nicht angemeldet: gar nicht erst LinkedIn öffnen (das wäre sonst eine Warnung und pausiert den Planer)
@@ -89,13 +96,14 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
     store.setSyncStatus("linkedin", { lastRun: started });
     const r = await syncLinkedIn({ onDanger: (reason) => pause(reason) });
     store.setSyncStatus("linkedin", { lastOk: started, error: null, imported: store.syncStatus().linkedin.imported + r.imported });
+    ok = true;
     return r;
   } catch (e) {
     store.setSyncStatus("linkedin", { error: (e as Error).message.slice(0, 500) });
     throw e;
   } finally {
     liRunning = false;
-    scheduleNextLinkedIn();
+    scheduleNextLinkedIn(Date.now(), !ok);
   }
 }
 
@@ -114,10 +122,13 @@ export function startInboxSync(): void {
   // nach einem fehlgeschlagenen Lauf gilt keine Wartezeit, dann wird sofort neu versucht
   const age = lastRun ? Date.now() - new Date(lastRun).getTime() : Infinity;
   // nach einem Fehler höchstens alle 30 Minuten erneut versuchen (nie in einer Schleife), sonst nach 30 Minuten Ruhe wie gehabt
+  // nach einem Fehler gilt nur der kurze Abstand (20 Minuten seit dem letzten Versuch), nach Erfolg 30 Minuten Ruhe
   const recent = lastRun && age < 30 * 60_000;
-  let nextLi = recent
-    ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
-    : Date.now() + 45_000 + Math.random() * 45_000;
+  let nextLi = st.error && lastRun
+    ? Math.max(Date.now() + 45_000, new Date(lastRun).getTime() + LI_RETRY_MS) + Math.random() * 45_000
+    : recent
+      ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
+      : Date.now() + 45_000 + Math.random() * 45_000;
   store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
   const tick = async () => {
     try {
