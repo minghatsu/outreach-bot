@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { createHash } from "node:crypto";
 import type { AiKind, Contact } from "../types.ts";
 import {
   buildSystemPrompt, buildUserPrompt, OUTPUT_SCHEMA, parseVariants,
   type AiProfile, type Variant,
 } from "./prompt.ts";
 
-/** Modell aus .env (AI_MODEL), sonst das aktuelle Claude Opus. */
-export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
+/** Modell aus .env (AI_MODEL). Standard: das kleine, günstige Haiku. Für bessere Texte z. B. claude-sonnet-5-5 eintragen. */
+export const AI_MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
 
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
@@ -24,7 +25,13 @@ export class AiRateLimitError extends Error {}
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 type Effort = (typeof EFFORTS)[number];
-const EFFORT: Effort = EFFORTS.includes(process.env.AI_EFFORT as Effort) ? (process.env.AI_EFFORT as Effort) : "medium";
+// Standard "low": kurze Texte brauchen kein langes Nachdenken und das spart Tokens
+const EFFORT: Effort = EFFORTS.includes(process.env.AI_EFFORT as Effort) ? (process.env.AI_EFFORT as Effort) : "low";
+
+/** Gleiche Anfrage innerhalb kurzer Zeit (Doppelklick, erneutes Laden) wird nicht noch einmal bezahlt. */
+const CACHE_MS = 2 * 60_000;
+const cache = new Map<string, { at: number; variants: Variant[] }>();
+const keyOf = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
 export function isConfigured(): boolean {
   return !!process.env.ANTHROPIC_API_KEY;
@@ -35,10 +42,14 @@ export async function generateVariants(
   kind: AiKind, contact: Contact, context: string, profile: AiProfile, n = profile.variants,
 ): Promise<Variant[]> {
   const count = Math.min(Math.max(1, Math.round(Number(n) || profile.variants || 3)), 5);
+  const key = keyOf(AI_MODEL, kind, contact.first_name, contact.last_name, contact.position, contact.company, context, profile, count);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.variants.map((v) => ({ ...v }));
   try {
     const response = await getClient().beta.messages.create({
       model: AI_MODEL,
-      max_tokens: 16000,
+      // Texte sind kurz (höchstens ca. 1500 Zeichen): knapp bemessen statt 16000
+      max_tokens: 500 + count * 700,
       // Lehnt das Hauptmodell aus Sicherheitsgründen ab, springt die API auf ein passendes Ersatzmodell.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -58,7 +69,10 @@ export async function generateVariants(
     const text = response.content
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("");
-    return parseVariants(text).slice(0, count);
+    const variants = parseVariants(text).slice(0, count);
+    for (const [k, v] of cache) if (Date.now() - v.at > CACHE_MS) cache.delete(k);
+    cache.set(key, { at: Date.now(), variants });
+    return variants.map((v) => ({ ...v }));
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (ANTHROPIC_API_KEY prüfen)");
     if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
