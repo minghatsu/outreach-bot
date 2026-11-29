@@ -51,7 +51,7 @@ const SQL_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 /** Prüft und bereinigt Eingaben; wirft bei Unsinn eine verständliche Meldung. */
 export function clean(i: Input, partial = false): Input {
   const o: Input = {};
-  const str = (k: "title" | "contact_name" | "contact_email" | "place" | "note", max: number) => {
+  const str = (k: "title" | "contact_name" | "contact_email" | "place" | "link" | "note", max: number) => {
     if (i[k] !== undefined) o[k] = String(i[k]).trim().slice(0, max);
   };
   str("title", 120); str("contact_name", 120); str("contact_email", 160); str("place", 200); str("link", 300); str("note", 2000);
