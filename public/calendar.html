@@ -155,8 +155,10 @@ function move(n) {
 }
 
 function invite(a) {
-  const d = new Date(a.start), when = d.toLocaleString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  return `Hallo${a.name ? " " + a.name : ""},\n\nschön, dass es klappt. Unser Gespräch: ${when} Uhr.\nVideocall: ${a.link}\n\nBis dahin!`;
+  const d = new Date(a.start), when = d.toLocaleString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  // kurz und gut lesbar: ohne https://, eigene Zeile mit klarer Beschriftung
+  const short = a.link.replace(/^https?:\/\/(www\.)?/i, "");
+  return `Hallo${a.name ? " " + a.name : ""},\n\nunser Gespräch: ${when} Uhr\n\nVideocall beitreten: ${short}\n\nBis dahin!`;
 }
 
 function openDlg(a, preset = {}) {
