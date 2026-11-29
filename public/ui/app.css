@@ -136,8 +136,8 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
 /* obere Leiste */
 .ob-bar {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  margin: 0 auto 22px; padding: 10px 14px; width: fit-content; max-width: 100%;
-  background: var(--bar); border-radius: 0 0 22px 22px; box-shadow: var(--shadow);
+  margin: 0 0 18px; padding: 8px 14px; width: 100%; justify-content: flex-end;
+  background: var(--bar); border-radius: 0 0 18px 18px; box-shadow: var(--shadow);
 }
 .ob-bar .btn { border-radius: 10px; }
 .ob-who { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; padding-left: 8px; white-space: nowrap; }
