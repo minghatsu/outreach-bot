@@ -71,7 +71,7 @@ function draw() {
 }
 
 function drawDetail(e) {
-  if (!e) { $("#detail").innerHTML = items.some((x) => x.state === filter) ? `<div class="empty">Wähle links einen Kontakt aus.</div>` : `<div class="empty"><b>Hier ist gerade nichts zu tun</b>Der Planer prüft Antworten auf LinkedIn vor jedem Follow-up und dein Postfach alle 15 Minuten.<br><a class="btn sec" href="/campaigns.html">Zu den Kampagnen</a></div>`; return; }
+  if (!e) { $("#detail").innerHTML = items.some((x) => x.state === filter) ? `<div class="empty">Wähle links einen Kontakt aus.</div>` : `<div class="empty">${OB.art("done")}<b>Hier ist gerade nichts zu tun</b>Der Planer prüft Antworten auf LinkedIn vor jedem Follow-up und dein Postfach alle 15 Minuten.<br><a class="btn sec" href="/campaigns.html">${icon("flag")}Zu den Kampagnen</a></div>`; return; }
   const c = contacts.get(e.contact_id) ?? e;
   const steps = (() => { try { return JSON.parse(e.campaign.steps_json); } catch { return []; } })();
   $("#detail").innerHTML = `

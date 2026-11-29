@@ -1,5 +1,17 @@
 /* Outreach-Bot: gemeinsamer Stil für alle Seiten.
    Farben nur über die Variablen unten ändern. */
+/* Schrift Inter (SIL Open Font License, siehe public/ui/LICENSES.md), lokal ausgeliefert,
+   damit die Oberfläche auch ohne Internet gleich aussieht. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/ui/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/ui/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
 :root {
   --bg: #f4f5f2;
   --surface: #ffffff;
@@ -19,6 +31,7 @@
   --err: #b91c1c; --err-soft: #fdecec;
   --info: #1d4ed8; --info-soft: #e8eefc;
   --radius: 10px;
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --shadow: 0 1px 2px rgba(20, 30, 28, .06), 0 2px 8px rgba(20, 30, 28, .04);
   color-scheme: light;
 }
@@ -44,7 +57,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  font: 15px/1.5 var(--font);
+  font-feature-settings: "cv05" 1; /* Inter: kleines l mit Bogen, nicht mit I verwechselbar */
   background: var(--bg); color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -213,6 +227,15 @@ td a.row-link:hover { color: var(--accent); text-decoration: underline; }
 
 .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
 .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+/* Illustration über einem Leerzustand (OB.art), Linien in Akzentfarbe auf zarter Fläche */
+.empty .art { display: block; width: 132px; height: 96px; margin: 0 auto 14px; color: var(--accent); }
+.empty .art .fill { fill: var(--accent-soft); stroke: none; }
+.empty .art .ink { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.empty .art .paper { fill: var(--surface); }
+.empty .art .soft { stroke: var(--muted); opacity: .55; }
+@media (max-width: 640px) { .empty .art { width: 108px; height: 78px; } }
+/* In breiten Tabellen, die seitlich scrollen, bleibt der Leerzustand im sichtbaren Bereich */
+@media (max-width: 900px) { td > .empty { position: sticky; left: 0; box-sizing: border-box; width: min(100%, calc(100vw - 64px)); } }
 .empty .btn { margin-top: 12px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; }
