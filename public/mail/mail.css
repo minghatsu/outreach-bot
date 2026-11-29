@@ -113,6 +113,6 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 .mb-f.drop-order { box-shadow: inset 0 2px 0 var(--accent); }
 .mb-more-nav { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mb-more-nav .mb-f { color: var(--muted); font-size: 13px; }
-.mb-acts { flex-wrap: nowrap; align-items: center; overflow-x: auto; }
+.mb-acts { flex-wrap: wrap; align-items: center; }
 .mb-acts .sp { flex: 1; }
 .mb-acts .btn.ico { padding: 5px 9px; }

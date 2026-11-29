@@ -300,7 +300,7 @@
   try { accounts = (await MB.get("/api/mail/accounts")).accounts; } catch (e) { MB.fail(e); }
   if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }
   await Promise.all(accounts.map((a) => loadFolders(a.user)));
-  const first = accounts[0].user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
+  const first = (accounts.find((a) => !collapsed.has(a.user)) ?? accounts[0]).user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
   drawFolders();
   if (inbox) open(first, inbox.path);
   MB.get("/api/mail/outbox").then((r) => { $("#outN") && ($("#outN").textContent = r.items.filter((i) => i.status === "queued").length || ""); }).catch(() => {});
