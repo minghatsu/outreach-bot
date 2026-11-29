@@ -29,6 +29,13 @@
   .preset span { font-size: 12px; color: var(--muted); }
   .wait-inline { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
   .wait-inline input { width: 72px; }
+  .seq-sum { font-size: 13px; color: var(--accent); font-weight: 600; }
+  .camp-head { display: flex; gap: 16px 28px; align-items: center; flex-wrap: wrap; }
+  .camp-head .facts { display: flex; gap: 24px; flex-wrap: wrap; }
+  .camp-head .facts div b { display: block; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .camp-head .facts div span { font-size: 12px; color: var(--muted); }
+  .detail-grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body data-page="campaigns">
@@ -91,22 +98,28 @@ function longest(t, c) {
 const stepsOf = (c) => { try { return JSON.parse(c.steps_json); } catch { return []; } };
 const seqMini = (steps) => `<div class="seq-mini">${steps.map((s) => `<span class="${STEP[s.type]?.ch}">${esc(s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? "bis angenommen" : STEP[s.type]?.label)}</span>`).join("")}</div>`;
 
-let campaigns = [];
+let campaigns = [], listFilter = "all";
 
 // ---------- Liste ----------
 async function showList() {
   $("#title").textContent = "Kampagnen";
-  $("#topActions").innerHTML = `<a class="btn" href="#neu">${icon("plus")}Neue Kampagne</a>`;
+  $("#topActions").innerHTML = OB.newCampaignMenu();
   campaigns = await api("/api/campaigns");
   if (!campaigns.length) {
     $("#view").innerHTML = `<div class="card"><div class="empty">${OB.art("campaign")}<b>Noch keine Kampagne</b>Eine Kampagne ist eine Abfolge von Schritten, z. B. Profil besuchen, vernetzen, Nachricht schreiben.<br>Der Planer arbeitet sie für jeden Kontakt einzeln ab und hält dabei deine Limits ein.<br><a class="btn" href="#neu">Erste Kampagne anlegen</a></div></div>`;
     return;
   }
-  $("#view").innerHTML = `<div class="grid g-auto">${campaigns.map((c) => {
+  const running = campaigns.filter((c) => c.active).length;
+  const TABS = { all: ["Alle", campaigns.length], on: ["Läuft", running], off: ["Gestoppt", campaigns.length - running] };
+  const shown = campaigns.filter((c) => listFilter === "all" || (listFilter === "on") === !!c.active);
+  $("#view").innerHTML = `<div class="tabs" id="listTabs">${Object.entries(TABS).map(([k, [l, n]]) => `<button data-f="${k}" class="${k === listFilter ? "on" : ""}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
+  ${shown.length ? "" : `<div class="card"><div class="empty"><b>${listFilter === "on" ? "Gerade läuft keine Kampagne" : "Keine gestoppte Kampagne"}</b>${listFilter === "on" ? "Starte eine Kampagne in ihrer Karte oder lege eine neue an." : ""}</div></div>`}
+  <div class="grid g-auto">${shown.map((c) => {
     const steps = stepsOf(c);
     const q = OB.num(c.enrolled ? (100 * c.replied) / c.enrolled : 0);
     return `<div class="card camp-card">
       <div class="row between"><h3><a href="#k${c.id}">${esc(c.name)}</a></h3>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</div>
+      <div class="seq-sum">${esc(OB.seqSummary(steps))}</div>
       ${seqMini(steps)}
       <div class="camp-stats"><div><b>${c.enrolled}</b><span>Kontakte</span></div><div><b>${c.replied}</b><span>Antworten</span></div><div><b>${q} %</b><span>Antwortquote</span></div></div>
       <div class="row"><a class="btn sec sm" href="#k${c.id}">Details</a>
@@ -118,24 +131,30 @@ async function showList() {
     await post(`/api/campaigns/${b.dataset.toggle}/active`, { active: b.dataset.active === "1" });
     toast(b.dataset.active === "1" ? "Kampagne gestartet" : "Kampagne gestoppt"); showList();
   }));
+  document.querySelectorAll("#listTabs button").forEach((b) => b.onclick = () => { listFilter = b.dataset.f; showList(); });
 }
 
 // ---------- Detail ----------
+const stepText = (s) => s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? `höchstens ${OB.days(s.maxDays)}` :
+  s.type === "invite" ? (s.note ? s.note : "ohne Notiz") : s.type === "message" ? s.text : s.type === "email" ? s.subject : STEP[s.type]?.label ?? "";
+let detailTab = "contacts";
 async function showDetail(id) {
   campaigns = await api("/api/campaigns");
   const c = campaigns.find((x) => x.id === id);
   if (!c) { $("#view").innerHTML = `<div class="card"><div class="empty"><b>Kampagne nicht gefunden</b><a class="btn sec" href="#">Zur Liste</a></div></div>`; return; }
   const steps = stepsOf(c);
-  const rows = await api(`/api/campaigns/${id}/enrollments`);
+  const [rows, ins] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`)]);
   $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${esc(c.name)}`;
   $("#topActions").innerHTML = `<div class="row">
     <a class="btn ghost" href="#dup${id}">${icon("copy")}Duplizieren</a>
     <button class="btn sec" id="tgl">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
     <button class="btn" id="enrollAll">${icon("plus")}Alle neuen Kontakte hinzufügen</button></div>`;
   const count = (s) => rows.filter((r) => r.state === s).length;
-  let filter = "all";
+  const atStep = (i) => rows.filter((r) => r.state === "active" && r.step_index === i).length;
+  let filter = "all", stepFilter = null;
   const draw = () => {
-    const list = filter === "all" ? rows : rows.filter((r) => r.state === filter);
+    let list = filter === "all" ? rows : rows.filter((r) => r.state === filter);
+    if (stepFilter !== null) list = list.filter((r) => r.state === "active" && r.step_index === stepFilter);
     $("#enrollBody").innerHTML = list.length ? list.map((e) => `<tr>
       <td>${person(e, e.company)}</td>
       <td style="min-width:160px"><div class="progress-steps" title="Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}">${steps.map((_, i) => `<i class="${i < e.step_index || e.state === "done" ? "done" : ""}"></i>`).join("")}</div>
@@ -143,27 +162,52 @@ async function showDetail(id) {
       <td>${stateBadge(e.state)}</td>
       <td class="small">${e.state === "active" ? `<span title="${esc(fmtDate(e.next_run_at))}">${esc(rel(e.next_run_at))}</span>` : ""}</td>
       <td class="small muted">${esc(e.last_error ?? "")}</td></tr>`).join("")
-      : `<tr><td colspan="5"><div class="empty">${rows.length ? "Keine Kontakte in diesem Status." : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge oben alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
+      : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte in diesem Status.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge oben alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
     document.querySelectorAll("#stateTabs button").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
+    document.querySelectorAll("[data-step]").forEach((b) => { const on = +b.dataset.step === stepFilter; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    $("#stepHint").textContent = stepFilter === null ? "Klick auf einen Schritt zeigt, wer gerade dort ist." : `Gefiltert: ${STEP[steps[stepFilter].type].label}. Nochmal klicken zum Aufheben.`;
   };
+  const replyQ = c.enrolled ? c.replied / c.enrolled : 0;
   $("#view").innerHTML = `
-    <div class="grid g-side">
+    <div class="card camp-head">
+      <div>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}
+        <div class="muted" style="margin-top:8px">Sequenz</div><div class="seq-sum">${esc(OB.seqSummary(steps))}</div></div>
+      <span class="spacer" style="flex:1"></span>
+      <div class="facts">
+        <div><b>${OB.num(c.enrolled)}</b><span>Kontakte</span></div>
+        <div><b>${OB.num(count("active"))}</b><span>aktiv</span></div>
+        <div><b>${OB.num(c.replied)}</b><span>Antworten</span></div>
+        <div><b>${OB.num(100 * replyQ, 1)} %</b><span>Antwortquote</span></div>
+        <div><b>${OB.num(100 * ins.acceptRate, 1)} %</b><span>Annahmequote (30 Tage)</span></div>
+      </div>
+    </div>
+    <div class="tabs" id="detailTabs" style="margin-top:16px"><button data-t="contacts">${icon("users")} Kontakte</button><button data-t="stats">${icon("chart")} Auswertung</button></div>
+    <div id="tabContacts" class="detail-grid">
+      <div class="card">
+        <h2>Schritte</h2>
+        <div class="flow">${steps.map((s, i) => `${i ? '<div class="flow-link"></div>' : ""}<button type="button" class="flow-step ${STEP[s.type]?.ch ?? ""}" data-step="${i}" aria-pressed="false">
+          <span class="ico">${icon(STEP[s.type]?.icon ?? "clock")}</span>
+          <span class="txt"><b>${esc(STEP[s.type]?.label ?? s.type)}</b><span>${esc(String(stepText(s)).slice(0, 80))}</span></span>
+          <span class="n ${atStep(i) ? "" : "zero"}" title="Aktive Kontakte in diesem Schritt">${atStep(i)}</span></button>`).join("")}</div>
+        <p class="hint" id="stepHint"></p>
+        <p class="hint">Bestehende Sequenzen lassen sich noch nicht ändern. Dupliziere die Kampagne, um eine geänderte Fassung anzulegen.</p>
+      </div>
       <div class="card">
         <div class="tabs" id="stateTabs" style="margin-bottom:0"><button data-f="all">Alle (${rows.length})</button>${Object.entries(STATES).map(([k, v]) => count(k) ? `<button data-f="${k}">${v.label} (${count(k)})</button>` : "").join("")}</div>
         <div class="table-wrap"><table><thead><tr><th>Kontakt</th><th>Fortschritt</th><th>Status</th><th>Nächste Aktion</th><th>Hinweis</th></tr></thead><tbody id="enrollBody"></tbody></table></div>
       </div>
-      <div class="card">
-        <h2>Sequenz</h2>
-        <div class="timeline">${steps.map((s, i) => `<div class="tl-item ${STEP[s.type].ch}"><span class="tl-dot">${icon(STEP[s.type].icon)}</span>
-          <div class="step ${STEP[s.type].ch === "wait" ? "wait" : ""}"><div class="step-head"><b>${STEP[s.type].label}</b><span class="spacer"></span>${((n) => n ? `<span class="badge info" title="Aktive Kontakte in diesem Schritt">${n}</span>` : "")(rows.filter((r) => r.state === "active" && r.step_index === i).length)}</div>
-          ${s.type === "wait" ? `<div class="muted">${OB.days(s.days)}</div>` : s.type === "wait_accept" ? `<div class="muted">höchstens ${OB.days(s.maxDays)}</div>` :
-            s.type === "invite" ? `<div class="muted">${s.note ? esc(s.note.slice(0, 90)) + (s.note.length > 90 ? " …" : "") : "ohne Notiz"}</div>` :
-            s.type === "message" ? `<div class="muted">${esc(s.text.slice(0, 90))}${s.text.length > 90 ? " …" : ""}</div>` :
-            s.type === "email" ? `<div class="muted"><b>${esc(s.subject)}</b></div>` : ""}</div></div>`).join("")}</div>
-        <p class="hint">Bestehende Sequenzen lassen sich noch nicht ändern. Dupliziere die Kampagne, um eine geänderte Fassung anzulegen.</p>
-      </div>
-    </div>`;
+    </div>
+    <div id="tabStats" class="card" hidden><div class="card-head"><h2>Auswertung</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div><div id="ins"></div></div>`;
+  const showTab = (t) => {
+    detailTab = t;
+    $("#tabContacts").hidden = t !== "contacts"; $("#tabStats").hidden = t !== "stats";
+    document.querySelectorAll("#detailTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  };
+  document.querySelectorAll("#detailTabs button").forEach((b) => b.onclick = () => showTab(b.dataset.t));
+  OB.drawInsights($("#ins"), ins, steps.some((s) => s.type === "invite") ? "invite" : "email");
+  showTab(detailTab);
   document.querySelectorAll("#stateTabs button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
+  document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { const i = +b.dataset.step; stepFilter = stepFilter === i ? null : i; draw(); });
   draw();
   $("#tgl").onclick = guard(async () => { await post(`/api/campaigns/${id}/active`, { active: !c.active }); toast(c.active ? "Kampagne gestoppt" : "Kampagne gestartet"); showDetail(id); });
   $("#enrollAll").onclick = guard(async () => {
@@ -175,12 +219,13 @@ async function showDetail(id) {
 
 // ---------- Editor ----------
 let draft = null, sample = null, focusedField = null;
-async function showEditor(fromId) {
+async function showEditor(fromId, presetKey) {
   const contacts = await api("/api/contacts").catch(() => []);
   sample = contacts.find((c) => c.first_name && c.company) ?? { first_name: "Julia", last_name: "Beispiel", company: "Muster GmbH", position: "Geschäftsführerin" };
   let src = null;
   if (fromId) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromId); }
-  draft = src ? { name: `${src.name} (Kopie)`, steps: stepsOf(src), preset: null } : { name: "", steps: structuredClone(PRESETS.li.steps), preset: "li" };
+  const pk = PRESETS[presetKey] ? presetKey : "li";
+  draft = src ? { name: `${src.name} (Kopie)`, steps: stepsOf(src), preset: null } : { name: "", steps: structuredClone(PRESETS[pk].steps), preset: pk };
   $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${src ? "Kampagne duplizieren" : "Neue Kampagne"}`;
   $("#topActions").innerHTML = `<div class="row"><a class="btn ghost" href="#">Abbrechen</a><button class="btn" id="save">${icon("check")}Kampagne anlegen</button></div>`;
   $("#view").innerHTML = `
@@ -302,6 +347,7 @@ const route = guard(async () => {
   const h = location.hash.slice(1);
   window.scrollTo(0, 0);
   if (h === "neu") return showEditor();
+  if (/^neu-(li|multi|mail|invite)$/.test(h)) return showEditor(null, h.slice(4));
   if (/^dup\d+$/.test(h)) return showEditor(Number(h.slice(3)));
   if (/^k\d+$/.test(h)) return showDetail(Number(h.slice(1)));
   return showList();

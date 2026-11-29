@@ -52,6 +52,8 @@
     flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     folder: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+    queue: '<path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
+    chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
 
@@ -126,6 +128,7 @@
     { group: "Arbeiten" },
     { id: "dashboard", href: "/", label: "Übersicht", icon: "home" },
     { id: "campaigns", href: "/campaigns.html", label: "Kampagnen", icon: "flag" },
+    { id: "queue", href: "/queue.html", label: "Warteschlange", icon: "queue" },
     { id: "contacts", href: "/contacts.html", label: "Kontakte", icon: "users" },
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
     { group: "Module" },
@@ -217,8 +220,77 @@
   };
   const stateBadge = (s) => { const x = STATES[s] ?? { label: s, cls: "" }; return `<span class="badge ${x.cls}">${esc(x.label)}</span>`; };
   const ACTIONS = { visit: "Profilbesuche", invite: "Einladungen", message: "LinkedIn-Nachrichten", email: "E-Mails" };
-  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail" };
+  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft" };
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
+
+
+  // ---------- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----------
+  const QUICK = [
+    ["li", "LinkedIn klassisch", "Besuch, Einladung, 2 Nachrichten"],
+    ["invite", "Nur vernetzen", "Besuch und Einladung"],
+    ["multi", "Multichannel", "LinkedIn, ohne Annahme per E-Mail"],
+    ["mail", "Nur E-Mail", "3 E-Mails mit Abständen"],
+  ];
+  const newCampaignMenu = (cls = "") => `<details class="menu ${cls}"><summary class="btn">${icon("plus")}Neue Kampagne${icon("down", "caret")}</summary>
+    <div class="menu-pop"><div class="menu-label">Schnellstart mit Vorlage</div>
+    ${QUICK.map(([k, n, d]) => `<a href="/campaigns.html#neu-${k}"><b>${n}</b><span>${d}</span></a>`).join("")}
+    <a class="menu-all" href="/campaigns.html#neu">${icon("pencil")}Alle Vorlagen oder eigene Sequenz</a></div></details>`;
+  document.addEventListener("click", (e) => {
+    for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(e.target)) d.open = false;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") for (const d of document.querySelectorAll("details.menu[open]")) { d.open = false; d.querySelector("summary")?.focus(); }
+  });
+
+  /** "Besuch + Einladung + 2 Nachrichten": Sequenz in einer Zeile, Warte-Schritte zählen nicht. */
+  const SEQ_WORD = { visit: ["Besuch", "Besuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
+  function seqSummary(steps) {
+    const order = [], n = {};
+    for (const s of steps ?? []) {
+      if (!SEQ_WORD[s.type]) continue;
+      if (!n[s.type]) order.push(s.type);
+      n[s.type] = (n[s.type] ?? 0) + 1;
+    }
+    return order.map((t) => (n[t] === 1 ? SEQ_WORD[t][0] : `${n[t]} ${SEQ_WORD[t][1]}`)).join(" + ") || "Keine Aktionen";
+  }
+
+  // ---------- Auswertung (Übersicht und Kampagnen-Detail), Daten aus /api/insights ----------
+  const SENT = [["visit", "Besuche", "eye"], ["invite", "Einladungen", "link"], ["message", "Nachrichten", "msg"], ["email", "E-Mails", "mail"]];
+  const pct = (x) => `${num(100 * x, 1)} %`;
+  const shortDay = (key) => { const [, m, d] = key.split("-"); return `${+d}.${+m}.`; };
+  /** Zeichnet Quoten, Kacheln je Aktionsart und den Tagesverlauf in el. */
+  function drawInsights(el, d, sel = "invite") {
+    const rate = (label, x, text) => `<div class="rate"><div class="label">${label}</div><div class="big num">${pct(x)}</div>
+      <div class="meter"><i style="width:${Math.min(100, 100 * x)}%"></i></div><div class="sub">${text}</div></div>`;
+    const draw = () => {
+      const max = Math.max(1, ...d.daily.map((x) => x[sel]));
+      const label = SENT.find((x) => x[0] === sel)[1];
+      el.innerHTML = `<div class="ins-rates">
+          ${rate("Annahmequote", d.acceptRate, `${num(d.accepted)} von ${num(d.invited)} Eingeladenen haben angenommen`)}
+          ${rate("Antwortquote", d.replyRate, `${num(d.replied)} von ${num(d.messaged)} Angeschriebenen haben geantwortet`)}
+        </div>
+        <div class="ins-tiles" role="tablist" aria-label="Gesendete Aktionen">${SENT.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === sel}" data-t="${k}">
+          <span class="ico">${icon(ic)}</span><b class="num">${num(d.sent[k])}</b><span>${l}</span></button>`).join("")}</div>
+        <div class="ins-chart" role="img" aria-label="${esc(label)} pro Tag, letzte ${d.days} Tage, höchstens ${max} an einem Tag">
+          <div class="ins-y"><span class="num">${max}</span><span class="num">${Math.round(max / 2)}</span><span>0</span></div>
+          <div class="ins-plot"><div class="ins-bars">${d.daily.map((x) => `<span class="bar" data-tip="${esc(`${shortDay(x.day)}: ${x[sel]} ${label}`)}"><i style="height:${(100 * x[sel]) / max}%"></i></span>`).join("")}</div>
+            <div class="ins-x"><span>${shortDay(d.daily[0].day)}</span><span>${shortDay(d.daily[Math.floor(d.daily.length / 2)].day)}</span><span>Heute</span></div>
+            <div class="ins-tip" hidden></div></div>
+        </div>`;
+      el.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { sel = b.dataset.t; draw(); el.querySelector(`[data-t="${sel}"]`)?.focus(); });
+      const tip = el.querySelector(".ins-tip"), plot = el.querySelector(".ins-plot");
+      el.querySelectorAll(".bar").forEach((bar) => {
+        bar.onmouseenter = () => {
+          tip.textContent = bar.dataset.tip; tip.hidden = false;
+          const r = bar.getBoundingClientRect(), p = plot.getBoundingClientRect();
+          tip.style.left = `${Math.min(p.width - tip.offsetWidth, Math.max(0, r.left - p.left + r.width / 2 - tip.offsetWidth / 2))}px`;
+          bar.classList.add("on");
+        };
+        bar.onmouseleave = () => { tip.hidden = true; bar.classList.remove("on"); };
+      });
+    };
+    draw();
+  }
 
   // ---------- Status (gemeinsam für alle Seiten) ----------
   let lastStatus = null;
@@ -425,7 +497,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   loadOwn();

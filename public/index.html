@@ -12,7 +12,7 @@
   <h1>Übersicht</h1>
   <span class="spacer"></span>
   <a class="btn sec" href="/contacts.html#import"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Kontakte importieren</a>
-  <a class="btn" href="/campaigns.html#neu"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Kampagne</a>
+  <span id="newMenu"></span>
 </div>
 
 <div id="banner"></div>
@@ -23,6 +23,11 @@
   <div class="kpi"><div class="label">In Kampagnen</div><div class="value">–</div></div>
   <div class="kpi"><div class="label">Antworten</div><div class="value">–</div></div>
   <div class="kpi"><div class="label">Aktive Kampagnen</div><div class="value">–</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>Ergebnisse</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div>
+  <div id="ins"><span class="skel" style="width:40%"></span></div>
 </div>
 
 <div class="grid g-side dash" style="margin-top:16px">
@@ -37,6 +42,10 @@
     </div>
   </div>
   <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Warteschlange</h2><span class="spacer"></span><a class="btn ghost sm" href="/queue.html">Ansehen</a></div>
+      <div id="queue"><span class="skel" style="width:50%"></span></div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Tagesquoten</h2><span class="spacer"></span><a class="btn ghost sm" href="/settings.html#limits">Limits</a></div>
       <div id="quotas"></div>
@@ -118,7 +127,19 @@ function renderCampaigns() {
     : `<tbody><tr><td><div class="empty">${OB.art("campaign")}<b>Noch keine Kampagne</b>Lege eine Sequenz an und füge Kontakte hinzu.<br><a class="btn" href="/campaigns.html#neu">Erste Kampagne anlegen</a></div></td></tr></tbody>`;
 }
 
+$("#newMenu").innerHTML = OB.newCampaignMenu();
+const loadInsights = guard(async () => {
+  const [ins, q] = await Promise.all([api("/api/insights?days=30"), api("/api/queue?limit=1")]);
+  OB.drawInsights($("#ins"), ins);
+  const n = q.counts.linkedin + q.counts.email, next = q.items[0];
+  $("#queue").innerHTML = n
+    ? `<div class="row between"><span><b class="num" style="font-size:22px">${OB.num(n)}</b> <span class="muted">Aktionen geplant</span></span></div>
+       <div class="muted" style="margin-top:4px">${OB.num(q.counts.linkedin)} LinkedIn, ${OB.num(q.counts.email)} E-Mail${next ? `. Nächste: ${esc(ACTION[next.type] ?? "Aktion")} für ${esc(`${next.first_name} ${next.last_name}`.trim())}, ${esc(rel(next.next_run_at))}` : ""}</div>`
+    : `<p class="muted" style="margin:0">Nichts geplant. Starte eine Kampagne und füge Kontakte hinzu.</p>`;
+});
+
 const load = guard(async () => {
+  loadInsights();
   const [c, k] = await Promise.all([api("/api/campaigns"), api("/api/contacts")]);
   campaigns = c; contactsCount = k.length >= 2000 ? "2000+" : k.length;
   renderCampaigns();

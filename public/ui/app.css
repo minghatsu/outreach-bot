@@ -244,6 +244,7 @@ td a.row-link:hover { color: var(--accent); text-decoration: underline; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs button svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 2px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--accent-soft); color: var(--accent); flex: none; }
 .person { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -303,3 +304,66 @@ dialog::backdrop { background: rgba(10, 15, 14, .45); }
   --side-accent: #2bb3a3; --side-focus: #5fd4c5; --side-line: #2b3633; --on-side-accent: #08201d;
   --live: #4ade80; --paused: #fbbf24; --scrim: rgba(10, 15, 14, .45);
 }
+
+/* ---------- Schnellstart-Menü (OB.newCampaignMenu) ---------- */
+details.menu { position: relative; display: inline-block; }
+details.menu > summary { list-style: none; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu > summary .caret { width: 14px; height: 14px; margin-left: 2px; transition: transform .15s; }
+details.menu[open] > summary .caret { transform: rotate(180deg); }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 30, 28, .14); padding: 6px; }
+.menu-label { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; }
+.menu-pop a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.menu-pop a:hover, .menu-pop a:focus-visible { background: var(--accent-soft); outline: none; }
+.menu-pop a b { display: block; font-size: 14px; font-weight: 600; }
+.menu-pop a span { font-size: 12px; color: var(--muted); }
+.menu-pop .menu-all { display: flex; align-items: center; gap: 8px; margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 10px; font-size: 14px; color: var(--accent); }
+.menu-pop .menu-all svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { details.menu > summary .caret { transition: none; } }
+
+/* ---------- Auswertung (OB.drawInsights) ---------- */
+.ins-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rate { padding: 4px 0; }
+.rate .label { font-size: 13px; color: var(--muted); }
+.rate .big { font-size: 32px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; margin-top: 2px; }
+.rate .sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.ins-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.ins-tiles button { display: grid; justify-items: start; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+.ins-tiles button:hover { border-color: var(--accent); }
+.ins-tiles button[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.ins-tiles .ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--accent); margin-bottom: 4px; }
+.ins-tiles button[aria-selected="true"] .ico { background: var(--surface); }
+.ins-tiles .ico svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ins-tiles b { font-size: 20px; font-weight: 650; }
+.ins-tiles span:last-child { font-size: 12px; color: var(--muted); }
+.ins-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin-top: 18px; }
+.ins-y { display: flex; flex-direction: column; justify-content: space-between; height: 150px; font-size: 11px; color: var(--muted); text-align: right; }
+.ins-plot { position: relative; }
+.ins-bars { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 50%; }
+.ins-bars .bar { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+.ins-bars .bar i { display: block; width: 100%; min-height: 0; background: var(--accent); border-radius: 4px 4px 0 0; opacity: .85; }
+.ins-bars .bar.on i { opacity: 1; }
+.ins-x { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.ins-tip { position: absolute; top: -8px; transform: translateY(-100%); background: var(--text); color: var(--bg); font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+@media (max-width: 640px) {
+  .ins-rates { grid-template-columns: minmax(0, 1fr); }
+  .ins-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Schritte mit Anzahl (Kampagnen-Detail) ---------- */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.detail-grid > * { min-width: 0; }
+.flow-step { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 10px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.flow-step:hover { background: var(--surface-2); }
+.flow-step.on { border-color: var(--accent); background: var(--accent-soft); }
+.flow-step .ico { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--info-soft); color: var(--info); }
+.flow-step.mail .ico { background: var(--accent-soft); color: var(--accent); }
+.flow-step.wait .ico { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line); }
+.flow-step .ico svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.flow-step .txt { flex: 1; min-width: 0; }
+.flow-step .txt b { display: block; font-size: 14px; font-weight: 600; }
+.flow-step .txt span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-step .n { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+.flow-step .n.zero { color: var(--muted); font-weight: 500; }
+.flow-link { width: 2px; height: 10px; margin-left: 24px; background: var(--line); }
