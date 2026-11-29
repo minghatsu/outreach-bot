@@ -19,6 +19,7 @@
     <button role="tab" id="tabReplies" aria-controls="pReplies" aria-selected="true" data-view="replies">Antworten</button>
     <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="false" data-view="messages">Nachrichten</button>
     <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns">Kampagnen</button>
+    <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts">Termine</button>
   </div>
 </header>
 
@@ -44,6 +45,10 @@
   <section id="pCampaigns" role="tabpanel" aria-labelledby="tabCampaigns" hidden>
     <ul class="m-list" id="campaigns"></ul>
     <p class="m-foot-hint">Kampagnen anlegen und Kontakte hinzufügen geht am PC.</p>
+  </section>
+  <section id="pAppts" role="tabpanel" aria-labelledby="tabAppts" hidden>
+    <ul class="m-list" id="appts"></ul>
+    <p class="m-foot-hint">Termine eintragen und ändern geht am PC. Zusagen aus Nachrichten kommen automatisch hierher.</p>
   </section>
 </main>
 

@@ -3,7 +3,7 @@
  * Speichert nur die Oberfläche (CSS, JS, Symbole, Offline-Seite), niemals Daten aus /api/
  * und keine HTML-Seiten. Ohne Verbindung erscheint die Offline-Seite.
  */
-const CACHE = "ob-shell-v4";
+const CACHE = "ob-shell-v5";
 const SHELL = ["/offline.html", "/ui/app.css", "/ui/shell.js", "/ui/fonts/inter-latin-wght-normal.woff2", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

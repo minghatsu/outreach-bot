@@ -20,8 +20,8 @@
 
   let data = null, view = "replies", remote = false, loading = false;
   let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
-  const VIEWS = ["replies", "messages", "campaigns"];
-  const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen" };
+  const VIEWS = ["replies", "messages", "campaigns", "appts"];
+  const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen", appts: "Termine" };
 
   // ---------- Laden ----------
   async function load({ quiet = false } = {}) {
@@ -486,6 +486,17 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : err ? 7000 : 3500);
   }
 
+  // ---------- Termine (nur ansehen) ----------
+  async function loadAppts() {
+    try {
+      const r = await api("/api/calendar/upcoming");
+      const fmt = (a) => new Date(a.starts_at.replace(" ", "T") + "Z").toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      $("#appts").innerHTML = r.items.length ? r.items.map((a) => `<li class="m-appt"><div><b>${esc(a.title)}</b><span>${esc(fmt(a))} Uhr${a.contact_name ? " · " + esc(a.contact_name) : ""}</span>${a.link ? `<span><a href="${esc(a.link)}" target="_blank" rel="noopener">Videocall öffnen</a></span>` : ""}</div></li>`).join("")
+        : `<li class="m-empty">Keine anstehenden Termine.</li>`;
+      if (r.requests) $("#appts").insertAdjacentHTML("afterbegin", `<li class="m-empty">${r.requests} Terminanfrage${r.requests > 1 ? "n" : ""} wartet am PC auf eine Zeit.</li>`);
+    } catch (e) { $("#appts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
+  }
+
   // ---------- Ansicht wechseln ----------
   function setView(v, { push = true } = {}) {
     view = v;
@@ -495,9 +506,12 @@
     $("#pReplies").hidden = v !== "replies";
     $("#pMessages").hidden = v !== "messages";
     $("#pCampaigns").hidden = v !== "campaigns";
+    $("#tabAppts").setAttribute("aria-selected", String(v === "appts"));
+    $("#pAppts").hidden = v !== "appts";
+    if (v === "appts") loadAppts();
     $("#title").textContent = TITLES[v];
     if (v === "messages" && !convs) loadConvs();
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "messages" ? "#nachrichten" : location.pathname);
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "messages" ? "#nachrichten" : v === "appts" ? "#termine" : location.pathname);
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll(".m-seg button").forEach((b) => b.onclick = () => setView(b.dataset.view));
@@ -505,7 +519,7 @@
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
     const v = VIEWS[(i + VIEWS.length) % VIEWS.length];
-    setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns" }[v]).focus();
+    setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns", appts: "#tabAppts" }[v]).focus();
   });
 
   // ---------- Ziehen zum Aktualisieren ----------
@@ -538,7 +552,7 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#kampagnen" ? "campaigns" : location.hash === "#nachrichten" ? "messages" : "replies", { push: false });
+  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" ? "campaigns" : location.hash === "#nachrichten" ? "messages" : "replies", { push: false });
   // "Erledigt"-Aufklapper mit dem SVG-Pfeil
   $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
   // Beim Verlassen merken, bis wann alles gesehen ist

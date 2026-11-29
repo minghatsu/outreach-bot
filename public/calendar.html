@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalender · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .cal-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .cal-bar h2 { font-size: 22px; font-weight: 800; margin: 0 8px; min-width: 190px; }
+  .cal-bar .nav { display: flex; gap: 6px; }
+  .cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .cal-month .dow { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 2px; }
+  .day { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); min-height: 112px; padding: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
+  .day.out { opacity: .5; }
+  .day.today { outline: 2px solid var(--accent); }
+  .day .n { font-size: 13px; font-weight: 700; color: var(--muted); }
+  .day.today .n { color: var(--accent); }
+  .ev { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 4px 7px; font: inherit; font-size: 12.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev.done, .ev.cancelled { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+  .ev.auto::after { content: " ✦"; }
+  .more { font-size: 12px; color: var(--muted); }
+  .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .cal-week .day { min-height: 300px; }
+  .cal-list { display: grid; gap: 10px; }
+  .item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; }
+  .item .when { font-weight: 800; font-size: 15px; }
+  .item .when small { display: block; color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  .item .what b { display: block; }
+  .item .what span { color: var(--muted); font-size: 13.5px; }
+  .item .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .reqs { background: var(--accent-soft); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; display: grid; gap: 8px; }
+  .reqs .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .reqs .row span { flex: 1; min-width: 200px; }
+  .frm { display: grid; gap: 12px; }
+  .frm label { display: grid; gap: 4px; font-size: 13px; font-weight: 650; color: var(--muted); }
+  .frm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .frm .linkrow { display: flex; gap: 8px; }
+  .frm .linkrow input { flex: 1; min-width: 0; }
+  @media (max-width: 900px) {
+    .cal-week { grid-template-columns: minmax(0, 1fr); } .cal-week .day { min-height: 0; }
+    .item { grid-template-columns: minmax(0, 1fr); } .item .acts { justify-content: flex-start; }
+    .frm .two { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body data-page="calendar">
+<div class="ob-top">
+  <h1>Kalender</h1>
+  <span class="spacer"></span>
+  <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13.5px" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
+  <button class="btn" id="btnNew"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Termin eintragen</button>
+</div>
+
+<div id="reqs"></div>
+<div class="cal-bar">
+  <div class="nav"><button class="btn sec" id="prev" aria-label="Zurück">‹</button><button class="btn sec" id="today">Heute</button><button class="btn sec" id="next" aria-label="Weiter">›</button></div>
+  <h2 id="title"></h2>
+  <div class="pillbar" id="modes" role="tablist"></div>
+</div>
+<div id="view"></div>
+
+<dialog id="dlg" class="wide">
+  <form class="dlg-body frm" id="frm" method="dialog">
+    <h2 id="dlgTitle">Termin</h2>
+    <label>Titel<input id="fTitle" required maxlength="120" placeholder="z. B. Kennenlerngespräch"></label>
+    <label>Kontakt (optional)<input id="fContact" list="contactList" autocomplete="off" placeholder="Name eintippen und auswählen"></label>
+    <datalist id="contactList"></datalist>
+    <div class="two">
+      <label>Datum und Uhrzeit<input id="fStart" type="datetime-local"></label>
+      <label>Dauer<select id="fDur"><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="45">45 Minuten</option><option value="60">1 Stunde</option><option value="90">1,5 Stunden</option><option value="120">2 Stunden</option></select></label>
+    </div>
+    <div class="two">
+      <label>Ort / Art<input id="fPlace" maxlength="200" placeholder="Videocall, Telefon, vor Ort …"></label>
+      <label>Erinnerung<select id="fRem"><option value="0">Keine</option><option value="15">15 Minuten vorher</option><option value="30">30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></label>
+    </div>
+    <label>Videocall-Link<span class="linkrow"><input id="fLink" placeholder="wird automatisch erzeugt"><button type="button" class="btn sec" id="btnNewLink">Neuer Link</button><button type="button" class="btn sec" id="btnCopyInv">Einladung kopieren</button></span></label>
+    <label>Notiz<textarea id="fNote" rows="3" maxlength="2000"></textarea></label>
+    <label>Status<select id="fStatus"><option value="confirmed">Fester Termin</option><option value="request">Anfrage (Zeit noch offen)</option><option value="done">Erledigt</option><option value="cancelled">Abgesagt</option></select></label>
+  </form>
+  <div class="dlg-foot"><button class="btn sec" id="btnDel" style="margin-right:auto;display:none">Löschen</button><button class="btn sec" id="btnCancel">Abbrechen</button><button class="btn" id="btnSave">Speichern</button></div>
+</dialog>
+
+<script>
+const { api, post, esc, toast, guard, toDate } = OB;
+const $ = (s) => document.querySelector(s);
+const DOW = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const SRC = { manual: "", linkedin: "aus LinkedIn", email: "aus E-Mail", website: "von der Homepage" };
+let mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null;
+cursor.setHours(0, 0, 0, 0);
+
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toSql = (d) => d.toISOString().slice(0, 19).replace("T", " ");
+const toLocalInput = (d) => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const mondayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); x.setHours(0, 0, 0, 0); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const startOf = (a) => toDate(a.starts_at);
+const nameOf = (a) => a.linked_name || a.contact_name || "";
+
+function range() {
+  if (mode === "month") { const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1); const s = mondayOf(first); return [s, addDays(s, 42)]; }
+  if (mode === "week") { const s = mondayOf(cursor); return [s, addDays(s, 7)]; }
+  const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - 1); return [s, addDays(s, 180)];
+}
+
+async function load() {
+  const [a, b] = range();
+  const r = await api(`/api/calendar?from=${encodeURIComponent(toSql(a))}&to=${encodeURIComponent(toSql(b))}`);
+  items = r.items;
+  draw();
+}
+
+function evBtn(a) {
+  const d = startOf(a);
+  return `<button class="ev ${a.status} ${a.source !== "manual" ? "auto" : ""}" data-id="${a.id}" title="${esc(a.title)}">${d ? hm(d) + " " : ""}${esc(a.title)}</button>`;
+}
+
+function drawReqs() {
+  const reqs = items.filter((a) => a.status === "request");
+  $("#reqs").innerHTML = reqs.length ? `<div class="reqs"><b>${reqs.length} Terminanfrage${reqs.length > 1 ? "n" : ""} ohne feste Zeit</b>${reqs.map((a) =>
+    `<div class="row"><span><b>${esc(nameOf(a) || a.title)}</b> ${a.source !== "manual" ? `<small class="muted">(${SRC[a.source]})</small>` : ""}<br><small class="muted">${esc(a.note.slice(0, 160))}</small></span><button class="btn" data-id="${a.id}" data-act="set">Zeit festlegen</button>${a.conversation_id ? `<a class="btn sec" href="/inbox.html#c${a.conversation_id}">Nachricht öffnen</a>` : ""}</div>`).join("")}</div>` : "";
+}
+
+function draw() {
+  drawReqs();
+  const shown = items.filter((a) => a.status !== "request");
+  $("#modes").innerHTML = [["month", "Monat"], ["week", "Woche"], ["list", "Liste"]].map(([k, l]) => `<button class="${mode === k ? "on" : ""}" data-m="${k}" role="tab">${l}</button>`).join("");
+  const today = ymd(new Date());
+  const byDay = {};
+  for (const a of shown) { const d = startOf(a); if (d) (byDay[ymd(d)] ??= []).push(a); }
+  const cell = (d, out, max) => { const list = byDay[ymd(d)] ?? []; return `<div class="day ${out ? "out" : ""} ${ymd(d) === today ? "today" : ""}" data-day="${ymd(d)}"><span class="n">${mode === "week" ? DOW[(d.getDay() + 6) % 7] + " " : ""}${d.getDate()}.</span>${list.slice(0, max).map(evBtn).join("")}${list.length > max ? `<span class="more">+ ${list.length - max} weitere</span>` : ""}</div>`; };
+  if (mode === "month") {
+    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1), s = mondayOf(first);
+    $("#title").textContent = cursor.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+    $("#view").innerHTML = `<div class="cal-month">${DOW.map((d) => `<div class="dow">${d}</div>`).join("")}${Array.from({ length: 42 }, (_, i) => { const d = addDays(s, i); return cell(d, d.getMonth() !== cursor.getMonth(), 3); }).join("")}</div>`;
+  } else if (mode === "week") {
+    const s = mondayOf(cursor), e = addDays(s, 6);
+    $("#title").textContent = `${s.getDate()}.${s.getMonth() + 1}. – ${e.getDate()}.${e.getMonth() + 1}.${e.getFullYear()}`;
+    $("#view").innerHTML = `<div class="cal-week">${Array.from({ length: 7 }, (_, i) => cell(addDays(s, i), false, 20)).join("")}</div>`;
+  } else {
+    $("#title").textContent = "Anstehende Termine";
+    const up = shown.filter((a) => a.status === "confirmed" && startOf(a) >= addDays(new Date(), -0.05)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    $("#view").innerHTML = up.length ? `<div class="cal-list">${up.map((a) => { const d = startOf(a); return `<div class="item"><div class="when">${d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}<small>${hm(d)} Uhr · ${a.duration_min} Min.</small></div><div class="what"><b>${esc(a.title)}</b><span>${esc([nameOf(a), a.place, SRC[a.source]].filter(Boolean).join(" · "))}</span></div><div class="acts">${a.link ? `<a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Videocall</a>` : ""}<button class="btn sec" data-id="${a.id}" data-act="edit">Bearbeiten</button></div></div>`; }).join("")}</div>` : `<p class="muted">Keine anstehenden Termine. Zusagen aus Nachrichten erscheinen hier automatisch.</p>`;
+  }
+}
+
+function move(n) {
+  if (mode === "month") cursor = new Date(cursor.getFullYear(), cursor.getMonth() + n, 1);
+  else cursor = addDays(cursor, 7 * n);
+  load().catch((e) => toast(e.message));
+}
+
+function invite(a) {
+  const d = new Date(a.start), when = d.toLocaleString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `Hallo${a.name ? " " + a.name : ""},\n\nschön, dass es klappt. Unser Gespräch: ${when} Uhr.\nVideocall: ${a.link}\n\nBis dahin!`;
+}
+
+function openDlg(a, preset = {}) {
+  editing = a;
+  $("#dlgTitle").textContent = a ? "Termin bearbeiten" : "Termin eintragen";
+  const d = a ? startOf(a) : preset.start ?? null;
+  $("#fTitle").value = a?.title ?? preset.title ?? "";
+  $("#fContact").value = a ? nameOf(a) : preset.contact ?? "";
+  $("#fStart").value = d ? toLocalInput(d) : "";
+  $("#fDur").value = String(a?.duration_min ?? 30);
+  $("#fPlace").value = a?.place ?? "Videocall";
+  $("#fRem").value = String(a?.remind_min ?? 30);
+  $("#fLink").value = a?.link ?? "";
+  $("#fNote").value = a?.note ?? "";
+  $("#fStatus").value = a?.status ?? "confirmed";
+  $("#btnDel").style.display = a ? "" : "none";
+  $("#dlg").showModal();
+}
+
+function contactFor(text) {
+  const t = text.trim().toLowerCase();
+  return t ? contacts.find((c) => `${c.first_name} ${c.last_name}`.trim().toLowerCase() === t) : null;
+}
+
+async function save() {
+  const start = $("#fStart").value ? new Date($("#fStart").value) : null;
+  const c = contactFor($("#fContact").value);
+  const body = {
+    title: $("#fTitle").value, starts_at: start ? toSql(start) : null, duration_min: Number($("#fDur").value),
+    place: $("#fPlace").value, remind_min: Number($("#fRem").value), link: $("#fLink").value.trim(), note: $("#fNote").value,
+    status: $("#fStatus").value, contact_id: c ? c.id : null, contact_name: $("#fContact").value.trim(),
+  };
+  if (editing) await api(`/api/calendar/${editing.id}`, { method: "PUT", body: JSON.stringify(body) });
+  else await post("/api/calendar", body);
+  $("#dlg").close(); toast("Gespeichert"); await load();
+}
+
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-m]");
+  if (m) { mode = m.dataset.m; localStorage.setItem("calMode", mode); return load().catch((x) => toast(x.message)); }
+  const b = e.target.closest("[data-id]");
+  if (b) { e.stopPropagation(); const a = items.find((x) => x.id === Number(b.dataset.id)); if (a) openDlg(a); return; }
+  const day = e.target.closest("[data-day]");
+  if (day && !e.target.closest(".ev")) { const [y, mo, d] = day.dataset.day.split("-").map(Number); openDlg(null, { start: new Date(y, mo - 1, d, 10, 0) }); }
+});
+$("#prev").onclick = () => move(-1); $("#next").onclick = () => move(1);
+$("#today").onclick = () => { cursor = new Date(); cursor.setHours(0, 0, 0, 0); load().catch((e) => toast(e.message)); };
+$("#btnNew").onclick = () => openDlg(null);
+$("#btnCancel").onclick = () => $("#dlg").close();
+$("#btnSave").onclick = guard(async (e) => { e.preventDefault(); if (!$("#frm").reportValidity()) return; await save(); });
+$("#btnDel").onclick = guard(async () => { if (editing && await OB.confirm("Termin löschen?", "", { ok: "Löschen", danger: true })) { await api(`/api/calendar/${editing.id}`, { method: "DELETE" }); $("#dlg").close(); load(); } });
+$("#btnNewLink").onclick = () => { $("#fLink").value = `https://meet.jit.si/Termin-${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("")}`; };
+$("#btnCopyInv").onclick = async () => {
+  if (!$("#fLink").value) $("#btnNewLink").click();
+  const start = $("#fStart").value;
+  if (!start) return toast("Bitte zuerst Datum und Uhrzeit eintragen");
+  try { await navigator.clipboard.writeText(invite({ start, link: $("#fLink").value, name: $("#fContact").value.split(" ")[0] })); toast("Einladungstext kopiert"); } catch { toast("Kopieren nicht möglich"); }
+};
+$("#fStatus").onchange = () => { if ($("#fStatus").value === "request") $("#fStart").value = ""; };
+$("#auto").onchange = () => post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message));
+
+(async () => {
+  try {
+    $("#auto").checked = (await api("/api/calendar/settings")).auto;
+    contacts = await api("/api/contacts");
+    $("#contactList").innerHTML = contacts.map((c) => `<option value="${esc(`${c.first_name} ${c.last_name}`.trim())}">${esc(c.company)}</option>`).join("");
+    await load();
+    // Aus Kontakt/Inbox: /calendar.html#neu=<Kontakt-ID>
+    const m = /neu=(\d+)/.exec(location.hash);
+    if (m) { const c = contacts.find((x) => x.id === Number(m[1])); openDlg(null, { contact: c ? `${c.first_name} ${c.last_name}`.trim() : "", title: c ? `Gespräch mit ${c.first_name} ${c.last_name}`.trim() : "" }); history.replaceState(null, "", location.pathname); }
+  } catch (e) { toast(e.message); }
+})();
+</script>
+</body>
+</html>

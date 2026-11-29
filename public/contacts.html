@@ -230,6 +230,7 @@ const openPanel = guard(async (id) => {
     <div class="acts">
       ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn sec" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
       ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}E-Mail schreiben</a>` : ""}
+      <a class="btn sec" href="/calendar.html#neu=${c.id}">${icon("calendar")}Termin eintragen</a>
       <button class="btn ghost" id="pDel">${icon("trash")}Löschen</button>
     </div>
     <div class="box"><div class="cap">Kampagnen</div>${m.length ? m.map((x) => `<div class="row between" style="margin-top:6px"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<div class="muted" style="margin-top:4px">In keiner Kampagne. Wähle den Kontakt in der Tabelle aus, um ihn hinzuzufügen.</div>`}</div>
