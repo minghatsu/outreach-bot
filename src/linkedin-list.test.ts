@@ -35,9 +35,11 @@ test("Unterhaltungen ohne Link werden per Klick erkannt", async (t) => {
   }
 });
 
-test("bekannte Unterhaltungen werden nicht angeklickt", async () => {
+test("bekannte Unterhaltungen werden nicht angeklickt", async (t) => {
   const exe = ["/opt/pw-browsers/chromium"].find((x) => existsSync(x));
-  const br = await chromium.launch(exe ? { executablePath: exe } : {});
+  let br: Awaited<ReturnType<typeof chromium.launch>>;
+  try { br = await chromium.launch(exe ? { executablePath: exe } : {}); }
+  catch { t.skip("Kein Browser installiert (z. B. in der Prüfung auf GitHub)"); return; }
   try {
     const p = await br.newPage();
     await p.addInitScript("window.__name = (f) => f");

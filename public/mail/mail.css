@@ -103,3 +103,16 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 @media (max-width: 860px) { .mb-res { display: none; } body.mailpage .mb { height: calc(100vh - 150px); flex: none; } }
 .mb-all { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .mb-row.on-sel, .mb-row:has(input:checked) { background: var(--accent-soft); }
+
+/* aufgeräumt: Seitenleiste und Lesekopf */
+.mb-folders { padding: 12px 10px; }
+.mb-acc { margin-top: 14px; }
+.mb-acc > summary { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: none; color: var(--muted); }
+.mb-f .lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-f[draggable="true"] { cursor: grab; }
+.mb-f.drop-order { box-shadow: inset 0 2px 0 var(--accent); }
+.mb-more-nav { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mb-more-nav .mb-f { color: var(--muted); font-size: 13px; }
+.mb-acts { flex-wrap: nowrap; align-items: center; overflow-x: auto; }
+.mb-acts .sp { flex: 1; }
+.mb-acts .btn.ico { padding: 5px 9px; }
