@@ -29,6 +29,14 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.76",
+    items: [
+      "Mailansicht: Spalten scrollen einzeln, der Lesebereich bleibt im Fenster sichtbar",
+      "mailto-Links übernehmen jetzt auch den Mailtext",
+      "Unterordner von Posteingang und Archiv stehen direkt darunter",
+    ],
+  },
+  {
     version: "0.4.69",
     items: [
       "Windows-Benachrichtigungen bei neuen Mails und LinkedIn-Nachrichten (Klick öffnet sie), einstellbar je Kanal und Postfach unter Einstellungen",

@@ -91,13 +91,13 @@ body.win { background: var(--surface); margin: 0; }
 .mb-out .it > div:last-child { white-space: normal; }
 
 /* Mailprogramm über die volle Fensterbreite und -höhe (wie Outlook) */
-body.mailpage .ob-main { max-width: none; padding: 0 12px 12px; min-height: 100vh; display: flex; flex-direction: column; }
+body.mailpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
 body.mailpage .ob-bar { margin-bottom: 10px; }
 body.mailpage .ob-top { margin-bottom: 8px; gap: 8px; }
 body.mailpage .ob-top h1 { font-size: 20px; }
 body.mailpage .tabsline { margin: 0; }
 body.mailpage .tabsline a { padding: 4px 12px; font-size: 13px; }
-body.mailpage .mb { height: auto; }
+body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .mb-res { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: col-resize; z-index: 5; }
 .mb-res:hover, .mb-res.drag { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
 @media (max-width: 860px) { .mb-res { display: none; } body.mailpage .mb { height: calc(100vh - 150px); flex: none; } }

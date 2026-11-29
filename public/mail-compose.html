@@ -52,7 +52,7 @@
   const withSig = (t) => (sigOf() && !t.includes(sigOf()) ? `${t}\n\n-- \n${sigOf()}` : t);
   const ta = $("#text");
   if (mode === "reply" || mode === "replyall" || mode === "forward") { const sig = sigOf(); ta.value = (sig ? `\n\n-- \n${sig}` : "") + (init.text ?? ""); }
-  else ta.value = withSig("");
+  else ta.value = withSig(init.text ?? "");
   ta.setSelectionRange(0, 0); (bulk ? $("#rcpt") : (init.to ? ta : $("#to"))).focus();
 
   function drawAtts() {
