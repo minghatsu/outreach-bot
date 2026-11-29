@@ -216,7 +216,7 @@ function drawDetail(conv, messages, row) {
     <form class="composer" id="composer">
       ${canReply ? `<textarea id="text" placeholder="${conv.channel === "email" ? `Antwort an ${esc(conv.counterpart_address)}` : "Antwort auf LinkedIn"}" aria-label="Antwort"></textarea>
       <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet.</span>
-      <button class="btn" type="submit" id="send">${icon("check")}Senden</button></div>`
+      <span class="row" style="gap:8px">${conv.channel === "linkedin" ? `<button class="btn sec" type="button" id="aiReply">KI-Antwort</button>` : ""}<button class="btn" type="submit" id="send">${icon("check")}Senden</button></span></div>`
       : `<span class="hint">${replyHint}</span>`}
     </form>`;
   const box = $("#msgs");
@@ -224,6 +224,14 @@ function drawDetail(conv, messages, row) {
   $("#markUnread").onclick = guard(async () => {
     await post(`/api/inbox/conversations/${conv.id}/read`, { read: false });
     await Promise.all([loadList(), loadStatus()]);
+  });
+  const aiBtn = $("#aiReply");
+  if (aiBtn) aiBtn.onclick = guard(async () => {
+    aiBtn.disabled = true; const old = aiBtn.textContent; aiBtn.textContent = "KI schreibt …";
+    try {
+      const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
+      const t = $("#text"); t.value = r.text; t.focus();
+    } finally { aiBtn.disabled = false; aiBtn.textContent = old; }
   });
   const form = $("#composer");
   form.onsubmit = guard(async (e) => {

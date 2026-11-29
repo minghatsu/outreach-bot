@@ -164,3 +164,10 @@ test("Filter: geantwortet und ohne Antwort", () => {
   assert.ok(ids("none").includes(a) && !ids("none").includes(b));
   assert.ok(ids("yes").includes(b) && !ids("yes").includes(a));
 });
+
+import { buildReplyPrompt } from "./ai/prompt.ts";
+test("buildReplyPrompt nimmt nur die letzten 12 Nachrichten", () => {
+  const h = Array.from({ length: 20 }, (_, i) => ({ who: (i % 2 ? "me" : "them") as "me" | "them", text: `msg${i}` }));
+  const p = buildReplyPrompt("Anna", h);
+  assert.ok(p.includes("msg19") && !p.includes("msg0\n") && !p.includes("msg7\n"));
+});
