@@ -30,6 +30,8 @@
     if (!data && !quiet) skeleton();
     try {
       data = await api("/api/m/overview");
+      const ver = document.getElementById("mVer");
+      if (ver && data.version) ver.textContent = `Version ${data.version}`;
       $("#banner").hidden = true;
       render();
       loadConvs();
@@ -384,6 +386,7 @@
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
       remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
+      `<p class="m-foot-hint" id="mVer">${data?.version ? `Version ${esc(data.version)}` : ""}</p>`,
     ];
     $("#menu").innerHTML = items.join("");
     $("#menu").querySelectorAll("[data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });

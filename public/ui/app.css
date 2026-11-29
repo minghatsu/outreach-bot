@@ -105,6 +105,8 @@ h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
 .ob-runner button { margin-top: 8px; width: 100%; }
 .ob-theme { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 6px; color: var(--side-muted); font: inherit; font-size: 12px; cursor: pointer; padding: 4px 8px; }
 .ob-theme:hover { color: #fff; }
+.ob-ver { margin-top: 6px; padding: 0 8px; font-size: 11px; color: var(--side-muted); font-variant-numeric: tabular-nums; }
+dialog.ob-update ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .ob-theme svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .ob-main { min-width: 0; padding: 24px 28px 48px; max-width: 1240px; }
@@ -228,11 +230,11 @@ td a.row-link:hover { color: var(--accent); text-decoration: underline; }
 .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
 .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
 /* Illustration über einem Leerzustand (OB.art), Linien in Akzentfarbe auf zarter Fläche */
-.empty .art { display: block; width: 132px; height: 96px; margin: 0 auto 14px; color: var(--accent); }
-.empty .art .fill { fill: var(--accent-soft); stroke: none; }
-.empty .art .ink { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.empty .art .paper { fill: var(--surface); }
-.empty .art .soft { stroke: var(--muted); opacity: .55; }
+.empty .art, .ob-update .art { display: block; width: 132px; height: 96px; margin: 0 auto 14px; color: var(--accent); }
+:is(.empty, .ob-update) .art .fill { fill: var(--accent-soft); stroke: none; }
+:is(.empty, .ob-update) .art .ink { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:is(.empty, .ob-update) .art .paper { fill: var(--surface); }
+:is(.empty, .ob-update) .art .soft { stroke: var(--muted); opacity: .55; }
 @media (max-width: 640px) { .empty .art { width: 108px; height: 78px; } }
 /* In breiten Tabellen, die seitlich scrollen, bleibt der Leerzustand im sichtbaren Bereich */
 @media (max-width: 900px) { td > .empty { position: sticky; left: 0; box-sizing: border-box; width: min(100%, calc(100vw - 64px)); } }

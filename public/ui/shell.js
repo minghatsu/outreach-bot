@@ -196,9 +196,28 @@
     try {
       lastStatus = await api("/api/status");
       renderRunner();
+      renderVersion();
       document.dispatchEvent(new CustomEvent("ob:status", { detail: lastStatus }));
     } catch { renderRunner(true); }
     return lastStatus;
+  }
+
+  let noticeShown = false;
+  function renderVersion() {
+    const el = document.querySelector(".ob-ver");
+    if (el && lastStatus?.version) el.textContent = `Version ${lastStatus.version}`;
+    const n = lastStatus?.updateNotice;
+    if (!n || noticeShown || !document.querySelector(".ob-app")) return;
+    noticeShown = true;
+    const d = document.createElement("dialog");
+    d.className = "ob-update";
+    d.innerHTML = `<div class="dlg-body">${art("done")}<h2>Update auf Version ${esc(n.version)} installiert</h2>
+      <p class="muted" style="margin:0 0 8px">Das ist neu:</p><ul>${n.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>
+      <div class="dlg-foot"><button class="btn" value="ok">Alles klar</button></div>`;
+    document.body.append(d);
+    d.querySelector("button").onclick = () => d.close();
+    d.onclose = () => { d.remove(); post("/api/app/seen-version").catch(() => {}); };
+    d.showModal();
   }
 
   function renderRunner(offline = false) {
@@ -329,6 +348,7 @@
         <div class="ob-side-foot">
           <div class="ob-runner"><span class="dot"></span>Lade Status …</div>
           <button class="ob-theme" type="button"></button>
+          <div class="ob-ver" title="Installierte Version"></div>
         </div>
       </aside>
       <main class="ob-main"></main>`;

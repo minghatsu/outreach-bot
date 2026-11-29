@@ -1,0 +1,86 @@
+/**
+ * Versionsnummer und „Was ist neu“ nach einem Update.
+ * Im Windows-Programm liegt die echte Version (z. B. 0.4.57) in ../version.txt neben dem App-Ordner,
+ * sonst gilt die aus package.json.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { db, getSetting, setSetting } from "./db.ts";
+
+function readVersion(): string {
+  for (const f of [path.resolve("..", "version.txt"), path.resolve("version.txt")]) {
+    try {
+      const v = readFileSync(f, "utf8").trim();
+      if (/^\d+\.\d+\.\d+/.test(v)) return v;
+    } catch { /* nicht vorhanden */ }
+  }
+  try {
+    return (JSON.parse(readFileSync(path.resolve("package.json"), "utf8")) as { version: string }).version;
+  } catch {
+    return "0.0.0";
+  }
+}
+
+export const APP_VERSION = readVersion();
+
+/**
+ * Neuerungen, neueste zuerst. `version` ist die erste Version, die den Punkt enthält.
+ * Automatische Releases zählen nur die letzte Stelle hoch (0.4.57), daher reicht hier z. B. 0.4.1.
+ */
+export const CHANGES: { version: string; items: string[] }[] = [
+  {
+    version: "0.4.1",
+    items: [
+      "Die Versionsnummer steht jetzt unten links, und nach jedem Update erscheint dieser Hinweis",
+      "Die LinkedIn-Anmeldung bleibt erhalten, auch wenn du das Programm schließt und wieder öffnest",
+    ],
+  },
+  {
+    version: "0.4.0",
+    items: [
+      "Die Inbox holt automatisch alle E-Mails und LinkedIn-Nachrichten, mit ganzem Verlauf",
+      "Du kannst direkt aus der Inbox antworten, am PC und am Handy (Reiter „Nachrichten“)",
+      "Neues Design mit Icons, Schrift und Illustrationen",
+      "Updates kommen ab jetzt automatisch",
+    ],
+  },
+];
+
+/** Vergleicht 1.2.3 mit 1.10.0 (Zusätze wie -build.5 werden ignoriert). */
+export function cmpVersion(a: string, b: string): number {
+  const pa = a.split(/[-+]/)[0].split(".").map(Number);
+  const pb = b.split(/[-+]/)[0].split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// Beim Laden (vor dem Start der Hintergrunddienste) festhalten, ob schon Daten da waren
+const HAD_DATA = !!db.prepare(
+  "SELECT 1 FROM settings WHERE key <> 'seenVersion' UNION ALL SELECT 1 FROM contacts LIMIT 1",
+).get();
+
+/** Die vor 0.4.1 installierten Versionen haben sich nichts gemerkt; sie waren höchstens 0.4.0. */
+const BEFORE_TRACKING = "0.3.0";
+
+/** Hinweis „Update auf Version X installiert“, solange er nicht bestätigt wurde. */
+export function updateNotice(current = APP_VERSION): { version: string; items: string[] } | null {
+  let seen = getSetting<string | null>("seenVersion", null);
+  if (!seen) {
+    // Neuinstallation: kein Hinweis. Bestehende Daten: es war ein Update.
+    if (!HAD_DATA) {
+      setSetting("seenVersion", current);
+      return null;
+    }
+    seen = BEFORE_TRACKING;
+  }
+  if (cmpVersion(current, seen) <= 0) return null;
+  const items = CHANGES.filter((c) => cmpVersion(c.version, seen!) > 0 && cmpVersion(c.version, current) <= 0).flatMap((c) => c.items);
+  return { version: current, items: items.length ? items : ["Kleinere Verbesserungen und Fehlerbehebungen"] };
+}
+
+export function markVersionSeen(current = APP_VERSION): void {
+  setSetting("seenVersion", current);
+}

@@ -1,4 +1,6 @@
 import "dotenv/config";
+// früh laden: merkt sich, ob schon Daten da waren, bevor andere Module etwas schreiben
+import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
 import { localOnly } from "./security.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
@@ -58,6 +60,8 @@ app.get("/api/status", wrap(() => {
       ...usage(t), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
     }])),
     linkedinName: getSetting("linkedinName", ""),
+    version: APP_VERSION,
+    updateNotice: updateNotice(),
     enrollments: db.prepare("SELECT state, COUNT(*) AS n FROM enrollments GROUP BY state").all(),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, a.detail, c.first_name, c.last_name FROM actions a
@@ -66,6 +70,7 @@ app.get("/api/status", wrap(() => {
 }));
 
 app.post("/api/pause", wrap(() => pause("Manuell pausiert")));
+app.post("/api/app/seen-version", wrap(() => markVersionSeen()));
 app.post("/api/resume", wrap(() => resume()));
 
 app.post("/api/settings", wrap((req) => {

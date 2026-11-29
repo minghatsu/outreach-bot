@@ -180,6 +180,8 @@ static class Program
         ContextMenuStrip m = new ContextMenuStrip();
         ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/", false); });
         open.Font = new Font(open.Font, FontStyle.Bold);
+        ToolStripItem ver = m.Items.Add("Version " + VersionText());
+        ver.Enabled = false;
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Zugangsdaten (.env) bearbeiten", null, delegate { EditEnv(); });
         m.Items.Add("Protokoll anzeigen", null, delegate { Shell("notepad.exe", Quote(logPath)); });
@@ -483,6 +485,12 @@ static class Program
         Match m = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/minghatsu/outreach-bot/releases/download/[^\"]*/" +
             Regex.Escape(name) + ")\"");
         return m.Success ? m.Groups[1].Value : null;
+    }
+
+    static string VersionText()
+    {
+        try { return File.ReadAllText(Path.Combine(appDir, "version.txt")).Trim(); }
+        catch { return "unbekannt"; }
     }
 
     static Version CurrentVersion()

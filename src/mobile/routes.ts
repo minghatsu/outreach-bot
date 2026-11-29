@@ -3,6 +3,7 @@ import { db, getSetting } from "../db.ts";
 import { dailyQuota, getLimits, isWorkingTime, usage } from "../limits.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
+import { APP_VERSION } from "../version.ts";
 
 /**
  * Daten für die Handy-Oberfläche (public/m/). Eine Anfrage liefert alles,
@@ -35,6 +36,7 @@ mobileRouter.get("/overview", wrap(() => {
     workingNow: isWorkingTime(cfg),
     workingHours: cfg.workingHours,
     linkedinName: getSetting("linkedinName", ""),
+    version: APP_VERSION,
     usage: Object.fromEntries(types.map((t) => [t, { today: usage(t).today, quota: dailyQuota(cfg, t) }])),
     replies: db.prepare(
       `SELECT e.id, e.state, e.step_started_at AS at, e.campaign_id, k.name AS campaign,
