@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.43",
+    items: ["Bei einer abgelehnten Postfach-Anmeldung zeigt die Meldung jetzt, ob Empfang (IMAP) oder nur der Versand (SMTP) abgelehnt wird"],
+  },
+  {
     version: "0.4.39",
     items: ["E-Mail-Postfächer: Passwort wird von Leerzeichen befreit, ist per Auge-Symbol sichtbar, und bei abgelehnter Anmeldung werden automatisch andere Server und Ports probiert"],
   },

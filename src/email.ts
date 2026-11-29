@@ -103,7 +103,19 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
   if (!working) {
     const pw = `Das Passwort hat ${a.pass.length} Zeichen und beginnt mit „${a.pass[0] ?? ""}“, endet auf „${a.pass.slice(-1)}“.`;
     const isAuth = /535|auth|credentials|login/i.test(firstErr);
-    throw new Error(`Versand (SMTP ${a.smtpHost}): ${firstErr}${isAuth ? ` – ${pw} Stimmt das? Mit dem Auge-Symbol kannst du das Passwort sichtbar machen.` : ""}`);
+    let imapInfo = "";
+    if (isAuth) {
+      const c2 = imapClient(a);
+      c2.on("error", () => {});
+      try {
+        await c2.connect();
+        await c2.logout();
+        imapInfo = " Der Empfang (IMAP) funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme (SMTP) nicht oder braucht dafür ein anderes Passwort.";
+      } catch {
+        imapInfo = " Auch der Empfang (IMAP) wird mit diesen Daten abgelehnt: Benutzername oder Passwort stimmen für den Mailserver nicht.";
+      }
+    }
+    throw new Error(`Versand (SMTP ${a.smtpHost}): ${firstErr}${isAuth ? ` – ${pw}${imapInfo}` : ""}`);
   }
   const client = imapClient(a);
   client.on("error", () => {});
