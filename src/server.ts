@@ -20,7 +20,7 @@ import { emailRouter } from "./email/routes.ts";
 import { mailRouter } from "./mailclient/routes.ts";
 import { startOutbox } from "./mailclient/outbox.ts";
 import { startMailWatch } from "./mailclient/watch.ts";
-import { notificationsAfter, lastNotificationId, notifySettings, saveNotifySettings } from "./notify.ts";
+import { startNotifications, notificationsAfter, lastNotificationId, notifySettings, saveNotifySettings } from "./notify.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
@@ -249,6 +249,7 @@ app.listen(port, "127.0.0.1", () => {
   startInboxSync();
   startOutbox();
   startMailWatch();
+  startNotifications();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {

@@ -3,6 +3,7 @@
  * Einstellbar je Kanal (E-Mail, LinkedIn) und je Postfach.
  */
 import { getSetting, setSetting } from "./db.ts";
+import { onNewInbound } from "./events.ts";
 
 export interface NotifySettings {
   windows: boolean;
@@ -40,9 +41,9 @@ export function pushNotification(n: { channel: Notification["channel"]; account?
 }
 
 /** Neue eingehende Nachricht (E-Mail oder LinkedIn) aus der Inbox. */
-export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId: number; name: string; preview: string; account?: string }) {
+export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId: number; name: string; preview: string; account?: string | null }) {
   return pushNotification({
-    channel: e.channel, account: e.account,
+    channel: e.channel, account: e.account ?? undefined,
     title: e.channel === "email" ? `Neue E-Mail von ${e.name}` : `LinkedIn: ${e.name}`,
     text: e.preview, url: `/inbox.html#c${e.conversationId}`,
   });
@@ -50,3 +51,8 @@ export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId
 
 export const notificationsAfter = (after: number) => buf.filter((n) => n.id > after);
 export const lastNotificationId = () => (buf.length ? buf[buf.length - 1].id : nextId);
+
+/** Neue eingehende Nachrichten aus der Inbox als Windows-Meldung weitergeben. */
+export function startNotifications(): void {
+  onNewInbound((e) => void notifyInbound(e));
+}
