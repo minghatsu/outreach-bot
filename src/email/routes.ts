@@ -134,8 +134,8 @@ function accountFromBody(b: Record<string, unknown>, old?: StoredAccount): Store
   const typedUser = String(b.user ?? "").trim();
   const user = typedUser.toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
-  // Beim Einfügen rutschen oft Leerzeichen, Zeilenumbrüche oder unsichtbare Zeichen mit hinein
-  const typed = typeof b.pass === "string" ? b.pass.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "") : "";
+  // Beim Einfügen rutschen oft Leerzeichen, Zeilenumbrüche oder unsichtbare Zeichen am Rand mit hinein (Leerzeichen mitten im Passwort bleiben erhalten)
+  const typed = typeof b.pass === "string" ? b.pass.replace(/^[\s\u200b-\u200d\u2060\ufeff]+|[\s\u200b-\u200d\u2060\ufeff]+$/g, "") : "";
   const pass = typed || old?.pass || "";
   if (!pass) throw new Error("Bitte das Passwort eingeben");
   const provider = providerById(String(b.provider ?? ""))?.id ?? guessProvider(user).id;
