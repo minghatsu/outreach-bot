@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { db } from "../db.ts";
+import { db, getSetting } from "../db.ts";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS appointments (
@@ -41,8 +41,12 @@ export interface Input {
 }
 
 /** Neuer, nicht erratbarer Raum auf dem freien Jitsi-Dienst: kein Konto, kein Google nötig. */
-export const newVideoLink = () => `https://meet.jit.si/Termin-${randomBytes(8).toString("hex")}`;
-const validLink = (l: string) => /^https:\/\/[^\s]+$/.test(l);
+export const validLink = (l: string) => /^https:\/\/[^\s]+$/.test(l);
+/** Eigener fester Meeting-Link aus den Einstellungen (z. B. Google Meet); sonst ein neuer Jitsi-Raum. */
+export const newVideoLink = () => {
+  const own = getSetting("calendarMeetingLink", "");
+  return validLink(own) ? own : `https://meet.jit.si/Termin-${randomBytes(8).toString("hex")}`;
+};
 
 const STATUS: Status[] = ["confirmed", "request", "done", "cancelled"];
 const SOURCE: Source[] = ["manual", "linkedin", "email", "website"];
