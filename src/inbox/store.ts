@@ -254,6 +254,8 @@ export function addMessage(convId: number, m: {
 export interface ListFilter {
   channel?: Channel;
   unread?: boolean;
+  /** 'none' = nur von mir geschrieben, nie eine Antwort; 'yes' = Gegenüber hat geantwortet */
+  replied?: "none" | "yes";
   bulk?: boolean;
   q?: string;
   contactId?: number;
@@ -266,6 +268,7 @@ export function listConversations(f: ListFilter = {}) {
   const args: (string | number)[] = [];
   if (f.channel) { where.push("c.channel = ?"); args.push(f.channel); }
   if (f.unread) where.push("c.unread > 0");
+  if (f.replied) where.push(`${f.replied === "yes" ? "" : "NOT "}EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in')`);
   if (!f.bulk) where.push("(c.bulk = 0 OR c.contact_id IS NOT NULL)");
   if (f.contactId) { where.push("c.contact_id = ?"); args.push(f.contactId); }
   if (f.before) { where.push("c.last_at < ?"); args.push(f.before); }

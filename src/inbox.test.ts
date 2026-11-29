@@ -151,3 +151,16 @@ test("cleanName entfernt den angehängten LinkedIn-Status", () => {
   assert.equal(store.cleanName("Simon Rüger Status: online"), "Simon Rüger");
   assert.equal(store.cleanName("Ben Beispiel"), "Ben Beispiel");
 });
+
+test("Filter: geantwortet und ohne Antwort", () => {
+  const mk = (key: string, dirs: ("in" | "out")[]) => {
+    const c = store.createConversation({ channel: "linkedin", threadKey: key, contactId: null, name: key, address: null, threadUrl: null });
+    dirs.forEach((d, i) => store.addMessage(c.id, { externalId: `${key}-${i}`, direction: d, senderName: "x", body: `t${i}`, at: new Date(Date.now() - 60_000 * (10 - i)) }));
+    return c.id;
+  };
+  const a = mk("li:filter-a", ["out"]);
+  const b = mk("li:filter-b", ["out", "in"]);
+  const ids = (r: "none" | "yes") => store.listConversations({ channel: "linkedin", replied: r, limit: 200 }).map((c) => Number(c.id));
+  assert.ok(ids("none").includes(a) && !ids("none").includes(b));
+  assert.ok(ids("yes").includes(b) && !ids("yes").includes(a));
+});

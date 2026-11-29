@@ -95,6 +95,8 @@
       <div class="row" id="filter" role="group" aria-label="Filter">
         <button class="btn sm" data-f="all" type="button">Alle</button>
         <button class="btn sec sm" data-f="unread" type="button">Ungelesen</button>
+        <button class="btn sec sm" data-f="replied" type="button">Geantwortet</button>
+        <button class="btn sec sm" data-f="none" type="button">Ohne Antwort</button>
       </div>
       <label class="muted" hidden><input type="checkbox" id="bulk"></label>
     </div>
@@ -139,6 +141,8 @@ async function loadList() {
   const p = new URLSearchParams({ limit: "200" });
   p.set("channel", "linkedin"); // E-Mails haben ihr eigenes Postfach (mail.html)
   if (filter === "unread") p.set("unread", "1");
+  if (filter === "replied") p.set("replied", "yes");
+  if (filter === "none") p.set("replied", "none");
   if ($("#bulk").checked) p.set("bulk", "1");
   const q = $("#q").value.trim();
   if (q) p.set("q", q);
@@ -156,7 +160,7 @@ function drawList() {
           <span class="li-snip">${c.last_direction === "out" ? "Du: " : ""}${esc(c.channel === "email" && c.subject ? `${c.subject} – ${c.last_snippet}` : c.last_snippet)}</span>
           <span class="li-ch">${chIcon(c.channel)}${chLabel(c.channel)}${c.company ? ` · ${esc(c.company)}` : ""}</span>
         </span></button>`).join("")
-    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "LinkedIn-Nachrichten holt die Inbox etwa alle ein bis zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
+    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : filter === "replied" ? "Noch niemand hat geantwortet" : filter === "none" ? "Alle haben schon geantwortet" : "Noch keine Nachrichten"}</b>${filter !== "all" ? "" : "LinkedIn-Nachrichten holt die Inbox etwa alle ein bis zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
   document.querySelectorAll("#list [data-id]").forEach((b) => (b.onclick = () => openConv(+b.dataset.id)));
 }
 

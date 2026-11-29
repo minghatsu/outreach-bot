@@ -53,6 +53,7 @@ inboxRouter.get("/conversations", wrap((req) => {
   return store.listConversations({
     channel,
     unread: q.unread === "1",
+    replied: q.replied === "none" || q.replied === "yes" ? q.replied : undefined,
     bulk: q.bulk === "1",
     q: typeof q.q === "string" ? q.q.slice(0, 100) : undefined,
     contactId: q.contact ? Number(q.contact) || undefined : undefined,
