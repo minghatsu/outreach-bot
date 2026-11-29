@@ -29,6 +29,14 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.25",
+    items: [
+      "Die Inbox holt LinkedIn-Nachrichten jetzt jeden Tag von 8 bis 21 Uhr, auch am Wochenende und wenn du den Planer pausiert hast",
+      "Die Einstellungen zeigen sofort, ob du bei LinkedIn angemeldet bist. Bist du es, öffnet der Knopf direkt LinkedIn statt der Anmeldeseite",
+      "Die Inbox sagt dir, wenn noch kein E-Mail-Postfach eingetragen ist",
+    ],
+  },
+  {
     version: "0.4.1",
     items: [
       "Die Versionsnummer steht jetzt unten links, und nach jedem Update erscheint dieser Hinweis",
