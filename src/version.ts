@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.51",
+    items: ["Postfach-Passwörter mit Leerzeichen in der Mitte werden unverändert verwendet (nur am Rand wird bereinigt)"],
+  },
+  {
     version: "0.4.46",
     items: ["Bei abgelehnter Postfach-Anmeldung zeigt die Meldung auch den verwendeten Benutzernamen"],
   },
