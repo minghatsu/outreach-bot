@@ -9,7 +9,7 @@ Die Oberfläche besteht aus einzelnen HTML-Seiten in `public/`, die sich eine ge
 | Übersicht | `index.html` | Kennzahlen, Kampagnen, Tagesquoten, Status der Kontakte, letzte Aktionen | `/api/status`, `/api/campaigns`, `/api/contacts` |
 | Kampagnen | `campaigns.html` | Liste (`#`), Detail (`#k<ID>`), neue Kampagne (`#neu`), duplizieren (`#dup<ID>`) | `/api/campaigns…` |
 | Kontakte | `contacts.html` | Suche, Filter nach Kanal und Kampagne, CSV-Import mit Vorschau, Mehrfachauswahl zum Hinzufügen und Löschen | `/api/contacts…`, `/api/campaigns/:id/enroll` |
-| Inbox | `inbox.html` | Kontakte mit Antwort, Abmeldung oder Fehler über alle Kampagnen | `/api/campaigns/:id/enrollments` |
+| Inbox | `inbox.html` | Alle Unterhaltungen aus LinkedIn und allen IONOS-Postfächern mit Verlauf und Antwortfeld | `/api/inbox/*` |
 | Einstellungen | `settings.html` | Verbindungen, Limits mit Risikoeinschätzung, Arbeitstage und -zeiten, Aufwärmphase | `/api/status`, `/api/settings…`, `/api/linkedin/…`, `/api/email/test` |
 | E-Mail, Lead-Finder, KI-Assistent, Integrationen | `email.html`, `finder.html`, `ai.html`, `integrations.html` | Modulseiten aus den anderen Teilen | eigene Routen |
 
@@ -55,6 +55,5 @@ Diese Punkte brauchen neue Routen im Backend und sind in der Oberfläche bewusst
 
 - Bestehende Kampagnen ändern oder löschen (heute: duplizieren)
 - Kontakte bearbeiten, Listen oder Tags
-- Nachrichtenverläufe in der Inbox und Antworten direkt aus dem Tool
-- `/api/campaigns/:id/enrollments` liefert kein `email`, `linkedin_url` und keinen Zeitpunkt der Antwort; die Inbox holt diese Daten aus `/api/contacts` (nur die neuesten 2000) und zeigt den Beginn des letzten Schritts
+- LinkedIn-Anhänge, Bilder und Sprachnachrichten erscheinen in der Inbox nur als Text (oder gar nicht)
 - Verlauf der Aktionen über mehrere Tage für ein Diagramm (`/api/status` liefert nur die letzten 30)

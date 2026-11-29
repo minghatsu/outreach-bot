@@ -7,6 +7,7 @@ import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limi
 import { render } from "./templates.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
+import * as inboxHooks from "./inbox/hooks.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +38,15 @@ export function actionTypeOf(step: Step): ActionType | null {
       return "email";
     default:
       return null;
+  }
+}
+
+/** Die Inbox darf den Planer nie aufhalten. */
+function recordSafely(fn: () => void) {
+  try {
+    fn();
+  } catch (err) {
+    console.error("[Inbox]", (err as Error).message);
   }
 }
 
@@ -108,7 +118,10 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (sentBefore && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
-      return li.sendMessage(c.linkedin_url!, render(step.text, c), fullName(c));
+      const text = render(step.text, c);
+      const r = await li.sendMessage(c.linkedin_url!, text, fullName(c));
+      if (r.kind === "done") recordSafely(() => inboxHooks.recordCampaignLinkedIn(c, text));
+      return r;
     }
     case "email": {
       if (!c.email) return { kind: "skip", detail: "Keine E-Mail-Adresse" };
@@ -117,7 +130,11 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
-      return mail.sendEmail(c.email, render(step.subject, c), render(step.text, c));
+      const subject = render(step.subject, c);
+      const text = render(step.text, c);
+      const r = await mail.sendEmail(c.email, subject, text);
+      if (r.kind === "done") recordSafely(() => inboxHooks.recordCampaignEmail(c, subject, text));
+      return r;
     }
   }
 }

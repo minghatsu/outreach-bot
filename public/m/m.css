@@ -225,3 +225,19 @@ body.m {
   .m-head, .m-body { max-width: 640px; margin-left: auto; margin-right: auto; }
   .m-sheet { max-width: 640px; margin: 0 auto; }
 }
+
+/* ---------- Nachrichten (gemeinsame Inbox) ---------- */
+.m-crow { position: relative; background: var(--bg); }
+.m-crow + .m-crow .m-main::before { content: ""; position: absolute; top: 0; left: 72px; right: 0; border-top: 1px solid var(--line); }
+.m-crow.unread b { font-weight: 700; }
+.m-crow .m-ch { display: inline-flex; align-items: center; gap: 4px; }
+.m-crow .m-ch svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
+.m-crow .m-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; margin-left: 6px; }
+.m-sheet-conv { display: flex; flex-direction: column; max-height: 92vh; }
+.m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
+.m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
+.m-bubble span { white-space: pre-wrap; }
+.m-bubble.out { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
+.m-bubble small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+.m-compose { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.m-compose textarea { width: 100%; min-height: 72px; font: inherit; font-size: 16px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); resize: vertical; }

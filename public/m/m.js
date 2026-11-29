@@ -19,6 +19,9 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
+  let convs = null, convLoading = false;
+  const VIEWS = ["replies", "messages", "campaigns"];
+  const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen" };
 
   // ---------- Laden ----------
   async function load({ quiet = false } = {}) {
@@ -29,6 +32,7 @@
       data = await api("/api/m/overview");
       $("#banner").hidden = true;
       render();
+      loadConvs();
     } catch (e) {
       banner(e.message === "Failed to fetch" || e instanceof TypeError ? "Keine Verbindung zum PC." : e.message);
       if (!data) { $("#replies").innerHTML = ""; $("#campaigns").innerHTML = ""; }
@@ -154,6 +158,73 @@
       <span class="${a.ok ? "" : "bad"}">${esc(ACT[a.type]?.[0] ?? a.type)}${a.ok ? "" : " fehlgeschlagen"}</span>
       <span class="m-meta">${esc(`${a.first_name ?? ""} ${a.last_name ?? ""}`.trim())}</span>
       <span class="m-time">${esc(rel(a.at))}</span></li>`).join("") : `<li class="m-meta">Heute ist noch nichts passiert.</li>`;
+  }
+
+  // ---------- Nachrichten (gemeinsame Inbox) ----------
+  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+  async function loadConvs() {
+    if (convLoading) return;
+    convLoading = true;
+    try {
+      const [list, st] = await Promise.all([api("/api/inbox/conversations?limit=80"), api("/api/inbox/status")]);
+      convs = list;
+      renderConvs(st);
+    } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
+    finally { convLoading = false; }
+  }
+  let lastConvStatus = null;
+  function renderConvs(st = lastConvStatus) {
+    lastConvStatus = st;
+    const unread = convs.filter((c) => c.unread).length;
+    $("#tabMessages").innerHTML = `Nachrichten${unread ? `<span class="n">${num(unread)}</span>` : ""}`;
+    $("#convs").innerHTML = convs.length ? convs.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
+      <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
+        <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
+        <span class="m-txt">
+          <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
+          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
+          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}</span>
+        </span>
+      </button></li>`).join("")
+      : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
+    const s = st?.sync;
+    $("#convHint").textContent = s ? `E-Mail ${s.email.lastOk ? `zuletzt ${rel(s.email.lastOk)}` : "noch nicht abgerufen"} · LinkedIn ${s.linkedin.lastOk ? `zuletzt ${rel(s.linkedin.lastOk)}` : "noch nicht abgerufen"}` : "";
+    document.querySelectorAll("[data-conv]").forEach((b) => b.onclick = () => openConv(+b.dataset.conv));
+  }
+  async function openConv(id) {
+    const c = convs?.find((x) => x.id === id);
+    let d;
+    try { d = await api(`/api/inbox/conversations/${id}`); } catch (e) { toast(e.message, { err: true }); return; }
+    if (c && c.unread) { c.unread = 0; renderConvs(); }
+    drawConv(d.conversation, d.messages, c);
+    showSheet("#sheetConv");
+    const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
+  }
+  function drawConv(conv, messages, c) {
+    $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
+    $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}`;
+    $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => `<div class="m-bubble ${m.direction}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span></div>`).join("")
+      : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
+    const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
+    const form = $("#cvForm");
+    form.innerHTML = canReply
+      ? `<textarea id="cvText" placeholder="Antworten …" aria-label="Antwort"></textarea>
+         <button class="m-big primary" type="submit" id="cvSend">${icon("check")}Senden</button>
+         ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.</p>` : ""}`
+      : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $("#cvText")?.value.trim();
+      if (!text) return;
+      $("#cvSend").disabled = true;
+      try {
+        const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
+        toast("Gesendet");
+        drawConv(conv, r.messages, c);
+        const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
+        loadConvs();
+      } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }
+    };
   }
 
   // ---------- Aktionen ----------
@@ -349,18 +420,22 @@
   function setView(v, { push = true } = {}) {
     view = v;
     $("#tabReplies").setAttribute("aria-selected", String(v === "replies"));
+    $("#tabMessages").setAttribute("aria-selected", String(v === "messages"));
     $("#tabCampaigns").setAttribute("aria-selected", String(v === "campaigns"));
     $("#pReplies").hidden = v !== "replies";
+    $("#pMessages").hidden = v !== "messages";
     $("#pCampaigns").hidden = v !== "campaigns";
-    $("#title").textContent = v === "replies" ? "Antworten" : "Kampagnen";
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : location.pathname);
+    $("#title").textContent = TITLES[v];
+    if (v === "messages" && !convs) loadConvs();
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "messages" ? "#nachrichten" : location.pathname);
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll(".m-seg button").forEach((b) => b.onclick = () => setView(b.dataset.view));
   $(".m-seg").addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const v = view === "replies" ? "campaigns" : "replies";
-    setView(v); $(v === "replies" ? "#tabReplies" : "#tabCampaigns").focus();
+    const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
+    const v = VIEWS[(i + VIEWS.length) % VIEWS.length];
+    setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns" }[v]).focus();
   });
 
   // ---------- Ziehen zum Aktualisieren ----------
@@ -393,7 +468,7 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#kampagnen" ? "campaigns" : "replies", { push: false });
+  setView(location.hash === "#kampagnen" ? "campaigns" : location.hash === "#nachrichten" ? "messages" : "replies", { push: false });
   // "Erledigt"-Aufklapper mit dem SVG-Pfeil
   $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
   // Beim Verlassen merken, bis wann alles gesehen ist

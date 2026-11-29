@@ -275,7 +275,7 @@
   setupPwa();
 
   // Am Handy startet die eigene Handy-Ansicht (public/m/). "Desktop-Ansicht" dort schaltet das ab.
-  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/", campaigns: "/m/#kampagnen" };
+  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/#nachrichten", campaigns: "/m/#kampagnen" };
   function toMobile() {
     let desktop = false;
     try { desktop = localStorage.getItem("ob-desktop") === "1"; } catch {}

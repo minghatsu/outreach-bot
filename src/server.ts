@@ -3,6 +3,8 @@ import express from "express";
 import { localOnly } from "./security.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { mobileRouter } from "./mobile/routes.ts";
+import { inboxRouter } from "./inbox/routes.ts";
+import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
@@ -26,6 +28,7 @@ app.use(express.text({ type: "text/csv", limit: "10mb" }));
 app.use("/api/auth", authRouter);
 // Daten für die Handy-Oberfläche (public/m/)
 app.use("/api/m", mobileRouter);
+app.use("/api/inbox", inboxRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);
 app.use(finderRouter);
@@ -211,6 +214,7 @@ const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   void startLoop();
+  startInboxSync();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {

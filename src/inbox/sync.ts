@@ -1,0 +1,138 @@
+/**
+ * Zeitplan für den automatischen Import:
+ * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
+ * - LinkedIn alle 90–150 Minuten, nur in den Arbeitszeiten und nie, während der Planer pausiert ist
+ */
+import { getSetting } from "../db.ts";
+import { getLimits, isWorkingTime } from "../limits.ts";
+import { isPaused, pause } from "../engine.ts";
+import { loadAccounts } from "../email/accounts.ts";
+import { syncEmail } from "./email-sync.ts";
+import { syncLinkedIn } from "./linkedin-sync.ts";
+import * as store from "./store.ts";
+
+const EMAIL_EVERY_MS = 10 * 60_000;
+const LI_MIN_MS = 90 * 60_000;
+const LI_MAX_MS = 150 * 60_000;
+/** Manuell angestoßener LinkedIn-Abruf frühestens 15 Minuten nach dem letzten. */
+export const LI_MANUAL_GAP_MS = 15 * 60_000;
+
+export interface InboxSettings {
+  email: boolean;
+  linkedin: boolean;
+}
+
+export function inboxSettings(): InboxSettings {
+  return { email: true, linkedin: true, ...getSetting<Partial<InboxSettings>>("inboxSettings", {}) };
+}
+
+let emailRunning = false;
+let liRunning = false;
+
+export async function runEmailSync(): Promise<{ imported: number }> {
+  if (emailRunning) throw new Error("E-Mail-Abruf läuft bereits");
+  if (!loadAccounts().length) throw new Error("Kein E-Mail-Postfach eingerichtet");
+  emailRunning = true;
+  const started = new Date().toISOString();
+  store.setSyncStatus("email", { lastRun: started });
+  try {
+    const r = await syncEmail();
+    store.setSyncStatus("email", {
+      lastOk: r.errors.length ? store.syncStatus().email.lastOk : started,
+      error: r.errors.length ? r.errors.slice(0, 3).join(" · ").slice(0, 500) : null,
+      imported: store.syncStatus().email.imported + r.imported,
+    });
+    if (r.errors.length) console.error(`[Inbox/E-Mail] ${r.errors.length} Fehler:\n  ${r.errors.join("\n  ")}`);
+    return { imported: r.imported };
+  } catch (e) {
+    store.setSyncStatus("email", { error: (e as Error).message.slice(0, 500) });
+    throw e;
+  } finally {
+    emailRunning = false;
+  }
+}
+
+function scheduleNextLinkedIn(from = Date.now()) {
+  const next = new Date(from + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS));
+  store.setSyncStatus("linkedin", { nextRun: next.toISOString() });
+  return next.getTime();
+}
+
+/** Warum der LinkedIn-Abruf gerade nicht laufen darf (oder null). */
+export function linkedInBlocker(now = new Date()): string | null {
+  if (!inboxSettings().linkedin) return "LinkedIn-Import ist ausgeschaltet";
+  const p = isPaused();
+  if (p.paused) return `Planer pausiert${p.reason ? `: ${p.reason}` : ""}`;
+  if (!isWorkingTime(getLimits(), now)) return "außerhalb der Arbeitszeiten";
+  return null;
+}
+
+export async function runLinkedInSync({ manual = false } = {}): Promise<{ imported: number; opened: number }> {
+  const block = linkedInBlocker();
+  if (block) throw new Error(`LinkedIn-Abruf nicht möglich: ${block}`);
+  if (liRunning) throw new Error("LinkedIn-Abruf läuft bereits");
+  const last = store.syncStatus().linkedin.lastRun;
+  if (manual && last && Date.now() - new Date(last).getTime() < LI_MANUAL_GAP_MS) {
+    throw new Error("LinkedIn wurde gerade erst abgerufen. Zum Schutz deines Kontos frühestens 15 Minuten später erneut.");
+  }
+  liRunning = true;
+  const started = new Date().toISOString();
+  store.setSyncStatus("linkedin", { lastRun: started });
+  try {
+    const r = await syncLinkedIn({ onDanger: (reason) => pause(reason) });
+    store.setSyncStatus("linkedin", { lastOk: started, error: null, imported: store.syncStatus().linkedin.imported + r.imported });
+    return r;
+  } catch (e) {
+    store.setSyncStatus("linkedin", { error: (e as Error).message.slice(0, 500) });
+    throw e;
+  } finally {
+    liRunning = false;
+    scheduleNextLinkedIn();
+  }
+}
+
+let started = false;
+let timer: NodeJS.Timeout | null = null;
+
+export function startInboxSync(): void {
+  if (started) return;
+  started = true;
+  let nextEmail = Date.now() + 30_000;
+  // erster LinkedIn-Abruf 5–15 Minuten nach dem Start, nicht sofort
+  let nextLi = Date.now() + 5 * 60_000 + Math.random() * 10 * 60_000;
+  store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
+  const tick = async () => {
+    try {
+      const now = Date.now();
+      if (now >= nextEmail) {
+        nextEmail = now + EMAIL_EVERY_MS;
+        if (inboxSettings().email && loadAccounts().length) {
+          await runEmailSync().catch((e) => console.error("[Inbox/E-Mail]", (e as Error).message));
+        }
+      }
+      // ein manueller Abruf verschiebt den nächsten geplanten
+      const planned = store.syncStatus().linkedin.nextRun;
+      if (planned) nextLi = Math.max(nextLi, new Date(planned).getTime());
+      if (now >= nextLi) {
+        if (linkedInBlocker()) {
+          // später erneut prüfen, ohne Zähler zu verändern
+          nextLi = now + 10 * 60_000;
+        } else {
+          await runLinkedInSync().catch((e) => console.error("[Inbox/LinkedIn]", (e as Error).message));
+          nextLi = new Date(store.syncStatus().linkedin.nextRun ?? now + LI_MIN_MS).getTime();
+        }
+      }
+    } catch (e) {
+      console.error("[Inbox]", (e as Error).message);
+    } finally {
+      if (started) timer = setTimeout(() => void tick(), 60_000);
+    }
+  };
+  timer = setTimeout(() => void tick(), 5_000);
+}
+
+export function stopInboxSync(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  started = false;
+}

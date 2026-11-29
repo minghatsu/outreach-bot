@@ -7,92 +7,219 @@
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
 <style>
-  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: 520px; padding: 0; overflow: hidden; }
-  .inbox-list { border-right: 1px solid var(--line); overflow-y: auto; max-height: 72vh; }
-  #list button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; font: inherit; color: var(--text); cursor: pointer; }
+  .inbox { display: grid; grid-template-columns: 360px minmax(0, 1fr); height: calc(100vh - 170px); min-height: 520px; padding: 0; overflow: hidden; }
+  .inbox-list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .inbox-tools { padding: 12px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .inbox-tools .row { gap: 6px; }
+  .inbox-tools input[type=search] { width: 100%; }
+  #list { overflow-y: auto; flex: 1; }
+  #list button { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 11px 14px; font: inherit; color: var(--text); cursor: pointer; }
   #list button:hover { background: var(--surface-2); }
   #list button.on { background: var(--accent-soft); }
-  .inbox-list .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--muted); }
-  .inbox-detail { padding: 22px; }
-  .inbox-filter { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; }
-  @media (max-width: 860px) { .inbox { grid-template-columns: minmax(0, 1fr); } .inbox-list { border-right: 0; max-height: none; } .inbox-detail { border-top: 1px solid var(--line); } }
+  #list .avatar { width: 36px; height: 36px; font-size: 13px; }
+  .li-top { display: flex; gap: 8px; align-items: baseline; }
+  .li-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .unread .li-top b { font-weight: 700; }
+  .li-time { font-size: 12px; color: var(--muted); flex: none; }
+  .li-snip { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .unread .li-snip { color: var(--text); }
+  .li-ch { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .li-ch svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; align-self: center; }
+  .inbox-detail { display: flex; flex-direction: column; min-height: 0; }
+  .d-head { padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .d-head .avatar { width: 40px; height: 40px; }
+  #msgs { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
+  .msg { max-width: 76%; padding: 10px 13px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; line-height: 1.45; }
+  .msg .m-text { white-space: pre-wrap; }
+  .msg.out { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
+  .msg .m-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 8px; }
+  .msg .m-subj { font-weight: 600; margin-bottom: 4px; }
+  .day { align-self: center; font-size: 12px; color: var(--muted); padding: 2px 10px; }
+  .composer { border-top: 1px solid var(--line); padding: 12px 20px; display: grid; gap: 8px; }
+  .composer textarea { width: 100%; min-height: 80px; resize: vertical; }
+  .sync { font-size: 12px; color: var(--muted); }
+  @media (max-width: 900px) {
+    .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .inbox-list { border-right: 0; max-height: 50vh; }
+    .inbox-detail { border-top: 1px solid var(--line); min-height: 60vh; }
+    .msg { max-width: 92%; }
+  }
 </style>
 </head>
 <body data-page="inbox">
 <div class="ob-top">
   <h1>Inbox</h1>
   <span class="muted" id="sum"></span>
+  <span class="spacer"></span>
+  <button class="btn sec sm" id="syncMail" type="button"></button>
+  <button class="btn sec sm" id="syncLi" type="button"></button>
 </div>
-
-<div class="banner info"><div class="grow">Hier landen alle Kontakte, die auf LinkedIn oder per E-Mail geantwortet haben. Ihre Sequenz ist automatisch gestoppt, damit keine Follow-ups mehr rausgehen. Die Antworten selbst liest und beantwortest du direkt in LinkedIn oder deinem Postfach.</div></div>
+<p class="sync" id="syncInfo"></p>
 
 <div class="card inbox">
   <div class="inbox-list">
-    <div class="inbox-filter" id="filter">
-      <button class="btn sm" data-f="replied">Antworten</button>
-      <button class="btn sec sm" data-f="unsubscribed">Abgemeldet</button>
-      <button class="btn sec sm" data-f="failed">Fehler</button>
+    <div class="inbox-tools">
+      <input type="search" id="q" placeholder="Name, Adresse oder Text suchen" aria-label="Unterhaltungen durchsuchen">
+      <div class="row" id="filter" role="group" aria-label="Filter">
+        <button class="btn sm" data-f="all" type="button">Alle</button>
+        <button class="btn sec sm" data-f="linkedin" type="button">LinkedIn</button>
+        <button class="btn sec sm" data-f="email" type="button">E-Mail</button>
+        <button class="btn sec sm" data-f="unread" type="button">Ungelesen</button>
+      </div>
+      <label class="muted"><input type="checkbox" id="bulk"> Newsletter und Massenmails anzeigen</label>
     </div>
-    <div id="list"></div>
+    <div id="list" aria-label="Unterhaltungen"></div>
   </div>
   <div class="inbox-detail" id="detail"></div>
 </div>
 
 <script>
-const { api, esc, fmtDate, rel, person, stateBadge, icon, guard } = OB;
+const { api, post, esc, fmtDate, rel, icon, guard, toast, initials, stateBadge, isLinkedIn } = OB;
 const $ = (s) => document.querySelector(s);
-let items = [], contacts = new Map(), filter = "replied", current = null;
+let convs = [], filter = "all", current = null, status = null, loadingDetail = 0;
 
-async function load() {
-  const [camps, cs] = await Promise.all([api("/api/campaigns"), api("/api/contacts")]);
-  contacts = new Map(cs.map((c) => [c.id, c]));
-  const lists = await Promise.all(camps.map((k) => api(`/api/campaigns/${k.id}/enrollments`).then((rows) => rows.map((e) => ({ ...e, campaign: k })))));
-  items = lists.flat().filter((e) => ["replied", "unsubscribed", "failed"].includes(e.state))
-    .sort((a, b) => String(b.step_started_at).localeCompare(String(a.step_started_at)));
-  const n = items.filter((e) => e.state === "replied").length;
-  $("#sum").textContent = n ? `${n} ${n === 1 ? "Antwort" : "Antworten"}` : "";
-  draw();
+const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+const chIcon = (ch) => icon(ch === "linkedin" ? "msg" : "mail");
+const chLabel = (ch) => (ch === "linkedin" ? "LinkedIn" : "E-Mail");
+
+async function loadStatus() {
+  status = await api("/api/inbox/status");
+  const s = status.sync;
+  const part = (label, x, extra = "") => {
+    if (x.error) return `${label}: Fehler – ${esc(x.error)}`;
+    if (x.lastOk) return `${label}: zuletzt ${esc(rel(x.lastOk))}${extra}`;
+    return `${label}: noch nicht abgerufen${extra}`;
+  };
+  const liExtra = status.linkedinBlocked ? ` (pausiert: ${esc(status.linkedinBlocked)})` : s.linkedin.nextRun ? `, nächster Abruf ${esc(rel(s.linkedin.nextRun))}` : "";
+  $("#syncInfo").innerHTML = `${status.settings.email ? part("E-Mail", s.email, ", alle 10 Minuten") : "E-Mail-Import aus"} · ${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
+  $("#sum").textContent = status.unread ? `${status.unread} ungelesen` : "";
 }
 
-function draw() {
-  document.querySelectorAll("#filter button").forEach((b) => {
-    const n = items.filter((e) => e.state === b.dataset.f).length;
-    b.className = `btn sm ${b.dataset.f === filter ? "" : "sec"}`;
-    b.textContent = `${{ replied: "Antworten", unsubscribed: "Abgemeldet", failed: "Fehler" }[b.dataset.f]} (${n})`;
-  });
-  const list = items.filter((e) => e.state === filter);
-  if (!list.some((e) => e.id === current)) current = list[0]?.id ?? null;
-  $("#list").innerHTML = list.length ? list.map((e) => `<button data-id="${e.id}" class="${e.id === current ? "on" : ""}">
-      ${person(e, e.company)}
-      <div class="meta"><span>${esc(e.campaign.name)}</span><span title="Beginn des letzten Schritts: ${esc(fmtDate(e.step_started_at))}">${esc(rel(e.step_started_at))}</span></div></button>`).join("")
-    : `<div class="empty"><b>${{ replied: "Noch keine Antworten", unsubscribed: "Niemand abgemeldet", failed: "Keine Fehler" }[filter]}</b>${filter === "replied" ? "Sobald jemand antwortet, erscheint die Person hier." : ""}</div>`;
-  document.querySelectorAll("#list [data-id]").forEach((b) => b.onclick = () => { current = +b.dataset.id; draw(); });
-  drawDetail(list.find((e) => e.id === current));
+async function loadList() {
+  const p = new URLSearchParams({ limit: "200" });
+  if (filter === "linkedin" || filter === "email") p.set("channel", filter);
+  if (filter === "unread") p.set("unread", "1");
+  if ($("#bulk").checked) p.set("bulk", "1");
+  const q = $("#q").value.trim();
+  if (q) p.set("q", q);
+  convs = await api(`/api/inbox/conversations?${p}`);
+  drawList();
 }
 
-function drawDetail(e) {
-  if (!e) { $("#detail").innerHTML = items.some((x) => x.state === filter) ? `<div class="empty">Wähle links einen Kontakt aus.</div>` : `<div class="empty">${OB.art("done")}<b>Hier ist gerade nichts zu tun</b>Der Planer prüft Antworten auf LinkedIn vor jedem Follow-up und dein Postfach alle 15 Minuten.<br><a class="btn sec" href="/campaigns.html">${icon("flag")}Zu den Kampagnen</a></div>`; return; }
-  const c = contacts.get(e.contact_id) ?? e;
-  const steps = (() => { try { return JSON.parse(e.campaign.steps_json); } catch { return []; } })();
+function drawList() {
+  document.querySelectorAll("#filter button").forEach((b) => (b.className = `btn sm ${b.dataset.f === filter ? "" : "sec"}`));
+  $("#list").innerHTML = convs.length
+    ? convs.map((c) => `<button type="button" data-id="${c.id}" class="${c.id === current ? "on" : ""} ${c.unread ? "unread" : ""}">
+        <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
+        <span style="min-width:0">
+          <span class="li-top"><b>${esc(nameOf(c))}</b><span class="li-time" title="${esc(fmtDate(c.last_at))}">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="dot" aria-label="ungelesen"></span>' : ""}</span>
+          <span class="li-snip">${c.last_direction === "out" ? "Du: " : ""}${esc(c.channel === "email" && c.subject ? `${c.subject} – ${c.last_snippet}` : c.last_snippet)}</span>
+          <span class="li-ch">${chIcon(c.channel)}${chLabel(c.channel)}${c.company ? ` · ${esc(c.company)}` : ""}</span>
+        </span></button>`).join("")
+    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Die Inbox holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden während deiner Arbeitszeiten."}</div>`;
+  document.querySelectorAll("#list [data-id]").forEach((b) => (b.onclick = () => openConv(+b.dataset.id)));
+}
+
+async function openConv(id) {
+  current = id;
+  history.replaceState(null, "", `#c${id}`);
+  drawList();
+  const ticket = ++loadingDetail;
+  const d = await api(`/api/inbox/conversations/${id}`);
+  if (ticket !== loadingDetail) return;
+  const c = convs.find((x) => x.id === id);
+  if (c && c.unread) { c.unread = 0; drawList(); loadStatus().catch(() => {}); }
+  drawDetail(d.conversation, d.messages, c);
+}
+
+function drawDetail(conv, messages, row) {
+  if (!conv) {
+    $("#detail").innerHTML = `<div class="empty" style="margin:auto">Wähle links eine Unterhaltung aus.</div>`;
+    return;
+  }
+  const name = row ? nameOf(row) : conv.counterpart_name || conv.counterpart_address;
+  const profile = row?.linkedin_url || (conv.channel === "linkedin" ? conv.counterpart_address : null);
+  let lastDay = "";
+  const bubbles = messages.map((m) => {
+    const day = fmtDate(m.at).split(",")[0];
+    const sep = day !== lastDay ? `<div class="day">${esc(day)}</div>` : "";
+    lastDay = day;
+    return `${sep}<div class="msg ${m.direction}"><div class="m-meta"><span>${esc(m.direction === "out" ? "Du" : m.sender_name || name)}</span><span>${esc(fmtDate(m.at).split(",")[1] ?? "")}</span></div>
+      ${conv.channel === "email" && m.subject ? `<div class="m-subj">${esc(m.subject)}</div>` : ""}<div class="m-text">${esc(m.body)}</div></div>`;
+  }).join("");
+  const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
   $("#detail").innerHTML = `
-    <div class="row between"><div class="person"><span class="avatar" style="width:44px;height:44px;font-size:15px">${esc(OB.initials(c.first_name, c.last_name))}</span>
-      <div class="who"><b style="font-size:17px">${esc(c.first_name)} ${esc(c.last_name)}</b><span>${esc([c.position, c.company].filter(Boolean).join(" bei "))}</span></div></div>
-      ${stateBadge(e.state)}</div>
-    <div class="row" style="margin-top:16px">
-      ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}LinkedIn-Profil öffnen</a>
-        <a class="btn sec" href="https://www.linkedin.com/messaging/" target="_blank" rel="noopener">${icon("msg")}LinkedIn-Nachrichten</a>` : ""}
-      ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}${esc(c.email)}</a>` : ""}
+    <div class="d-head row between">
+      <div class="person"><span class="avatar">${esc(initials(row?.first_name || conv.counterpart_name, row?.last_name || ""))}</span>
+        <div class="who"><b>${esc(name)}</b><span>${esc([row?.position, row?.company].filter(Boolean).join(" bei ") || conv.counterpart_address || "")}</span></div></div>
+      <div class="row">
+        ${row?.sequence_state ? stateBadge(row.sequence_state) : ""}
+        ${isLinkedIn(profile) ? `<a class="btn sec sm" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Profil</a>` : ""}
+        ${conv.thread_url ? `<a class="btn sec sm" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}In LinkedIn öffnen</a>` : ""}
+        <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
+      </div>
     </div>
-    <table style="margin-top:22px"><tbody>
-      <tr><td class="muted" style="width:170px">Kampagne</td><td><a href="/campaigns.html#k${e.campaign.id}">${esc(e.campaign.name)}</a></td></tr>
-      <tr><td class="muted">Gestoppt bei</td><td>Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}</td></tr>
-      <tr><td class="muted">Zeitpunkt</td><td>${esc(fmtDate(e.step_started_at))} <span class="muted">(Beginn dieses Schritts)</span></td></tr>
-      <tr><td class="muted">Hinweis</td><td>${esc(e.last_error ?? "–")}</td></tr>
-    </tbody></table>`;
+    <div id="msgs" aria-live="polite">${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
+    <form class="composer" id="composer">
+      ${canReply ? `<textarea id="text" placeholder="${conv.channel === "email" ? `Antwort an ${esc(conv.counterpart_address)}` : "Antwort auf LinkedIn"}" aria-label="Antwort"></textarea>
+      <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet.</span>
+      <button class="btn" type="submit" id="send">${icon("check")}Senden</button></div>`
+      : `<span class="hint">Antworten ist möglich, sobald die Unterhaltung einmal von LinkedIn abgerufen wurde.</span>`}
+    </form>`;
+  const box = $("#msgs");
+  box.scrollTop = box.scrollHeight;
+  $("#markUnread").onclick = guard(async () => {
+    await post(`/api/inbox/conversations/${conv.id}/read`, { read: false });
+    await Promise.all([loadList(), loadStatus()]);
+  });
+  const form = $("#composer");
+  form.onsubmit = guard(async (e) => {
+    e.preventDefault();
+    const text = $("#text")?.value.trim();
+    if (!text) return;
+    $("#send").disabled = true;
+    try {
+      const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
+      toast("Gesendet");
+      drawDetail(conv, r.messages, row);
+      loadList().catch(() => {});
+    } finally {
+      const b = $("#send"); if (b) b.disabled = false;
+    }
+  });
+  $("#text")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
 }
 
-document.querySelectorAll("#filter button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
-guard(load)();
+function syncButton(sel, channel, label) {
+  const b = $(sel);
+  b.innerHTML = `${icon(channel === "email" ? "mail" : "msg")}${label}`;
+  b.onclick = guard(async () => {
+    b.disabled = true;
+    try {
+      const r = await post("/api/inbox/sync", { channel });
+      const n = (r.email ?? r.linkedin)?.imported ?? 0;
+      toast(n ? `${n} neue Nachricht${n === 1 ? "" : "en"}` : "Keine neuen Nachrichten");
+      await Promise.all([loadList(), loadStatus()]);
+    } finally { b.disabled = false; }
+  });
+}
+syncButton("#syncMail", "email", "E-Mails abrufen");
+syncButton("#syncLi", "linkedin", "LinkedIn abrufen");
+
+document.querySelectorAll("#filter button").forEach((b) => (b.onclick = guard(async () => { filter = b.dataset.f; await loadList(); })));
+$("#bulk").onchange = guard(loadList);
+let qTimer = 0;
+$("#q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(guard(loadList), 250); };
+
+guard(async () => {
+  await Promise.all([loadList(), loadStatus()]);
+  const fromHash = Number((location.hash.match(/^#c(\d+)$/) ?? [])[1]);
+  if (fromHash) await openConv(fromHash);
+  else if (convs[0]) await openConv(convs[0].id);
+  else drawDetail(null);
+})();
+setInterval(() => { if (!document.hidden) { loadList().catch(() => {}); loadStatus().catch(() => {}); } }, 60000);
 </script>
 </body>
 </html>

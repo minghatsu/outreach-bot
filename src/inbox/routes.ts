@@ -1,0 +1,106 @@
+import express from "express";
+import { setSetting, logAction } from "../db.ts";
+import { canDo } from "../limits.ts";
+import { isPaused, pause } from "../engine.ts";
+import * as li from "../linkedin.ts";
+import * as store from "./store.ts";
+import { replyByEmail } from "./email-sync.ts";
+import { inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
+
+/** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
+export const inboxRouter = express.Router();
+
+const wrap =
+  (fn: (req: express.Request) => unknown) =>
+  async (req: express.Request, res: express.Response) => {
+    try {
+      res.json((await fn(req)) ?? { ok: true });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  };
+
+const idOf = (req: express.Request) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Ungültige ID");
+  const conv = store.getConversation(id);
+  if (!conv) throw new Error("Unterhaltung nicht gefunden");
+  return conv;
+};
+
+inboxRouter.get("/status", wrap(() => ({
+  sync: store.syncStatus(),
+  settings: inboxSettings(),
+  unread: store.unreadCount(),
+  linkedinBlocked: linkedInBlocker(),
+})));
+
+inboxRouter.post("/settings", wrap((req) => {
+  const cur = inboxSettings();
+  const next: InboxSettings = {
+    email: typeof req.body?.email === "boolean" ? req.body.email : cur.email,
+    linkedin: typeof req.body?.linkedin === "boolean" ? req.body.linkedin : cur.linkedin,
+  };
+  setSetting("inboxSettings", next);
+  return next;
+}));
+
+inboxRouter.get("/conversations", wrap((req) => {
+  const q = req.query;
+  const channel = q.channel === "email" || q.channel === "linkedin" ? q.channel : undefined;
+  return store.listConversations({
+    channel,
+    unread: q.unread === "1",
+    bulk: q.bulk === "1",
+    q: typeof q.q === "string" ? q.q.slice(0, 100) : undefined,
+    contactId: q.contact ? Number(q.contact) || undefined : undefined,
+    before: typeof q.before === "string" ? q.before.slice(0, 19) : undefined,
+    limit: Number(q.limit) || 50,
+  });
+}));
+
+inboxRouter.get("/conversations/:id", wrap((req) => {
+  const conv = idOf(req);
+  if (req.query.keepUnread !== "1") store.markRead(conv.id, true);
+  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id) };
+}));
+
+inboxRouter.post("/conversations/:id/read", wrap((req) => {
+  const conv = idOf(req);
+  store.markRead(conv.id, req.body?.read !== false);
+}));
+
+inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
+  const conv = idOf(req);
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  if (!text) throw new Error("Bitte einen Text eingeben");
+  if (text.length > 8000) throw new Error("Text ist zu lang (max. 8000 Zeichen)");
+  if (conv.channel === "email") {
+    await replyByEmail(conv, text);
+    return { ok: true, messages: store.messagesOf(conv.id) };
+  }
+  // LinkedIn: zählt wie eine Nachricht des Planers gegen das Tageslimit
+  if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
+  const p = isPaused();
+  if (p.paused) throw new Error(`Planer ist pausiert${p.reason ? ` (${p.reason})` : ""}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`);
+  if (!canDo("message")) throw new Error("Tageslimit für LinkedIn-Nachrichten erreicht. Bitte direkt in LinkedIn antworten.");
+  const r = await li.replyInThread(conv.thread_url, text);
+  logAction("message", r.kind === "done", r.kind === "done" ? "Antwort aus der Inbox" : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
+  if (r.kind === "pause") pause(r.detail);
+  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Senden fehlgeschlagen");
+  store.addMessage(conv.id, {
+    externalId: `li:reply:${conv.id}:${store.sha(text)}:${Date.now()}`,
+    direction: "out",
+    senderName: "",
+    body: text,
+    at: new Date(),
+  });
+  return { ok: true, messages: store.messagesOf(conv.id) };
+}));
+
+inboxRouter.post("/sync", wrap(async (req) => {
+  const channel = req.body?.channel;
+  if (channel === "linkedin") return { linkedin: await runLinkedInSync({ manual: true }) };
+  if (channel === "email") return { email: await runEmailSync() };
+  throw new Error("Kanal fehlt (email oder linkedin)");
+}));
