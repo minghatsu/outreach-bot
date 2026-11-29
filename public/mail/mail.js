@@ -147,17 +147,19 @@
     const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
     const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); };
     add("↩ Antworten", () => openCompose({ ...p, mode: "reply" }), "");
-    add("↩↩ Allen antworten", () => openCompose({ ...p, mode: "replyall" }));
+    add("↩↩ Allen", () => openCompose({ ...p, mode: "replyall" }));
     add("↪ Weiterleiten", () => openCompose({ ...p, mode: "forward" }));
     const move = async (to, text) => { const r = await post("/api/mail/move", { ...p, uids: [ctx.uid], to }); done("moved", text ?? `Verschoben: ${r.result}`); };
-    if (role !== "archive") add("🗄 Archiv", () => move("archive"));
-    if (role === "junk") add("✔ Kein Spam", () => move("inbox", "Zurück in den Posteingang"));
-    else add("🚫 Spam", () => move("junk", "Als Spam markiert und verschoben"));
-    add("🗑 Löschen", () => move("trash", role === "trash" ? "Endgültig gelöscht" : "In den Papierkorb verschoben"), "sec");
-    add(m.seen ? "Als ungelesen" : "Als gelesen", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], [m.seen ? "add" : "remove"]: [], ...(m.seen ? { remove: ["\\Seen"] } : { add: ["\\Seen"] }) }); done("flags"); });
-    add(m.flagged ? "★ Markierung weg" : "☆ Markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }); done("flags", "Gespeichert"); });
-    if (!ctx.standalone) add("⧉ Eigenes Fenster", () => openView(p));
-    add("🖨 Drucken", () => { const f = box.querySelector("iframe"); f.contentWindow.focus(); f.contentWindow.print(); });
+    const sp = document.createElement("span"); sp.className = "sp"; acts.append(sp);
+    const icon = (sym, title, fn) => { const b = document.createElement("button"); b.className = "btn sm sec ico"; b.textContent = sym; b.title = title; b.setAttribute("aria-label", title); b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
+    if (role !== "archive") icon("🗄", "Archivieren", () => move("archive"));
+    if (role === "junk") icon("✔", "Kein Spam", () => move("inbox", "Zurück in den Posteingang"));
+    else icon("🚫", "Als Spam markieren", () => move("junk", "Als Spam markiert und verschoben"));
+    icon("🗑", "Löschen", () => move("trash", role === "trash" ? "Endgültig gelöscht" : "In den Papierkorb verschoben"));
+    icon(m.seen ? "○" : "●", m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.seen ? { remove: ["\\Seen"] } : { add: ["\\Seen"] }) }); done("flags"); });
+    icon(m.flagged ? "★" : "☆", m.flagged ? "Markierung entfernen" : "Mit Stern markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }); done("flags", "Gespeichert"); });
+    if (!ctx.standalone) icon("⧉", "In eigenem Fenster öffnen", () => openView(p));
+    icon("🖨", "Drucken", () => { const f = box.querySelector("iframe"); f.contentWindow.focus(); f.contentWindow.print(); });
     document.title = `${m.subject || "Mail"} · Outreach-Bot`;
     return m;
   }

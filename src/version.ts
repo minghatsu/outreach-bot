@@ -29,6 +29,14 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.115",
+    items: [
+      "Mails lassen sich per Drag & Drop in Ordner ziehen, Ordner lassen sich per Drag & Drop umsortieren",
+      "Eingeklappte Postfächer bleiben eingeklappt, auch nach Ordnerwechsel und Neustart",
+      "Aufgeräumte Mail-Oberfläche: ruhigere Seitenleiste, kompakte Symbolleiste beim Lesen",
+    ],
+  },
+  {
     version: "0.4.110",
     items: [
       "Alle Seiten nutzen die volle Breite, die Seitenleiste ist überall gleich",

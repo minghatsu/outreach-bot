@@ -74,28 +74,57 @@
     try { state.folders[user] = (await MB.get("/api/mail/folders", { account: user })).folders; }
     catch (e) { state.folders[user] = []; state.err = { ...(state.err ?? {}), [user]: e.message }; }
   }
+  // Einklappen und Ordner-Reihenfolge merkt sich das Programm dauerhaft
+  const store = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? "") ?? d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* egal */ } };
+  const collapsed = new Set(store("mailCollapsed", []));
+  const folderOrder = store("mailFolderOrder", {});
+  /** Oberste Ordner nach eigener Reihenfolge, Unterordner bleiben direkt unter ihrem Ordner */
+  function ordered(user) {
+    const list = state.folders[user] ?? [], groups = [];
+    for (const f of list) { if (f.depth === 0 || !groups.length) groups.push([f]); else groups[groups.length - 1].push(f); }
+    const pos = folderOrder[user] ?? [], rank = (g) => { const i = pos.indexOf(g[0].path); return i < 0 ? 1e6 : i; };
+    return groups.map((g, i) => ({ g, i })).sort((x, y) => rank(x.g) - rank(y.g) || x.i - y.i).flatMap((x) => x.g);
+  }
   function drawFolders() {
     const el = $("#folders");
-    el.innerHTML = `<button class="btn newbtn" id="newMail">✎ Neue Mail</button>
-      <button class="btn sec newbtn" id="bulkMail">✉✉ Serienmail</button>
-      <div class="mb-f ${state.outbox ? "on" : ""}" data-out="1"><span class="ic">⏱</span>Postausgang &amp; geplant<span class="n" id="outN"></span></div>
-      <div class="mb-f" id="prefs"><span class="ic">⚙</span>Signatur &amp; Vorlagen</div>` +
-      accounts.map((a) => `<details class="mb-acc" open><summary>${MB.esc(a.user)}</summary>${
+    el.innerHTML = `<button class="btn newbtn" id="newMail">✎ Neue Mail</button>` +
+      accounts.map((a) => `<details class="mb-acc" data-acc="${MB.esc(a.user)}" ${collapsed.has(a.user) ? "" : "open"}><summary>${MB.esc(a.user)}</summary>${
         state.err?.[a.user] ? `<div class="muted" style="padding:6px 8px;font-size:12px;color:var(--err)">${MB.esc(state.err[a.user])}</div>` : ""}${
-        (state.folders[a.user] ?? []).map((f) => `<div class="mb-f ${!state.outbox && state.account === a.user && state.folder === f.path ? "on" : ""}" style="--d:${f.depth}" data-a="${MB.esc(a.user)}" data-f="${MB.esc(f.path)}" data-role="${f.role}"><span class="ic">${ROLE_ICON[f.role]}</span>${MB.esc(f.label)}${f.unseen && f.role !== "trash" && f.role !== "sent" ? `<span class="n">${f.unseen}</span>` : ""}</div>`).join("")
-      }</details>`).join("");
+        ordered(a.user).map((f) => `<div class="mb-f ${!state.outbox && state.account === a.user && state.folder === f.path ? "on" : ""}" style="--d:${f.depth}" ${f.depth === 0 ? 'draggable="true"' : ""} data-a="${MB.esc(a.user)}" data-f="${MB.esc(f.path)}" data-role="${f.role}"><span class="ic">${ROLE_ICON[f.role]}</span><span class="lb">${MB.esc(f.label)}</span>${f.unseen && f.role !== "trash" && f.role !== "sent" ? `<span class="n">${f.unseen}</span>` : ""}</div>`).join("")
+      }</details>`).join("") +
+      `<div class="mb-more-nav"><div class="mb-f ${state.outbox ? "on" : ""}" data-out="1"><span class="ic">⏱</span><span class="lb">Postausgang &amp; geplant</span><span class="n" id="outN"></span></div>
+      <div class="mb-f" id="bulkMail"><span class="ic">✉</span><span class="lb">Serienmail</span></div>
+      <div class="mb-f" id="prefs"><span class="ic">⚙</span><span class="lb">Signatur &amp; Vorlagen</span></div></div>`;
+    el.querySelectorAll("details.mb-acc").forEach((d) => d.addEventListener("toggle", () => {
+      d.open ? collapsed.delete(d.dataset.acc) : collapsed.add(d.dataset.acc); save("mailCollapsed", [...collapsed]);
+    }));
     $("#newMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user });
     $("#bulkMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user, mode: "bulk" });
     $("#prefs").onclick = () => MB.openCompose({ mode: "prefs", account: state.account ?? accounts[0]?.user });
     el.querySelector("[data-out]").onclick = () => { state.outbox = true; state.cur = null; mb.classList.remove("s-folders"); drawFolders(); showOutbox(); };
     el.querySelectorAll(".mb-f[data-f]").forEach((d) => {
       d.onclick = () => open(d.dataset.a, d.dataset.f);
-      d.ondragover = (e) => { e.preventDefault(); d.classList.add("drop"); };
-      d.ondragleave = () => d.classList.remove("drop");
+      d.ondragstart = (e) => { e.dataTransfer.setData("application/x-folder", JSON.stringify({ a: d.dataset.a, f: d.dataset.f })); e.dataTransfer.setData("text/plain", d.dataset.f); e.dataTransfer.effectAllowed = "move"; };
+      d.ondragover = (e) => {
+        const t = [...e.dataTransfer.types];
+        if (!t.includes("application/x-mails") && !t.includes("application/x-folder")) return;
+        e.preventDefault(); d.classList.add(t.includes("application/x-folder") ? "drop-order" : "drop");
+      };
+      d.ondragleave = () => d.classList.remove("drop", "drop-order");
       d.ondrop = async (e) => {
-        e.preventDefault(); d.classList.remove("drop");
+        e.preventDefault(); d.classList.remove("drop", "drop-order");
+        const fol = e.dataTransfer.getData("application/x-folder");
+        if (fol) {
+          const src = JSON.parse(fol);
+          if (src.a !== d.dataset.a || src.f === d.dataset.f || d.dataset.f.includes("/") && Number(d.style.getPropertyValue("--d")) > 0) return;
+          const heads = ordered(src.a).filter((f) => f.depth === 0).map((f) => f.path).filter((x) => x !== src.f);
+          heads.splice(Math.max(0, heads.indexOf(d.dataset.f)), 0, src.f);
+          folderOrder[src.a] = heads; save("mailFolderOrder", folderOrder); drawFolders(); return;
+        }
         const uids = JSON.parse(e.dataTransfer.getData("application/x-mails") || "[]");
-        if (!uids.length || d.dataset.a !== state.account) return;
+        if (!uids.length) return;
+        if (d.dataset.a !== state.account) { MB.toast("Mails lassen sich nur innerhalb eines Postfachs verschieben."); return; }
         await moveTo(uids, d.dataset.f).catch(MB.fail);
       };
     });
@@ -144,7 +173,7 @@
         read(m);
       };
       r.ondblclick = (e) => { if (!e.target.matches("input,.star")) MB.openView({ account: state.account, folder: state.folder, uid }); };
-      r.ondragstart = (e) => { const ids = state.sel.has(uid) ? [...state.sel] : [uid]; e.dataTransfer.setData("application/x-mails", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move"; };
+      r.ondragstart = (e) => { const ids = state.sel.has(uid) ? [...state.sel] : [uid]; e.dataTransfer.setData("application/x-mails", JSON.stringify(ids)); e.dataTransfer.setData("text/plain", `${ids.length} Mail(s)`); e.dataTransfer.effectAllowed = "move"; };
     });
     bulk();
   }
