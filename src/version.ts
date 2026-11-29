@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.35",
+    items: ["LinkedIn-Nachrichten werden gleich nach dem Start abgerufen (etwa eine Minute später), nicht erst nach zwei Stunden"],
+  },
+  {
     version: "0.4.30",
     items: ["KI-Texte nutzen jetzt standardmäßig das kleine, günstige Modell Haiku mit kurzen Antworten und sparen so Tokens"],
   },
