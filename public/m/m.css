@@ -24,11 +24,11 @@ body.m {
 .m-iconbtn svg, .m-ico { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .m-seg {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 10px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-top: 10px;
   background: var(--line); border-radius: 10px; padding: 3px;
 }
 .m-seg button {
-  min-height: 36px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  min-height: 36px; padding: 0 4px; white-space: nowrap; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
   font-size: 14px; font-weight: 500; color: var(--muted);
 }
 .m-seg button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
@@ -243,3 +243,11 @@ body.m {
 .m-bubble small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
 .m-compose { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .m-compose textarea { width: 100%; min-height: 72px; font: inherit; font-size: 16px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); resize: vertical; }
+
+/* Filter der Nachrichten */
+.m-filters { padding: 8px 16px 4px; display: grid; gap: 8px; }
+.m-search { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
+.m-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+.m-chips::-webkit-scrollbar { display: none; }
+.m-chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.m-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
