@@ -1,7 +1,7 @@
 /**
  * Zeitplan für den automatischen Import:
  * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
- * - LinkedIn alle 90–150 Minuten, täglich 8–21 Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
+ * - LinkedIn alle 90–150 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
 import { getSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
@@ -58,19 +58,16 @@ function scheduleNextLinkedIn(from = Date.now()) {
   return next.getTime();
 }
 
-/** Nachrichten lesen ist harmloser als Einladen oder Schreiben: täglich in diesem Zeitfenster (Ortszeit). */
-export const LI_READ_HOURS = { from: 8, to: 21 };
 export const MANUAL_PAUSE = "Manuell pausiert";
 
 /** Warum der LinkedIn-Abruf gerade nicht laufen darf (oder null). */
-export function linkedInBlocker(now = new Date()): string | null {
+export function linkedInBlocker(_now = new Date()): string | null {
   if (!inboxSettings().linkedin) return "LinkedIn-Import ist ausgeschaltet";
   const p = isPaused();
   // Von Hand pausiert heißt: der Planer schickt nichts von selbst. Lesen und deine eigenen Antworten gehen weiter.
   // Bei einer Warnung von LinkedIn (Prüfung, Limit) bleibt auch das Lesen aus.
   if (p.paused && p.reason !== MANUAL_PAUSE) return `Planer pausiert${p.reason ? `: ${p.reason}` : ""}`;
-  const h = now.getHours();
-  if (h < LI_READ_HOURS.from || h >= LI_READ_HOURS.to) return `nur zwischen ${LI_READ_HOURS.from} und ${LI_READ_HOURS.to} Uhr`;
+  // Uhrzeit und Arbeitstage gelten nur für den Planer, nicht für den Abruf der Inbox (Wunsch von Sascha)
   return null;
 }
 

@@ -128,13 +128,13 @@ test("alte LinkedIn-Nachrichten stoppen keine Sequenz und zählen nicht als unge
   assert.equal(e.state, "active");
 });
 
-test("LinkedIn-Inbox: liest täglich 8–21 Uhr, auch bei Pause von Hand, nicht nach einer Warnung", async () => {
+test("LinkedIn-Inbox: liest unabhängig von Uhrzeit und Tagen, auch bei Pause von Hand, nicht nach einer Warnung", async () => {
   const { linkedInBlocker, MANUAL_PAUSE } = await import("./inbox/sync.ts");
   const { pause, resume } = await import("./engine.ts");
   const sunday = (h: number) => new Date(2026, 10, 29, h, 30);
   resume();
   assert.equal(linkedInBlocker(sunday(14)), null, "Sonntag Nachmittag geht");
-  assert.match(linkedInBlocker(sunday(23)) ?? "", /8 und 21/);
+  assert.equal(linkedInBlocker(sunday(3)), null, "nachts geht auch");
   pause(MANUAL_PAUSE);
   assert.equal(linkedInBlocker(sunday(14)), null, "von Hand pausiert: Lesen geht weiter");
   pause("LinkedIn verlangt eine Prüfung");

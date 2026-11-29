@@ -1,6 +1,6 @@
 /**
  * LinkedIn-Nachrichten in die Inbox holen. Bewusst vorsichtig:
- * - nur alle 90–150 Minuten, täglich 8–21 Uhr, nicht nach einer Warnung von LinkedIn
+ * - nur alle 90–150 Minuten (unabhängig von den Arbeitszeiten), nicht nach einer Warnung von LinkedIn
  * - pro Lauf höchstens 10 Unterhaltungen öffnen (beim allerersten Lauf 15), und nur solche, deren Vorschau sich geändert hat
  * - höchstens 60 geöffnete Unterhaltungen pro Tag
  */
