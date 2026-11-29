@@ -1,6 +1,8 @@
 # Baut den Windows-Installer.
 # - Manuell (Actions > Windows-Installer > Run workflow) und bei Pull Requests: Installer als Download unter "Artifacts"
 # - Tag v1.2.3 hochladen: zusätzlich ein Release mit OutreachBot-Setup-1.2.3.exe
+# - Jeder Merge auf main: automatisch ein Release, das der Auto-Updater holt. Version: die aus package.json,
+#   wenn sie über dem neuesten Release liegt, sonst dessen nächste Patch-Version (z. B. 0.4.0, dann 0.4.<Laufnummer>)
 name: Windows-Installer
 
 on:
@@ -15,6 +17,9 @@ on:
     branches: [main]
   push:
     tags: ["v*.*.*"]
+    branches: [main]
+    # reine Doku-Änderungen brauchen kein Update
+    paths-ignore: ["**/*.md", "docs/**"]
 
 permissions:
   contents: read
@@ -53,9 +58,22 @@ jobs:
         shell: pwsh
         env:
           RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+          AUTO: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $base = (Get-Content package.json | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+          if ($env:AUTO -eq 'true') {
+            # neueste veröffentlichte Version; die neue muss darüber liegen, sonst holt der Auto-Updater sie nicht
+            $latest = (gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>$null)
+            $global:LASTEXITCODE = 0
+            if ($latest -notmatch '^v(\d+\.\d+\.\d+)$' -or [version]$base -gt [version]$Matches[1]) {
+              $v = $base
+            } else {
+              $l = [version]$Matches[1]
+              $patch = [Math]::Max($l.Build + 1, [int]$env:GITHUB_RUN_NUMBER)
+              $v = "$($l.Major).$($l.Minor).$patch"
+            }
+          } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
             $v = $env:GITHUB_REF_NAME.Substring(1)
             if ($v -ne $base) { throw "Tag $env:GITHUB_REF_NAME passt nicht zu package.json ($base)" }
           } elseif ($env:RELEASE -eq 'true') {
@@ -111,7 +129,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release veröffentlichen
-        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release)
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
