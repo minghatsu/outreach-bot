@@ -468,8 +468,8 @@ const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\
  * Gezählt werden Links auf Unterhaltungen, ersatzweise die sichtbaren Zeilen (erkannt an ihrer Uhrzeit).
  * Gibt für die Fehlersuche zurück, wie viele Einträge es am Ende waren.
  */
-async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number; rounds: number }> {
-  let last = -1, same = 0, i = 0;
+async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number; rounds: number; info: string }> {
+  let last = -1, same = 0, i = 0, info = "";
   for (; i < 120 && same < 5; i++) {
     const n = await page
       .evaluate((timeSrc) => {
@@ -478,14 +478,16 @@ async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number;
         const links = document.querySelectorAll('a[href*="/messaging/thread/"]').length;
         const leaves = [...document.querySelectorAll("main *")].filter((e) => e.children.length === 0 && timeRe.test((e.textContent ?? "").replace(/\s+/g, " ").trim()) && vis(e));
         const count = links || leaves.length;
-        // scrollbaren Vorfahren der letzten Zeile suchen und ganz nach unten setzen
-        const tail = leaves[leaves.length - 1] ?? document.querySelector('a[href*="/messaging/thread/"]');
-        let el: Element | null = tail;
-        while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-        if (el) el.scrollTop = el.scrollHeight;
-        tail?.scrollIntoView({ block: "end" });
-        const r = tail?.getBoundingClientRect();
-        return { count, x: r ? Math.round(r.left + Math.min(r.width, 200) / 2) : 0, y: r ? Math.round(Math.min(Math.max(r.top, 50), window.innerHeight - 50)) : 0 };
+        // Scroll-Container der Liste: das scrollbare Element, das die meisten Zeilen (Uhrzeiten) enthält
+        let box: Element | null = null, best = 0;
+        for (const c of document.querySelectorAll("main *, main")) {
+          if (!(c.scrollHeight > c.clientHeight + 20) || !/(auto|scroll)/.test(getComputedStyle(c).overflowY)) continue;
+          const n = leaves.filter((l) => c.contains(l)).length;
+          if (n > best || (n === best && n > 0 && box && box.contains(c))) { best = n; box = c; }
+        }
+        if (box) box.scrollTop = box.scrollHeight;
+        const r = (box ?? leaves[leaves.length - 1])?.getBoundingClientRect();
+        return { count, info: box ? `Container ${box.tagName} h=${box.clientHeight} gesamt=${box.scrollHeight} oben=${Math.round(box.scrollTop)}` : "kein Scroll-Container gefunden", x: r ? Math.round(r.left + r.width / 2) : 0, y: r ? Math.round(Math.min(Math.max(r.top + r.height / 2, 50), window.innerHeight - 50)) : 0 };
       }, TIME_LIKE.source)
       .then(async (r) => {
         // echtes Mausrad über der Liste: so lädt LinkedIn zuverlässig nach (reines Setzen von scrollTop reicht oft nicht)
@@ -493,6 +495,7 @@ async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number;
           await page.mouse.move(r.x, r.y).catch(() => {});
           for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, 1200).catch(() => {}); await human(250, 500); }
         }
+        info = r.info;
         return r.count;
       })
       .catch(() => 0);
@@ -501,7 +504,7 @@ async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number;
     last = n;
     await human(1200, 2200);
   }
-  return { rows: last, rounds: i };
+  return { rows: last, rounds: i, info };
 }
 
 const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?[a-zäöü]{3,}\.?|[a-z]{3,4}\.? \d{1,2})$/i;
@@ -632,7 +635,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
       const dir = path.join(DATA_DIR, "diagnose");
       mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: path.join(dir, "linkedin-liste.png") }).catch(() => {});
-      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds})\nübernommen: ${out.length}\nerkannte Zeilen (${lastListRows.length}):\n${lastListRows.join("\n")}\nübernommen:\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
+      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds}) ${scrolled.info}\nübernommen: ${out.length}\nerkannte Zeilen (${lastListRows.length}):\n${lastListRows.join("\n")}\nübernommen:\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
     } catch { /* nur Diagnose */ }
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
