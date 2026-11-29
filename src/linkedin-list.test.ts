@@ -5,9 +5,11 @@ import { existsSync } from "node:fs";
 import { readListByClicking } from "./linkedin.ts";
 
 // Nachrichtenliste ohne Links (Zeilen nur anklickbar, Adresse wechselt per Klick), wie bei LinkedIn
-test("Unterhaltungen ohne Link werden per Klick erkannt", async () => {
+test("Unterhaltungen ohne Link werden per Klick erkannt", async (t) => {
   const exe = ["/opt/pw-browsers/chromium"].find((x) => existsSync(x));
-  const br = await chromium.launch(exe ? { executablePath: exe } : {});
+  let br;
+  try { br = await chromium.launch(exe ? { executablePath: exe } : {}); }
+  catch { t.skip("Kein Browser installiert (z. B. in der Prüfung auf GitHub)"); return; }
   try {
     const p = await br.newPage();
     await p.addInitScript("window.__name = (f) => f"); // tsx fügt diese Hilfsfunktion ein, das gebaute Programm nicht

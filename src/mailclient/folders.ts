@@ -37,8 +37,22 @@ const ORDER: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash", "o
 
 /** Sortiert wie im Mailprogramm: Posteingang, Entwürfe, Gesendet, Archiv, Spam, Papierkorb, dann eigene Ordner nach Pfad (Unterordner direkt unter ihrem Ordner). */
 export function sortFolders<T extends { role: Role; label: string; path?: string }>(list: T[]): T[] {
-  return [...list].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) ||
-    (a.role === "other" ? (a.path ?? a.label).localeCompare(b.path ?? b.label, "de", { numeric: true }) : a.label.localeCompare(b.label, "de")));
+  const roleFolders = list.filter((f) => f.role !== "other" && f.path);
+  // Unterordner eines Sonderordners (z. B. INBOX/Def) stehen direkt unter diesem Ordner.
+  const parentOf = (f: T): T | undefined => {
+    if (f.role !== "other" || !f.path) return undefined;
+    const q = f.path.toUpperCase();
+    return roleFolders.find((r) => { const p = r.path!.toUpperCase(); return q.startsWith(p + "/") || q.startsWith(p + "."); });
+  };
+  const key = (f: T): [number, string, string] => {
+    const par = parentOf(f);
+    if (par) return [ORDER.indexOf(par.role), par.label, "1" + (f.path ?? f.label)];
+    return [ORDER.indexOf(f.role), f.role === "other" ? "" : f.label, "0" + (f.path ?? f.label)];
+  };
+  return [...list].sort((a, b) => {
+    const x = key(a), y = key(b);
+    return x[0] - y[0] || x[1].localeCompare(y[1], "de") || x[2].localeCompare(y[2], "de", { numeric: true });
+  });
 }
 
 /**

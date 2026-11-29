@@ -111,6 +111,8 @@ test("Doppelte Ordner-Rollen und Unterordner-Reihenfolge", () => {
   assert.equal(d.find((x) => x.path === "Gelöscht")!.role, "other");
   const s = sortFolders([f("Aufträge/Artur", "other"), f("Papierkorb", "trash"), f("Aufträge", "other"), f("INBOX", "inbox"), f("Archives/2024", "other")]);
   assert.deepEqual(s.map((x) => x.path), ["INBOX", "Papierkorb", "Archives/2024", "Aufträge", "Aufträge/Artur"]);
+  const t = sortFolders([f("Aufträge", "other"), f("INBOX/Def", "other"), f("Papierkorb", "trash"), f("INBOX", "inbox")]);
+  assert.deepEqual(t.map((x) => x.path), ["INBOX", "INBOX/Def", "Papierkorb", "Aufträge"]);
 });
 
 test("Geplante Mail bekommt das Sendedatum", () => {
