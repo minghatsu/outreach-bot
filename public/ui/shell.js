@@ -56,6 +56,12 @@
     chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
+    rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+    list: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    note: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/>',
 
   };
   // Illustrationen für Leerzustände: eigene Linienzeichnungen im Stil der Lucide-Icons.
@@ -125,20 +131,24 @@
   // Navigation. "module": Seite wird von einem anderen Teil gebaut; sie wird
   // ausgegraut, solange es die Datei noch nicht gibt.
   const NAV = [
-    { group: "Arbeiten" },
     { id: "dashboard", href: "/", label: "Übersicht", icon: "home" },
-    { id: "campaigns", href: "/campaigns.html", label: "Kampagnen", icon: "flag" },
-    { id: "queue", href: "/queue.html", label: "Warteschlange", icon: "queue" },
     { id: "contacts", href: "/contacts.html", label: "Kontakte", icon: "users" },
+    { label: "Kampagnen", icon: "rocket", sub: [
+      { id: "campaigns", href: "/campaigns.html", label: "Alle Kampagnen" },
+      { id: "queue", href: "/queue.html", label: "Warteschlange" },
+    ] },
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
-    { group: "Module" },
+    { group: "Werkzeuge" },
     { id: "email", href: "/email.html", label: "E-Mail", icon: "mail", module: true },
     { id: "finder", href: "/finder.html", label: "Lead-Finder", icon: "search", module: true },
     { id: "ai", href: "/ai.html", label: "KI-Assistent", icon: "spark", module: true },
     { id: "integrations", href: "/integrations.html", label: "Integrationen", icon: "plug", module: true },
-    { group: "System" },
+    { group: "" },
     { id: "settings", href: "/settings.html", label: "Einstellungen", icon: "gear" },
   ];
+  const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
+  // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
+  const MINI_PAGES = ["contacts", "inbox", "queue"];
 
   // ---------- Hilfsfunktionen ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -258,35 +268,58 @@
   const SENT = [["visit", "Besuche", "eye"], ["invite", "Einladungen", "link"], ["message", "Nachrichten", "msg"], ["email", "E-Mails", "mail"]];
   const pct = (x) => `${num(100 * x, 1)} %`;
   const shortDay = (key) => { const [, m, d] = key.split("-"); return `${+d}.${+m}.`; };
-  /** Zeichnet Quoten, Kacheln je Aktionsart und den Tagesverlauf in el. */
-  function drawInsights(el, d, sel = "invite") {
+  /** Fortschrittsring mit Prozentzahl in der Mitte (x zwischen 0 und 1). */
+  const ring = (x, cls = "") => {
+    const r = 42, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, Number(x) || 0));
+    return `<span class="ring ${cls}" role="img" aria-label="${pct(v)}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="${r}"/>
+      <circle class="val" cx="50" cy="50" r="${r}" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}"/></svg><b class="num">${pct(v)}</b></span>`;
+  };
+  /** Weiche Linie durch die Punkte (x und y in Prozent), ohne Überschwingen. */
+  const smooth = (pts) => pts.map(([x, y], i) => {
+    if (!i) return `M${x},${y}`;
+    const [px, py] = pts[i - 1], dx = (x - px) / 2;
+    return `C${px + dx},${py} ${x - dx},${y} ${x},${y}`;
+  }).join(" ");
+  /** Zeichnet Quoten (optional), Kacheln je Aktionsart und den Tagesverlauf als Linie in el. */
+  function drawInsights(el, d, sel = "invite", { rates = true } = {}) {
     const rate = (label, x, text) => `<div class="rate"><div class="label">${label}</div><div class="big num">${pct(x)}</div>
       <div class="meter"><i style="width:${Math.min(100, 100 * x)}%"></i></div><div class="sub">${text}</div></div>`;
     const draw = () => {
       const max = Math.max(1, ...d.daily.map((x) => x[sel]));
       const label = SENT.find((x) => x[0] === sel)[1];
-      el.innerHTML = `<div class="ins-rates">
+      const n = d.daily.length;
+      const pts = d.daily.map((x, i) => [n === 1 ? 50 : (100 * i) / (n - 1), 100 - (92 * x[sel]) / max]);
+      const line = smooth(pts);
+      el.innerHTML = `${rates ? `<div class="ins-rates">
           ${rate("Annahmequote", d.acceptRate, `${num(d.accepted)} von ${num(d.invited)} Eingeladenen haben angenommen`)}
           ${rate("Antwortquote", d.replyRate, `${num(d.replied)} von ${num(d.messaged)} Angeschriebenen haben geantwortet`)}
-        </div>
-        <div class="ins-tiles" role="tablist" aria-label="Gesendete Aktionen">${SENT.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === sel}" data-t="${k}">
+        </div>` : ""}
+        <div class="ins-tiles" role="tablist" aria-label="Gesendete Aktionen">${SENT.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === sel}" data-t="${k}" class="t-${k}">
           <span class="ico">${icon(ic)}</span><b class="num">${num(d.sent[k])}</b><span>${l}</span></button>`).join("")}</div>
+        <div class="ins-title">${esc(label)} pro Tag</div>
         <div class="ins-chart" role="img" aria-label="${esc(label)} pro Tag, letzte ${d.days} Tage, höchstens ${max} an einem Tag">
           <div class="ins-y"><span class="num">${max}</span><span class="num">${Math.round(max / 2)}</span><span>0</span></div>
-          <div class="ins-plot"><div class="ins-bars">${d.daily.map((x) => `<span class="bar" data-tip="${esc(`${shortDay(x.day)}: ${x[sel]} ${label}`)}"><i style="height:${(100 * x[sel]) / max}%"></i></span>`).join("")}</div>
-            <div class="ins-x"><span>${shortDay(d.daily[0].day)}</span><span>${shortDay(d.daily[Math.floor(d.daily.length / 2)].day)}</span><span>Heute</span></div>
+          <div class="ins-plot">
+            <svg class="ins-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path class="area" d="${line} L100,100 L0,100 Z"/><path class="stroke" d="${line}"/></svg>
+            <div class="ins-cross" hidden></div><div class="ins-dot" hidden></div>
+            <div class="ins-bars">${d.daily.map((x, i) => `<span class="bar" data-i="${i}" data-tip="${esc(`${shortDay(x.day)}: ${x[sel]} ${label}`)}"></span>`).join("")}</div>
+            <div class="ins-x"><span>${shortDay(d.daily[0].day)}</span><span>${shortDay(d.daily[Math.floor(n / 2)].day)}</span><span>Heute</span></div>
             <div class="ins-tip" hidden></div></div>
         </div>`;
       el.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { sel = b.dataset.t; draw(); el.querySelector(`[data-t="${sel}"]`)?.focus(); });
-      const tip = el.querySelector(".ins-tip"), plot = el.querySelector(".ins-plot");
+      const tip = el.querySelector(".ins-tip"), plot = el.querySelector(".ins-plot"), cross = el.querySelector(".ins-cross"), dot = el.querySelector(".ins-dot");
       el.querySelectorAll(".bar").forEach((bar) => {
         bar.onmouseenter = () => {
+          const [x, y] = pts[+bar.dataset.i];
+          cross.style.left = dot.style.left = `${x}%`;
+          dot.style.top = `${(y / 100) * (plot.querySelector(".ins-line").getBoundingClientRect().height)}px`;
+          cross.hidden = dot.hidden = false;
           tip.textContent = bar.dataset.tip; tip.hidden = false;
-          const r = bar.getBoundingClientRect(), p = plot.getBoundingClientRect();
-          tip.style.left = `${Math.min(p.width - tip.offsetWidth, Math.max(0, r.left - p.left + r.width / 2 - tip.offsetWidth / 2))}px`;
-          bar.classList.add("on");
+          const p = plot.getBoundingClientRect();
+          tip.style.left = `${Math.min(p.width - tip.offsetWidth, Math.max(0, (x / 100) * p.width - tip.offsetWidth / 2))}px`;
         };
-        bar.onmouseleave = () => { tip.hidden = true; bar.classList.remove("on"); };
+        bar.onmouseleave = () => { tip.hidden = cross.hidden = dot.hidden = true; };
       });
     };
     draw();
@@ -325,24 +358,32 @@
   function renderRunner(offline = false) {
     const el = document.querySelector(".ob-runner");
     if (!el) return;
+    const wasOpen = el.open;
     if (offline || !lastStatus) {
       el.className = "ob-runner";
-      el.innerHTML = `<div><span class="dot"></span>Keine Verbindung</div><div class="why">Läuft <code>npm start</code>?</div>`;
+      el.innerHTML = `<summary><span class="dot"></span>Keine Verbindung</summary><div class="pop"><div class="why">Das Programm im Hintergrund antwortet nicht. Starte den Outreach-Bot neu.</div></div>`;
       return;
     }
-    const p = lastStatus.pause;
+    const p = lastStatus.pause, wh = lastStatus.limits.workingHours;
     el.className = `ob-runner ${p.paused ? "paused" : "run"}`;
-    el.innerHTML = p.paused
-      ? `<div><span class="dot"></span><b>Planer pausiert</b></div><div class="why">${esc(p.reason ?? "")}</div>
-         <button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
-      : `<div><span class="dot"></span><b>Planer läuft</b></div><div class="why">${lastStatus.limits.workingHours.start}–${lastStatus.limits.workingHours.end} Uhr, ${dayList(lastStatus.limits.workingHours.days)}</div>
-         <button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`;
+    el.innerHTML = `<summary><span class="dot"></span>${p.paused ? "Planer pausiert" : "Planer läuft"}${icon("down", "caret")}</summary>
+      <div class="pop">${p.paused
+        ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
+        : `<b>Arbeitet automatisch</b><div class="why">${wh.start}–${wh.end} Uhr, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
+    el.open = wasOpen;
     el.querySelector("button").onclick = guard(async (ev) => {
       const act = ev.currentTarget.dataset.act;
       await post(act === "pause" ? "/api/pause" : "/api/resume");
       toast(act === "pause" ? "Planer pausiert" : "Planer läuft wieder");
+      el.open = false;
       refreshStatus();
     });
+    const who = document.querySelector(".ob-who");
+    if (who) {
+      const name = String(lastStatus.linkedinName ?? "").trim();
+      const [a, b] = name.split(/\s+/);
+      who.innerHTML = name ? `<span class="avatar">${esc(initials(a, b))}</span>${esc(name)}` : `<a href="/settings.html">LinkedIn verbinden</a>`;
+    }
     const replied = (lastStatus.enrollments ?? []).find((e) => e.state === "replied")?.n ?? 0;
     for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"]')) {
       inbox.querySelector(".count")?.remove();
@@ -381,7 +422,7 @@
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
     addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
-    addHead("meta", { name: "theme-color", content: "#0f766e" });
+    addHead("meta", { name: "theme-color", content: "#3f56e8" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "apple-mobile-web-app-title", content: "Outreach" });
@@ -437,34 +478,51 @@
     const page = document.body.dataset.page ?? "";
     const app = document.createElement("div");
     app.className = "ob-app";
-    const nav = NAV.map((n) => n.group
-      ? `<div class="ob-navgroup">${esc(n.group)}</div>`
-      : `<a href="${n.href}" data-id="${n.id}" class="${n.id === page ? "on" : ""}" ${n.id === page ? 'aria-current="page"' : ""}>${icon(n.icon)}<span>${esc(n.label)}</span></a>`).join("");
+    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${n.id === page ? "on" : ""}" ${n.id === page ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    const nav = NAV.map((n) => n.sub
+      ? `<details class="${n.sub.some((x) => x.id === page) ? "on" : ""}" ${n.sub.some((x) => x.id === page) ? "open" : ""}><summary title="${esc(n.label)}">${icon(n.icon)}<span>${esc(n.label)}</span>${icon("down", "caret")}</summary>
+          <div class="sub">${n.sub.map((x) => link(x, true)).join("")}</div></details>`
+      : n.group !== undefined ? `<div class="ob-navgroup">${esc(n.group)}</div>` : link(n)).join("");
+    if (MINI_PAGES.includes(page)) document.body.classList.add("ob-mini");
     app.innerHTML = `
       <aside class="ob-side" aria-label="Navigation">
         <a class="ob-brand" href="/">
-          <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#2bb3a3"/><path d="M7 13.5h6.5M13.5 13.5l-3-3M13.5 13.5l-3 3M15 8.5h4v10h-4" stroke="#08201d" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Outreach-Bot
+          <svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="#3f56e8"/><path d="M7 13.5h6.5M13.5 13.5l-3-3M13.5 13.5l-3 3M15 8.5h4v10h-4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Outreach-Bot</span>
         </a>
         <nav class="ob-nav">${nav}</nav>
         <div class="ob-side-foot">
-          <div class="ob-runner"><span class="dot"></span>Lade Status …</div>
           <button class="ob-theme" type="button"></button>
+          <button class="ob-collapse" type="button" title="Leiste ein- oder ausklappen">${icon("left")}<span>Leiste einklappen</span></button>
           <div class="ob-ver" title="Installierte Version"></div>
         </div>
       </aside>
-      <main class="ob-main"></main>`;
+      <main class="ob-main">
+        <div class="ob-bar">
+          <a class="btn" href="/campaigns.html#neu" aria-label="Kampagne starten">${icon("rocket")}<span class="lbl">Kampagne starten</span></a>
+          <details class="ob-runner"><summary><span class="dot"></span>Lade Status …</summary></details>
+          <span class="ob-who"></span>
+        </div>
+      </main>`;
     const main = app.querySelector(".ob-main");
     while (document.body.firstChild) main.append(document.body.firstChild);
     document.body.append(app);
+    // Klick auf "Kampagnen" in der eingeklappten Leiste öffnet die Kampagnenliste
+    app.querySelector(".ob-nav details summary").addEventListener("click", (e) => {
+      if (document.body.classList.contains("ob-mini") && matchMedia("(min-width: 861px)").matches) { e.preventDefault(); location.href = "/campaigns.html"; }
+    });
+    app.querySelector(".ob-collapse").onclick = () => document.body.classList.toggle("ob-mini");
+    document.addEventListener("click", (e) => {
+      const r = app.querySelector(".ob-runner");
+      if (r?.open && !r.contains(e.target)) r.open = false;
+    });
 
-    // Menüknopf für schmale Fenster vor die Seitenüberschrift setzen
+    // Menüknopf für schmale Fenster in die obere Leiste
     const burger = document.createElement("button");
     burger.className = "btn sec icon ob-burger"; burger.type = "button";
     burger.setAttribute("aria-label", "Menü öffnen"); burger.innerHTML = icon("menu");
     burger.onclick = () => document.body.classList.toggle("ob-open");
-    const top = main.querySelector(".ob-top");
-    (top ?? main).prepend(burger);
+    main.querySelector(".ob-bar").prepend(burger);
     document.addEventListener("click", (e) => {
       if (document.body.classList.contains("ob-open") && !e.target.closest(".ob-side, .ob-burger")) document.body.classList.remove("ob-open");
     });
@@ -473,8 +531,8 @@
     const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
     const drawTheme = () => {
       themeBtn.innerHTML = isDark()
-        ? icon("sun") + "Helles Design"
-        : icon("moon") + "Dunkles Design";
+        ? icon("sun") + "<span>Helles Design</span>"
+        : icon("moon") + "<span>Dunkles Design</span>";
     };
     themeBtn.onclick = () => {
       try { localStorage.setItem("ob-theme", isDark() ? "light" : "dark"); } catch {}
@@ -482,7 +540,7 @@
     };
     drawTheme();
 
-    for (const n of NAV.filter((x) => x.module && x.id !== page)) {
+    for (const n of NAV_FLAT.filter((x) => x.module && x.id !== page)) {
       moduleExists(n.href).then((ok) => {
         if (ok) return;
         const a = app.querySelector(`.ob-nav a[data-id="${n.id}"]`);
@@ -497,7 +555,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   loadOwn();

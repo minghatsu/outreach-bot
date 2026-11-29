@@ -34,12 +34,73 @@
   .camp-head .facts { display: flex; gap: 24px; flex-wrap: wrap; }
   .camp-head .facts div b { display: block; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .camp-head .facts div span { font-size: 12px; color: var(--muted); }
-  .detail-grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 1000px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
+  /* Liste: Karten mit rundem Symbol, Anzahl und Status-Punkt */
+  .camp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 20px; }
+  .camp-tile { display: flex; align-items: center; gap: 20px; padding: 22px 22px; position: relative; cursor: pointer; transition: box-shadow .15s; }
+  .camp-tile:hover { box-shadow: var(--shadow-hi); }
+  .camp-av { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
+  .camp-av svg { width: 30px; height: 30px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .camp-av.sm { width: 52px; height: 52px; } .camp-av.sm svg { width: 22px; height: 22px; }
+  .camp-tile .body { flex: 1; min-width: 0; }
+  .camp-tile h3 { font-size: 16.5px; font-weight: 750; margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .camp-tile h3 a { color: var(--text); text-decoration: none; }
+  .camp-tile h3 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+  .camp-tile .meta { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .cnt-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13.5px; padding: 4px 12px; border-radius: 9px; font-variant-numeric: tabular-nums; }
+  .cnt-chip svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .sdot { width: 12px; height: 12px; border-radius: 50%; background: var(--err); flex: none; }
+  .sdot.on { background: #22b07d; }
+  .camp-tile .more { position: relative; z-index: 2; align-self: flex-start; }
+  .camp-tile .more summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 8px; color: var(--muted); }
+  .camp-tile .more summary::-webkit-details-marker { display: none; }
+  .camp-tile .more summary:hover { background: var(--surface-2); color: var(--text); }
+  .camp-tile .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
+  .more .menu-pop { right: 0; left: auto; min-width: 200px; }
+  .more .menu-pop button, .more .menu-pop a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); text-decoration: none; border-radius: 8px; cursor: pointer; text-align: left; }
+  .more .menu-pop button:hover, .more .menu-pop a:hover { background: var(--surface-2); }
+  .more .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* Detail: Kopfkarte */
+  .chead { padding: 22px 26px; margin-bottom: 18px; }
+  .chead .r1 { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .chead .back { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--text); }
+  .chead .back:hover { background: var(--surface-2); }
+  .chead .back svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .chead h1 { font-size: 26px; font-weight: 800; }
+  .spill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 9px; font-size: 13.5px; font-weight: 650; background: var(--accent-soft); color: var(--accent); }
+  .spill.off { background: var(--surface-2); color: var(--muted); }
+  .spill svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; }
+  .chead .seqbox { border-left: 2px solid var(--line); padding-left: 16px; }
+  .chead .seqbox span { display: block; font-size: 13px; color: var(--muted); }
+  .chead .r2 { display: flex; align-items: center; gap: 28px; margin-top: 18px; flex-wrap: wrap; }
+  .chead .rr { min-width: 200px; }
+  .chead .rr .lbl { font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .chead .rr .lbl b { margin-left: 8px; font-size: 15px; letter-spacing: 0; }
+  .chead .facts { display: flex; gap: 28px; flex-wrap: wrap; margin-left: auto; }
+  .chead .facts b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .chead .facts span { font-size: 12.5px; color: var(--muted); }
+  /* Detail: eine Karte mit linker Spalte (Schritte) und Tabelle */
+  .detail-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); padding: 0; overflow: hidden; }
+  .detail-grid > .left { padding: 18px; border-right: 1px solid var(--line); }
+  .detail-grid > .right { padding: 18px 20px 20px; min-width: 0; }
+  .detail-grid .table-wrap { margin: 0 -20px -20px; }
+  @media (max-width: 1000px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } .detail-grid > .left { border-right: 0; border-bottom: 1px solid var(--line); } }
+  .subtabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--line); margin: -4px -2px 14px; }
+  .subtabs button { border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 650; padding: 10px 6px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+  .subtabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .act-tile { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--surface-2); margin-top: 10px; }
+  .act-tile .ico { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .act-tile .ico svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .act-tile b { font-size: 26px; font-weight: 800; color: var(--accent); }
+  .act-tile span { font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .cap { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 16px 0 4px; }
+  .chips-f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .chips-f button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+  .chips-f button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .chips-f input { max-width: 260px; margin-left: auto; }
 </style>
 </head>
 <body data-page="campaigns">
-<div class="ob-top">
+<div class="ob-top" id="top">
   <h1 id="title">Kampagnen</h1>
   <span class="spacer"></span>
   <span id="topActions"></span>
@@ -98,10 +159,15 @@ function longest(t, c) {
 const stepsOf = (c) => { try { return JSON.parse(c.steps_json); } catch { return []; } };
 const seqMini = (steps) => `<div class="seq-mini">${steps.map((s) => `<span class="${STEP[s.type]?.ch}">${esc(s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? "bis angenommen" : STEP[s.type]?.label)}</span>`).join("")}</div>`;
 
-let campaigns = [], listFilter = "all";
+let campaigns = [], listFilter = "on";
 
 // ---------- Liste ----------
+// Jede Kampagne bekommt eine feste Farbe für ihr rundes Symbol (nach ID, ändert sich nicht)
+const AV = ["linear-gradient(135deg,#5b7cfa,#3f56e8)", "linear-gradient(135deg,#f59a7f,#ec6f5d)", "linear-gradient(135deg,#6fd3b8,#2fae8f)",
+  "linear-gradient(135deg,#a88bf7,#7b55e0)", "linear-gradient(135deg,#5cc3f2,#2b8fe0)", "linear-gradient(135deg,#f7c06a,#e69b2e)"];
+const avatar = (c, cls = "") => `<span class="camp-av ${cls}" style="background:${AV[c.id % AV.length]}" aria-hidden="true">${icon(c.steps_json?.includes('"email"') && !c.steps_json?.includes('"invite"') ? "mail" : "rocket")}</span>`;
 async function showList() {
+  $("#top").hidden = false;
   $("#title").textContent = "Kampagnen";
   $("#topActions").innerHTML = OB.newCampaignMenu();
   campaigns = await api("/api/campaigns");
@@ -110,23 +176,21 @@ async function showList() {
     return;
   }
   const running = campaigns.filter((c) => c.active).length;
-  const TABS = { all: ["Alle", campaigns.length], on: ["Läuft", running], off: ["Gestoppt", campaigns.length - running] };
+  const TABS = { on: ["Laufend", running, "play"], off: ["Gestoppt", campaigns.length - running, "pause"], all: ["Alle", campaigns.length, "list"] };
   const shown = campaigns.filter((c) => listFilter === "all" || (listFilter === "on") === !!c.active);
-  $("#view").innerHTML = `<div class="tabs" id="listTabs">${Object.entries(TABS).map(([k, [l, n]]) => `<button data-f="${k}" class="${k === listFilter ? "on" : ""}">${l} <span class="muted">${n}</span></button>`).join("")}</div>
-  ${shown.length ? "" : `<div class="card"><div class="empty"><b>${listFilter === "on" ? "Gerade läuft keine Kampagne" : "Keine gestoppte Kampagne"}</b>${listFilter === "on" ? "Starte eine Kampagne in ihrer Karte oder lege eine neue an." : ""}</div></div>`}
-  <div class="grid g-auto">${shown.map((c) => {
-    const steps = stepsOf(c);
-    const q = OB.num(c.enrolled ? (100 * c.replied) / c.enrolled : 0);
-    return `<div class="card camp-card">
-      <div class="row between"><h3><a href="#k${c.id}">${esc(c.name)}</a></h3>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</div>
-      <div class="seq-sum">${esc(OB.seqSummary(steps))}</div>
-      ${seqMini(steps)}
-      <div class="camp-stats"><div><b>${c.enrolled}</b><span>Kontakte</span></div><div><b>${c.replied}</b><span>Antworten</span></div><div><b>${q} %</b><span>Antwortquote</span></div></div>
-      <div class="row"><a class="btn sec sm" href="#k${c.id}">Details</a>
-        <button class="btn sec sm" data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
-        <a class="btn ghost sm" href="#dup${c.id}">${icon("copy")}Duplizieren</a></div>
-      <div class="muted">Angelegt ${esc(fmtDate(c.created_at, false))}</div></div>`;
-  }).join("")}</div>`;
+  $("#view").innerHTML = `<div class="pillbar" id="listTabs" role="tablist">${Object.entries(TABS).map(([k, [l, n, ic]]) => `<button role="tab" aria-selected="${k === listFilter}" data-f="${k}" class="${k === listFilter ? "on" : ""}">${icon(ic)}${l}<span class="n">${n}</span></button>`).join("")}</div>
+  ${shown.length ? "" : `<div class="card"><div class="empty"><b>${listFilter === "on" ? "Gerade läuft keine Kampagne" : "Keine gestoppte Kampagne"}</b>${listFilter === "on" ? "Starte eine Kampagne über ihr Menü oder lege eine neue an." : ""}</div></div>`}
+  <div class="camp-grid">${shown.map((c) => `<div class="card camp-tile">
+      ${avatar(c)}
+      <div class="body"><h3><a href="#k${c.id}">${esc(c.name)}</a></h3>
+        <div class="muted">${esc(OB.seqSummary(stepsOf(c)))}</div>
+        <div class="meta"><span class="cnt-chip" title="Kontakte in der Kampagne">${OB.num(c.enrolled)}${icon("users")}</span>
+          <span class="sdot ${c.active ? "on" : ""}" title="${c.active ? "Läuft" : "Gestoppt"}"></span><span class="muted">${c.active ? "Läuft" : "Gestoppt"} · ${OB.num(c.replied)} ${c.replied === 1 ? "Antwort" : "Antworten"}</span></div></div>
+      <details class="menu more"><summary aria-label="Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
+        <div class="menu-pop"><a href="#k${c.id}">${icon("eye")}Details</a>
+          <button data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
+          <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details>
+    </div>`).join("")}</div>`;
   document.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = guard(async () => {
     await post(`/api/campaigns/${b.dataset.toggle}/active`, { active: b.dataset.active === "1" });
     toast(b.dataset.active === "1" ? "Kampagne gestartet" : "Kampagne gestoppt"); showList();
@@ -137,80 +201,105 @@ async function showList() {
 // ---------- Detail ----------
 const stepText = (s) => s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? `höchstens ${OB.days(s.maxDays)}` :
   s.type === "invite" ? (s.note ? s.note : "ohne Notiz") : s.type === "message" ? s.text : s.type === "email" ? s.subject : STEP[s.type]?.label ?? "";
-let detailTab = "contacts";
+let detailTab = "contacts", leftTab = "steps";
 async function showDetail(id) {
   campaigns = await api("/api/campaigns");
   const c = campaigns.find((x) => x.id === id);
-  if (!c) { $("#view").innerHTML = `<div class="card"><div class="empty"><b>Kampagne nicht gefunden</b><a class="btn sec" href="#">Zur Liste</a></div></div>`; return; }
+  if (!c) { $("#top").hidden = false; $("#view").innerHTML = `<div class="card"><div class="empty"><b>Kampagne nicht gefunden</b><a class="btn sec" href="#">Zur Liste</a></div></div>`; return; }
   const steps = stepsOf(c);
   const [rows, ins] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`)]);
-  $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${esc(c.name)}`;
-  $("#topActions").innerHTML = `<div class="row">
-    <a class="btn ghost" href="#dup${id}">${icon("copy")}Duplizieren</a>
-    <button class="btn sec" id="tgl">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
-    <button class="btn" id="enrollAll">${icon("plus")}Alle neuen Kontakte hinzufügen</button></div>`;
+  $("#topActions").innerHTML = "";
   const count = (s) => rows.filter((r) => r.state === s).length;
   const atStep = (i) => rows.filter((r) => r.state === "active" && r.step_index === i).length;
-  let filter = "all", stepFilter = null;
+  let filter = "all", stepFilter = null, q = "";
   const draw = () => {
     let list = filter === "all" ? rows : rows.filter((r) => r.state === filter);
     if (stepFilter !== null) list = list.filter((r) => r.state === "active" && r.step_index === stepFilter);
+    if (q) list = list.filter((r) => `${r.first_name} ${r.last_name} ${r.company}`.toLowerCase().includes(q));
     $("#enrollBody").innerHTML = list.length ? list.map((e) => `<tr>
       <td>${person(e, e.company)}</td>
-      <td style="min-width:160px"><div class="progress-steps" title="Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}">${steps.map((_, i) => `<i class="${i < e.step_index || e.state === "done" ? "done" : ""}"></i>`).join("")}</div>
-        <div class="hint">${esc(STEP[steps[e.step_index]?.type]?.label ?? "Abgeschlossen")}</div></td>
+      <td style="min-width:170px"><div class="small"><b>${esc(STEP[steps[e.step_index]?.type]?.label ?? "Abgeschlossen")}</b></div>
+        <div class="progress-steps" style="margin-top:6px" title="Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}">${steps.map((_, i) => `<i class="${i < e.step_index || e.state === "done" ? "done" : ""}"></i>`).join("")}</div></td>
       <td>${stateBadge(e.state)}</td>
       <td class="small">${e.state === "active" ? `<span title="${esc(fmtDate(e.next_run_at))}">${esc(rel(e.next_run_at))}</span>` : ""}</td>
       <td class="small muted">${esc(e.last_error ?? "")}</td></tr>`).join("")
-      : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte in diesem Status.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge oben alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
+      : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte passen zum Filter.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge über „Bearbeiten“ alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
     document.querySelectorAll("#stateTabs button").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
     document.querySelectorAll("[data-step]").forEach((b) => { const on = +b.dataset.step === stepFilter; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-    $("#stepHint").textContent = stepFilter === null ? "Klick auf einen Schritt zeigt, wer gerade dort ist." : `Gefiltert: ${STEP[steps[stepFilter].type].label}. Nochmal klicken zum Aufheben.`;
+    const hint = $("#stepHint");
+    if (hint) hint.textContent = stepFilter === null ? "Klick auf einen Schritt zeigt, wer gerade dort ist." : `Gefiltert: ${STEP[steps[stepFilter].type]?.label ?? ""}. Nochmal klicken zum Aufheben.`;
   };
   const replyQ = c.enrolled ? c.replied / c.enrolled : 0;
-  $("#view").innerHTML = `
-    <div class="card camp-head">
-      <div>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}
-        <div class="muted" style="margin-top:8px">Sequenz</div><div class="seq-sum">${esc(OB.seqSummary(steps))}</div></div>
-      <span class="spacer" style="flex:1"></span>
-      <div class="facts">
-        <div><b>${OB.num(c.enrolled)}</b><span>Kontakte</span></div>
-        <div><b>${OB.num(count("active"))}</b><span>aktiv</span></div>
-        <div><b>${OB.num(c.replied)}</b><span>Antworten</span></div>
-        <div><b>${OB.num(100 * replyQ, 1)} %</b><span>Antwortquote</span></div>
-        <div><b>${OB.num(100 * ins.acceptRate, 1)} %</b><span>Annahmequote (30 Tage)</span></div>
-      </div>
-    </div>
-    <div class="tabs" id="detailTabs" style="margin-top:16px"><button data-t="contacts">${icon("users")} Kontakte</button><button data-t="stats">${icon("chart")} Auswertung</button></div>
-    <div id="tabContacts" class="detail-grid">
-      <div class="card">
-        <h2>Schritte</h2>
-        <div class="flow">${steps.map((s, i) => `${i ? '<div class="flow-link"></div>' : ""}<button type="button" class="flow-step ${STEP[s.type]?.ch ?? ""}" data-step="${i}" aria-pressed="false">
+  const leftHtml = () => leftTab === "steps"
+    ? `<div class="flow">${steps.map((s, i) => `${i ? '<div class="flow-link"></div>' : ""}<button type="button" class="flow-step ${STEP[s.type]?.ch ?? ""}" data-step="${i}" aria-pressed="false">
           <span class="ico">${icon(STEP[s.type]?.icon ?? "clock")}</span>
           <span class="txt"><b>${esc(STEP[s.type]?.label ?? s.type)}</b><span>${esc(String(stepText(s)).slice(0, 80))}</span></span>
           <span class="n ${atStep(i) ? "" : "zero"}" title="Aktive Kontakte in diesem Schritt">${atStep(i)}</span></button>`).join("")}</div>
         <p class="hint" id="stepHint"></p>
-        <p class="hint">Bestehende Sequenzen lassen sich noch nicht ändern. Dupliziere die Kampagne, um eine geänderte Fassung anzulegen.</p>
+        <p class="hint">Bestehende Sequenzen lassen sich noch nicht ändern. Dupliziere die Kampagne, um eine geänderte Fassung anzulegen.</p>`
+    : `<div class="cap">Aktive Kontakte</div>
+        <div class="act-tile"><span class="ico">${icon("queue")}</span><b class="num">${OB.num(count("active"))}</b><span>bekommen bald ihre nächste Aktion</span></div>
+        <div class="cap">Nach Status</div>
+        ${Object.entries(STATES).map(([k, v]) => count(k) ? `<div class="row between" style="padding:8px 0;border-top:1px solid var(--line)">${stateBadge(k)}<b class="num">${count(k)}</b></div>` : "").join("")}`;
+  $("#view").innerHTML = `
+    <div class="card chead">
+      <div class="r1">
+        <a class="back" href="#" aria-label="Zurück zur Liste">${icon("left")}</a>
+        ${avatar(c, "sm")}
+        <h1>${esc(c.name)}</h1>
+        <span class="spill ${c.active ? "" : "off"}">${c.active ? icon("play") + "Läuft" : icon("pause") + "Gestoppt"}</span>
+        <div class="seqbox"><span>Verwendete Sequenz</span><b style="color:var(--accent)">${esc(OB.seqSummary(steps))}</b></div>
       </div>
-      <div class="card">
-        <div class="tabs" id="stateTabs" style="margin-bottom:0"><button data-f="all">Alle (${rows.length})</button>${Object.entries(STATES).map(([k, v]) => count(k) ? `<button data-f="${k}">${v.label} (${count(k)})</button>` : "").join("")}</div>
-        <div class="table-wrap"><table><thead><tr><th>Kontakt</th><th>Fortschritt</th><th>Status</th><th>Nächste Aktion</th><th>Hinweis</th></tr></thead><tbody id="enrollBody"></tbody></table></div>
+      <div class="r2">
+        <div class="rr"><div class="lbl">Antwortquote<b class="num">${OB.num(100 * replyQ, 1)} %</b></div><div class="meter"><i style="width:${Math.min(100, 100 * replyQ)}%"></i></div></div>
+        <details class="menu"><summary class="btn">${icon("pencil")}Bearbeiten${icon("down", "caret")}</summary>
+          <div class="menu-pop" style="left:0;right:auto;width:280px">
+            <a href="#" id="enrollAll"><b>Alle neuen Kontakte hinzufügen</b><span>starten gestreut in den nächsten zwei Stunden</span></a>
+            <a href="#" id="tgl"><b>${c.active ? "Kampagne stoppen" : "Kampagne starten"}</b><span>${c.active ? "Der Planer macht hier keine Aktionen mehr" : "Der Planer arbeitet die Kontakte wieder ab"}</span></a>
+            <a href="#dup${id}"><b>Duplizieren</b><span>Kopie mit geänderter Sequenz anlegen</span></a></div></details>
+        <div class="facts">
+          <div><b>${OB.num(c.enrolled)}</b><span>Kontakte</span></div>
+          <div><b>${OB.num(count("active"))}</b><span>aktiv</span></div>
+          <div><b>${OB.num(c.replied)}</b><span>Antworten</span></div>
+          <div><b>${OB.num(100 * ins.acceptRate, 1)} %</b><span>Annahmequote (30 Tage)</span></div>
+        </div>
       </div>
     </div>
-    <div id="tabStats" class="card" hidden><div class="card-head"><h2>Auswertung</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div><div id="ins"></div></div>`;
+    <div class="segbig" id="detailTabs" role="tablist"><button role="tab" data-t="contacts">${icon("users")}Kontakte</button><button role="tab" data-t="stats">${icon("chart")}Analytik</button></div>
+    <div id="tabContacts" class="card detail-grid">
+      <div class="left">
+        <div class="subtabs" id="leftTabs"><button data-l="steps">Schritte</button><button data-l="sum">Überblick</button></div>
+        <div id="leftBody"></div>
+      </div>
+      <div class="right">
+        <div class="chips-f" id="stateTabs"><button data-f="all">Alle ${rows.length}</button>${Object.entries(STATES).map(([k, v]) => count(k) ? `<button data-f="${k}">${v.label} ${count(k)}</button>` : "").join("")}
+          <input type="search" id="q" placeholder="Kontakt suchen" aria-label="Kontakt suchen"></div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Aktueller Schritt</th><th>Status</th><th>Nächste Aktion</th><th>Hinweis</th></tr></thead><tbody id="enrollBody"></tbody></table></div>
+      </div>
+    </div>
+    <div id="tabStats" class="card" hidden><div class="card-head"><h2>Analytik</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div><div id="ins"></div></div>`;
+  const drawLeft = () => {
+    $("#leftBody").innerHTML = leftHtml();
+    document.querySelectorAll("#leftTabs button").forEach((b) => b.classList.toggle("on", b.dataset.l === leftTab));
+    document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { const i = +b.dataset.step; stepFilter = stepFilter === i ? null : i; draw(); });
+    if (leftTab !== "steps") stepFilter = null;
+    draw();
+  };
+  document.querySelectorAll("#leftTabs button").forEach((b) => b.onclick = () => { leftTab = b.dataset.l; drawLeft(); });
   const showTab = (t) => {
     detailTab = t;
     $("#tabContacts").hidden = t !== "contacts"; $("#tabStats").hidden = t !== "stats";
-    document.querySelectorAll("#detailTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+    document.querySelectorAll("#detailTabs button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-selected", b.dataset.t === t); });
   };
   document.querySelectorAll("#detailTabs button").forEach((b) => b.onclick = () => showTab(b.dataset.t));
   OB.drawInsights($("#ins"), ins, steps.some((s) => s.type === "invite") ? "invite" : "email");
   showTab(detailTab);
   document.querySelectorAll("#stateTabs button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
-  document.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { const i = +b.dataset.step; stepFilter = stepFilter === i ? null : i; draw(); });
-  draw();
-  $("#tgl").onclick = guard(async () => { await post(`/api/campaigns/${id}/active`, { active: !c.active }); toast(c.active ? "Kampagne gestoppt" : "Kampagne gestartet"); showDetail(id); });
-  $("#enrollAll").onclick = guard(async () => {
+  $("#q").oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+  drawLeft();
+  $("#tgl").onclick = guard(async (e) => { e.preventDefault(); await post(`/api/campaigns/${id}/active`, { active: !c.active }); toast(c.active ? "Kampagne gestoppt" : "Kampagne gestartet"); showDetail(id); });
+  $("#enrollAll").onclick = guard(async (e) => {
+    e.preventDefault();
     if (!(await OB.confirm("Alle neuen Kontakte hinzufügen?", "Alle Kontakte, die noch nicht in dieser Kampagne sind, starten zeitlich gestreut in den nächsten zwei Stunden.", { ok: "Hinzufügen" }))) return;
     const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" });
     toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt`); showDetail(id);
@@ -346,6 +435,9 @@ async function saveDraft() {
 const route = guard(async () => {
   const h = location.hash.slice(1);
   window.scrollTo(0, 0);
+  // Detail mit eingeklappter Leiste (mehr Platz für Schritte und Tabelle)
+  document.body.classList.toggle("ob-mini", /^k\d+$/.test(h));
+  $("#top").hidden = /^k\d+$/.test(h);
   if (h === "neu") return showEditor();
   if (/^neu-(li|multi|mail|invite)$/.test(h)) return showEditor(null, h.slice(4));
   if (/^dup\d+$/.test(h)) return showEditor(Number(h.slice(3)));

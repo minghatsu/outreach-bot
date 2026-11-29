@@ -124,6 +124,8 @@ body.m {
 
 /* ---------- Planer-Leiste unten ---------- */
 .m-dock {
+  /* die Leiste bleibt dunkel, auch wenn die Seitenleiste am PC hell ist */
+  --side: #1b1e3c; --side-text: #c9cce6; --side-hover: #2a2e55; --side-muted: #8a8fb8;
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   display: flex; align-items: center; gap: 10px;
   background: var(--side); color: var(--side-text); border-top: 1px solid var(--side-line);

@@ -115,3 +115,14 @@ export function queue(limit: number) {
 }
 
 insightsRouter.get("/api/queue", wrap((req) => queue(toInt(req.query.limit, 300, 1, 2000))));
+
+/** Verlauf eines Kontakts für das Seitenpanel: alle Aktionen, neueste zuerst. */
+export function contactHistory(contactId: number) {
+  return db.prepare(
+    `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
+     FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
+     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId);
+}
+
+insightsRouter.get("/api/contacts/:id/history", wrap((req) =>
+  contactHistory(toInt(req.params.id, 0, 1, Number.MAX_SAFE_INTEGER))));

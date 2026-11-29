@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "./db.ts";
-import { insights, queue } from "./insights/routes.ts";
+import { insights, queue, contactHistory } from "./insights/routes.ts";
 
 test("Auswertung zählt Aktionen, Annahme- und Antwortquote", () => {
   const k = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('Insights', ?)").run(
@@ -34,4 +34,17 @@ test("Auswertung zählt Aktionen, Annahme- und Antwortquote", () => {
   db.prepare("UPDATE campaigns SET active = 0 WHERE id = ?").run(k);
   q = queue(10);
   assert.equal(q.items.filter((i) => i.campaign_id === k).length, 0);
+});
+
+test("Verlauf eines Kontakts: nur seine Aktionen, mit Kampagnenname, neueste zuerst", () => {
+  const k = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('Verlauf', '[]')").run().lastInsertRowid);
+  const mk = (n: string) => Number(db.prepare("INSERT INTO contacts (first_name, linkedin_url) VALUES (?, ?)").run(n, `https://www.linkedin.com/in/h-${n}-${k}`).lastInsertRowid);
+  const a = mk("a"), b = mk("b");
+  db.prepare("INSERT INTO actions (type, contact_id, campaign_id, ok, at) VALUES ('visit', ?, ?, 1, datetime('now', '-1 hour'))").run(a, k);
+  db.prepare("INSERT INTO actions (type, contact_id, campaign_id, ok) VALUES ('invite', ?, ?, 0)").run(a, k);
+  db.prepare("INSERT INTO actions (type, contact_id, campaign_id, ok) VALUES ('visit', ?, ?, 1)").run(b, k);
+  const h = contactHistory(a) as { type: string; ok: number; campaign_name: string }[];
+  assert.deepEqual(h.map((x) => x.type), ["invite", "visit"]);
+  assert.equal(h[0].ok, 0);
+  assert.equal(h[0].campaign_name, "Verlauf");
 });
