@@ -19,7 +19,7 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
-  let convs = null, convLoading = false;
+  let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
   const VIEWS = ["replies", "messages", "campaigns"];
   const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen" };
 
@@ -168,27 +168,38 @@
     if (convLoading) return;
     convLoading = true;
     try {
-      const [list, st] = await Promise.all([api("/api/inbox/conversations?limit=80"), api("/api/inbox/status")]);
+      const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
       convs = list;
       renderConvs(st);
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
     finally { convLoading = false; }
   }
   let lastConvStatus = null;
+  $("#convQ").addEventListener("input", (e) => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { convQuery = e.target.value.trim(); loadConvs(); }, 300);
+  });
   function renderConvs(st = lastConvStatus) {
     lastConvStatus = st;
     const unread = convs.filter((c) => c.unread).length;
+    const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
+    if (convFilter.startsWith("box:") && !boxes.includes(convFilter.slice(4))) convFilter = "all";
+    const chips = [["all", "Alle"], ["unread", `Ungelesen${unread ? ` ${num(unread)}` : ""}`], ["linkedin", "LinkedIn"],
+      ...(boxes.length > 1 ? boxes.map((b) => [`box:${b}`, b]) : [["email", "E-Mail"]])];
+    $("#convChips").innerHTML = chips.map(([k, l]) => `<button type="button" class="m-chip" data-f="${esc(k)}" aria-pressed="${convFilter === k}">${esc(l)}</button>`).join("");
+    document.querySelectorAll("#convChips [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; renderConvs(); });
+    const shown = convs.filter((c) => convFilter === "all" || (convFilter === "unread" ? c.unread : convFilter === "linkedin" ? c.channel === "linkedin" : convFilter === "email" ? c.channel === "email" : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = `Nachrichten${unread ? `<span class="n">${num(unread)}</span>` : ""}`;
-    $("#convs").innerHTML = convs.length ? convs.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
+    $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
           <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
-          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}</span>
+          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span>
         </span>
       </button></li>`).join("")
-      : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
+      : convs.length || convQuery ? `<li class="m-empty">${icon("inbox", "m-ico")}<b>Nichts gefunden</b>Anderen Filter oder Suchbegriff probieren.</li>` : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
     const s = st?.sync;
     $("#convHint").textContent = s ? `E-Mail ${s.email.lastOk ? `zuletzt ${rel(s.email.lastOk)}` : "noch nicht abgerufen"} · LinkedIn ${s.linkedin.lastOk ? `zuletzt ${rel(s.linkedin.lastOk)}` : "noch nicht abgerufen"}` : "";
     document.querySelectorAll("[data-conv]").forEach((b) => b.onclick = () => openConv(+b.dataset.conv));
@@ -204,7 +215,7 @@
   }
   function drawConv(conv, messages, c) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
-    $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}`;
+    $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}${conv.account ? ` · über ${conv.account}` : ""}`;
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => `<div class="m-bubble ${m.direction}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span></div>`).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
