@@ -76,7 +76,7 @@ E-Mail-Schritte laufen über dein eigenes IONOS-Postfach (SMTP smtp.ionos.de:587
 
 **Inbox** (http://localhost:3000/inbox.html, am Handy Reiter „Nachrichten“)
 - Importiert automatisch alle E-Mails aus Posteingang und Gesendet aller Postfächer (alle 10 Minuten, beim ersten Lauf die letzten `INBOX_EMAIL_DAYS` Tage, Standard 90) und fasst sie zu Verläufen zusammen. Newsletter werden erkannt und ausgeblendet
-- Holt LinkedIn-Nachrichten vorsichtig: alle 90 bis 150 Minuten, nur in den Arbeitszeiten, nie während der Planer pausiert ist, pro Lauf höchstens 10 und pro Tag höchstens 60 geöffnete Unterhaltungen, nur solche mit neuer Vorschau. Von Hand frühestens 15 Minuten nach dem letzten Abruf
+- Holt LinkedIn-Nachrichten vorsichtig: alle 90 bis 150 Minuten, täglich von 8 bis 21 Uhr, auch wenn du den Planer von Hand pausiert hast (nicht aber nach einer Warnung von LinkedIn), pro Lauf höchstens 10 und pro Tag höchstens 60 geöffnete Unterhaltungen, nur solche mit neuer Vorschau. Von Hand frühestens 15 Minuten nach dem letzten Abruf
 - Eine neue Antwort stoppt die laufenden Sequenzen der Person
 - Antworten direkt aus der Inbox: per E-Mail im selben Verlauf (ohne Kampagnen-Footer), per LinkedIn zählend gegen das Tageslimit für Nachrichten
 

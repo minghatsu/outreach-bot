@@ -127,3 +127,17 @@ test("alte LinkedIn-Nachrichten stoppen keine Sequenz und zählen nicht als unge
   const e = db.prepare("SELECT state FROM enrollments WHERE contact_id = ?").get(c.id) as { state: string };
   assert.equal(e.state, "active");
 });
+
+test("LinkedIn-Inbox: liest täglich 8–21 Uhr, auch bei Pause von Hand, nicht nach einer Warnung", async () => {
+  const { linkedInBlocker, MANUAL_PAUSE } = await import("./inbox/sync.ts");
+  const { pause, resume } = await import("./engine.ts");
+  const sunday = (h: number) => new Date(2026, 10, 29, h, 30);
+  resume();
+  assert.equal(linkedInBlocker(sunday(14)), null, "Sonntag Nachmittag geht");
+  assert.match(linkedInBlocker(sunday(23)) ?? "", /8 und 21/);
+  pause(MANUAL_PAUSE);
+  assert.equal(linkedInBlocker(sunday(14)), null, "von Hand pausiert: Lesen geht weiter");
+  pause("LinkedIn verlangt eine Prüfung");
+  assert.match(linkedInBlocker(sunday(14)) ?? "", /Prüfung/);
+  resume();
+});

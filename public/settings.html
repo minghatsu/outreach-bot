@@ -174,7 +174,19 @@ $("#btnReset").onclick = guard(async () => {
   await post("/api/settings/reset-limits"); toast("Standardwerte wiederhergestellt"); OB.refreshStatus(); load();
 });
 $("#btnWarmup").onclick = guard(async () => { const r = await post("/api/settings/warmup", { days: 7 }); toast(`Aufwärmphase bis ${deDate(r.warmupUntil)}`); drawWarmup(r.warmupUntil); OB.refreshStatus(); });
-$("#btnLogin").onclick = guard(async () => { await post("/api/linkedin/login"); $("#liState").innerHTML = '<span class="badge info">Browser geöffnet</span> Bitte dort bei LinkedIn anmelden und danach „Anmeldung prüfen“ klicken.'; });
+// Anmeldestatus sofort zeigen (ohne den Browser zu öffnen)
+async function drawLiSession() {
+  try {
+    const r = await api("/api/linkedin/session");
+    $("#liState").innerHTML = r.loggedIn === true ? '<span class="badge ok">Angemeldet</span> Die Anmeldung ist gespeichert, du musst nichts tun.'
+      : r.loggedIn === false ? '<span class="badge err">Nicht angemeldet</span> Bitte einmal im Browser anmelden.'
+      : '<span class="muted">Noch nicht geprüft. „Anmeldung prüfen“ zeigt, ob du angemeldet bist.</span>';
+    const label = r.loggedIn === true ? "LinkedIn im Browser öffnen" : "Browser öffnen und anmelden";
+    $("#btnLogin").lastChild.textContent = label;
+  } catch { /* Status ist nur ein Hinweis */ }
+}
+drawLiSession();
+$("#btnLogin").onclick = guard(async () => { await post("/api/linkedin/login"); $("#liState").innerHTML = '<span class="badge info">Browser geöffnet</span> Bist du schon angemeldet, siehst du dort deinen Feed. Sonst melde dich an und klicke danach „Anmeldung prüfen“.'; });
 $("#btnCheck").onclick = guard(async () => {
   $("#liState").innerHTML = '<span class="muted">Prüfe …</span>';
   const r = await api("/api/linkedin/check");
