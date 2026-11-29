@@ -1,0 +1,166 @@
+/* Gemeinsame Bausteine des Mailprogramms (Hauptseite, Lese- und Schreibfenster). */
+(function () {
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { ...opts, headers: { ...(opts.body && !(opts.body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(opts.headers ?? {}), "X-Outreach": "1" } });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.login) { location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error("Bitte anmelden"); }
+    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    return data;
+  }
+  const q = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""))).toString();
+  const get = (p, o = {}) => api(`${p}?${q(o)}`);
+  const post = (p, body = {}) => api(p, { method: "POST", body: JSON.stringify(body) });
+
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  function fmtDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso), now = new Date();
+    if (same(d, now)) return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString("de-DE", { day: "2-digit", month: "short" });
+    return d.toLocaleDateString("de-DE");
+  }
+  const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" }) : "");
+  const who = (a) => (a && (a.name || a.address)) || "(unbekannt)";
+  const whoFull = (a) => (a ? (a.name ? `${esc(a.name)} &lt;${esc(a.address)}&gt;` : esc(a.address)) : "");
+  const sizeText = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+
+  function toast(text, opts = {}) {
+    document.querySelector(".mb-toast")?.remove();
+    const t = document.createElement("div");
+    t.className = "mb-toast" + (opts.kind === "err" ? " err" : "");
+    t.append(Object.assign(document.createElement("span"), { textContent: text }));
+    if (opts.action) {
+      const b = document.createElement("button");
+      b.textContent = opts.action.label;
+      b.onclick = () => { t.remove(); opts.action.fn(); };
+      t.append(b);
+    }
+    document.body.append(t);
+    const timer = setTimeout(() => t.remove(), opts.ms ?? (opts.kind === "err" ? 8000 : 3500));
+    t.addEventListener("remove", () => clearTimeout(timer));
+    return t;
+  }
+  const fail = (e) => toast(e.message || String(e), { kind: "err" });
+
+  // ---- Fenster ----
+  function openWin(url, name) {
+    const w = window.open(url, name, "popup=yes,width=960,height=780");
+    if (!w) location.href = url; // Popups gesperrt: im selben Fenster
+    return w;
+  }
+  const openCompose = (p = {}) => openWin(`/mail-compose.html?${q(p)}`, `c${Date.now()}`);
+  const openView = (p) => openWin(`/mail-view.html?${q(p)}`, `v${p.account}${p.folder}${p.uid}`);
+
+  // ---- Pop-ups (Menü, Emoji) ----
+  function popup(anchor, el) {
+    document.querySelectorAll(".pop").forEach((x) => x.remove());
+    el.classList.add("pop");
+    document.body.append(el);
+    const r = anchor.getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(6, Math.min(r.left, innerWidth - w - 6)) + "px";
+    el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(6, r.top - h - 4) : r.bottom + 4) + "px";
+    setTimeout(() => {
+      const off = (e) => { if (!el.contains(e.target)) { el.remove(); document.removeEventListener("mousedown", off, true); } };
+      document.addEventListener("mousedown", off, true);
+    });
+    return el;
+  }
+  function menu(anchor, items) {
+    const el = document.createElement("div");
+    el.className = "menu";
+    for (const it of items) {
+      if (!it) continue;
+      const b = document.createElement("button");
+      b.textContent = it.label;
+      b.onclick = () => { el.remove(); it.fn(); };
+      el.append(b);
+    }
+    popup(anchor, el);
+  }
+
+  let emojiData = null;
+  async function emojiPicker(anchor, onPick) {
+    emojiData ??= await fetch("/mail/emoji.json").then((r) => r.json());
+    const el = document.createElement("div");
+    el.className = "emo";
+    const tabIcons = ["😀", "👋", "🐻", "🍔", "✈️", "⚽", "💡", "❤️", "🏁"];
+    el.innerHTML = `<input type="search" placeholder="Emoji suchen (z. B. herz, lachen, daumen)"><div class="emo-tabs"></div><div class="emo-grid"></div><div class="emo-name">&nbsp;</div>`;
+    const grid = el.querySelector(".emo-grid"), tabs = el.querySelector(".emo-tabs"), name = el.querySelector(".emo-name"), input = el.querySelector("input");
+    let cur = 0;
+    const show = (items) => {
+      grid.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      for (const [ch, label] of items.slice(0, 600)) {
+        const b = document.createElement("button");
+        b.textContent = ch; b.title = label.split(" ")[0] ? label : "";
+        b.onmouseenter = () => (name.textContent = label.split(" ").slice(0, 4).join(" "));
+        b.onclick = () => onPick(ch);
+        frag.append(b);
+      }
+      grid.append(frag);
+    };
+    emojiData.forEach((g, i) => {
+      const b = document.createElement("button");
+      b.textContent = tabIcons[i] ?? "•"; b.title = g.label;
+      b.onclick = () => { cur = i; input.value = ""; sel(); show(g.items); };
+      tabs.append(b);
+    });
+    const sel = () => [...tabs.children].forEach((b, i) => b.classList.toggle("on", i === cur));
+    input.oninput = () => {
+      const s = input.value.trim().toLowerCase();
+      if (!s) { sel(); return show(emojiData[cur].items); }
+      [...tabs.children].forEach((b) => b.classList.remove("on"));
+      show(emojiData.flatMap((g) => g.items).filter(([, l]) => l.toLowerCase().includes(s)));
+    };
+    sel(); show(emojiData[0].items);
+    popup(anchor, el);
+    input.focus();
+  }
+
+  // ---- Mail anzeigen (Hauptseite und eigenes Fenster) ----
+  /**
+   * ctx: { account, folder, uid, folders, onChange(kind), container, standalone }
+   * Zeigt Kopf, Aktionen, Anhänge und den Text (im abgesicherten Rahmen) an.
+   */
+  async function renderMessage(ctx) {
+    const box = ctx.container;
+    box.innerHTML = `<div class="mb-empty">Lade Mail …</div>`;
+    let m;
+    try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
+    catch (e) { box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
+    const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
+    const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
+    const to = m.to.map(whoFull).join(", "), cc = m.cc.map(whoFull).join(", ");
+    box.innerHTML = `
+      <div class="mb-head"><h2>${esc(m.subject || "(kein Betreff)")}</h2>
+        <div class="meta"><b>${whoFull(m.from)}</b><br>An: ${to || "–"}${cc ? `<br>Cc: ${cc}` : ""}<br>${esc(fmtFull(m.date))}</div></div>
+      <div class="mb-acts"></div>
+      ${m.attachments.some((a) => !a.inline) ? `<div class="mb-atts">${m.attachments.filter((a) => !a.inline).map((a) =>
+        `<a class="mb-att" href="/api/mail/attachment?${q({ ...p, idx: a.idx })}" download>📎 ${esc(a.filename)} <small>${sizeText(a.size)}</small></a>`).join("")}</div>` : ""}
+      ${m.hasRemote && !ctx.images ? `<div class="mb-banner">Bilder aus dem Internet sind blockiert (Datenschutz). <button class="btn sm sec" id="mbImg">Bilder laden</button></div>` : ""}
+      <iframe class="mb-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Mailtext"></iframe>`;
+    box.querySelector("iframe").srcdoc = m.srcdoc;
+    box.querySelector("#mbImg")?.addEventListener("click", () => renderMessage({ ...ctx, images: true }));
+    const acts = box.querySelector(".mb-acts");
+    const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
+    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); };
+    add("↩ Antworten", () => openCompose({ ...p, mode: "reply" }), "");
+    add("↩↩ Allen antworten", () => openCompose({ ...p, mode: "replyall" }));
+    add("↪ Weiterleiten", () => openCompose({ ...p, mode: "forward" }));
+    const move = async (to, text) => { const r = await post("/api/mail/move", { ...p, uids: [ctx.uid], to }); done("moved", text ?? `Verschoben: ${r.result}`); };
+    if (role !== "archive") add("🗄 Archiv", () => move("archive"));
+    if (role === "junk") add("✔ Kein Spam", () => move("inbox", "Zurück in den Posteingang"));
+    else add("🚫 Spam", () => move("junk", "Als Spam markiert und verschoben"));
+    add("🗑 Löschen", () => move("trash", role === "trash" ? "Endgültig gelöscht" : "In den Papierkorb verschoben"), "sec");
+    add(m.seen ? "Als ungelesen" : "Als gelesen", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], [m.seen ? "add" : "remove"]: [], ...(m.seen ? { remove: ["\\Seen"] } : { add: ["\\Seen"] }) }); done("flags"); });
+    add(m.flagged ? "★ Markierung weg" : "☆ Markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }); done("flags", "Gespeichert"); });
+    if (!ctx.standalone) add("⧉ Eigenes Fenster", () => openView(p));
+    add("🖨 Drucken", () => { const f = box.querySelector("iframe"); f.contentWindow.focus(); f.contentWindow.print(); });
+    document.title = `${m.subject || "Mail"} · Outreach-Bot`;
+    return m;
+  }
+
+  window.MB = { esc, api, get, post, fmtDate, fmtFull, who, whoFull, sizeText, toast, fail, openCompose, openView, emojiPicker, menu, popup, renderMessage, q };
+})();

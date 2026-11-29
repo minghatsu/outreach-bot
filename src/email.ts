@@ -44,7 +44,7 @@ export function __setTransportFactory(f: TransportFactory | null): void {
   transports.clear();
 }
 
-function getTransport(a: MailAccount): Transport {
+export function getTransport(a: MailAccount): Transport {
   let t = transports.get(a.user);
   if (!t) {
     t = factory(a);
@@ -293,7 +293,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
   return { kind: "done", detail: `von ${plan.account.user}${plan.inReplyTo ? " (im Verlauf)" : ""}` };
 }
 
-function imapClient(a: MailAccount): ImapFlow {
+export function imapClient(a: MailAccount): ImapFlow {
   return new ImapFlow({
     host: a.imapHost,
     port: a.imapPort,

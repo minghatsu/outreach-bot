@@ -16,6 +16,8 @@ import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { emailRouter } from "./email/routes.ts";
+import { mailRouter } from "./mailclient/routes.ts";
+import { startOutbox } from "./mailclient/outbox.ts";
 import type { ActionType, Step } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
@@ -35,6 +37,7 @@ app.use("/api/m", mobileRouter);
 app.use("/api/inbox", inboxRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);
+app.use(mailRouter);
 app.use(finderRouter);
 // Eigene Designs (z. B. Freepik) aus dem Datenordner, siehe src/designs/routes.ts
 app.use(designsRouter);
@@ -227,6 +230,7 @@ app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   void startLoop();
   startInboxSync();
+  startOutbox();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {

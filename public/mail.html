@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-Mail · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/mail/mail.css">
+<script src="/ui/shell.js"></script>
+</head>
+<body data-page="email">
+<div class="ob-top">
+  <h1>E-Mail</h1>
+  <span class="spacer"></span>
+  <div class="tabsline"><a class="on" href="/mail.html">Postfach</a><a href="/email.html">Versand &amp; Statistik</a></div>
+</div>
+
+<div class="mb" id="mb">
+  <aside class="mb-folders" id="folders"></aside>
+  <section class="mb-list">
+    <div class="mb-tools">
+      <button class="btn sm ghost mb-back" id="backF">‹ Ordner</button>
+      <input type="search" id="q" placeholder="Suchen in Absender, Betreff, Text …">
+      <button class="btn sm sec" id="fUnread" title="Nur ungelesene">Ungelesen</button>
+      <button class="btn sm sec" id="fFlag" title="Nur markierte">★</button>
+      <button class="btn sm sec" id="reload" title="Neu laden">↻</button>
+    </div>
+    <div class="mb-tools" id="bulkbar" hidden>
+      <span id="selN"></span>
+      <button class="btn sm sec" data-b="read">Gelesen</button>
+      <button class="btn sm sec" data-b="archive">Archiv</button>
+      <button class="btn sm sec" data-b="junk">Spam</button>
+      <button class="btn sm sec" data-b="trash">Löschen</button>
+      <button class="btn sm ghost" data-b="none">Auswahl aufheben</button>
+    </div>
+    <div class="mb-rows" id="rows"></div>
+  </section>
+  <section class="mb-read" id="read"><div class="mb-empty">Wähle links eine Mail aus.<br><small>Doppelklick öffnet sie in einem eigenen Fenster.</small></div></section>
+</div>
+
+<script src="/mail/mail.js"></script>
+<script>
+(async () => {
+  const $ = (s) => document.querySelector(s);
+  const mb = $("#mb");
+  const state = { account: null, folder: null, folders: {}, items: [], total: 0, page: 0, sel: new Set(), cur: null, q: "", unread: false, flagged: false, outbox: false };
+  const ROLE_ICON = { inbox: "📥", drafts: "📝", sent: "📤", archive: "🗄", junk: "🚫", trash: "🗑", other: "📁" };
+  let accounts = [];
+  const hash = () => location.hash.slice(1);
+
+  async function loadFolders(user) {
+    try { state.folders[user] = (await MB.get("/api/mail/folders", { account: user })).folders; }
+    catch (e) { state.folders[user] = []; state.err = { ...(state.err ?? {}), [user]: e.message }; }
+  }
+  function drawFolders() {
+    const el = $("#folders");
+    el.innerHTML = `<button class="btn newbtn" id="newMail">✎ Neue Mail</button>
+      <button class="btn sec newbtn" id="bulkMail">✉✉ Serienmail</button>
+      <div class="mb-f ${state.outbox ? "on" : ""}" data-out="1"><span class="ic">⏱</span>Postausgang &amp; geplant<span class="n" id="outN"></span></div>
+      <div class="mb-f" id="prefs"><span class="ic">⚙</span>Signatur &amp; Vorlagen</div>` +
+      accounts.map((a) => `<details class="mb-acc" open><summary>${MB.esc(a.user)}</summary>${
+        state.err?.[a.user] ? `<div class="muted" style="padding:6px 8px;font-size:12px;color:var(--err)">${MB.esc(state.err[a.user])}</div>` : ""}${
+        (state.folders[a.user] ?? []).map((f) => `<div class="mb-f ${!state.outbox && state.account === a.user && state.folder === f.path ? "on" : ""}" style="--d:${f.depth}" data-a="${MB.esc(a.user)}" data-f="${MB.esc(f.path)}" data-role="${f.role}"><span class="ic">${ROLE_ICON[f.role]}</span>${MB.esc(f.label)}${f.unseen && f.role !== "trash" && f.role !== "sent" ? `<span class="n">${f.unseen}</span>` : ""}</div>`).join("")
+      }</details>`).join("");
+    $("#newMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user });
+    $("#bulkMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user, mode: "bulk" });
+    $("#prefs").onclick = () => MB.openCompose({ mode: "prefs", account: state.account ?? accounts[0]?.user });
+    el.querySelector("[data-out]").onclick = () => { state.outbox = true; mb.classList.remove("s-folders"); drawFolders(); showOutbox(); };
+    el.querySelectorAll(".mb-f[data-f]").forEach((d) => {
+      d.onclick = () => open(d.dataset.a, d.dataset.f);
+      d.ondragover = (e) => { e.preventDefault(); d.classList.add("drop"); };
+      d.ondragleave = () => d.classList.remove("drop");
+      d.ondrop = async (e) => {
+        e.preventDefault(); d.classList.remove("drop");
+        const uids = JSON.parse(e.dataTransfer.getData("application/x-mails") || "[]");
+        if (!uids.length || d.dataset.a !== state.account) return;
+        await moveTo(uids, d.dataset.f).catch(MB.fail);
+      };
+    });
+  }
+
+  async function open(account, folder, keep) {
+    state.outbox = false; state.account = account; state.folder = folder;
+    if (!keep) { state.page = 0; state.sel.clear(); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Wähle links eine Mail aus.</div>`; }
+    mb.classList.remove("s-folders");
+    drawFolders();
+    await loadList(keep);
+  }
+  async function loadList(keep) {
+    const rows = $("#rows");
+    if (!keep && !state.page) rows.innerHTML = `<div class="mb-empty">Lade …</div>`;
+    try {
+      const r = await MB.get("/api/mail/messages", { account: state.account, folder: state.folder, q: state.q, unread: state.unread ? 1 : undefined, flagged: state.flagged ? 1 : undefined, page: state.page });
+      state.total = r.total;
+      state.items = state.page ? [...state.items, ...r.items] : r.items;
+      drawRows();
+    } catch (e) { rows.innerHTML = `<div class="mb-empty">${MB.esc(e.message)}</div>`; }
+  }
+  const isSent = () => ["sent", "drafts"].includes((state.folders[state.account] ?? []).find((f) => f.path === state.folder)?.role);
+  function drawRows() {
+    const rows = $("#rows");
+    if (!state.items.length) { rows.innerHTML = `<div class="mb-empty">${state.q || state.unread || state.flagged ? "Nichts gefunden." : "Dieser Ordner ist leer."}</div>`; bulk(); return; }
+    rows.innerHTML = state.items.map((m) => `<div class="mb-row ${m.seen ? "" : "unseen"} ${state.cur === m.uid ? "on" : ""}" draggable="true" data-uid="${m.uid}">
+      <input type="checkbox" ${state.sel.has(m.uid) ? "checked" : ""}><span class="dot"></span>
+      <span class="from">${MB.esc(isSent() ? "An: " + (m.to[0] ? MB.who(m.to[0]) : "") : MB.who(m.from))}</span>
+      <span class="date">${m.attachments ? "📎 " : ""}${MB.esc(MB.fmtDate(m.date))}</span>
+      <button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button><span></span>
+      <span class="subj">${m.answered ? "↩ " : ""}${MB.esc(m.subject || "(kein Betreff)")}</span></div>`).join("") +
+      (state.items.length < state.total ? `<div class="mb-more"><button class="btn sm sec" id="more">Mehr laden (${state.total - state.items.length} weitere)</button></div>` : "");
+    $("#more")?.addEventListener("click", () => { state.page++; loadList(true); });
+    rows.querySelectorAll(".mb-row").forEach((r) => {
+      const uid = Number(r.dataset.uid), m = state.items.find((x) => x.uid === uid);
+      r.onclick = (e) => {
+        if (e.target.matches("input")) { e.target.checked ? state.sel.add(uid) : state.sel.delete(uid); bulk(); return; }
+        if (e.target.matches(".star")) { toggleFlag(m); return; }
+        if (e.ctrlKey || e.shiftKey) { state.sel.has(uid) ? state.sel.delete(uid) : state.sel.add(uid); drawRows(); return; }
+        read(m);
+      };
+      r.ondblclick = (e) => { if (!e.target.matches("input,.star")) MB.openView({ account: state.account, folder: state.folder, uid }); };
+      r.ondragstart = (e) => { const ids = state.sel.has(uid) ? [...state.sel] : [uid]; e.dataTransfer.setData("application/x-mails", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move"; };
+    });
+    bulk();
+  }
+  function bulk() {
+    $("#bulkbar").hidden = !state.sel.size;
+    $("#selN").textContent = `${state.sel.size} ausgewählt`;
+  }
+  async function toggleFlag(m) {
+    await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids: [m.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }).catch(MB.fail);
+    m.flagged = !m.flagged; drawRows();
+  }
+  async function read(m) {
+    state.cur = m.uid; mb.classList.add("s-read");
+    if (!m.seen) { m.seen = true; const f = state.folders[state.account]?.find((x) => x.path === state.folder); if (f && f.unseen) f.unseen--; drawFolders(); }
+    drawRows();
+    await MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed });
+  }
+  async function changed(kind) {
+    if (kind === "moved") { state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }
+    await Promise.all([loadFolders(state.account)]); drawFolders();
+    if (kind === "moved") drawRows(); else await loadList(true);
+    if (kind === "flags" && state.cur) { const m = state.items.find((x) => x.uid === state.cur); if (m) MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed }); }
+  }
+  async function moveTo(uids, to) {
+    const r = await MB.post("/api/mail/move", { account: state.account, folder: state.folder, uids, to });
+    state.items = state.items.filter((x) => !uids.includes(x.uid)); state.sel.clear();
+    if (uids.includes(state.cur)) { state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; }
+    MB.toast(`Verschoben: ${r.result}`); await loadFolders(state.account); drawFolders(); drawRows();
+  }
+  document.querySelectorAll("#bulkbar [data-b]").forEach((b) => b.onclick = async () => {
+    const uids = [...state.sel], k = b.dataset.b;
+    try {
+      if (k === "none") { state.sel.clear(); drawRows(); }
+      else if (k === "read") { await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids, add: ["\\Seen"] }); state.items.forEach((m) => state.sel.has(m.uid) && (m.seen = true)); state.sel.clear(); drawRows(); await loadFolders(state.account); drawFolders(); }
+      else await moveTo(uids, k);
+    } catch (e) { MB.fail(e); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input,textarea") || !state.cur || state.outbox) return;
+    if (e.key === "Delete") moveTo([state.cur], "trash").catch(MB.fail);
+  });
+
+  // ---- Postausgang ----
+  async function showOutbox() {
+    $("#read").innerHTML = `<div class="mb-empty">Hier siehst du geplante und gerade sendende Mails.</div>`;
+    const rows = $("#rows");
+    const r = await MB.get("/api/mail/outbox").catch((e) => { MB.fail(e); return { items: [] }; });
+    const lbl = { queued: "geplant", sending: "wird gesendet", sent: "gesendet", failed: "Fehler", canceled: "abgebrochen" };
+    rows.innerHTML = r.items.length ? `<div class="mb-out">${r.items.map((i) => `<div class="it"><div><b>${MB.esc(i.subject || "(kein Betreff)")}</b><br><small>An ${MB.esc(i.recipients)} · von ${MB.esc(i.account)}</small>${i.error ? `<br><small style="color:var(--err)">${MB.esc(i.error)}</small>` : ""}</div>
+      <div style="text-align:right"><span class="badge ${i.status === "failed" ? "err" : i.status === "sent" ? "ok" : "info"}">${lbl[i.status] ?? i.status}</span><br><small>${i.status === "queued" ? MB.esc(MB.fmtFull(new Date(i.send_at).toISOString())) : ""}</small>
+      ${i.status === "queued" ? `<br><button class="btn sm sec" data-now="${i.id}">Jetzt senden</button> <button class="btn sm sec" data-cx="${i.id}" data-batch="${i.batch ?? ""}">Abbrechen</button>` : i.status === "failed" ? `<br><button class="btn sm sec" data-now="${i.id}">Erneut senden</button>` : ""}</div></div>`).join("")}</div>` : `<div class="mb-empty">Der Postausgang ist leer.</div>`;
+    rows.querySelectorAll("[data-now]").forEach((b) => b.onclick = async () => { await MB.post(`/api/mail/outbox/${b.dataset.now}/now`).catch(MB.fail); setTimeout(showOutbox, 1500); });
+    rows.querySelectorAll("[data-cx]").forEach((b) => b.onclick = async () => {
+      const all = b.dataset.batch && confirm("Zu dieser Serienmail gehören mehrere Mails. Alle noch nicht gesendeten abbrechen?\n(Abbrechen = nur diese eine)");
+      await MB.post(`/api/mail/outbox/${b.dataset.cx}/cancel`, { batch: !!all }).catch(MB.fail); showOutbox();
+    });
+    $("#outN").textContent = r.items.filter((i) => i.status === "queued").length || "";
+  }
+
+  // ---- Bedienung ----
+  let t;
+  $("#q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; state.page = 0; if (!state.outbox) loadList(); }, 350); };
+  $("#fUnread").onclick = (e) => { state.unread = !state.unread; e.target.classList.toggle("on", state.unread); state.page = 0; loadList(); };
+  $("#fFlag").onclick = (e) => { state.flagged = !state.flagged; e.target.classList.toggle("on", state.flagged); state.page = 0; loadList(); };
+  $("#reload").onclick = async () => { if (state.outbox) return showOutbox(); state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); };
+  $("#backF").onclick = () => { mb.classList.remove("s-read"); mb.classList.add("s-folders"); };
+  window.addEventListener("focus", () => { if (state.account && !state.outbox) $("#reload").click(); });
+  setInterval(() => { if (document.visibilityState === "visible" && state.account && !state.outbox && !state.sel.size) { state.page = 0; loadFolders(state.account).then(() => { drawFolders(); loadList(true); }); } }, 90_000);
+
+  try { accounts = (await MB.get("/api/mail/accounts")).accounts; } catch (e) { MB.fail(e); }
+  if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }
+  await Promise.all(accounts.map((a) => loadFolders(a.user)));
+  const first = accounts[0].user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
+  drawFolders();
+  if (inbox) open(first, inbox.path);
+  MB.get("/api/mail/outbox").then((r) => { $("#outN") && ($("#outN").textContent = r.items.filter((i) => i.status === "queued").length || ""); }).catch(() => {});
+})();
+</script>
+</body>
+</html>

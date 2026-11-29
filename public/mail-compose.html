@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neue Mail · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/mail/mail.css">
+</head>
+<body class="win">
+<div class="cmp" id="cmp">
+  <div class="cmp-top" id="top"></div>
+  <div class="cmp-grid" id="grid"></div>
+  <div class="cmp-atts" id="atts"></div>
+  <div class="cmp-body"><textarea id="text" placeholder="Nachricht …"></textarea></div>
+  <div class="cmp-bar" id="bar"></div>
+</div>
+<div id="sending" hidden style="display:none;height:100vh;place-items:center;text-align:center"></div>
+<script src="/mail/mail.js"></script>
+<script>
+(async () => {
+  const $ = (s) => document.querySelector(s);
+  const p = Object.fromEntries(new URLSearchParams(location.search));
+  const mode = p.mode || "new";
+  const esc = MB.esc;
+  const accounts = (await MB.get("/api/mail/accounts")).accounts;
+  const prefs = await MB.get("/api/mail/prefs").catch(() => ({ signatures: {}, templates: [] }));
+  if (mode === "prefs") return prefsUi();
+
+  const init = await MB.get("/api/mail/compose-init", { account: p.account, mode: mode === "bulk" ? "new" : mode, folder: p.folder, uid: p.uid, to: p.to }).catch((e) => { MB.fail(e); return {}; });
+  const bulk = mode === "bulk";
+  const st = { uploads: [], forwardOf: init.forwardOf, replyTo: init.replyTo, inReplyTo: init.inReplyTo ?? "", references: init.references ?? [], fwdAtts: init.attachments ?? [] };
+  document.title = (bulk ? "Serienmail" : init.subject || "Neue Mail") + " · Outreach-Bot";
+
+  $("#grid").innerHTML = `
+    <label>Von</label><select id="from">${accounts.map((a) => `<option value="${esc(a.user)}" ${a.user === (init.account || p.account) ? "selected" : ""}>${esc(a.fromName ? `${a.fromName} <${a.user}>` : a.user)}</option>`).join("")}</select>
+    ${bulk
+      ? `<label>Empfänger</label><textarea id="rcpt" style="min-height:110px" placeholder="Eine Person pro Zeile:\nanna@firma.de\nMax Mustermann <max@firma.de>\nlena@firma.de;Lena;Beispiel;Firma GmbH"></textarea>
+         <label></label><div class="muted" style="font-size:12px">Jede Person bekommt ihre eigene Mail (niemand sieht die anderen). Platzhalter: {{Vorname}} {{Nachname}} {{Name}} {{Firma}}. Abgemeldete Adressen werden übersprungen.</div>`
+      : `<label>An</label><input id="to" value="${esc(init.to ?? "")}" placeholder="Adresse, mehrere mit Komma"><label>Cc</label><input id="cc" value="${esc(init.cc ?? "")}"><label>Bcc</label><input id="bcc">`}
+    <label>Betreff</label><input id="subject" value="${esc(init.subject ?? "")}">`;
+  const sigOf = () => prefs.signatures[$("#from").value] ?? "";
+  const withSig = (t) => (sigOf() && !t.includes(sigOf()) ? `${t}\n\n-- \n${sigOf()}` : t);
+  const ta = $("#text");
+  if (mode === "reply" || mode === "replyall" || mode === "forward") { const sig = sigOf(); ta.value = (sig ? `\n\n-- \n${sig}` : "") + (init.text ?? ""); }
+  else ta.value = withSig("");
+  ta.setSelectionRange(0, 0); (bulk ? $("#rcpt") : (init.to ? ta : $("#to"))).focus();
+
+  function drawAtts() {
+    $("#atts").innerHTML = [...st.fwdAtts.map((a) => ({ n: a.filename, s: a.size, fwd: true })), ...st.uploads.map((u, i) => ({ n: u.name, s: u.size, i }))]
+      .map((a) => `<span class="mb-att">📎 ${esc(a.n)} <small>${MB.sizeText(a.s)}</small>${a.fwd ? "" : `<button data-rm="${a.i}" title="Entfernen">✕</button>`}</span>`).join("");
+    document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { st.uploads.splice(Number(b.dataset.rm), 1); drawAtts(); });
+  }
+  drawAtts();
+  async function addFiles(files) {
+    for (const f of files) {
+      if (f.size > 20 * 1048576) { MB.toast(`${f.name} ist größer als 20 MB`, { kind: "err" }); continue; }
+      try {
+        const r = await MB.api(`/api/mail/upload?${MB.q({ name: f.name, type: f.type })}`, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } });
+        st.uploads.push({ id: r.id, name: r.name, size: r.size });
+        drawAtts();
+      } catch (e) { MB.fail(e); }
+    }
+  }
+  const fileIn = Object.assign(document.createElement("input"), { type: "file", multiple: true });
+  fileIn.onchange = () => { addFiles([...fileIn.files]); fileIn.value = ""; };
+  $("#cmp").addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("#cmp").classList.add("drag"); } });
+  $("#cmp").addEventListener("dragleave", (e) => { if (e.target === $("#cmp")) $("#cmp").classList.remove("drag"); });
+  $("#cmp").addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); $("#cmp").classList.remove("drag"); addFiles([...e.dataTransfer.files]); } });
+  $("#from").onchange = () => {};
+
+  const insert = (s) => { const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.setRangeText(s, a, b, "end"); ta.focus(); };
+  $("#top").innerHTML = `<b style="font-size:15px">${bulk ? "Serienmail" : mode === "forward" ? "Weiterleiten" : mode.startsWith("reply") ? "Antworten" : "Neue Mail"}</b><span style="flex:1"></span>
+    <button class="btn sm sec" id="bEmoji">😊 Emoji</button><button class="btn sm sec" id="bFile">📎 Anhang</button>
+    <button class="btn sm sec" id="bTpl">📄 Vorlage</button><button class="btn sm sec" id="bSig">✍ Signatur</button>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="receipt"> Lesebestätigung</label>`;
+  $("#bEmoji").onclick = (e) => MB.emojiPicker(e.currentTarget, (c) => insert(c));
+  $("#bFile").onclick = () => fileIn.click();
+  $("#bSig").onclick = () => { const s = sigOf(); if (!s) MB.toast("Noch keine Signatur: im Mailprogramm links auf „Signatur & Vorlagen“"); else insert(`\n\n-- \n${s}`); };
+  $("#bTpl").onclick = (e) => {
+    if (!prefs.templates.length) return MB.toast("Noch keine Vorlagen: im Mailprogramm links auf „Signatur & Vorlagen“");
+    MB.menu(e.currentTarget, prefs.templates.map((t) => ({ label: t.name, fn: () => { if (t.subject && !$("#subject").value) $("#subject").value = t.subject; insert(t.text); } })));
+  };
+
+  const later = () => {
+    const d = new Date(), at = (days, h) => { const x = new Date(); x.setDate(x.getDate() + days); x.setHours(h, 0, 0, 0); return x; };
+    const mon = (() => { const x = new Date(); x.setDate(x.getDate() + ((8 - x.getDay()) % 7 || 7)); x.setHours(8, 0, 0, 0); return x; })();
+    const opts = [];
+    if (d.getHours() < 17) opts.push(["Heute 18:00", at(0, 18)]);
+    opts.push(["Morgen 08:00", at(1, 8)], ["Morgen 14:00", at(1, 14)], ["Montag 08:00", mon]);
+    return opts;
+  };
+  const body = (extra = {}) => ({
+    account: $("#from").value, subject: $("#subject").value, text: ta.value, uploads: st.uploads.map((u) => u.id),
+    receipt: $("#receipt").checked, inReplyTo: st.inReplyTo || undefined, references: st.references, forwardOf: st.forwardOf, replyTo: st.replyTo,
+    ...(bulk ? { recipients: $("#rcpt").value, intervalSec: Number($("#gap")?.value || 5) } : { to: $("#to").value, cc: $("#cc").value, bcc: $("#bcc").value }), ...extra,
+  });
+
+  $("#bar").innerHTML = `<button class="btn" id="bSend">${bulk ? "Serienmail senden" : "Senden"}</button>
+    <button class="btn sec" id="bLater">🕒 Später senden ▾</button>
+    ${bulk ? `<label style="margin:0;font-size:13px;display:flex;gap:6px;align-items:center">Abstand <input id="gap" type="number" min="2" max="3600" value="5" style="width:70px"> Sekunden</label>` : `<button class="btn sec" id="bDraft">Entwurf speichern</button>`}
+    <span style="flex:1"></span><button class="btn ghost" id="bClose">Verwerfen</button>`;
+  $("#bClose").onclick = () => leave();
+  $("#bDraft") && ($("#bDraft").onclick = async () => { try { const r = await MB.post("/api/mail/draft", body()); MB.toast(r.saved ? "Als Entwurf gespeichert" : "Kein Entwurf-Ordner gefunden", r.saved ? {} : { kind: "err" }); } catch (e) { MB.fail(e); } });
+
+  const leave = () => { if (window.opener || history.length <= 1) window.close(); else location.href = "/mail.html"; };
+  async function submit(extra, label) {
+    $("#bSend").disabled = true;
+    try {
+      if (!$("#subject").value.trim() && !(await ask("Kein Betreff. Trotzdem senden?"))) { $("#bSend").disabled = false; return; }
+      const r = await MB.post(bulk ? "/api/mail/bulk" : "/api/mail/send", body(extra));
+      showDone(r, label);
+    } catch (e) { $("#bSend").disabled = false; MB.fail(e); }
+  }
+  const ask = (t) => new Promise((res) => { const el = MB.toast(t, { ms: 15000, action: { label: "Ja, senden", fn: () => res(true) } }); setTimeout(() => res(false), 15000); });
+  $("#bSend").onclick = () => submit({ delaySec: 10 });
+  $("#bLater").onclick = (e) => MB.menu(e.currentTarget, [...later().map(([l, d]) => ({ label: l, fn: () => submit({ sendAt: d.toISOString() }, l) })),
+    { label: "Eigener Zeitpunkt …", fn: custom }]);
+  function custom() {
+    const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0);
+    const local = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const el = document.createElement("div");
+    el.innerHTML = `<label style="font-size:13px">Senden am</label><input type="datetime-local" id="dt" value="${local}"><br><button class="btn sm" style="margin-top:8px" id="dtOk">Planen</button>`;
+    MB.popup($("#bLater"), el);
+    el.querySelector("#dtOk").onclick = () => { const v = el.querySelector("#dt").value; if (!v) return; el.remove(); submit({ sendAt: new Date(v).toISOString() }, new Date(v).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })); };
+  }
+
+  function showDone(r, label) {
+    $("#cmp").style.display = "none";
+    const s = $("#sending"); s.hidden = false; s.style.display = "grid";
+    if (r.batch) {
+      s.innerHTML = `<div><h2>${r.queued} Mails eingeplant</h2><p class="muted">${r.skipped ? `${r.skipped} abgemeldete Adressen übersprungen. ` : ""}Sie gehen nacheinander raus. Den Fortschritt siehst du unter „Postausgang“.</p><button class="btn" id="ok">Fertig</button> <button class="btn sec" id="cx">Alle abbrechen</button></div>`;
+      s.querySelector("#ok").onclick = leave;
+      s.querySelector("#cx").onclick = async () => { const o = await MB.get("/api/mail/outbox"); const first = o.items.find((i) => i.batch === r.batch && i.status === "queued"); if (first) await MB.post(`/api/mail/outbox/${first.id}/cancel`, { batch: true }); MB.toast("Abgebrochen"); setTimeout(leave, 800); };
+      return;
+    }
+    if (label) { s.innerHTML = `<div><h2>Geplant für ${esc(label)}</h2><p class="muted">Die Mail liegt im Postausgang und geht von selbst raus, auch wenn du das Fenster schließt (das Programm muss laufen).</p><button class="btn" id="ok">Fertig</button> <button class="btn sec" id="cx">Doch nicht senden</button></div>`;
+      s.querySelector("#ok").onclick = leave; s.querySelector("#cx").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/cancel`); MB.toast("Abgebrochen"); setTimeout(leave, 700); }; return; }
+    let left = 10;
+    s.innerHTML = `<div><h2 id="msg">Wird in <span id="n">10</span> Sekunden gesendet</h2><button class="btn sec" id="cx">↶ Rückgängig</button> <button class="btn" id="now">Jetzt senden</button></div>`;
+    const tick = setInterval(() => { left--; const n = s.querySelector("#n"); if (n) n.textContent = left; if (left <= 0) { clearInterval(tick); s.innerHTML = `<div><h2>Gesendet ✓</h2></div>`; setTimeout(leave, 1200); } }, 1000);
+    s.querySelector("#now").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/now`); left = 1; };
+    s.querySelector("#cx").onclick = async () => {
+      clearInterval(tick);
+      const c = await MB.post(`/api/mail/outbox/${r.id}/cancel`).catch(() => ({ canceled: 0 }));
+      if (c.canceled) { $("#cmp").style.display = "flex"; s.style.display = "none"; $("#bSend").disabled = false; MB.toast("Nicht gesendet, du kannst weiterschreiben"); }
+      else s.innerHTML = `<div><h2>Zu spät, die Mail ist schon raus.</h2></div>`;
+    };
+  }
+
+  // ---- Signatur & Vorlagen ----
+  function prefsUi() {
+    document.title = "Signatur & Vorlagen · Outreach-Bot";
+    $("#cmp").innerHTML = `<div class="cmp-top"><b style="font-size:15px">Signatur &amp; Vorlagen</b></div><div style="padding:16px;overflow:auto;flex:1;max-width:760px">
+      <h3>Signatur je Postfach</h3><div id="sigs"></div><h3 style="margin-top:20px">Vorlagen</h3><div id="tpls"></div>
+      <button class="btn sm sec" id="addT">+ Vorlage</button><div style="margin-top:20px"><button class="btn" id="save">Speichern</button></div></div>`;
+    $("#sigs").innerHTML = accounts.map((a) => `<label>${esc(a.user)}</label><textarea data-sig="${esc(a.user)}" style="min-height:70px">${esc(prefs.signatures[a.user] ?? "")}</textarea>`).join("");
+    const draw = () => { $("#tpls").innerHTML = prefs.templates.map((t, i) => `<div class="card" style="margin-bottom:10px"><input data-n="${i}" placeholder="Name der Vorlage" value="${esc(t.name)}"><input data-s="${i}" placeholder="Betreff (optional)" value="${esc(t.subject)}" style="margin-top:6px"><textarea data-t="${i}" style="margin-top:6px">${esc(t.text)}</textarea><button class="btn sm ghost" data-d="${i}">Löschen</button></div>`).join(""); };
+    const sync = () => { document.querySelectorAll("[data-n]").forEach((e) => (prefs.templates[+e.dataset.n].name = e.value)); document.querySelectorAll("[data-s]").forEach((e) => (prefs.templates[+e.dataset.s].subject = e.value)); document.querySelectorAll("[data-t]").forEach((e) => (prefs.templates[+e.dataset.t].text = e.value)); };
+    draw();
+    $("#addT").onclick = () => { sync(); prefs.templates.push({ name: "Neue Vorlage", subject: "", text: "" }); draw(); };
+    $("#tpls").onclick = (e) => { if (e.target.dataset.d) { sync(); prefs.templates.splice(+e.target.dataset.d, 1); draw(); } };
+    $("#save").onclick = async () => { sync(); const signatures = {}; document.querySelectorAll("[data-sig]").forEach((e) => (signatures[e.dataset.sig] = e.value)); try { await MB.post("/api/mail/prefs", { signatures, templates: prefs.templates }); MB.toast("Gespeichert"); setTimeout(() => window.close(), 700); } catch (e) { MB.fail(e); } };
+  }
+})();
+</script>
+</body>
+</html>

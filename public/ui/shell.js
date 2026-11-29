@@ -139,7 +139,7 @@
     ] },
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
     { group: "Werkzeuge" },
-    { id: "email", href: "/email.html", label: "E-Mail", icon: "mail", module: true },
+    { id: "email", href: "/mail.html", label: "E-Mail", icon: "mail", module: true },
     { id: "finder", href: "/finder.html", label: "Lead-Finder", icon: "search", module: true },
     { id: "ai", href: "/ai.html", label: "KI-Assistent", icon: "spark", module: true },
     { id: "integrations", href: "/integrations.html", label: "Integrationen", icon: "plug", module: true },
@@ -148,7 +148,7 @@
   ];
   const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
-  const MINI_PAGES = ["contacts", "inbox", "queue"];
+  const MINI_PAGES = ["contacts", "inbox", "queue", "mailclient"];
 
   // ---------- Hilfsfunktionen ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
