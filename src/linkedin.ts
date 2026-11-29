@@ -515,6 +515,11 @@ const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|d
  */
 /** Für die Diagnose: die zuletzt auf der Seite erkannten Zeilen (vor dem Übernehmen) */
 let lastListRows: string[] = [];
+/** Unbekannte Zeilen, die in diesem Durchgang wegen der Klick-Obergrenze noch nicht angeklickt wurden */
+let listBacklog = 0;
+export const listLeftover = () => listBacklog;
+/** Pro Durchgang höchstens so viele Unterhaltungen anklicken, mit menschlichen Pausen dazwischen */
+const MAX_CLICKS_PER_RUN = 100;
 
 export async function readListByClicking(page: Page, max: number, known?: Map<string, string>): Promise<LiThreadSummary[]> {
   const rows = await page.evaluate((timeSrc) => {
@@ -548,6 +553,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
   }, TIME_LIKE.source);
   const out: LiThreadSummary[] = [];
   let clicks = 0;
+  listBacklog = 0;
   lastListRows = rows.map((r) => `${r.name || "(ohne Namen)"} | ${r.timeLabel}`);
   for (const r of rows.slice(0, max)) {
     if (!r.name) continue;
@@ -557,7 +563,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
       out.push({ threadId: knownId, url: `https://www.linkedin.com/messaging/thread/${knownId}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
       continue;
     }
-    if (clicks >= 150) break;
+    if (clicks >= MAX_CLICKS_PER_RUN) { listBacklog++; continue; }
     clicks++;
     const before = page.url();
     try {
@@ -569,7 +575,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
     const m = page.url().match(THREAD_URL);
     if (!m || out.some((o) => o.threadId === m[1])) continue;
     out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim(), preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
-    await human(900, 2000);
+    await human(3000, 7000);
   }
   return out;
 }
