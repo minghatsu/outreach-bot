@@ -420,6 +420,7 @@ export interface LiThreadSummary {
   preview: string;
   timeLabel: string;
   unread: boolean;
+  avatarUrl?: string;
 }
 
 export interface LiMessage {
@@ -433,6 +434,10 @@ export interface LiThread {
   name: string;
   profileUrl: string | null;
   messages: LiMessage[];
+  /** Profilbild des Gegenübers (falls gefunden) */
+  avatarUrl?: string;
+  /** LinkedIn zeigt „Gesehen“ unter meiner letzten Nachricht */
+  seen?: boolean;
 }
 
 const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
@@ -469,7 +474,8 @@ export async function readListByClicking(page: Page, max: number): Promise<LiThr
         if (t && !/^(status|online|offline|erreichbar)/i.test(t) && !timeRe.test(t) && !lines.includes(t)) lines.push(t);
       }
       const time = [...el.querySelectorAll("*")].map(txt).find((t) => timeRe.test(t)) ?? "";
-      return { i, name: lines[0] ?? "", preview: lines.slice(1).join(" ").slice(0, 300), timeLabel: time, unread: /ungelesen|unread/i.test(el.textContent ?? "") };
+      const avatarUrl = [...el.querySelectorAll("img")].map((im) => im.currentSrc || im.src).find((u) => /^https:\/\//.test(u) && !/ghost|static\.licdn/.test(u)) ?? "";
+      return { i, avatarUrl, name: lines[0] ?? "", preview: lines.slice(1).join(" ").slice(0, 300), timeLabel: time, unread: /ungelesen|unread/i.test(el.textContent ?? "") };
     });
   }, TIME_LIKE.source);
   const out: LiThreadSummary[] = [];
@@ -484,7 +490,7 @@ export async function readListByClicking(page: Page, max: number): Promise<LiThr
     }
     const m = page.url().match(THREAD_URL);
     if (!m || out.some((o) => o.threadId === m[1])) continue;
-    out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
+    out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
     await human(900, 2000);
   }
   return out;
@@ -520,7 +526,8 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
     // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
     const rows = await page.evaluate(() => {
       const seen = new Set<string>();
-      const res: { href: string; name: string; preview: string; timeLabel: string; unread: boolean }[] = [];
+      const res: { href: string; name: string; preview: string; timeLabel: string; unread: boolean; avatarUrl: string }[] = [];
+      const pic = (el: Element) => [...el.querySelectorAll<HTMLImageElement>("img")].map((i) => i.currentSrc || i.src).find((u) => /^https:\/\//.test(u) && !/ghost|static\.licdn/.test(u)) ?? "";
       for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href*="/messaging/thread/"]')) {
         if (!a.href || seen.has(a.href)) continue;
         seen.add(a.href);
@@ -537,7 +544,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
         const timeLabel = rest.find((l) => /^(\d{1,2}:\d{2}|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?\w+|\w{3,9}\.? \d{1,2})/i.test(l) && l.length <= 14) ?? "";
         const preview = rest.filter((l) => l !== timeLabel).join(" ").slice(0, 300);
         const unread = !!item.querySelector('[class*=unread], [class*=notification-badge--show]') || /unread|ungelesen/i.test((item as HTMLElement).innerText ?? "");
-        res.push({ href: a.href, name, preview, timeLabel, unread });
+        res.push({ href: a.href, name, preview, timeLabel, unread, avatarUrl: pic(item) });
       }
       return res;
     });
@@ -545,7 +552,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
     for (const r of rows) {
       const m = r.href.match(THREAD_URL);
       if (!m || !r.name) continue;
-      out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread });
+      out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
       if (out.length >= max) break;
     }
     if (!out.length) out.push(...(await readListByClicking(page, max)));
@@ -606,7 +613,13 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
           if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text });
         }
       }
-      return { name, profileUrl: prof?.href ?? null, messages };
+      const head = document.querySelector("main") ?? document.body;
+      const pics = [...head.querySelectorAll<HTMLImageElement>("img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
+      const avatarUrl = pics.find((i) => i.closest(".msg-entity-lockup, .msg-thread__link-to-profile, [class*=message-group]"))?.src ?? pics[0]?.src;
+      // „Gesehen“: kleines Profilbild/Hinweis unter der letzten Nachricht
+      const seen = !!document.querySelector('[class*="seen-receipt"], [class*="read-receipt"]') ||
+        /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");
+      return { name, profileUrl: prof?.href ?? null, messages, avatarUrl, seen };
     });
   });
 }

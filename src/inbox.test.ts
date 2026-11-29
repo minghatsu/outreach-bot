@@ -90,6 +90,8 @@ test("LinkedIn-Unterhaltung: Import, keine Duplikate, Antwort stoppt Sequenz", (
   const thread = {
     name: "Ben Beispiel",
     profileUrl: "https://www.linkedin.com/in/Ben-B/",
+    avatarUrl: "https://media.licdn.com/dms/image/ben.jpg",
+    seen: true,
     messages: [
       { sender: "Sascha Mustermann", dayLabel: "Heute", timeLabel: "", text: "Danke fürs Vernetzen, Ben!" },
       { sender: "Ben Beispiel", dayLabel: "Heute", timeLabel: "", text: "Gern! Worum geht's?" },
@@ -99,6 +101,8 @@ test("LinkedIn-Unterhaltung: Import, keine Duplikate, Antwort stoppt Sequenz", (
   assert.equal(importThread(summary, thread, "Sascha Mustermann", now), 0, "zweiter Abruf ohne neue Nachrichten");
   const conv = store.conversationByKey("li:2-abc")!;
   assert.equal(conv.contact_id, c.id);
+  assert.equal(conv.avatar_url, "https://media.licdn.com/dms/image/ben.jpg");
+  assert.equal(conv.out_seen, 1);
   assert.equal(store.conversationByKey(`li:contact:${c.id}`), undefined, "vorläufige Unterhaltung übernommen");
   const msgs = store.messagesOf(conv.id);
   assert.deepEqual(msgs.map((m) => m.direction), ["out", "in"], "eigene Nachricht nicht doppelt");

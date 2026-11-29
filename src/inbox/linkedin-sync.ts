@@ -86,7 +86,7 @@ export function stopSequencesForReply(contactId: number, detail: string, replyAt
 
 /** Legt eine gelesene Unterhaltung in der Inbox ab. Gibt die Zahl neuer eingehender Nachrichten zurück. */
 export function importThread(
-  summary: Pick<li.LiThreadSummary, "threadId" | "url" | "name" | "preview" | "timeLabel">,
+  summary: Pick<li.LiThreadSummary, "threadId" | "url" | "name" | "preview" | "timeLabel"> & { avatarUrl?: string },
   thread: li.LiThread,
   myName: string,
   now = new Date(),
@@ -110,6 +110,8 @@ export function importThread(
   conv ??= store.createConversation({ channel: "linkedin", threadKey: key, contactId, name, address: profileUrl, threadUrl: summary.url });
   store.updateConversation(conv.id, {
     remote_preview: `${summary.preview}|${summary.timeLabel}`,
+    ...(thread.avatarUrl || summary.avatarUrl ? { avatar_url: thread.avatarUrl || summary.avatarUrl } : {}),
+    out_seen: thread.seen ? 1 : 0,
     counterpart_name: name || conv.counterpart_name,
     ...(profileUrl && !conv.counterpart_address ? { counterpart_address: profileUrl } : {}),
     ...(contactId && !conv.contact_id ? { contact_id: contactId } : {}),
