@@ -28,7 +28,7 @@ const EXT_OF: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg"
 const DEFAULT_CREDIT = "Illustrationen von Freepik";
 
 /** "Aktivität.PNG" → "aktivitaet" */
-const norm = (s: string) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
 
 function ensureDir() {
   const dir = DESIGNS_DIR();

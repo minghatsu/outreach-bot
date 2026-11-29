@@ -8,3 +8,5 @@ dist/
 build/
 out/
 
+# Alter Ort für eigene Designs (vor PR 21); Fremd-Bilder nie ins Repo (Lizenz)
+public/ui/eigene/
