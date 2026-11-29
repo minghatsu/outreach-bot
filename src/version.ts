@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.37",
+    items: ["Mehrere E-Mail-Postfächer gleichzeitig: unter Einstellungen > E-Mail-Postfächer beliebig viele eintragen (IONOS, Gmail, Outlook, GMX, web.de und mehr), nur Adresse und Passwort nötig"],
+  },
+  {
     version: "0.4.35",
     items: ["LinkedIn-Nachrichten werden gleich nach dem Start abgerufen (etwa eine Minute später), nicht erst nach zwei Stunden"],
   },

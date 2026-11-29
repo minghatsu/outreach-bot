@@ -57,6 +57,40 @@ export function isUnsubscribed(email: string): boolean {
   return !!db.prepare("SELECT 1 FROM unsubscribes WHERE email = ?").get(email.trim().toLowerCase());
 }
 
+/** Nach Änderungen an den Postfächern: gemerkte Verbindungen verwerfen. */
+export function resetTransports(): void {
+  transports.clear();
+}
+
+/** Prüft SMTP und IMAP eines einzelnen Postfachs (auch eines noch nicht gespeicherten). Wirft eine verständliche Meldung. */
+let accountTester: ((a: MailAccount) => Promise<void>) | null = null;
+/** Nur für Tests: die Verbindungsprüfung ersetzen. */
+export function __setAccountTester(f: typeof accountTester): void {
+  accountTester = f;
+}
+export async function testAccount(a: MailAccount): Promise<void> {
+  if (accountTester) return accountTester(a);
+  const smtp = nodemailer.createTransport({
+    host: a.smtpHost, port: a.smtpPort, secure: a.smtpPort === 465, requireTLS: a.smtpPort === 587,
+    auth: { user: a.user, pass: a.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
+  });
+  try {
+    await smtp.verify();
+  } catch (e) {
+    throw new Error(`Versand (SMTP ${a.smtpHost}): ${(e as Error).message}`);
+  } finally {
+    smtp.close();
+  }
+  const client = imapClient(a);
+  client.on("error", () => {});
+  try {
+    await client.connect();
+    await client.logout();
+  } catch (e) {
+    throw new Error(`Empfang (IMAP ${a.imapHost}): ${(e as Error).message}`);
+  }
+}
+
 /** Prüft die SMTP-Anmeldung aller Postfächer. */
 export async function verifySmtp(): Promise<void> {
   for (const a of requireAccounts()) {

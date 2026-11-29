@@ -64,7 +64,7 @@ E-Mail-Schritte laufen über dein eigenes IONOS-Postfach (SMTP smtp.ionos.de:587
 - Jede Mail geht als Text plus schlichte HTML-Variante raus (abschaltbar mit `EMAIL_HTML=false`)
 - Footer mit Firma und Anschrift (`SENDER_COMPANY`, `SENDER_ADDRESS`) und einem persönlichen Abmeldelink; dazu der Header `List-Unsubscribe`, damit Gmail, Outlook und Co. einen „Abmelden“-Knopf anzeigen
 - **Folge-Mails im selben Verlauf:** Beginnt der Betreff eines E-Mail-Schritts mit „Re:“ (oder ist leer), wird die Mail als Antwort auf deine letzte Mail an diese Person gesendet. Ohne vorherige Mail wird das „Re:“ weggelassen, damit nichts vorgetäuscht wird
-- **Mehrere Absender:** Weitere IONOS-Postfächer als `MAIL_USER_2` … `MAIL_USER_9` eintragen. Neue Kontakte werden gleichmäßig verteilt, Folge-Mails gehen immer vom selben Postfach raus. Jedes Postfach hat ein eigenes Tageslimit (`EMAIL_DAILY_LIMIT_PER_ACCOUNT`, Standard 40), zusätzlich zum Gesamtlimit in den Einstellungen
+- **Mehrere Absender:** Am einfachsten unter Einstellungen > E-Mail-Postfächer > Postfach hinzufügen (Adresse und Passwort, Anbieter wird erkannt, Verbindung wird vor dem Speichern geprüft). Alternativ weitere Postfächer als `MAIL_USER_2` … `MAIL_USER_9` eintragen. Neue Kontakte werden gleichmäßig verteilt, Folge-Mails gehen immer vom selben Postfach raus. Jedes Postfach hat ein eigenes Tageslimit (`EMAIL_DAILY_LIMIT_PER_ACCOUNT`, Standard 40), zusätzlich zum Gesamtlimit in den Einstellungen
 - Ungültige Adressen und Adressen auf der Sperrliste werden übersprungen. Lehnt IONOS die Anmeldung oder den Versand ab (falsches Passwort, Spam-Schutz), pausiert der Planer, statt weiter Fehler zu sammeln
 
 **Posteingang** (alle 15 Minuten oder per Knopf „Postfach jetzt prüfen“)
