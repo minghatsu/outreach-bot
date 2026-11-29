@@ -48,7 +48,7 @@
   <div class="bulk" id="bulk">
     <b id="selCount"></b>
     <select id="bulkCamp" style="width:auto" aria-label="Kampagne wählen"></select>
-    <button class="btn sm" id="btnEnroll">Zur Kampagne hinzufügen</button>
+    <button class="btn sm" id="btnEnroll"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Zur Kampagne hinzufügen</button>
     <button class="btn sec sm" id="btnDelete">Löschen</button>
     <button class="btn ghost sm" id="btnClear">Auswahl aufheben</button>
   </div>
@@ -121,9 +121,9 @@ function draw() {
   const list = filtered();
   $("#shown").textContent = list.length === contacts.length ? "" : `${list.length} gefunden`;
   if (!contacts.length) {
-    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty"><b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">CSV importieren</button></div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty">${OB.art("contacts")}<b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">${OB.icon("upload")}CSV importieren</button></div></td></tr>`;
   } else if (!list.length) {
-    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty"><b>Keine Treffer</b>Ändere die Suche oder die Filter.</div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="7"><div class="empty">${OB.art("search")}<b>Keine Treffer</b>Ändere die Suche oder die Filter.</div></td></tr>`;
   } else {
     $("#rows").innerHTML = list.slice(0, limit).map((c) => {
       const m = member.get(c.id) ?? [];

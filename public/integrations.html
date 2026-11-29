@@ -49,8 +49,8 @@
       </div>
     </div>
     <div class="row" style="margin-top:12px">
-      <a class="btn" id="dlContacts" href="#">Kontakte herunterladen</a>
-      <a class="btn sec" id="dlActions" href="#">Aktionsprotokoll herunterladen</a>
+      <a class="btn" id="dlContacts" href="#"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="download"></svg>Kontakte herunterladen</a>
+      <a class="btn sec" id="dlActions" href="#"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="download"></svg>Aktionsprotokoll herunterladen</a>
       <span class="muted" id="count"></span>
     </div>
   </div>
@@ -209,7 +209,7 @@ $("#btnSave").onclick = async () => {
 };
 window.testHook = async (id, btn) => {
   const old = btn.textContent; btn.textContent = "…";
-  try { await send("POST", `/webhooks/${id}/test`); btn.textContent = "✓ ok"; }
+  try { await send("POST", `/webhooks/${id}/test`); btn.textContent = "Ok"; }
   catch (e) { btn.textContent = "Fehler"; alertMsg("Test: " + e.message); }
   setTimeout(() => (btn.textContent = old), 3000);
 };

@@ -32,13 +32,13 @@
     <div class="conn">
       <span class="ico"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></span>
       <div class="grow"><b>LinkedIn</b><div class="muted">Öffnet einen eigenen Chrome-Browser. Melde dich dort einmal an; die Anmeldung bleibt gespeichert.</div><div id="liState" class="small" style="margin-top:4px"></div></div>
-      <button class="btn" id="btnLogin">Browser öffnen und anmelden</button>
-      <button class="btn sec" id="btnCheck">Anmeldung prüfen</button>
+      <button class="btn" id="btnLogin"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="login"></svg>Browser öffnen und anmelden</button>
+      <button class="btn sec" id="btnCheck"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="refresh"></svg>Anmeldung prüfen</button>
     </div>
     <div class="conn">
       <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
       <div class="grow"><b>E-Mail (IONOS)</b><div class="muted">Zugangsdaten stehen in der Datei <code>.env</code> (MAIL_USER, MAIL_PASSWORD).</div><div id="mailState" class="small" style="margin-top:4px"></div></div>
-      <button class="btn sec" id="btnMail">Verbindung testen</button>
+      <button class="btn sec" id="btnMail"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="test"></svg>Verbindung testen</button>
     </div>
     <label class="f" for="liName">Dein Name auf LinkedIn, genau wie im Profil</label>
     <input id="liName" placeholder="Vorname Nachname" style="max-width:360px">
@@ -84,13 +84,13 @@
   <div class="card">
     <h2>Aufwärmphase</h2>
     <p class="muted" style="margin-top:-6px">Für ein neues oder lange ungenutztes Konto: 7 Tage lang gelten nur die halben Limits.</p>
-    <div class="row"><button class="btn sec" id="btnWarmup">Aufwärmphase für 7 Tage starten</button><span class="muted" id="warmupInfo"></span></div>
+    <div class="row"><button class="btn sec" id="btnWarmup"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="flame"></svg>Aufwärmphase für 7 Tage starten</button><span class="muted" id="warmupInfo"></span></div>
   </div>
 </div>
 
 <div class="savebar">
-  <button class="btn" id="btnSave">Änderungen speichern</button>
-  <button class="btn ghost" id="btnReset">Limits auf Standard zurücksetzen</button>
+  <button class="btn" id="btnSave"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="check"></svg>Änderungen speichern</button>
+  <button class="btn ghost" id="btnReset"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="rotate"></svg>Limits auf Standard zurücksetzen</button>
   <span class="muted" id="dirty"></span>
 </div>
 

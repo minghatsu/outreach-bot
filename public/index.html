@@ -11,7 +11,7 @@
 <div class="ob-top">
   <h1>Übersicht</h1>
   <span class="spacer"></span>
-  <a class="btn sec" href="/contacts.html#import">Kontakte importieren</a>
+  <a class="btn sec" href="/contacts.html#import"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Kontakte importieren</a>
   <a class="btn" href="/campaigns.html#neu"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Kampagne</a>
 </div>
 
@@ -83,7 +83,7 @@ function renderStatus(s) {
         <td>${a.first_name || a.last_name ? person(a) : '<span class="muted">–</span>'}</td>
         <td class="small">${esc(ACTION[a.type] ?? a.type)}</td>
         <td class="small">${a.ok ? '<span class="badge ok">OK</span>' : '<span class="badge err">Fehler</span>'} <span class="muted">${esc(a.detail ?? "")}</span></td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td><div class="empty"><b>Noch keine Aktionen</b>Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten.</div></td></tr></tbody>`;
+    : `<tbody><tr><td><div class="empty">${OB.art("activity")}<b>Noch keine Aktionen</b>Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten.</div></td></tr></tbody>`;
 
   const replied = s.enrollments.find((e) => e.state === "replied")?.n ?? 0;
   renderOnboarding(s, total);
@@ -115,7 +115,7 @@ function renderCampaigns() {
         <td class="num">${c.enrolled}</td><td class="num">${c.replied}</td>
         <td class="num">${c.enrolled ? Math.round((100 * c.replied) / c.enrolled) : 0} %</td>
         <td>${c.active ? '<span class="badge ok">Läuft</span>' : '<span class="badge">Gestoppt</span>'}</td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td><div class="empty"><b>Noch keine Kampagne</b>Lege eine Sequenz an und füge Kontakte hinzu.<br><a class="btn" href="/campaigns.html#neu">Erste Kampagne anlegen</a></div></td></tr></tbody>`;
+    : `<tbody><tr><td><div class="empty">${OB.art("campaign")}<b>Noch keine Kampagne</b>Lege eine Sequenz an und füge Kontakte hinzu.<br><a class="btn" href="/campaigns.html#neu">Erste Kampagne anlegen</a></div></td></tr></tbody>`;
 }
 
 const load = guard(async () => {

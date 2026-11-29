@@ -3,8 +3,8 @@
  * Speichert nur die Oberfläche (CSS, JS, Symbole, Offline-Seite), niemals Daten aus /api/
  * und keine HTML-Seiten. Ohne Verbindung erscheint die Offline-Seite.
  */
-const CACHE = "ob-shell-v2";
-const SHELL = ["/offline.html", "/ui/app.css", "/ui/shell.js", "/icons/icon.svg", "/icons/icon-192.png"];
+const CACHE = "ob-shell-v3";
+const SHELL = ["/offline.html", "/ui/app.css", "/ui/shell.js", "/ui/fonts/inter-latin-wght-normal.woff2", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,7 +26,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).catch(() => caches.match("/offline.html")));
     return;
   }
-  if (/^\/(ui|icons|m)\/[^/]+\.(css|js|png|svg)$/.test(url.pathname)) {
+  if (/^\/(ui|icons|m)\/([a-z]+\/)?[\w.-]+\.(css|js|png|svg|woff2)$/.test(url.pathname)) {
     // Netz zuerst, damit Updates sofort ankommen; Kopie nur für den Offline-Fall
     e.respondWith(fetch(req).then((res) => {
       if (res.ok && res.type === "basic" && !res.redirected) {
