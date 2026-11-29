@@ -116,7 +116,7 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
     }
   }
   if (!working) {
-    const pw = `Angemeldet wurde als „${a.login || a.user}“ (${(a.login || a.user).length} Zeichen). Das Passwort hat ${a.pass.length} Zeichen und beginnt mit „${a.pass[0] ?? ""}“, endet auf „${a.pass.slice(-1)}“.`;
+    const pw = `Angemeldet wurde als „${a.login || a.user}“ (${(a.login || a.user).length} Zeichen). Das Passwort hat ${a.pass.length} Zeichen.`;
     const isAuth = /535|auth|credentials|login/i.test(firstErr);
     let imapInfo = "";
     if (isAuth && imapOk) {
