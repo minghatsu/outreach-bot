@@ -1,7 +1,7 @@
 /**
  * Zeitplan für den automatischen Import:
  * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
- * - LinkedIn alle 90–150 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
+ * - LinkedIn kurz nach dem Start, danach alle 90–150 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
 import { getSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
@@ -106,8 +106,14 @@ export function startInboxSync(): void {
   if (started) return;
   started = true;
   let nextEmail = Date.now() + 30_000;
-  // erster LinkedIn-Abruf 5–15 Minuten nach dem Start, nicht sofort
-  let nextLi = Date.now() + 5 * 60_000 + Math.random() * 10 * 60_000;
+  // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
+  // nichts passiert. War der letzte Abruf vor weniger als 30 Minuten (z. B. mehrere Neustarts hintereinander),
+  // gilt wieder der normale Abstand.
+  const lastRun = store.syncStatus().linkedin.lastRun;
+  const recent = lastRun && Date.now() - new Date(lastRun).getTime() < 30 * 60_000;
+  let nextLi = recent
+    ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
+    : Date.now() + 45_000 + Math.random() * 45_000;
   store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
   const tick = async () => {
     try {

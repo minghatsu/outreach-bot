@@ -214,8 +214,8 @@ function syncButton(sel, channel, label) {
     } finally { b.disabled = false; }
   });
 }
-syncButton("#syncMail", "email", "E-Mails abrufen");
-syncButton("#syncLi", "linkedin", "LinkedIn abrufen");
+syncButton("#syncMail", "email", "E-Mails jetzt abrufen");
+syncButton("#syncLi", "linkedin", "LinkedIn jetzt abrufen");
 
 document.querySelectorAll("#filter button").forEach((b) => (b.onclick = guard(async () => { filter = b.dataset.f; await loadList(); })));
 $("#bulk").onchange = guard(loadList);
