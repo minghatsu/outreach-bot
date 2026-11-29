@@ -5,7 +5,8 @@ import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 import { replyByEmail } from "./email-sync.ts";
-import { inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
+import { loadAccounts } from "../email/accounts.ts";
+import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
 
 /** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
 export const inboxRouter = express.Router();
@@ -33,6 +34,7 @@ inboxRouter.get("/status", wrap(() => ({
   settings: inboxSettings(),
   unread: store.unreadCount(),
   linkedinBlocked: linkedInBlocker(),
+  emailAccounts: loadAccounts().length,
 })));
 
 inboxRouter.post("/settings", wrap((req) => {
@@ -82,7 +84,7 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
   // LinkedIn: zählt wie eine Nachricht des Planers gegen das Tageslimit
   if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
   const p = isPaused();
-  if (p.paused) throw new Error(`Planer ist pausiert${p.reason ? ` (${p.reason})` : ""}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`);
+  if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`);
   if (!canDo("message")) throw new Error("Tageslimit für LinkedIn-Nachrichten erreicht. Bitte direkt in LinkedIn antworten.");
   const r = await li.replyInThread(conv.thread_url, text);
   logAction("message", r.kind === "done", r.kind === "done" ? "Antwort aus der Inbox" : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);

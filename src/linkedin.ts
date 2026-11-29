@@ -119,11 +119,36 @@ export async function closeBrowser(): Promise<void> {
 }
 
 /** Öffnet LinkedIn, damit du dich einmal selbst anmelden kannst. */
+/**
+ * Öffnet LinkedIn im Bot-Browser. Bist du schon angemeldet, landest du direkt im Feed,
+ * sonst leitet LinkedIn selbst zur Anmeldung weiter. Sobald der Feed erscheint, wird die Anmeldung gesichert.
+ */
 export function openLogin(): Promise<void> {
   return exclusive(async () => {
     const page = await getPage();
-    await page.goto("https://www.linkedin.com/login");
+    if (!watched.has(page)) {
+      watched.add(page);
+      page.on("framenavigated", (f) => {
+        if (f === page.mainFrame() && /linkedin\.com\/feed/.test(f.url())) void saveSession(true).catch(() => {});
+      });
+    }
+    await page.goto("https://www.linkedin.com/feed/");
   });
+}
+const watched = new WeakSet<Page>();
+
+/**
+ * Anmeldestatus, ohne den Browser zu öffnen oder eine Seite zu laden.
+ * true/false aus dem offenen Browser oder der Sicherung, null = unbekannt (noch keine Sicherung).
+ */
+export async function sessionStatus(): Promise<{ loggedIn: boolean | null; browserOpen: boolean }> {
+  if (context) return { loggedIn: hasAuth((await context.cookies()).filter(isLinkedInCookie)), browserOpen: true };
+  try {
+    const saved = (JSON.parse(readFileSync(SESSION_FILE(), "utf8")) as { cookies: Cookie[] }).cookies ?? [];
+    return { loggedIn: hasAuth(saved.filter(isLinkedInCookie)), browserOpen: false };
+  } catch {
+    return { loggedIn: null, browserOpen: false };
+  }
 }
 
 export function isLoggedIn(): Promise<boolean> {

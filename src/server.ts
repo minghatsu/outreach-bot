@@ -187,6 +187,7 @@ app.get("/api/campaigns/:id/enrollments", wrap((req) =>
 // ---- Verbindungen ----
 app.post("/api/linkedin/login", wrap(() => li.openLogin()));
 app.get("/api/linkedin/check", wrap(async () => ({ loggedIn: await li.isLoggedIn() })));
+app.get("/api/linkedin/session", wrap(() => li.sessionStatus()));
 app.post("/api/email/test", wrap(async () => {
   await mail.verifySmtp();
   return { ok: true };
