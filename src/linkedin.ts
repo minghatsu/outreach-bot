@@ -71,17 +71,31 @@ export async function restoreSession(ctx: BrowserContext): Promise<boolean> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const human = (min = 800, max = 2500) => sleep(min + Math.random() * (max - min));
 
-export async function getContext(): Promise<BrowserContext> {
+/**
+ * Normalerweise läuft der Browser unsichtbar (headless: kein Fenster, kein Taskleisten-Eintrag).
+ * Nur für die Anmeldung per Hand (openLogin) wird er sichtbar neu gestartet, danach wieder unsichtbar.
+ */
+let headedUntil = 0;
+let contextHeadless = true;
+const HEADED_MS = 30 * 60_000;
+
+export async function getContext(opts: { visible?: boolean } = {}): Promise<BrowserContext> {
+  const wantHeadless = !opts.visible && Date.now() >= headedUntil;
+  if ((context || contextPromise) && contextHeadless !== wantHeadless) {
+    // Anmeldung ist beendet (oder startet): Browser im anderen Modus neu starten
+    await closeBrowser().catch(() => {});
+  }
   if (context) return context;
   if (!contextPromise) {
     const channel = process.env.BROWSER_CHANNEL === "chromium" ? undefined : "chrome";
+    contextHeadless = wantHeadless;
     contextPromise = chromium
       .launchPersistentContext(path.join(DATA_DIR, "browser-profile"), {
-        headless: false,
+        headless: wantHeadless,
         channel,
-        viewport: null,
+        viewport: wantHeadless ? { width: 1366, height: 860 } : null,
         locale: "de-DE",
-        args: ["--window-position=-3000,0", "--window-size=1280,860"],
+        args: wantHeadless ? [] : ["--start-maximized"],
       })
       .then(async (ctx) => {
         if (await restoreSession(ctx).catch(() => false)) console.log("LinkedIn-Anmeldung aus der Sicherung wiederhergestellt");
@@ -104,28 +118,9 @@ export async function getContext(): Promise<BrowserContext> {
   return contextPromise;
 }
 
-/** Schiebt das Browserfenster aus dem Bild (oder zurück), damit es beim Abruf nichts verdeckt. */
-async function placeWindow(page: Page, visible: boolean): Promise<void> {
-  try {
-    const s = await page.context().newCDPSession(page);
-    const { windowId } = await s.send("Browser.getWindowForTarget");
-    await s.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
-    await s.send("Browser.setWindowBounds", {
-      windowId,
-      bounds: visible ? { left: 0, top: 0, width: 1280, height: 860 } : { left: -3000, top: 0, width: 1280, height: 860 },
-    });
-    if (visible) await s.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "maximized" } });
-    await s.detach().catch(() => {});
-  } catch {
-    // nicht schlimm: dann bleibt das Fenster, wo es ist
-  }
-}
-
 async function getPage(opts: { visible?: boolean } = {}): Promise<Page> {
-  const ctx = await getContext();
-  const page = ctx.pages().find((p) => !p.isClosed()) ?? (await ctx.newPage());
-  await placeWindow(page, !!opts.visible);
-  return page;
+  const ctx = await getContext(opts);
+  return ctx.pages().find((p) => !p.isClosed()) ?? (await ctx.newPage());
 }
 
 export async function closeBrowser(): Promise<void> {
@@ -144,11 +139,16 @@ export async function closeBrowser(): Promise<void> {
  */
 export function openLogin(): Promise<void> {
   return exclusive(async () => {
+    headedUntil = Date.now() + HEADED_MS;
     const page = await getPage({ visible: true });
     if (!watched.has(page)) {
       watched.add(page);
       page.on("framenavigated", (f) => {
-        if (f === page.mainFrame() && /linkedin\.com\/feed/.test(f.url())) void saveSession(true).catch(() => {});
+        if (f === page.mainFrame() && /linkedin\.com\/feed/.test(f.url())) {
+          // angemeldet: Anmeldung sichern, ab dem nächsten Abruf läuft der Browser wieder unsichtbar
+          headedUntil = 0;
+          void saveSession(true).catch(() => {});
+        }
       });
     }
     await page.goto("https://www.linkedin.com/feed/");
