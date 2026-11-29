@@ -1,0 +1,63 @@
+import express from "express";
+import { getSetting, setSetting } from "../db.ts";
+import { pushNotification } from "../notify.ts";
+import { sendPush } from "../push.ts";
+import * as cal from "./store.ts";
+import { startDetection, sqlToLocalText } from "./detect.ts";
+
+/** Kalender: /api/calendar/… (Schutz über die localOnly-Middleware in server.ts). */
+export const calendarRouter = express.Router();
+
+const wrap =
+  (fn: (req: express.Request) => unknown) =>
+  (req: express.Request, res: express.Response) => {
+    try {
+      res.json(fn(req) ?? { ok: true });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  };
+const idOf = (req: express.Request) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Ungültige ID");
+  return id;
+};
+const SQL = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+calendarRouter.get("/", wrap((req) => {
+  const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
+  if (!SQL.test(from) || !SQL.test(to)) throw new Error("Zeitraum fehlt");
+  return { items: cal.list(from, to), requests: cal.openRequests() };
+}));
+calendarRouter.get("/upcoming", wrap(() => ({ items: cal.upcoming(8), requests: cal.openRequests() })));
+calendarRouter.get("/settings", wrap(() => ({ auto: getSetting("calendarAuto", true) })));
+calendarRouter.post("/settings", wrap((req) => {
+  const auto = req.body?.auto !== false;
+  setSetting("calendarAuto", auto);
+  return { auto };
+}));
+calendarRouter.post("/", wrap((req) => cal.create(req.body ?? {})));
+calendarRouter.put("/:id", wrap((req) => cal.update(idOf(req), req.body ?? {})));
+calendarRouter.delete("/:id", wrap((req) => { cal.remove(idOf(req)); }));
+
+const announce = (a: cal.Appointment, text: string) => {
+  const who = a.contact_name || a.linked_name || "";
+  const body = a.starts_at ? `${sqlToLocalText(a.starts_at)}${who ? ` · ${who}` : ""}` : who;
+  pushNotification({ channel: "system", title: text, text: body || a.title, url: "/calendar.html" });
+  sendPush({ title: text, body: body || a.title, url: "/m/#termine", tag: `appt-${a.id}` }).catch(() => {});
+};
+
+let timer: NodeJS.Timeout | null = null;
+export function checkReminders(): void {
+  for (const a of cal.dueReminders()) {
+    cal.markReminded(a.id);
+    announce(a, `Termin: ${a.title}`.slice(0, 60));
+  }
+}
+
+export function startCalendar(): void {
+  startDetection((a) => announce(a, a.status === "request" ? "Neue Terminanfrage" : "Termin eingetragen"));
+  if (timer) return;
+  timer = setInterval(() => { try { checkReminders(); } catch (e) { console.error("Erinnerung:", (e as Error).message); } }, 60_000);
+  timer.unref?.();
+}

@@ -115,3 +115,24 @@ export async function generateReply(name: string, history: ReplyTurn[], profile:
     throw e;
   }
 }
+
+/** Kurze strukturierte Anfrage (z. B. Termin erkennen): kleines Modell, wenig Text, JSON nach Schema. */
+export async function askJson(system: string, user: string, schema: Record<string, unknown>, maxTokens = 400): Promise<unknown> {
+  try {
+    const response = await getClient().beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: maxTokens,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: EFFORT, format: { type: "json_schema", schema } },
+      system,
+      messages: [{ role: "user", content: user }],
+    });
+    if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") throw new Error("Keine brauchbare Antwort der KI");
+    return JSON.parse(response.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig");
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI");
+    throw e;
+  }
+}
