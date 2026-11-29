@@ -484,8 +484,17 @@ async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number;
         while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
         if (el) el.scrollTop = el.scrollHeight;
         tail?.scrollIntoView({ block: "end" });
-        return count;
+        const r = tail?.getBoundingClientRect();
+        return { count, x: r ? Math.round(r.left + Math.min(r.width, 200) / 2) : 0, y: r ? Math.round(Math.min(Math.max(r.top, 50), window.innerHeight - 50)) : 0 };
       }, TIME_LIKE.source)
+      .then(async (r) => {
+        // echtes Mausrad über der Liste: so lädt LinkedIn zuverlässig nach (reines Setzen von scrollTop reicht oft nicht)
+        if (r.x && r.y) {
+          await page.mouse.move(r.x, r.y).catch(() => {});
+          for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, 1200).catch(() => {}); await human(250, 500); }
+        }
+        return r.count;
+      })
       .catch(() => 0);
     if (n >= max) { last = n; break; }
     same = n === last ? same + 1 : 0;
@@ -501,6 +510,9 @@ const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|d
  * Ersatzweg: LinkedIn zeigt die Unterhaltungen als anklickbare Zeilen ohne Link. Die Zeilen werden an ihrer
  * Uhrzeit erkannt (linke Spalte), nacheinander angeklickt, und die Unterhaltungs-ID kommt aus der Adresse.
  */
+/** Für die Diagnose: die zuletzt auf der Seite erkannten Zeilen (vor dem Übernehmen) */
+let lastListRows: string[] = [];
+
 export async function readListByClicking(page: Page, max: number, known?: Map<string, string>): Promise<LiThreadSummary[]> {
   const rows = await page.evaluate((timeSrc) => {
     const timeRe = new RegExp(timeSrc, "i");
@@ -533,6 +545,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
   }, TIME_LIKE.source);
   const out: LiThreadSummary[] = [];
   let clicks = 0;
+  lastListRows = rows.map((r) => `${r.name || "(ohne Namen)"} | ${r.timeLabel}`);
   for (const r of rows.slice(0, max)) {
     if (!r.name) continue;
     const knownId = known?.get(r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim().toLowerCase());
@@ -619,7 +632,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
       const dir = path.join(DATA_DIR, "diagnose");
       mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: path.join(dir, "linkedin-liste.png") }).catch(() => {});
-      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds})\nübernommen: ${out.length}\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
+      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds})\nübernommen: ${out.length}\nerkannte Zeilen (${lastListRows.length}):\n${lastListRows.join("\n")}\nübernommen:\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
     } catch { /* nur Diagnose */ }
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
