@@ -85,7 +85,7 @@ aiRouter.get("/batch", wrap(() => job));
 aiRouter.post("/batch/stop", wrap(() => { job.stopRequested = true; }));
 aiRouter.post("/batch", wrap((req) => {
   if (job.running) throw new Error("Es läuft bereits eine Stapelverarbeitung");
-  if (!isConfigured()) throw new Error("ANTHROPIC_API_KEY fehlt in der Datei .env");
+  if (!isConfigured()) throw new Error("Für den KI-Assistenten fehlt der Zugang (Einstellungen, Zugänge)");
   const kind = kindOf(req.body?.kind);
   const ids: number[] = req.body?.contactIds === "missing" || !req.body?.contactIds
     ? store.contactsWithout(kind)

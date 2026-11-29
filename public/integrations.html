@@ -62,8 +62,8 @@
     <div class="table-wrap"><table id="hooks"></table></div>
   </div>
 
-  <div class="card">
-    <div class="card-head"><h2 id="formTitle">Neuen Webhook anlegen</h2></div>
+  <details class="card" id="formCard">
+    <summary style="cursor:pointer;list-style:none"><div class="card-head" style="margin:0"><h2 id="formTitle">Neuen Webhook anlegen</h2><span class="spacer"></span><span class="muted small">für Fortgeschrittene, zum Aufklappen</span></div></summary>
     <input type="hidden" id="hId">
     <div class="grid g2">
       <div><label class="f">Name</label><input id="hName" placeholder="z. B. Zapier Antworten"></div>
@@ -107,7 +107,7 @@
       <button class="btn sec" id="btnCancel" style="display:none">Abbrechen</button>
     </div>
     <div class="msg" id="formMsg"></div>
-  </div>
+  </details>
 
   <!-- Zustellungen -->
   <div class="card">
@@ -188,7 +188,7 @@ window.editHook = (id) => {
   $("#hActive").checked = h.active;
   document.querySelectorAll("#hEvents input").forEach((i) => (i.checked = h.events.includes(i.value)));
   $("#formTitle").textContent = `„${h.name}“ bearbeiten`; $("#btnCancel").style.display = ""; $("#formMsg").textContent = "";
-  $("#formTitle").scrollIntoView({ behavior: "smooth" });
+  $("#formCard").open = true; $("#formTitle").scrollIntoView({ behavior: "smooth" });
 };
 $("#btnCancel").onclick = resetForm;
 $("#btnSave").onclick = async () => {

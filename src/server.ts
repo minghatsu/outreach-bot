@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { applyStoredKeys, keyStatus, saveKeys } from "./keys.ts";
 // früh laden: merkt sich, ob schon Daten da waren, bevor andere Module etwas schreiben
 import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
@@ -76,6 +77,7 @@ app.get("/api/status", wrap(() => {
     linkedinName: getSetting("linkedinName", ""),
     version: APP_VERSION,
     updateNotice: updateNotice(),
+    activeCampaigns: (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1").get() as { n: number }).n,
     enrollments: db.prepare("SELECT state, COUNT(*) AS n FROM enrollments GROUP BY state").all(),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, a.detail, c.first_name, c.last_name FROM actions a
@@ -229,6 +231,8 @@ app.post("/api/app/notifications", (req, res) => {
   const after = Number(req.body?.after);
   res.json(Number.isFinite(after) && after > 0 ? { items: notificationsAfter(after), last: lastNotificationId() } : { items: [], last: lastNotificationId() });
 });
+app.get("/api/keys", wrap(() => keyStatus()));
+app.post("/api/keys", wrap((req) => saveKeys(req.body ?? {})));
 app.get("/api/notify/settings", wrap(() => notifySettings()));
 app.post("/api/notify/settings", wrap((req) => saveNotifySettings(req.body ?? {})));
 app.post("/api/app/shutdown", (req, res) => {
@@ -242,6 +246,7 @@ app.post("/api/app/shutdown", (req, res) => {
   res.json({ ok: true });
 });
 
+applyStoredKeys();
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);

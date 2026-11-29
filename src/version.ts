@@ -29,6 +29,15 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.110",
+    items: [
+      "Alle Seiten nutzen die volle Breite, die Seitenleiste ist überall gleich",
+      "Schlüssel für KI-Assistent und Lead-Finder trägst du jetzt unter Einstellungen → Zugänge ein, ohne Neustart",
+      "Übersicht aufgeräumt: Begrüßung, Erste Schritte (ausblendbar), keine doppelten Kennzahlen",
+      "Planer-Status zeigt „bereit“, solange keine Kampagne aktiv ist; Absendername wird aus deinem LinkedIn-Namen übernommen",
+    ],
+  },
+  {
     version: "0.4.95",
     items: [
       "Postfach: „Alle“-Kästchen, Strg+A, Shift-Klick für Bereiche und „Alle im Ordner auswählen“; Aktionsleiste mit Gelesen/Ungelesen, Markieren, Archiv, Spam, Löschen und Verschieben",
