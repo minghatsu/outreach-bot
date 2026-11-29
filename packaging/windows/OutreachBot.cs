@@ -186,11 +186,20 @@ static class Program
         m.Items.Add("Zugangsdaten (.env) bearbeiten", null, delegate { EditEnv(); });
         m.Items.Add("Protokoll anzeigen", null, delegate { Shell("notepad.exe", Quote(logPath)); });
         m.Items.Add("Datenordner öffnen", null, delegate { Shell("explorer.exe", Quote(homeDir)); });
+        m.Items.Add("Eigene Designs öffnen", null, delegate { OpenDesigns(); });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Nach Updates suchen", null, delegate { CheckForUpdateAsync(true); });
         m.Items.Add("Neu starten", null, delegate { Restart(); });
         m.Items.Add("Beenden", null, delegate { Quit(); });
         return m;
+    }
+
+    // Ordner für eigene Bilder der Oberfläche (z. B. Freepik), siehe src/designs/routes.ts
+    static void OpenDesigns()
+    {
+        string d = Path.Combine(dataDir, "Eigene Designs");
+        try { Directory.CreateDirectory(d); } catch { }
+        Shell("explorer.exe", Quote(d));
     }
 
     static void StartListener(EventWaitHandle ev, MethodInvoker action)

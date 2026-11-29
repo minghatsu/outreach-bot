@@ -58,30 +58,13 @@ Diese Punkte brauchen neue Routen im Backend und sind in der Oberfläche bewusst
 - LinkedIn-Anhänge, Bilder und Sprachnachrichten erscheinen in der Inbox nur als Text (oder gar nicht)
 - Verlauf der Aktionen über mehrere Tage für ein Diagramm (`/api/status` liefert nur die letzten 30)
 
-## Eigene Design-Dateien (z. B. von Freepik)
+## Eigene Designs (z. B. von Freepik)
 
-Bilder von Freepik und ähnlichen Seiten dürfen nicht ins Repo, weil es öffentlich ist und die
-kostenlose Lizenz das Weitergeben der Dateien verbietet. Deshalb liegen sie nur auf deinem Rechner:
+Eigene Bilder für die leeren Seiten liegen im Datenordner unter `Eigene Designs`
+(Windows: `%LOCALAPPDATA%\OutreachBot\data\Eigene Designs`). Sie überstehen Updates und kommen nie ins Repo,
+weil die kostenlose Freepik-Lizenz das Weitergeben der Dateien verbietet.
 
-1. Ordner `public/ui/eigene/` anlegen (steht in `.gitignore`, wird nie hochgeladen).
-2. Bilder hineinlegen (SVG, PNG, JPG oder WebP, Dateiname nur aus Buchstaben, Ziffern, `.`, `-`, `_`).
-3. Daneben `manifest.json` anlegen:
-
-```json
-{
-  "art": {
-    "campaign": "kampagne.svg",
-    "contacts": "kontakte.svg",
-    "inbox": "inbox.svg",
-    "done": "erledigt.svg",
-    "activity": "aktivitaet.svg",
-    "search": "suche.svg"
-  },
-  "credit": "Illustrationen von Freepik",
-  "creditUrl": "https://www.freepik.com"
-}
-```
-
-Jeder Eintrag ersetzt die eingebaute Zeichnung für diesen Leerzustand; fehlende Einträge behalten sie.
-`credit` erscheint klein unten in der Seitenleiste; das ist die Namensnennung, die die kostenlose
-Freepik-Lizenz verlangt. Mit Premium-Abo kann sie wegfallen.
+- Hochladen in der Oberfläche: Einstellungen → Eigene Designs → „Bild wählen“. Ordner öffnen dort oder im Tray-Menü („Eigene Designs öffnen“).
+- Oder direkt in den Ordner legen, Dateiname bestimmt die Seite: `kampagnen`, `kontakte`, `antworten`, `erledigt`, `aktivitaet` (oder `aktivität`), `suche`, jeweils `.png`, `.jpg`, `.webp` oder `.svg`.
+- Server: `src/designs/routes.ts` (`GET /api/designs`, `POST|DELETE /api/designs/:platz`, Auslieferung unter `/eigene-designs/`, SVG ohne Skripte). Oberfläche: `OB.art()` nimmt das eigene Bild, sonst die eingebaute Zeichnung.
+- Sobald eigene Bilder da sind, steht die Quellenangabe (Standard „Illustrationen von Freepik“, änderbar in den Einstellungen) klein unten in der Seitenleiste. Das verlangt die kostenlose Freepik-Lizenz.
