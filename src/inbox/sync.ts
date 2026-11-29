@@ -56,9 +56,9 @@ export async function runEmailSync(): Promise<{ imported: number }> {
 const LI_RETRY_MS = 20 * 60_000;
 let liFailStreak = 0;
 
-function scheduleNextLinkedIn(from = Date.now(), failed = false) {
+function scheduleNextLinkedIn(from = Date.now(), failed = false, backlog = false) {
   liFailStreak = failed ? liFailStreak + 1 : 0;
-  const wait = failed && liFailStreak <= 3 ? LI_RETRY_MS : LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS);
+  const wait = backlog ? 10 * 60_000 : failed && liFailStreak <= 3 ? LI_RETRY_MS : LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS);
   const next = new Date(from + wait);
   store.setSyncStatus("linkedin", { nextRun: next.toISOString() });
   return next.getTime();
@@ -77,7 +77,7 @@ export function linkedInBlocker(_now = new Date()): string | null {
   return null;
 }
 
-export async function runLinkedInSync({ manual = false } = {}): Promise<{ imported: number; opened: number }> {
+export async function runLinkedInSync({ manual = false } = {}): Promise<{ imported: number; opened: number; backlog: number }> {
   const block = linkedInBlocker();
   if (block) throw new Error(`LinkedIn-Abruf nicht möglich: ${block}`);
   if (liRunning) throw new Error("LinkedIn-Abruf läuft bereits");
@@ -87,6 +87,7 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
   }
   liRunning = true;
   let ok = false;
+  let backlog = false;
   const started = new Date().toISOString();
   try {
     // nicht angemeldet: gar nicht erst LinkedIn öffnen (das wäre sonst eine Warnung und pausiert den Planer)
@@ -97,13 +98,14 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
     const r = await syncLinkedIn({ onDanger: (reason) => pause(reason) });
     store.setSyncStatus("linkedin", { lastOk: started, error: null, imported: store.syncStatus().linkedin.imported + r.imported });
     ok = true;
+    backlog = r.backlog > 0;
     return r;
   } catch (e) {
     store.setSyncStatus("linkedin", { error: (e as Error).message.slice(0, 500) });
     throw e;
   } finally {
     liRunning = false;
-    scheduleNextLinkedIn(Date.now(), !ok);
+    scheduleNextLinkedIn(Date.now(), !ok, backlog);
   }
 }
 

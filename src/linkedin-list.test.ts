@@ -34,3 +34,26 @@ test("Unterhaltungen ohne Link werden per Klick erkannt", async (t) => {
     await br.close();
   }
 });
+
+test("bekannte Unterhaltungen werden nicht angeklickt", async () => {
+  const exe = ["/opt/pw-browsers/chromium"].find((x) => existsSync(x));
+  const br = await chromium.launch(exe ? { executablePath: exe } : {});
+  try {
+    const p = await br.newPage();
+    await p.addInitScript("window.__name = (f) => f");
+    await p.route("https://www.linkedin.com/**", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: `<meta charset="utf-8"><main><section style="width:300px">
+          <div class=r><h3>Dominik Schmid</h3><time>12:09</time><p>Hi</p></div>
+          <div class=r><h3>Simon Rüger</h3><time>Gestern</time><p>Hallo</p></div></section></main>
+          <script>document.querySelectorAll('.r').forEach((e,i)=>e.onclick=()=>history.pushState({},'','/messaging/thread/2-neu'+i+'==/'))</script>`,
+      }),
+    );
+    await p.goto("https://www.linkedin.com/messaging/");
+    const rows = await readListByClicking(p, 10, new Map([["dominik schmid", "2-bekannt=="]]));
+    assert.deepEqual(rows.map((r) => r.threadId), ["2-bekannt==", "2-neu1=="], "Dominik ohne Klick, Simon per Klick");
+  } finally {
+    await br.close();
+  }
+});

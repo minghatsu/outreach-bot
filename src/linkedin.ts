@@ -442,13 +442,35 @@ export interface LiThread {
 
 const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
 
+/** Scrollt die Unterhaltungsliste bis ganz nach unten, bis keine neuen Einträge mehr nachgeladen werden. */
+async function scrollListToEnd(page: Page, max: number): Promise<void> {
+  let last = -1, same = 0;
+  for (let i = 0; i < 60 && same < 3; i++) {
+    const n = await page
+      .evaluate(() => {
+        const count = () => document.querySelectorAll('a[href*="/messaging/thread/"]').length;
+        const first = document.querySelector('a[href*="/messaging/thread/"]') ?? document.querySelector("main li, main [role=listitem]");
+        let el: Element | null = first;
+        while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+        if (el) el.scrollTop = el.scrollHeight;
+        // Ersatz ohne Links: Zeilen an ihrer Höhe zählen
+        return count() || (el ? el.scrollHeight : 0);
+      })
+      .catch(() => 0);
+    if (n >= max) break;
+    same = n === last ? same + 1 : 0;
+    last = n;
+    await human(900, 1800);
+  }
+}
+
 const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?[a-zäöü]{3,}\.?|[a-z]{3,4}\.? \d{1,2})$/i;
 
 /**
  * Ersatzweg: LinkedIn zeigt die Unterhaltungen als anklickbare Zeilen ohne Link. Die Zeilen werden an ihrer
  * Uhrzeit erkannt (linke Spalte), nacheinander angeklickt, und die Unterhaltungs-ID kommt aus der Adresse.
  */
-export async function readListByClicking(page: Page, max: number): Promise<LiThreadSummary[]> {
+export async function readListByClicking(page: Page, max: number, known?: Map<string, string>): Promise<LiThreadSummary[]> {
   const rows = await page.evaluate((timeSrc) => {
     const timeRe = new RegExp(timeSrc, "i");
     const txt = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -479,8 +501,17 @@ export async function readListByClicking(page: Page, max: number): Promise<LiThr
     });
   }, TIME_LIKE.source);
   const out: LiThreadSummary[] = [];
-  for (const r of rows.slice(0, Math.min(max, 12))) {
+  let clicks = 0;
+  for (const r of rows.slice(0, max)) {
     if (!r.name) continue;
+    const knownId = known?.get(r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim().toLowerCase());
+    if (knownId && !out.some((o) => o.threadId === knownId)) {
+      // schon bekannte Unterhaltung: ID aus der Datenbank, kein Klick nötig
+      out.push({ threadId: knownId, url: `https://www.linkedin.com/messaging/thread/${knownId}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
+      continue;
+    }
+    if (clicks >= 150) break;
+    clicks++;
     const before = page.url();
     try {
       await page.locator(`[data-ob-row="${r.i}"]`).first().click({ timeout: 5000 });
@@ -497,18 +528,18 @@ export async function readListByClicking(page: Page, max: number): Promise<LiThr
 }
 
 /** Liest die neuesten Unterhaltungen aus der Nachrichtenliste (öffnet keine einzelne Unterhaltung). */
-export function readConversationList(max = 20): Promise<LiThreadSummary[] | { danger: string }> {
+export function readConversationList(max = 20, known?: Map<string, string>): Promise<LiThreadSummary[] | { danger: string }> {
   // Wurde das Browserfenster mittendrin geschlossen, einmal mit einem frischen Fenster wiederholen
-  return exclusive(() => readConversationListInner(max).catch((e) => {
+  return exclusive(() => readConversationListInner(max, known).catch((e) => {
     if (!/has been closed/i.test((e as Error).message)) throw e;
-    return readConversationListInner(max).catch((e2) => {
+    return readConversationListInner(max, known).catch((e2) => {
       if (/has been closed/i.test((e2 as Error).message)) throw new Error("Das LinkedIn-Fenster wurde während des Abrufs geschlossen. Bitte beim Abruf offen lassen.");
       throw e2;
     });
   }));
 }
 
-function readConversationListInner(max: number): Promise<LiThreadSummary[] | { danger: string }> {
+function readConversationListInner(max: number, known?: Map<string, string>): Promise<LiThreadSummary[] | { danger: string }> {
   return (async () => {
     const page = await getPage();
     await page.goto("https://www.linkedin.com/messaging/", { waitUntil: "domcontentloaded" });
@@ -518,11 +549,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
     // Warten, bis LinkedIn die Liste wirklich geladen hat (die Seite baut sich nach dem Laden erst auf)
     const threadLink = page.locator('a[href*="/messaging/thread/"]').first();
     await threadLink.waitFor({ state: "attached", timeout: 20_000 }).catch(() => {});
-    for (let i = 0; i < 2; i++) {
-      await threadLink.hover({ timeout: 3000 }).catch(() => {});
-      await page.mouse.wheel(0, 600 + Math.random() * 400).catch(() => {});
-      await human(1200, 2500);
-    }
+    await scrollListToEnd(page, max);
     // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
     const rows = await page.evaluate(() => {
       const seen = new Set<string>();
@@ -555,7 +582,7 @@ function readConversationListInner(max: number): Promise<LiThreadSummary[] | { d
       out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim(), preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
       if (out.length >= max) break;
     }
-    if (!out.length) out.push(...(await readListByClicking(page, max)));
+    if (!out.length) out.push(...(await readListByClicking(page, max, known)));
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
       const dir = path.join(DATA_DIR, "diagnose");
