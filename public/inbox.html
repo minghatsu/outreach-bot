@@ -16,7 +16,7 @@
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .inbox-list h1 { font-size: 24px; font-weight: 800; padding: 20px 18px 4px; }
   .inbox-tools { padding: 8px 16px 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
-  #filter { display: grid; grid-template-columns: repeat(4, auto); background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 2px; }
+  #filter { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 2px; }
   #filter .btn { background: none; color: var(--muted); border: 0; box-shadow: none; font-weight: 650; padding: 6px 8px; }
   #filter .btn:not(.sec) { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
   .inbox-tools .row { gap: 6px; }
@@ -82,23 +82,21 @@
 <div class="ob-top" style="margin-bottom:8px">
   <span class="muted" id="sum"></span>
   <span class="spacer"></span>
-  <button class="btn sec sm" id="syncMail" type="button"></button>
+  <a class="btn sec sm" href="/mail.html">E-Mails im Postfach öffnen</a>
   <button class="btn sec sm" id="syncLi" type="button"></button>
 </div>
 <p class="sync" id="syncInfo"></p>
 
 <div class="inbox">
   <div class="card inbox-list">
-    <h1>Unterhaltungen</h1>
+    <h1>LinkedIn-Nachrichten</h1>
     <div class="inbox-tools">
       <input type="search" id="q" placeholder="Name, Adresse oder Text suchen" aria-label="Unterhaltungen durchsuchen">
       <div class="row" id="filter" role="group" aria-label="Filter">
         <button class="btn sm" data-f="all" type="button">Alle</button>
-        <button class="btn sec sm" data-f="linkedin" type="button">LinkedIn</button>
-        <button class="btn sec sm" data-f="email" type="button">E-Mail</button>
         <button class="btn sec sm" data-f="unread" type="button">Ungelesen</button>
       </div>
-      <label class="muted"><input type="checkbox" id="bulk"> Newsletter und Massenmails anzeigen</label>
+      <label class="muted" hidden><input type="checkbox" id="bulk"></label>
     </div>
     <div id="list" aria-label="Unterhaltungen"></div>
   </div>
@@ -127,10 +125,7 @@ async function loadStatus() {
     return `${label}: noch nicht abgerufen${extra}`;
   };
   const liExtra = status.linkedinBlocked ? ` (gerade nicht: ${esc(status.linkedinBlocked)})` : s.linkedin.nextRun ? `, nächster Abruf ${esc(rel(s.linkedin.nextRun))}` : "";
-  const mail = !status.settings.email ? "E-Mail-Import aus"
-    : !status.emailAccounts ? "E-Mail: kein Postfach eingerichtet (Rechtsklick auf das Symbol neben der Uhr, „Zugangsdaten (.env) bearbeiten“)"
-    : part("E-Mail", s.email, ", neue Mails kommen sofort");
-  $("#syncInfo").innerHTML = `${mail} · ${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
+  $("#syncInfo").innerHTML = `${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
   $("#sum").textContent = status.unread ? `${status.unread} ungelesen` : "";
 }
 
@@ -142,7 +137,7 @@ function avatar(url, ini, cls = "") {
 
 async function loadList() {
   const p = new URLSearchParams({ limit: "200" });
-  if (filter === "linkedin" || filter === "email") p.set("channel", filter);
+  p.set("channel", "linkedin"); // E-Mails haben ihr eigenes Postfach (mail.html)
   if (filter === "unread") p.set("unread", "1");
   if ($("#bulk").checked) p.set("bulk", "1");
   const q = $("#q").value.trim();
@@ -161,7 +156,7 @@ function drawList() {
           <span class="li-snip">${c.last_direction === "out" ? "Du: " : ""}${esc(c.channel === "email" && c.subject ? `${c.subject} – ${c.last_snippet}` : c.last_snippet)}</span>
           <span class="li-ch">${chIcon(c.channel)}${chLabel(c.channel)}${c.company ? ` · ${esc(c.company)}` : ""}</span>
         </span></button>`).join("")
-    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Neue E-Mails erscheinen sofort, LinkedIn-Nachrichten holt die Inbox etwa alle ein bis zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
+    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "LinkedIn-Nachrichten holt die Inbox etwa alle ein bis zwei Stunden, unabhängig von deinen Arbeitszeiten."}</div>`;
   document.querySelectorAll("#list [data-id]").forEach((b) => (b.onclick = () => openConv(+b.dataset.id)));
 }
 
@@ -257,7 +252,6 @@ function syncButton(sel, channel, label) {
     } finally { b.disabled = false; }
   });
 }
-syncButton("#syncMail", "email", "E-Mails jetzt abrufen");
 syncButton("#syncLi", "linkedin", "LinkedIn jetzt abrufen");
 
 document.querySelectorAll("#filter button").forEach((b) => (b.onclick = guard(async () => { filter = b.dataset.f; await loadList(); })));
