@@ -112,7 +112,9 @@ export function startInboxSync(): void {
   const st = store.syncStatus().linkedin;
   const lastRun = st.lastRun;
   // nach einem fehlgeschlagenen Lauf gilt keine Wartezeit, dann wird sofort neu versucht
-  const recent = lastRun && !st.error && Date.now() - new Date(lastRun).getTime() < 30 * 60_000;
+  const age = lastRun ? Date.now() - new Date(lastRun).getTime() : Infinity;
+  // nach einem Fehler höchstens alle 30 Minuten erneut versuchen (nie in einer Schleife), sonst nach 30 Minuten Ruhe wie gehabt
+  const recent = lastRun && age < 30 * 60_000;
   let nextLi = recent
     ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
     : Date.now() + 45_000 + Math.random() * 45_000;
