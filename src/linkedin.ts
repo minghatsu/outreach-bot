@@ -463,26 +463,36 @@ export interface LiThread {
 
 const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
 
-/** Scrollt die Unterhaltungsliste bis ganz nach unten, bis keine neuen Einträge mehr nachgeladen werden. */
-async function scrollListToEnd(page: Page, max: number): Promise<void> {
-  let last = -1, same = 0;
-  for (let i = 0; i < 60 && same < 3; i++) {
+/**
+ * Scrollt die Unterhaltungsliste bis ganz nach unten, bis mehrere Runden lang nichts Neues nachgeladen wird.
+ * Gezählt werden Links auf Unterhaltungen, ersatzweise die sichtbaren Zeilen (erkannt an ihrer Uhrzeit).
+ * Gibt für die Fehlersuche zurück, wie viele Einträge es am Ende waren.
+ */
+async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number; rounds: number }> {
+  let last = -1, same = 0, i = 0;
+  for (; i < 120 && same < 5; i++) {
     const n = await page
-      .evaluate(() => {
-        const count = () => document.querySelectorAll('a[href*="/messaging/thread/"]').length;
-        const first = document.querySelector('a[href*="/messaging/thread/"]') ?? document.querySelector("main li, main [role=listitem]");
-        let el: Element | null = first;
+      .evaluate((timeSrc) => {
+        const timeRe = new RegExp(timeSrc, "i");
+        const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 3 && r.height > 3 && r.left < window.innerWidth * 0.45; };
+        const links = document.querySelectorAll('a[href*="/messaging/thread/"]').length;
+        const leaves = [...document.querySelectorAll("main *")].filter((e) => e.children.length === 0 && timeRe.test((e.textContent ?? "").replace(/\s+/g, " ").trim()) && vis(e));
+        const count = links || leaves.length;
+        // scrollbaren Vorfahren der letzten Zeile suchen und ganz nach unten setzen
+        const tail = leaves[leaves.length - 1] ?? document.querySelector('a[href*="/messaging/thread/"]');
+        let el: Element | null = tail;
         while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
         if (el) el.scrollTop = el.scrollHeight;
-        // Ersatz ohne Links: Zeilen an ihrer Höhe zählen
-        return count() || (el ? el.scrollHeight : 0);
-      })
+        tail?.scrollIntoView({ block: "end" });
+        return count;
+      }, TIME_LIKE.source)
       .catch(() => 0);
-    if (n >= max) break;
+    if (n >= max) { last = n; break; }
     same = n === last ? same + 1 : 0;
     last = n;
-    await human(900, 1800);
+    await human(1200, 2200);
   }
+  return { rows: last, rounds: i };
 }
 
 const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?[a-zäöü]{3,}\.?|[a-z]{3,4}\.? \d{1,2})$/i;
@@ -570,7 +580,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
     // Warten, bis LinkedIn die Liste wirklich geladen hat (die Seite baut sich nach dem Laden erst auf)
     const threadLink = page.locator('a[href*="/messaging/thread/"]').first();
     await threadLink.waitFor({ state: "attached", timeout: 20_000 }).catch(() => {});
-    await scrollListToEnd(page, max);
+    const scrolled = await scrollListToEnd(page, max);
     // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
     const rows = await page.evaluate(() => {
       const seen = new Set<string>();
@@ -604,6 +614,13 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
       if (out.length >= max) break;
     }
     if (!out.length) out.push(...(await readListByClicking(page, max, known)));
+    // Fehlersuche: wie viele Einträge hat LinkedIn selbst gezeigt, wie viele wurden übernommen (immer ablegen, überschreibt)
+    try {
+      const dir = path.join(DATA_DIR, "diagnose");
+      mkdirSync(dir, { recursive: true });
+      await page.screenshot({ path: path.join(dir, "linkedin-liste.png") }).catch(() => {});
+      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds})\nübernommen: ${out.length}\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
+    } catch { /* nur Diagnose */ }
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
       const dir = path.join(DATA_DIR, "diagnose");
