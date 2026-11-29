@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warteschlange · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .q-type { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .q-type .ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--info-soft); color: var(--info); flex: none; }
+  .q-type.email .ico { background: var(--accent-soft); color: var(--accent); }
+  .q-type .ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .q-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .q-filters select { width: auto; min-width: 180px; }
+</style>
+</head>
+<body data-page="queue">
+<div class="ob-top">
+  <h1>Warteschlange</h1>
+  <span class="spacer"></span>
+  <a class="btn sec" href="/settings.html#limits"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="gear"></svg>Limits</a>
+</div>
+
+<div id="banner"></div>
+<p class="muted" style="margin-top:-8px">Diese Aktionen führt der Planer als Nächstes aus, in deinen Arbeitszeiten und innerhalb der Tageslimits. Was über dem Limit liegt, wartet automatisch auf den nächsten Tag.</p>
+
+<div class="card">
+  <div class="tabs" id="chTabs" style="margin-bottom:12px"></div>
+  <div class="q-filters">
+    <select id="fCamp" aria-label="Kampagne"><option value="">Alle Kampagnen</option></select>
+    <select id="fType" aria-label="Art der Aktion"><option value="">Alle Aktionen</option></select>
+    <span class="muted" id="shown"></span>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Aktion</th><th>Kontakt</th><th>Kampagne</th><th>Geplant</th><th>Hinweis</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="5"><span class="skel" style="width:60%"></span></td></tr></tbody>
+  </table></div>
+</div>
+
+<script>
+const { api, esc, fmtDate, rel, person, icon, guard } = OB;
+const $ = (s) => document.querySelector(s);
+const TYPE = {
+  visit: ["Profilbesuch", "eye"], invite: ["Einladung", "link"], wait_accept: ["Annahme prüfen", "clock"],
+  message: ["LinkedIn-Nachricht", "msg"], email: ["E-Mail", "mail"],
+};
+let data = { counts: { linkedin: 0, email: 0 }, items: [] }, channel = "linkedin";
+
+function draw() {
+  $("#chTabs").innerHTML = [["linkedin", "LinkedIn"], ["email", "E-Mail"]].map(([k, l]) =>
+    `<button data-ch="${k}" class="${k === channel ? "on" : ""}">${l} <span class="muted">${OB.num(data.counts[k])}</span></button>`).join("");
+  document.querySelectorAll("#chTabs button").forEach((b) => b.onclick = () => { channel = b.dataset.ch; $("#fType").value = ""; draw(); });
+
+  const inCh = data.items.filter((i) => i.channel === channel);
+  const camps = [...new Map(inCh.map((i) => [i.campaign_id, i.campaign_name])).entries()];
+  const keepCamp = $("#fCamp").value;
+  $("#fCamp").innerHTML = `<option value="">Alle Kampagnen</option>` + camps.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
+  if (camps.some(([id]) => String(id) === keepCamp)) $("#fCamp").value = keepCamp;
+  const types = [...new Set(inCh.map((i) => i.type))];
+  const keepType = $("#fType").value;
+  $("#fType").innerHTML = `<option value="">Alle Aktionen</option>` + types.map((t) => `<option value="${esc(t)}">${esc(TYPE[t]?.[0] ?? t)}</option>`).join("");
+  if (types.includes(keepType)) $("#fType").value = keepType;
+
+  const list = inCh.filter((i) => (!$("#fCamp").value || String(i.campaign_id) === $("#fCamp").value) && (!$("#fType").value || i.type === $("#fType").value));
+  const total = data.counts[channel];
+  $("#shown").textContent = list.length < total ? `${OB.num(list.length)} von ${OB.num(total)} angezeigt` : "";
+  $("#rows").innerHTML = list.length ? list.map((i) => `<tr>
+      <td><span class="q-type ${i.channel}"><span class="ico">${icon(TYPE[i.type]?.[1] ?? "clock")}</span>${esc(TYPE[i.type]?.[0] ?? i.type)}</span></td>
+      <td>${person(i, i.company)}</td>
+      <td><a href="/campaigns.html#k${i.campaign_id}">${esc(i.campaign_name)}</a></td>
+      <td class="small nowrap"><span title="${esc(fmtDate(i.next_run_at))}">${esc(rel(i.next_run_at))}</span></td>
+      <td class="small muted">${i.attempts ? `${i.attempts}. Versuch${i.last_error ? `: ${esc(i.last_error)}` : ""}` : esc(i.last_error ?? "")}</td></tr>`).join("")
+    : `<tr><td colspan="5"><div class="empty">${OB.art("done")}<b>${total ? "Keine Aktion passt zum Filter" : "Nichts geplant"}</b>${total ? "Ändere Kampagne oder Art der Aktion." : `Sobald eine laufende Kampagne Kontakte hat, stehen ihre nächsten Aktionen hier.<br><a class="btn sec" href="/campaigns.html">${icon("flag")}Zu den Kampagnen</a>`}</div></td></tr>`;
+}
+$("#fCamp").onchange = draw;
+$("#fType").onchange = draw;
+
+const load = guard(async () => {
+  data = await api("/api/queue?limit=1000");
+  if (!data.counts.linkedin && data.counts.email) channel = "email";
+  draw();
+});
+document.addEventListener("ob:status", (e) => {
+  const p = e.detail.pause;
+  $("#banner").innerHTML = p.paused ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> Die Aktionen warten, bis du ihn unten links fortsetzt. ${esc(p.reason ?? "")}</div></div>` : "";
+});
+load();
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+</script>
+</body>
+</html>

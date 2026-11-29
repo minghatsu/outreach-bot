@@ -68,3 +68,18 @@ weil die kostenlose Freepik-Lizenz das Weitergeben der Dateien verbietet.
 - Oder direkt in den Ordner legen, Dateiname bestimmt die Seite: `kampagnen`, `kontakte`, `antworten`, `erledigt`, `aktivitaet` (oder `aktivität`), `suche`, jeweils `.png`, `.jpg`, `.webp` oder `.svg`.
 - Server: `src/designs/routes.ts` (`GET /api/designs`, `POST|DELETE /api/designs/:platz`, Auslieferung unter `/eigene-designs/`, SVG ohne Skripte). Oberfläche: `OB.art()` nimmt das eigene Bild, sonst die eingebaute Zeichnung.
 - Sobald eigene Bilder da sind, steht die Quellenangabe (Standard „Illustrationen von Freepik“, änderbar in den Einstellungen) klein unten in der Seitenleiste. Das verlangt die kostenlose Freepik-Lizenz.
+
+## Auswertung, Warteschlange und Schnellstart (nach dem Vorbild von Waalaxy)
+
+Übernommen wurden nur Aufbau und Abläufe, nicht Logo, Farben, Bilder oder Texte.
+
+- `OB.newCampaignMenu()` zeigt den Knopf „Neue Kampagne“ mit einem Menü für Vorlagen. Die Links gehen auf `/campaigns.html#neu-li|invite|multi|mail`, und „Alle Vorlagen“ geht auf `#neu`.
+- `OB.seqSummary(steps)` fasst eine Sequenz in einer Zeile zusammen, zum Beispiel „Besuch + Einladung + 2 Nachrichten“.
+- `OB.drawInsights(el, daten, auswahl)` zeigt die Annahme- und Antwortquote, vier Kacheln für die gesendeten Aktionen und ein Tagesdiagramm. Es wird auf der Übersicht und im Kampagnen-Detail unter „Auswertung“ benutzt.
+- Im Kampagnen-Detail steht links „Schritte“ mit der Zahl aktiver Kontakte pro Schritt. Ein Klick auf einen Schritt filtert die Tabelle.
+- Die Seite `queue.html` (Warteschlange) zeigt die geplanten Aktionen nach Kanal, Kampagne und Art der Aktion.
+- Diese Seiten nutzen zwei Schnittstellen, die nur lesen:
+  - `GET /api/insights?days=7..90&campaign=<id>`
+  - `GET /api/queue?limit=1..2000`
+
+  Beide liegen in `src/insights/routes.ts`.

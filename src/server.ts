@@ -21,6 +21,7 @@ import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
+import { insightsRouter } from "./insights/routes.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -37,6 +38,8 @@ app.use(emailRouter);
 app.use(finderRouter);
 // Eigene Designs (z. B. Freepik) aus dem Datenordner, siehe src/designs/routes.ts
 app.use(designsRouter);
+// Auswertungen und Warteschlange (nur lesend)
+app.use(insightsRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
