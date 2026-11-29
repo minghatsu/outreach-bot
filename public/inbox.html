@@ -40,6 +40,9 @@
   .msg .m-text { white-space: pre-wrap; }
   #list .avatar, .d-head .avatar, .row-msg .avatar { position: relative; overflow: hidden; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  @keyframes pop { from { transform: scale(0); opacity: 0 } 70% { transform: scale(1.25) } to { transform: scale(1); opacity: 1 } }
+  .m-state.seen .avatar { animation: pop .35s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .m-state.seen .avatar { animation: none; } }
   .avatar.xs { width: 16px; height: 16px; font-size: 7px; vertical-align: middle; margin-right: 3px; }
   .m-state { display: flex; justify-content: flex-end; align-items: center; }
   .avatar.sm { width: 28px; height: 28px; font-size: 10px; }
