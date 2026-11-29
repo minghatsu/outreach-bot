@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.52",
+    items: ["GMX und WEB.DE: Der Hinweis im Postfach-Formular erklärt jetzt, dass ein App-Passwort nötig ist"],
+  },
+  {
     version: "0.4.51",
     items: ["Postfach-Passwörter mit Leerzeichen in der Mitte werden unverändert verwendet (nur am Rand wird bereinigt)"],
   },
