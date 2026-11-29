@@ -7,6 +7,7 @@ import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limi
 import { render } from "./templates.ts";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
+import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
 
@@ -225,7 +226,7 @@ export async function tick(): Promise<boolean> {
 
 /** Prüft das IONOS-Postfach auf Antworten und stoppt die betroffenen Sequenzen. */
 export async function checkEmailReplies(): Promise<number> {
-  if (!process.env.MAIL_USER || !process.env.MAIL_PASSWORD) return 0;
+  if (loadAccounts().length === 0) return 0;
   const last = getSetting<string | null>("lastImapCheck", null);
   const since = last ? new Date(last) : new Date(Date.now() - 14 * DAY);
   const senders = await mail.fetchRepliesSince(since);

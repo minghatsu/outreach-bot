@@ -1,7 +1,10 @@
 /**
- * Absender-Postfächer. Das erste Postfach kommt aus MAIL_USER/MAIL_PASSWORD,
- * weitere optional aus MAIL_USER_2 … MAIL_USER_9 (gleicher IONOS-Server).
+ * Absender-Postfächer: beliebig viele, die in den Einstellungen eingetragen werden (mit Anbieter-Voreinstellung),
+ * dazu wie bisher MAIL_USER/MAIL_PASSWORD und MAIL_USER_2 … MAIL_USER_9 aus der .env (IONOS).
  */
+import { getSetting, setSetting } from "../db.ts";
+import { providerById } from "./providers.ts";
+
 export interface MailAccount {
   /** 1 = Hauptpostfach, 2 … 9 = weitere */
   index: number;
@@ -20,7 +23,40 @@ const num = (v: string | undefined, def: number) => {
   return v !== undefined && v !== "" && Number.isFinite(n) ? n : def;
 };
 
-export function loadAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[] {
+/** In den Einstellungen gespeicherte Postfächer (Passwort liegt wie in der .env lokal auf diesem PC). */
+export interface StoredAccount {
+  user: string;
+  pass: string;
+  provider: string;
+  fromName: string;
+  dailyLimit: number;
+  smtpHost?: string;
+  smtpPort?: number;
+  imapHost?: string;
+  imapPort?: number;
+}
+export const storedAccounts = () => getSetting<StoredAccount[]>("mailAccounts", []);
+export const saveStoredAccounts = (list: StoredAccount[]) => setSetting("mailAccounts", list);
+
+function fromStored(st: StoredAccount, index: number, defaultLimit: number): MailAccount | null {
+  const pr = providerById(st.provider);
+  const smtpHost = st.smtpHost || pr?.smtpHost;
+  const imapHost = st.imapHost || pr?.imapHost;
+  if (!st.user || !st.pass || !smtpHost || !imapHost) return null;
+  return {
+    index,
+    user: st.user.trim().toLowerCase(),
+    pass: st.pass,
+    fromName: st.fromName ?? "",
+    dailyLimit: st.dailyLimit > 0 ? st.dailyLimit : defaultLimit,
+    smtpHost,
+    smtpPort: st.smtpPort || pr?.smtpPort || 587,
+    imapHost,
+    imapPort: st.imapPort || pr?.imapPort || 993,
+  };
+}
+
+export function loadAccounts(env: NodeJS.ProcessEnv = process.env, stored: StoredAccount[] = env === process.env ? storedAccounts() : []): MailAccount[] {
   const shared = {
     smtpHost: env.SMTP_HOST || "smtp.ionos.de",
     smtpPort: num(env.SMTP_PORT, 587),
@@ -29,8 +65,6 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[
   };
   const defaultLimit = num(env.EMAIL_DAILY_LIMIT_PER_ACCOUNT, 40);
   const out: MailAccount[] = [];
-  // Ohne Hauptpostfach (MAIL_USER) läuft die Antworterkennung im Planer nicht, daher dann gar keins nutzen
-  if (!env.MAIL_USER?.trim() || !env.MAIL_PASSWORD) return out;
   for (let i = 1; i <= 9; i++) {
     const sfx = i === 1 ? "" : `_${i}`;
     const user = env[`MAIL_USER${sfx}`]?.trim();
@@ -45,12 +79,17 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[
       ...shared,
     });
   }
+  // gespeicherte Postfächer dazu (eine Adresse zählt nur einmal; die .env hat Vorrang)
+  for (const st of stored) {
+    const a = fromStored(st, 10 + out.length, defaultLimit);
+    if (a && !out.some((o) => o.user === a.user)) out.push(a);
+  }
   return out;
 }
 
 export function requireAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[] {
   const a = loadAccounts(env);
-  if (a.length === 0) throw new Error("MAIL_USER und MAIL_PASSWORD fehlen in der .env-Datei");
+  if (a.length === 0) throw new Error("Kein E-Mail-Postfach eingerichtet (Einstellungen > E-Mail-Postfächer)");
   return a;
 }
 

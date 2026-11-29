@@ -190,6 +190,28 @@ test("processInbound: Bounce sperrt, doppelte Mails werden ignoriert", async () 
   assert.equal(await mail.processInbound("<x1@kaputt>", "sascha@example.de", Buffer.from(""), []), null);
 });
 
-test("Ohne Hauptpostfach werden Zusatzpostfächer nicht genutzt", () => {
-  assert.equal(loadAccounts({ MAIL_USER_2: "a@b.de", MAIL_PASSWORD_2: "x" }).length, 0);
+test("Postfächer aus .env und aus den Einstellungen werden zusammengeführt, jede Adresse einmal", () => {
+  const env = { MAIL_USER: "a@firma.de", MAIL_PASSWORD: "x" };
+  const stored = [
+    { user: "B@gmail.com", pass: "app", provider: "gmail", fromName: "Sascha", dailyLimit: 25 },
+    { user: "a@firma.de", pass: "doppelt", provider: "ionos", fromName: "", dailyLimit: 40 },
+    { user: "c@x.de", pass: "", provider: "ionos", fromName: "", dailyLimit: 40 },
+    { user: "d@meine-firma.de", pass: "pw", provider: "custom", fromName: "", dailyLimit: 0, smtpHost: "smtp.x.de", imapHost: "imap.x.de" },
+  ];
+  const a = loadAccounts(env, stored);
+  assert.deepEqual(a.map((x) => x.user), ["a@firma.de", "b@gmail.com", "d@meine-firma.de"]);
+  assert.equal(a[0].pass, "x", ".env hat Vorrang");
+  assert.equal(a[1].smtpHost, "smtp.gmail.com");
+  assert.equal(a[1].dailyLimit, 25);
+  assert.equal(a[2].imapHost, "imap.x.de");
+  assert.equal(a[2].dailyLimit, 40, "ohne eigenes Limit gilt das Standardlimit");
+  assert.equal(loadAccounts({}, stored.slice(0, 1)).length, 1, "auch ohne .env-Postfach");
+});
+
+test("Anbieter wird an der Adresse erkannt, unbekannte Domains gelten als IONOS", async () => {
+  const { guessProvider } = await import("./email/providers.ts");
+  assert.equal(guessProvider("x@gmail.com").id, "gmail");
+  assert.equal(guessProvider("x@web.de").id, "webde");
+  assert.equal(guessProvider("x@meine-firma.de").id, "ionos");
+  assert.equal(guessProvider("kaputt").id, "ionos");
 });
