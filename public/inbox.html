@@ -40,6 +40,8 @@
   .msg .m-text { white-space: pre-wrap; }
   #list .avatar, .d-head .avatar, .row-msg .avatar { position: relative; overflow: hidden; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .avatar.xs { width: 16px; height: 16px; font-size: 7px; vertical-align: middle; margin-right: 3px; }
+  .m-state { display: flex; justify-content: flex-end; align-items: center; }
   .avatar.sm { width: 28px; height: 28px; font-size: 10px; }
   .row-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; }
   .row-msg.out { justify-content: flex-end; }
@@ -172,7 +174,7 @@ function drawDetail(conv, messages, row) {
     lastDay = day;
     const last = m === messages[messages.length - 1];
     const state = last && m.direction === "out" && conv.channel === "linkedin"
-      ? `<div class="m-state ${conv.out_seen ? "seen" : ""}" title="${conv.out_seen ? "Dein Gegenüber hat die Nachricht gesehen" : "Zugestellt, noch nicht als gesehen gemeldet"}">${conv.out_seen ? "✓✓ Gesehen" : "✓ Gesendet"}</div>` : "";
+      ? `<div class="m-state ${conv.out_seen ? "seen" : ""}" title="${conv.out_seen ? "Dein Gegenüber hat die Nachricht gesehen" : "Zugestellt, noch nicht als gesehen gemeldet"}">${conv.out_seen ? avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""), "xs") + " Gesehen" : "✓ Gesendet"}</div>` : "";
     const pic = m.direction === "in" ? avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""), "sm") : "";
     return `${sep}<div class="row-msg ${m.direction}">${pic}<div class="msg ${m.direction}"><div class="m-meta"><span>${esc(m.direction === "out" ? "Du" : m.sender_name || name)}</span><span>${esc(fmtDate(m.at).split(",")[1] ?? "")}</span></div>
       ${conv.channel === "email" && m.subject ? `<div class="m-subj">${esc(m.subject)}</div>` : ""}<div class="m-text">${esc(m.body)}</div>${state}</div></div>`;
