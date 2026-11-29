@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS inbox_messages (
 CREATE INDEX IF NOT EXISTS idx_inbox_msg_conv ON inbox_messages(conversation_id, at);
 CREATE INDEX IF NOT EXISTS idx_inbox_msg_mid ON inbox_messages(message_id);
 `);
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN avatar_url TEXT"); } catch { /* Spalte gibt es schon */ }
+// 1 = der andere hat meine letzte Nachricht gesehen (LinkedIn "Gesehen"), 0 = noch nicht bekannt
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
 export type Channel = "email" | "linkedin";
 export type Direction = "in" | "out";
@@ -62,6 +65,8 @@ export interface Conversation {
   unread: number;
   bulk: number;
   remote_preview: string | null;
+  avatar_url: string | null;
+  out_seen: number;
 }
 
 export interface Message {
@@ -266,7 +271,7 @@ export function listConversations(f: ListFilter = {}) {
   return db
     .prepare(
       `SELECT c.id, c.channel, c.contact_id, c.account, c.counterpart_name, c.counterpart_address, c.thread_url,
-              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk,
+              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen,
               k.first_name, k.last_name, k.company, k.position, k.linkedin_url, k.email,
               (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
        FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
