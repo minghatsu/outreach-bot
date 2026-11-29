@@ -67,7 +67,7 @@ async function loadStatus() {
   const s = await api("/api/finder/status");
   $("#provider").innerHTML = s.provider ? `<span class="badge accent">Anbieter: ${esc(s.provider)}</span>` : "";
   $("#banner").innerHTML = s.provider ? "" : `<div class="banner warn"><div class="grow"><b>Kein Anbieter eingerichtet.</b>
-    Trage <code>DROPCONTACT_API_KEY</code> oder <code>HUNTER_API_KEY</code> in die Datei <code>.env</code> ein und starte den Bot neu.</div></div>`;
+    Trag unter <a href="/settings.html#keys">Einstellungen → Zugänge</a> einen Schlüssel von Hunter oder Dropcontact ein, er wirkt sofort.</div></div>`;
   $("#counts").textContent = `${s.missing} ohne E-Mail, davon ${s.missingUnsearched} noch nie gesucht`;
   const j = s.job;
   $("#btnBulk").disabled = $("#btnSel").disabled = j.running || !s.provider;

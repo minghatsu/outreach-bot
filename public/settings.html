@@ -16,7 +16,7 @@
   .days { display: flex; gap: 6px; flex-wrap: wrap; }
   .days label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 14px; }
   .days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-  .savebar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+  .savebar { position: static; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .risk { font-size: 12px; }
   @media (max-width: 860px) { .savebar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
   .devices { list-style: none; padding: 0; margin: 8px 0 0; }
@@ -71,6 +71,12 @@
     <div class="hint">Damit erkennt das Tool, welche Nachrichten im Verlauf von dir sind und welche Antworten.</div>
   </div>
 
+  <div class="card" id="keys">
+    <h2>Zugänge für KI und E-Mail-Suche</h2>
+    <p class="muted" style="margin-top:-6px">Hier trägst du die Schlüssel ein, die du bei Anthropic (KI-Assistent) oder bei Hunter bzw. Dropcontact (Lead-Finder) bekommst. Sie wirken sofort, ein Neustart ist nicht nötig.</p>
+    <div id="keyRows" style="display:grid;gap:12px;max-width:560px"></div>
+  </div>
+
   <div class="card" id="notify">
     <h2>Benachrichtigungen</h2>
     <p class="muted" style="margin-top:-6px">Windows meldet neue Nachrichten rechts unten. Ein Klick darauf öffnet sie im Outreach-Bot.</p>
@@ -83,7 +89,7 @@
 
   <div class="card" id="remote">
     <h2>Zugriff vom Handy</h2>
-    <p class="muted" style="margin-top:-6px">Über Tailscale erreichst du den Outreach-Bot von deinem Handy, ohne dass er offen im Internet steht. Die Einrichtung steht in <code>docs/HANDY.md</code>.</p>
+    <p class="muted" style="margin-top:-6px">Über Tailscale erreichst du den Outreach-Bot von deinem Handy, ohne dass er offen im Internet steht.</p>
     <div id="remoteState" class="small"></div>
     <div id="pwBox" style="margin-top:12px">
       <div class="grid g2" style="gap:12px;max-width:560px">
@@ -233,6 +239,26 @@ $("#btnCheck").onclick = guard(async () => {
   const r = await api("/api/linkedin/check");
   $("#liState").innerHTML = r.loggedIn ? '<span class="badge ok">Angemeldet</span>' : '<span class="badge err">Nicht angemeldet</span>';
 });
+// ---- Zugangsschlüssel (KI, Lead-Finder) ----
+const KEY_LABELS = [["ANTHROPIC_API_KEY", "KI-Assistent (Anthropic)"], ["HUNTER_API_KEY", "Lead-Finder: Hunter"], ["DROPCONTACT_API_KEY", "Lead-Finder: Dropcontact"]];
+async function loadKeys() {
+  try {
+    const st = await OB.api("/api/keys");
+    $("#keyRows").innerHTML = KEY_LABELS.map(([k, label]) => `<div><label class="f" for="k_${k}">${label} ${st[k].set ? '<span class="badge ok">eingetragen</span>' : '<span class="badge">nicht eingetragen</span>'}</label>
+      <div style="display:flex;gap:6px"><input id="k_${k}" type="password" autocomplete="off" spellcheck="false" placeholder="${st[k].set ? "zum Ändern neuen Schlüssel einfügen" : "Schlüssel hier einfügen"}" style="flex:1">
+      <button class="btn sec" data-save="${k}" type="button">Speichern</button>${st[k].source === "settings" ? `<button class="btn ghost" data-clear="${k}" type="button">Entfernen</button>` : ""}</div></div>`).join("");
+    $("#keyRows").querySelectorAll("[data-save]").forEach((b) => b.onclick = guard(async () => {
+      const v = $("#k_" + b.dataset.save).value.trim();
+      if (!v) { toast("Bitte zuerst den Schlüssel einfügen"); return; }
+      await OB.post("/api/keys", { [b.dataset.save]: v }); toast("Gespeichert"); loadKeys();
+    }));
+    $("#keyRows").querySelectorAll("[data-clear]").forEach((b) => b.onclick = guard(async () => {
+      await OB.post("/api/keys", { [b.dataset.clear]: "" }); toast("Entfernt"); loadKeys();
+    }));
+  } catch (e) { $("#keyRows").textContent = e.message; }
+}
+loadKeys();
+
 // ---- E-Mail-Postfächer ----
 let mailProviders = [];
 async function loadMail() {
@@ -240,7 +266,7 @@ async function loadMail() {
   mailProviders = r.providers;
   $("#mProv").innerHTML = r.providers.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
   $("#mailList").innerHTML = r.accounts.length
-    ? r.accounts.map((a) => `<li><b>${esc(a.user)}</b> <span class="muted">· ${esc(a.fromName || "ohne Absendername")} · heute ${a.sentToday} von ${a.dailyLimit} Mails${a.source === "env" ? " · aus der .env-Datei" : ""}</span>
+    ? r.accounts.map((a) => `<li><b>${esc(a.user)}</b> <span class="muted">· ${esc(a.fromName || "Absendername: wie im Mailprogramm")} · heute ${a.sentToday} von ${a.dailyLimit} Mails${a.source === "env" ? "" : ""}</span>
         ${a.editable ? `<button class="btn sec sm" data-edit="${esc(a.user)}" type="button">Ändern</button> <button class="btn sec sm" data-del="${esc(a.user)}" type="button">Entfernen</button>` : ""}</li>`).join("")
     : '<li class="muted">Noch kein Postfach eingetragen. Klicke auf „Postfach hinzufügen“.</li>';
   $("#mailList").querySelectorAll("[data-del]").forEach((b) => b.onclick = guard(async () => {
@@ -306,9 +332,9 @@ const loadRemote = guard(async () => {
   if (!s.remote) {
     parts.push(hosts.length
       ? `<span class="badge ok">Freigegeben</span> ${hosts.map((h) => `<code>https://${esc(h)}</code>`).join(", ")}`
-      : '<span class="badge warn">Nicht eingerichtet</span> In der Datei <code>.env</code> fehlt <code>REMOTE_HOST</code>.');
+      : '<span class="badge warn">Handy-Adresse noch nicht eingerichtet</span>');
   } else parts.push('<span class="badge info">Du bist gerade von unterwegs verbunden</span>');
-  parts.push(s.passwordSet ? '<span class="badge ok">Passwort gesetzt</span>' : '<span class="badge warn">Noch kein Passwort</span>');
+  parts.push(s.passwordSet ? '<span class="badge ok">Passwort gesetzt</span>' : '<span class="badge warn">Noch nicht eingerichtet: vergib unten ein Passwort fürs Handy</span>');
   $("#remoteState").innerHTML = parts.join(" ");
   const list = s.sessions;
   $("#devices").innerHTML = list === undefined

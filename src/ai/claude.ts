@@ -12,7 +12,7 @@ export const AI_MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) {
-    throw new AiFatalError("ANTHROPIC_API_KEY fehlt in der Datei .env");
+    throw new AiFatalError("Für den KI-Assistenten fehlt der Zugang (Einstellungen, Zugänge)");
   }
   client ??= new Anthropic();
   return client;
@@ -74,7 +74,7 @@ export async function generateVariants(
     cache.set(key, { at: Date.now(), variants });
     return variants.map((v) => ({ ...v }));
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (ANTHROPIC_API_KEY prüfen)");
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (unter Einstellungen, Zugänge prüfen)");
     if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
     if (e instanceof Anthropic.NotFoundError) throw new AiFatalError(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
     if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");

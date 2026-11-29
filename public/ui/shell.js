@@ -149,7 +149,7 @@
   ];
   const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
-  const MINI_PAGES = ["contacts", "inbox", "queue", "mailclient"];
+  const MINI_PAGES = [];
 
   // ---------- Hilfsfunktionen ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -366,11 +366,12 @@
       return;
     }
     const p = lastStatus.pause, wh = lastStatus.limits.workingHours;
-    el.className = `ob-runner ${p.paused ? "paused" : "run"}`;
-    el.innerHTML = `<summary><span class="dot"></span>${p.paused ? "Planer pausiert" : "Planer läuft"}${icon("down", "caret")}</summary>
+    const idle = !p.paused && (lastStatus.activeCampaigns ?? 1) === 0;
+    el.className = `ob-runner ${p.paused ? "paused" : idle ? "idle" : "run"}`;
+    el.innerHTML = `<summary><span class="dot"></span>${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}${icon("down", "caret")}</summary>
       <div class="pop">${p.paused
         ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
-        : `<b>Arbeitet automatisch</b><div class="why">${wh.start}–${wh.end} Uhr, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
+        : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${wh.start}–${wh.end} Uhr, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
     el.open = wasOpen;
     el.querySelector("button").onclick = guard(async (ev) => {
       const act = ev.currentTarget.dataset.act;

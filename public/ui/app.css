@@ -152,7 +152,7 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
 .ob-runner .why { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
 .ob-runner .pop .btn { width: 100%; }
 
-.ob-main { min-width: 0; padding: 0 32px 48px; max-width: 1320px; width: 100%; margin: 0 auto; }
+.ob-main { min-width: 0; padding: 0 32px 48px; max-width: none; width: 100%; margin: 0; }
 .ob-top { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
 .ob-top h1 { font-size: 30px; font-weight: 750; letter-spacing: -.02em; }
 .ob-top .spacer { flex: 1; }
@@ -255,14 +255,15 @@ td a.row-link:hover { color: var(--accent); text-decoration: underline; }
 .skel { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--line) 25%, var(--surface-2) 50%, var(--line) 75%); background-size: 200% 100%; animation: obSkel 1.4s ease-in-out infinite; }
 @keyframes obSkel { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } .ob-toast { animation: none; } .ob-side, .ob-nav summary .caret { transition: none; } }
-.onboard { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; margin-bottom: 16px; }
+.onboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; padding: 0; margin-bottom: 16px; }
 .onboard .ob-step { display: flex; gap: 12px; padding: 16px 18px; align-items: flex-start; }
 .onboard .ob-step + .ob-step { border-left: 1px solid var(--line); }
 .onboard .ob-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; border: 2px solid var(--line); color: var(--muted); }
 .onboard .ob-step.done .ob-num { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .onboard .ob-num svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .onboard .ob-step b { display: block; font-size: 14px; }
-.onboard .ob-step.done b { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.onboard .ob-close { position: absolute; top: 8px; right: 8px; border: 0; background: none; cursor: pointer; font-size: 16px; color: var(--muted); }
+.onboard { position: relative; }
 .onboard .ob-step a { font-size: 13px; }
 @media (max-width: 1000px) { .onboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } .onboard .ob-step:nth-child(3) { border-left: 0; } .onboard .ob-step:nth-child(n+3) { border-top: 1px solid var(--line); } }
 @media (max-width: 560px) { .onboard { grid-template-columns: minmax(0, 1fr); } .onboard .ob-step + .ob-step { border-left: 0; border-top: 1px solid var(--line); } }
@@ -446,7 +447,8 @@ details.menu[open] > summary .caret { transform: rotate(180deg); }
 .hello { font-size: 34px; font-weight: 800; letter-spacing: -.025em; margin: 0; }
 .dash-filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 22px; }
 .dash-filters select { width: auto; min-width: 190px; background: var(--surface); border-color: transparent; box-shadow: var(--shadow); font-weight: 600; }
-.dash-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
+.dash-row > * { margin-top: 0 !important; }
+.dash-row { align-items: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
 @media (max-width: 1000px) { .dash-row { grid-template-columns: minmax(0, 1fr); } }
 .profile { text-align: center; padding: 26px 20px; position: relative; }
 .profile .avatar.xl { width: 76px; height: 76px; font-size: 24px; }

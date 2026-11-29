@@ -89,6 +89,11 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env, stored: Store
     const a = fromStored(st, 10 + out.length, defaultLimit);
     if (a && !out.some((o) => o.user === a.user)) out.push(a);
   }
+  // ohne eigenen Absendernamen gilt der Name aus den Einstellungen (Dein Name auf LinkedIn)
+  if (env === process.env) {
+    const fallback = String(getSetting("linkedinName", "") ?? "").trim();
+    if (fallback) for (const a of out) if (!a.fromName) a.fromName = fallback;
+  }
   return out;
 }
 

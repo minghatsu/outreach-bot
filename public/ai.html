@@ -18,7 +18,7 @@
 </style>
 </head>
 <body data-page="ai">
-<div class="ob-top"><h1>KI-Assistent</h1><span class="spacer"></span><span class="muted" id="modelInfo"></span></div>
+<div class="ob-top"><h1>KI-Assistent</h1></div>
 <div>
   <div id="keyBanner"></div>
 
@@ -76,9 +76,8 @@ $("bKind").innerHTML = Object.entries(KINDS).map(([k, v]) => `<option value="${k
 async function loadSettings() {
   const s = await api("/api/ai/settings");
   profile = s.profile;
-  $("modelInfo").textContent = "Modell: " + s.model;
   $("keyBanner").innerHTML = s.configured ? "" :
-    `<div class="banner warn">Kein API-Schlüssel. Trag <code>ANTHROPIC_API_KEY=...</code> in die Datei <code>.env</code> ein und starte das Tool neu.</div>`;
+    `<div class="banner warn">Für den KI-Assistenten fehlt noch der Zugang. Trag ihn unter <a href="/settings.html#keys">Einstellungen → Zugänge</a> ein, er wirkt sofort.</div>`;
   $("pAboutMe").value = profile.aboutMe; $("pOffer").value = profile.offer; $("pGoal").value = profile.goal;
   $("pTone").value = profile.tone; $("pAddress").value = profile.address; $("pLanguage").value = profile.language;
   $("pInviteMax").value = profile.inviteMaxChars; $("pVariants").value = profile.variants; $("pExamples").value = profile.examples;
@@ -105,7 +104,7 @@ function renderContacts() {
       <td>${esc(c.first_name)} ${esc(c.last_name)}<div class="muted">${esc(c.position)}</div></td>
       <td>${esc(c.company)}</td>
       <td>${(c.chosen_kinds || "").split(",").filter(Boolean).map((k) => `<span class="badge ok">${KINDS[k]}</span>`).join("")}</td></tr>`)
-    .join("") || `<tr><td colspan="3" class="muted">Noch keine Kontakte. Importiere sie auf der Übersicht unter „Kontakte“.</td></tr>`;
+    .join("") || `<tr><td colspan="3" class="muted">Noch keine Kontakte. Importiere sie unter „Kontakte“.</td></tr>`;
 }
 $("filter").oninput = renderContacts;
 $("contacts").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openContact(Number(tr.dataset.id)); };

@@ -35,7 +35,7 @@ export async function findEmail(contact: Contact): Promise<string | null> {
 
 export async function findDetailed(contact: Contact, signal?: AbortSignal): Promise<FinderResult> {
   const p = currentProvider();
-  if (!p) throw new ProviderStopError("Kein E-Mail-Finder eingerichtet: HUNTER_API_KEY oder DROPCONTACT_API_KEY in .env eintragen");
+  if (!p) throw new ProviderStopError("Kein E-Mail-Finder eingerichtet: Schlüssel unter Einstellungen, Zugänge eintragen");
   return p.find(contact, signal);
 }
 

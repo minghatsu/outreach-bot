@@ -9,7 +9,7 @@
 </head>
 <body data-page="dashboard">
 <div class="ob-top" style="margin-bottom:0">
-  <h1 class="hello" id="hello">Hallo,</h1>
+  <h1 class="hello" id="hello">Hallo</h1>
   <span class="spacer"></span>
   <a class="btn sec" href="/contacts.html#import"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Kontakte importieren</a>
   <span id="newMenu"></span>
@@ -35,8 +35,7 @@
 </div>
 
 <div class="sec-title"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="link"></svg></span>LinkedIn</div>
-<div class="dash-row" id="rates">
-  <div class="card ratecard"><span class="skel"></span></div>
+<div class="dash-row" id="rates" style="grid-template-columns:minmax(0,1fr)">
   <div class="card ratecard"><span class="skel"></span></div>
 </div>
 
@@ -70,7 +69,7 @@ let campaigns = [], contactsCount = null, ins = null, queue = { counts: { linked
 function renderStatus(s) {
   const p = s.pause;
   const name = String(s.linkedinName ?? "").trim();
-  $("#hello").textContent = name ? `Hallo ${name.split(/\s+/)[0]},` : "Hallo,";
+  $("#hello").textContent = name ? `Hallo ${name.split(/\s+/)[0]}` : "Hallo";
   $("#banner").innerHTML = p.paused
     ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> ${esc(p.reason ?? "")}<br><span class="small">Prüfe bei einem Sicherheitsstopp zuerst LinkedIn im geöffneten Browserfenster, bevor du fortsetzt.</span></div></div>`
     : !name ? `<div class="banner info"><div class="grow">Trag in den <a href="/settings.html">Einstellungen</a> deinen LinkedIn-Namen ein und melde dich im Browser an, damit Antworten erkannt werden.</div></div>` : "";
@@ -135,7 +134,6 @@ function renderInsights() {
   const side = (ic, cls, n, label) => `<div class="side"><span class="ico ${cls}">${icon(ic)}</span><b class="num">${num(n)}</b><span>${label}</span></div>`;
   const r = $("#rates").children;
   r[0].innerHTML = `${side("link", "", ins.accepted, "Einladungen angenommen")}<span class="sep"></span><div class="side">${ring(ins.acceptRate)}<span>Annahmequote</span></div>`;
-  r[1].innerHTML = `${side("send", "green", ins.replied, "beantwortete Nachrichten")}<span class="sep"></span><div class="side">${ring(ins.replyRate, "green")}<span>Antwortquote</span></div>`;
   OB.drawInsights($("#ins"), ins, "message", { rates: false });
 }
 
@@ -147,10 +145,13 @@ function renderOnboarding(s, total) {
     { done: campaigns.length > 0, title: "Kampagne anlegen", text: "Sequenz aus Besuch, Einladung und Nachrichten.", href: "/campaigns.html#neu", link: "Neue Kampagne" },
     { done: total > 0, title: "Kontakte hinzufügen", text: "Der Planer startet dann in deinen Arbeitszeiten.", href: "/contacts.html", link: "Kontakte auswählen" },
   ];
-  if (steps.every((x) => x.done) || contactsCount === null) { $("#onboard").innerHTML = ""; return; }
-  $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte">${steps.map((x, i) => `<div class="ob-step ${x.done ? "done" : ""}">
-    <span class="ob-num">${x.done ? icon("check") : i + 1}</span>
-    <div><b>${x.title}</b><div class="muted">${x.text}</div>${x.done ? "" : `<a href="${x.href}">${x.link}</a>`}</div></div>`).join("")}</div>`;
+  const open = steps.map((x, i) => ({ ...x, i })).filter((x) => !x.done);
+  let hidden = false; try { hidden = localStorage.getItem("onboardHidden") === "1"; } catch { /* egal */ }
+  if (!open.length || contactsCount === null || hidden) { $("#onboard").innerHTML = ""; return; }
+  $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte"><button class="ob-close" title="Ausblenden" aria-label="Ausblenden">✕</button>${open.map((x) => `<div class="ob-step">
+    <span class="ob-num">${x.i + 1}</span>
+    <div><b>${x.title}</b><div class="muted">${x.text}</div><a href="${x.href}">${x.link}</a></div></div>`).join("")}</div>`;
+  $("#onboard .ob-close").onclick = () => { try { localStorage.setItem("onboardHidden", "1"); } catch { /* egal */ } $("#onboard").innerHTML = ""; };
 }
 
 function renderCampaigns() {
