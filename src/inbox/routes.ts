@@ -4,6 +4,8 @@ import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { generateReply, isConfigured } from "../ai/claude.ts";
+import { getProfile } from "../ai/store.ts";
 import { replyByEmail } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
@@ -71,6 +73,15 @@ inboxRouter.get("/conversations/:id", wrap((req) => {
 inboxRouter.post("/conversations/:id/read", wrap((req) => {
   const conv = idOf(req);
   store.markRead(conv.id, req.body?.read !== false);
+}));
+
+inboxRouter.post("/conversations/:id/ai-reply", wrap(async (req) => {
+  const conv = idOf(req);
+  if (!isConfigured()) throw new Error("Für die KI-Antwort fehlt der API-Schlüssel. Bitte unter Einstellungen → Zugänge eintragen.");
+  const history = store.messagesOf(conv.id).map((m) => ({ who: m.direction === "out" ? "me" as const : "them" as const, text: m.body }));
+  if (!history.length) throw new Error("In dieser Unterhaltung gibt es noch keine Nachrichten.");
+  const text = await generateReply(store.cleanName(conv.counterpart_name ?? ""), history, getProfile());
+  return { text };
 }));
 
 inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
