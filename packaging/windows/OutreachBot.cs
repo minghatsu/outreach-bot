@@ -442,7 +442,7 @@ static class Program
         updateTimer.Interval = 2 * 60 * 1000;
         updateTimer.Tick += delegate
         {
-            updateTimer.Interval = 6 * 60 * 60 * 1000;
+            updateTimer.Interval = 30 * 60 * 1000;
             CheckForUpdateAsync(false);
         };
         updateTimer.Start();
