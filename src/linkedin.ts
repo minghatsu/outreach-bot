@@ -8,6 +8,7 @@
  */
 import { chromium, type BrowserContext, type Page, type Locator } from "playwright";
 import path from "node:path";
+import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import type { StepResult } from "./types.ts";
 
@@ -19,7 +20,52 @@ let queue: Promise<unknown> = Promise.resolve();
 function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => {});
+  // nach jeder Aktion die Anmeldung sichern (höchstens einmal pro Minute)
+  void run.then(() => saveSession(), () => saveSession()).catch(() => {});
   return run;
+}
+
+// ---- Anmeldung sichern ----
+// Chrome schreibt Cookies nur verzögert auf die Platte. Wird das Programm hart beendet (Windows fährt
+// herunter, Absturz, Update), fehlt die frische Anmeldung beim nächsten Start. Darum sichern wir die
+// LinkedIn-Cookies zusätzlich selbst im Datenordner und setzen sie beim Start wieder ein, falls Chrome
+// sie verloren hat. Die Datei bleibt bei Updates erhalten und liegt nur im Benutzerprofil.
+export const SESSION_FILE = () => path.join(DATA_DIR, "linkedin-session.json");
+const SAVE_EVERY_MS = 60_000;
+let lastSave = 0;
+
+type Cookie = Awaited<ReturnType<BrowserContext["cookies"]>>[number];
+const isLinkedInCookie = (c: Cookie) => /(^|\.)linkedin\.com$/.test(c.domain.replace(/^\./, ""));
+const hasAuth = (cs: Cookie[], now = Date.now() / 1000) =>
+  cs.some((c) => c.name === "li_at" && c.value && (c.expires === -1 || c.expires > now));
+
+/** Sichert die LinkedIn-Cookies, wenn eine Anmeldung da ist. */
+export async function saveSession(force = false): Promise<boolean> {
+  const ctx = context;
+  if (!ctx || (!force && Date.now() - lastSave < SAVE_EVERY_MS)) return false;
+  lastSave = Date.now();
+  const cookies = (await ctx.cookies()).filter(isLinkedInCookie);
+  if (!hasAuth(cookies)) return false;
+  const tmp = SESSION_FILE() + ".tmp";
+  writeFileSync(tmp, JSON.stringify({ savedAt: new Date().toISOString(), cookies }), { mode: 0o600 });
+  renameSync(tmp, SESSION_FILE());
+  return true;
+}
+
+/** Setzt gesicherte Cookies wieder ein, wenn Chrome beim Start keine gültige Anmeldung hat. */
+export async function restoreSession(ctx: BrowserContext): Promise<boolean> {
+  if (hasAuth((await ctx.cookies()).filter(isLinkedInCookie))) return false;
+  let saved: Cookie[];
+  try {
+    saved = (JSON.parse(readFileSync(SESSION_FILE(), "utf8")) as { cookies: Cookie[] }).cookies ?? [];
+  } catch {
+    return false;
+  }
+  const now = Date.now() / 1000;
+  const valid = saved.filter((c) => isLinkedInCookie(c) && (c.expires === -1 || c.expires > now));
+  if (!hasAuth(valid, now)) return false;
+  await ctx.addCookies(valid);
+  return true;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -37,9 +83,14 @@ export async function getContext(): Promise<BrowserContext> {
         locale: "de-DE",
         args: ["--start-maximized"],
       })
-      .then((ctx) => {
+      .then(async (ctx) => {
+        if (await restoreSession(ctx).catch(() => false)) console.log("LinkedIn-Anmeldung aus der Sicherung wiederhergestellt");
         context = ctx;
+        // auch ohne Aktionen regelmäßig sichern, z. B. direkt nach der Anmeldung von Hand
+        const timer = setInterval(() => void saveSession().catch(() => {}), 2 * 60_000);
+        timer.unref();
         ctx.on("close", () => {
+          clearInterval(timer);
           context = null;
           contextPromise = null;
         });
@@ -61,6 +112,7 @@ async function getPage(): Promise<Page> {
 export async function closeBrowser(): Promise<void> {
   // Auch einen Browser schließen, der gerade erst startet, sonst bleibt das Profil gesperrt
   const ctx = context ?? (contextPromise ? await contextPromise.catch(() => null) : null);
+  if (ctx) await saveSession(true).catch(() => {});
   await ctx?.close();
   context = null;
   contextPromise = null;
@@ -82,7 +134,11 @@ async function isLoggedInInner(): Promise<boolean> {
   const page = await getPage();
   await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
   await human();
-  return !/\/login|\/authwall|\/checkpoint/.test(page.url());
+  const ok = !/\/login|\/authwall|\/checkpoint/.test(page.url());
+  if (ok) await saveSession(true).catch(() => {});
+  // abgemeldet (nicht nur eine Sicherheitsprüfung): alte Sicherung löschen, damit sie nicht wieder auflebt
+  else if (/\/login|\/authwall/.test(page.url())) rmSync(SESSION_FILE(), { force: true });
+  return ok;
 }
 
 /** Erkennt Warnzeichen von LinkedIn. Dann soll der ganze Planer pausieren. */

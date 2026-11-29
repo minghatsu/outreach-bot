@@ -62,7 +62,7 @@ Getrennt vom Programm in `%LOCALAPPDATA%\OutreachBot` (in die Adresszeile des Ex
 |---|---|
 | Zugangsdaten | `.env` |
 | Kontakte, Kampagnen, Verlauf | `data\outreach.db` |
-| LinkedIn-Anmeldung | `data\browser-profile` |
+| LinkedIn-Anmeldung | `data\browser-profile` und eine Sicherung in `data\linkedin-session.json` (nicht weitergeben, enthält deine Anmeldung) |
 | Protokoll | `logs\outreach-bot.log` |
 
 Updates und Deinstallation lassen diesen Ordner unberührt. Für eine Sicherung kopierst du ihn
