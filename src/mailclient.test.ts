@@ -24,6 +24,7 @@ test("Mail-HTML wird entschärft", () => {
   const h = wrapMailHtml('<p onclick="x()">Hi</p><script>alert(1)</script><a href="javascript:evil()">l</a><img src="https://t.example/p.gif"><iframe src="x"></iframe>', false);
   assert.ok(!/<script|onclick|javascript:|<iframe/i.test(h));
   assert.match(h, /img-src data:;/);
+  assert.match(wrapMailHtml('<meta charset="utf-8"><link rel="x"><p>bleibt</p>', false), /bleibt/);
   assert.match(wrapMailHtml("<b>x</b>", true), /img-src data: https: http:/);
   assert.ok(hasRemoteContent('<img src="https://a/b.png">'));
   assert.ok(!hasRemoteContent('<img src="data:image/png;base64,xx">'));

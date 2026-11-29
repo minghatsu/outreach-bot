@@ -221,7 +221,7 @@ export async function moveMessages(a: MailAccount, folder: string, uids: number[
     const lock = await c.getMailboxLock(folder);
     try {
       const set = uids.join(",");
-      if (target === "trash" && (here?.role === "trash" || !dest)) {
+      if (target === "trash" && here?.role === "trash") {
         await c.messageDelete(set, { uid: true });
         return "gelöscht";
       }

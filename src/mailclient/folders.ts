@@ -65,8 +65,8 @@ export function safeFilename(n: string | undefined, fallback = "anhang"): string
  */
 export function wrapMailHtml(html: string, allowRemote: boolean): string {
   const clean = html
-    .replace(/<(script|iframe|object|embed|applet|form|meta|base|link)\b[\s\S]*?(<\/\1\s*>|$)/gi, "")
-    .replace(/<(script|iframe|object|embed|applet|form|meta|base|link)\b[^>]*>/gi, "")
+    .replace(/<(script|iframe|object|embed|applet|form)\b[\s\S]*?(<\/\1\s*>|$)/gi, "")
+    .replace(/<\/?(script|iframe|object|embed|applet|form|meta|base|link)\b[^>]*>/gi, "")
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(href|src|action|formaction|xlink:href)\s*=\s*(["']?)\s*(javascript|vbscript):[^"'>\s]*\2/gi, "$1=$2#$2");
   const img = allowRemote ? "img-src data: https: http:" : "img-src data:";
