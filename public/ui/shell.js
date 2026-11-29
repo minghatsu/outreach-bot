@@ -10,32 +10,84 @@
  * Hilfsfunktionen stehen danach unter window.OB bereit.
  */
 (() => {
+  // Linien-Icons von Lucide (https://lucide.dev, ISC-Lizenz, siehe public/ui/LICENSES.md).
+  // Neue Icons: Pfade aus lucide-static/icon-nodes.json übernehmen, Strich kommt aus app.css.
   const ICONS = {
-    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
-    flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
-    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7"/><path d="M18 14.8c1.8.8 3 2.6 3.5 5.2"/>',
-    inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
-    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-    plug: '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 01-12 0z"/><path d="M12 18v3"/>',
-    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
-    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-    link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
-    msg: '<path d="M4 5h16v11H8l-4 4z"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    check: '<path d="M5 12l5 5 9-10"/>',
-    up: '<path d="M6 15l6-6 6 6"/>',
-    down: '<path d="M6 9l6 6 6-6"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>',
-    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
-    play: '<path d="M7 4l13 8-13 8z"/>',
-    pause: '<path d="M8 5v14M16 5v14"/>',
-    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
-    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    spark: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+    gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    link: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    up: '<path d="m18 15-6-6-6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+    userplus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+    key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    test: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+    rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+
   };
+  // Illustrationen für Leerzustände: eigene Linienzeichnungen im Stil der Lucide-Icons.
+  // Farben kommen aus app.css (.empty .art), funktionieren also hell und dunkel.
+  const ARTS = {
+    campaign: `<ellipse class="fill" cx="66" cy="80" rx="54" ry="9"/>
+      <path class="ink soft" d="M28 70c10-16 22-20 32-14s20 16 30 14" stroke-dasharray="3 5"/>
+      <circle class="paper ink" cx="28" cy="70" r="7"/><circle class="paper ink" cx="58" cy="55" r="7"/>
+      <path class="ink" d="M92 74V14"/><path class="fill" d="M92 15h26l-6 9 6 9H92z"/><path class="ink" d="M92 15h26l-6 9 6 9H92"/>
+      <path class="ink" d="M86 74h12"/>`,
+    contacts: `<ellipse class="fill" cx="66" cy="80" rx="54" ry="9"/>
+      <rect class="paper ink soft" x="34" y="14" width="68" height="44" rx="7"/>
+      <rect class="paper ink" x="24" y="26" width="72" height="46" rx="7"/>
+      <circle class="fill" cx="44" cy="45" r="9"/><circle class="ink" cx="44" cy="42" r="4"/><path class="ink" d="M37 53c2-4 4-5 7-5s5 1 7 5"/>
+      <path class="ink" d="M60 41h24M60 50h16"/>
+      <circle class="paper ink" cx="100" cy="68" r="11"/><path class="ink" d="M100 63v10M95 68h10"/>`,
+    inbox: `<ellipse class="fill" cx="66" cy="82" rx="54" ry="8"/>
+      <path class="paper ink" d="M24 56l10-22h64l10 22v18H24z"/><path class="ink" d="M24 56h22l4 8h32l4-8h22"/>
+      <path class="paper ink" d="M50 12h38a6 6 0 016 6v14a6 6 0 01-6 6H62l-8 7v-7h-4a6 6 0 01-6-6V18a6 6 0 016-6z"/>
+      <circle class="fill" cx="58" cy="25" r="3"/><circle class="fill" cx="69" cy="25" r="3"/><circle class="fill" cx="80" cy="25" r="3"/>`,
+    done: `<ellipse class="fill" cx="66" cy="82" rx="54" ry="8"/>
+      <path class="paper ink" d="M24 56l10-22h64l10 22v18H24z"/><path class="ink" d="M24 56h22l4 8h32l4-8h22"/>
+      <circle class="paper ink" cx="66" cy="26" r="15"/><path class="ink" d="M59 26l5 5 9-10"/>`,
+    activity: `<ellipse class="fill" cx="66" cy="82" rx="54" ry="8"/>
+      <path class="ink soft" d="M34 18v54"/>
+      <circle class="paper ink" cx="34" cy="22" r="5"/><path class="ink" d="M48 22h44"/>
+      <circle class="paper ink soft" cx="34" cy="44" r="5"/><path class="ink soft" d="M48 44h34"/>
+      <circle class="paper ink soft" cx="34" cy="66" r="5"/><path class="ink soft" d="M48 66h26"/>
+      <circle class="paper ink" cx="100" cy="58" r="14"/><path class="ink" d="M100 51v7l5 3"/>`,
+    search: `<ellipse class="fill" cx="66" cy="82" rx="54" ry="8"/>
+      <rect class="paper ink soft" x="22" y="18" width="60" height="54" rx="7"/>
+      <path class="ink soft" d="M32 32h30M32 42h40M32 52h22"/>
+      <circle class="fill" cx="84" cy="46" r="15"/><circle class="ink" cx="84" cy="46" r="15"/><path class="ink" d="M95 57l13 13"/>`,
+  };
+  const art = (name) => `<svg class="art" viewBox="0 0 132 96" aria-hidden="true">${ARTS[name] ?? ""}</svg>`;
   const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 
   // Navigation. "module": Seite wird von einem anderen Teil gebaut; sie wird
@@ -250,7 +302,15 @@
   }
   applyTheme();
 
+  /** Statische Seiten schreiben <svg data-i="name"></svg>; hier kommen die Pfade hinein. */
+  function fillIcons(root = document) {
+    for (const svg of root.querySelectorAll("svg[data-i]")) {
+      if (!svg.childElementCount && ICONS[svg.dataset.i]) svg.innerHTML = ICONS[svg.dataset.i];
+    }
+  }
+
   function build() {
+    fillIcons();
     // data-shell="off": Seite baut ihre eigene Oberfläche (Handy-Ansicht) und nutzt nur die Hilfsfunktionen
     if (document.querySelector(".ob-app") || document.body.dataset.shell === "off" || toMobile()) return;
     const page = document.body.dataset.page ?? "";
@@ -291,8 +351,8 @@
     const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
     const drawTheme = () => {
       themeBtn.innerHTML = isDark()
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Helles Design'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>Dunkles Design';
+        ? icon("sun") + "Helles Design"
+        : icon("moon") + "Dunkles Design";
     };
     themeBtn.onclick = () => {
       try { localStorage.setItem("ob-theme", isDark() ? "light" : "dark"); } catch {}
@@ -314,7 +374,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();

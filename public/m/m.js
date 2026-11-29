@@ -8,14 +8,8 @@
   const { api, post, esc, rel, icon, initials, isLinkedIn, num } = OB;
   const $ = (s) => document.querySelector(s);
   const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
-  // Ergänzende Linien-Icons im Stil von shell.js (24er-Raster, gleicher Strich)
-  const MICONS = {
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
-    chevron: '<path d="M6 9l6 6 6-6"/>',
-    logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
-  };
-  const micon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${MICONS[n]}</svg>`;
+  // sun, monitor, chevron, logout liegen mit den übrigen Lucide-Icons in shell.js
+  const micon = (n, cls = "") => OB.icon(n, cls);
   // Neu seit dem letzten Öffnen: Punkt an der Zeile
   let lastSeen = 0;
   try { lastSeen = Number(localStorage.getItem("ob-m-seen") || 0); } catch {}

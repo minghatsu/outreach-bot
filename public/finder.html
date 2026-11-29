@@ -27,7 +27,7 @@
   <div class="card-head">
     <h2>E-Mail-Adressen suchen</h2>
     <span class="spacer"></span>
-    <button class="btn" id="btnBulk">Alle ohne Adresse suchen</button>
+    <button class="btn" id="btnBulk"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="search"></svg>Alle ohne Adresse suchen</button>
     <button class="btn sec" id="btnSel">Nur ausgewählte</button>
     <button class="btn danger" id="btnCancel" hidden>Abbrechen</button>
   </div>
@@ -86,7 +86,7 @@ async function loadTables() {
         <td>${isLinkedIn(c.linkedin_url) ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${person(c, c.position)}</a>` : person(c, c.position)}</td>
         <td>${esc(c.company)}</td><td>${statusBadge(c.last_status)}</td>
         <td style="text-align:right"><button class="btn sec sm one" data-id="${c.id}">Suchen</button></td></tr>`).join("")
-    : `<tr><td><div class="empty"><b>Alle Kontakte haben eine E-Mail-Adresse</b>Neue Kontakte importierst du unter Kontakte.</div></td></tr>`;
+    : `<tr><td><div class="empty">${OB.art("done")}<b>Alle Kontakte haben eine E-Mail-Adresse</b>Neue Kontakte importierst du unter Kontakte.</div></td></tr>`;
   const all = $("#all");
   if (all) all.onchange = (e) => document.querySelectorAll(".sel").forEach((x) => x.checked = e.target.checked);
   document.querySelectorAll(".one").forEach((b) => b.onclick = async () => {
@@ -104,7 +104,7 @@ async function loadTables() {
       rs.map((r) => `<tr><td class="muted">${esc(fmtDate(r.at))}</td><td>${person(r, r.company)}</td>
         <td>${esc(r.email ?? "–")}</td><td class="mono">${r.score ?? ""}</td><td>${statusBadge(r.status)}</td>
         <td class="muted">${esc(r.provider)}</td></tr>`).join("")
-    : `<tr><td><div class="empty"><b>Noch keine Suchen</b>Starte oben eine Suche für einzelne oder alle Kontakte.</div></td></tr>`;
+    : `<tr><td><div class="empty">${OB.art("search")}<b>Noch keine Suchen</b>Starte oben eine Suche für einzelne oder alle Kontakte.</div></td></tr>`;
 }
 async function refresh() { await loadStatus(); await loadTables(); }
 

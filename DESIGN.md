@@ -39,50 +39,50 @@ colors:
   scrim: "rgba(10, 15, 14, 0.45)"
 typography:
   body:
-    fontFamily: "Segoe UI, system-ui, -apple-system, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, -apple-system, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
   page-title:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "22px"
     fontWeight: 650
     letterSpacing: "-0.01em"
   card-title:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 600
   kpi:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 650
     letterSpacing: "-0.02em"
   page-title-mobile:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 650
   stat:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "18px"
     fontWeight: 650
   control:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 500
   label:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
   meta:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 600
   micro:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "10px"
     fontWeight: 500
   table-head:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 500
     letterSpacing: "0.04em"
@@ -141,7 +141,7 @@ Ein Arbeitswerkzeug (Operate-Modus), kein Marketing. Dunkle, ruhige Seitenleiste
 
 ## Typography
 
-Eine Familie: die Systemschrift (unter Windows Segoe UI). Feste Größen in px, Stufen nah beieinander (10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 28); 10 und 11 nur für Zähler und Kanal-Etiketten. Zahlen in Tabellen und Kennzahlen mit `tabular-nums` über die Klasse `num`. Deutsche Zahlenformate über `OB.num()`.
+Eine Familie: Inter als variable Schrift, lokal aus `public/ui/fonts/` (kein Internet nötig), Token `--font`; Segoe UI nur als Ersatz, solange Inter lädt. Kleines l mit Bogen (`cv05`), damit l und I unterscheidbar bleiben. Feste Größen in px, Stufen nah beieinander (10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 28); 10 und 11 nur für Zähler und Kanal-Etiketten. Zahlen in Tabellen und Kennzahlen mit `tabular-nums` über die Klasse `num`. Deutsche Zahlenformate über `OB.num()`.
 
 ## Layout
 
@@ -166,7 +166,7 @@ Flach. Schatten sind neutrales Schwarz mit niedriger Deckkraft (0,04 bis 0,25), 
 
 ## Shapes
 
-Radien 6 bis 10 px, Badges und Zähler als Pillen, Avatare rund mit Initialen. Icons sind eigene Linien-SVGs (24er-Raster, Strich 1,8 bis 2,4) aus `ICONS` in `shell.js`; keine Emoji oder Unicode-Zeichen als Icons.
+Radien 6 bis 10 px, Badges und Zähler als Pillen, Avatare rund mit Initialen. Icons kommen von Lucide (ISC-Lizenz) als eingebettete Pfade in `ICONS` in `shell.js` (24er-Raster, Strich 1,8 bis 2,4); in statischem HTML als `<svg data-i="name"></svg>`, die Hülle füllt sie. Neue Icons aus `lucide-static/icon-nodes.json` übernehmen. Keine Emoji oder Unicode-Zeichen als Icons. Leerzustände mit eigener Illustration über `OB.art(name)` (campaign, contacts, inbox, done, activity, search): Linien in Akzentfarbe auf `accent-soft`, höchstens eine pro Ansicht. Lizenzen: `public/ui/LICENSES.md`.
 
 ## Components
 

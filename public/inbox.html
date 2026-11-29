@@ -117,7 +117,7 @@ function drawList() {
           <span class="li-snip">${c.last_direction === "out" ? "Du: " : ""}${esc(c.channel === "email" && c.subject ? `${c.subject} – ${c.last_snippet}` : c.last_snippet)}</span>
           <span class="li-ch">${chIcon(c.channel)}${chLabel(c.channel)}${c.company ? ` · ${esc(c.company)}` : ""}</span>
         </span></button>`).join("")
-    : `<div class="empty"><b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Die Inbox holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden während deiner Arbeitszeiten."}</div>`;
+    : `<div class="empty">${OB.art(filter === "unread" ? "done" : "inbox")}<b>${filter === "unread" ? "Alles gelesen" : "Noch keine Nachrichten"}</b>${filter === "unread" ? "" : "Die Inbox holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden während deiner Arbeitszeiten."}</div>`;
   document.querySelectorAll("#list [data-id]").forEach((b) => (b.onclick = () => openConv(+b.dataset.id)));
 }
 

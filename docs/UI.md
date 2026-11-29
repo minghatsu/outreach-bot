@@ -41,7 +41,8 @@ Die Hülle legt die Seitenleiste um den vorhandenen Inhalt. Eine neue Seite auß
 | `OB.esc(text)` | HTML maskieren, immer bei Daten aus der Datenbank |
 | `OB.fmtDate(sqlZeit)`, `OB.rel(sqlZeit)` | Datum und „vor 2 Stunden“ aus SQLite-UTC-Zeiten |
 | `OB.person(kontakt, untertitel)` | Kontakt mit Initialen |
-| `OB.stateBadge(state)`, `OB.icon(name)` | Status-Badge, Linien-Icon (siehe `ICONS` in `shell.js`) |
+| `OB.stateBadge(state)`, `OB.icon(name)` | Status-Badge, Lucide-Icon (siehe `ICONS` in `shell.js`); in statischem HTML `<svg data-i="name"></svg>` |
+| `OB.art(name)` | Illustration für einen Leerzustand, vor das `<b>` in `.empty` setzen: `campaign`, `contacts`, `inbox`, `done`, `activity`, `search` |
 | `OB.status`, Ereignis `ob:status` | letzter `/api/status`, alle 30 Sekunden neu |
 
 ### Bausteine in `app.css`
