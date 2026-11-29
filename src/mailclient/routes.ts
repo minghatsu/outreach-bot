@@ -1,0 +1,215 @@
+/** API des Mailprogramms (public/mail.html, mail-view.html, mail-compose.html). Alles live per IMAP/SMTP vom Postfach. */
+import express from "express";
+import { randomBytes } from "node:crypto";
+import { loadAccounts } from "../email/accounts.ts";
+import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
+import * as im from "./imap.ts";
+import * as outbox from "./outbox.ts";
+import { getSetting, setSetting } from "../db.ts";
+
+export const mailRouter = express.Router();
+
+const wrap =
+  (fn: (req: express.Request) => unknown) =>
+  async (req: express.Request, res: express.Response) => {
+    try {
+      res.json((await fn(req)) ?? { ok: true });
+    } catch (e) {
+      res.status(400).json({ error: friendly(e) });
+    }
+  };
+
+function friendly(e: unknown): string {
+  const err = e as { message?: string; responseText?: string; authenticationFailed?: boolean; code?: string };
+  if (err.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed/i.test(err.responseText ?? err.message ?? "")) return "Anmeldung am Postfach fehlgeschlagen, bitte Passwort in den Einstellungen prüfen";
+  if (["ENOTFOUND", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN"].includes(err.code ?? "")) return "Keine Verbindung zum Mail-Server, bitte Internet prüfen";
+  return err.responseText || err.message || "Unbekannter Fehler";
+}
+
+const acc = (req: express.Request) => im.accountByUser(String(req.query.account ?? req.body?.account ?? ""));
+const uidOf = (v: unknown) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) throw new Error("Ungültige Mail");
+  return n;
+};
+const folderOf = (v: unknown) => {
+  const s = String(v ?? "");
+  if (!s || s.length > 200 || /[\u0000-\u001f]/.test(s)) throw new Error("Ungültiger Ordner");
+  return s;
+};
+
+mailRouter.get("/api/mail/accounts", wrap(() => ({ accounts: loadAccounts().map((a) => ({ user: a.user, fromName: a.fromName })) })));
+
+mailRouter.get("/api/mail/folders", wrap(async (req) => ({ folders: await im.listFolders(acc(req)) })));
+
+mailRouter.get("/api/mail/messages", wrap((req) =>
+  im.listMessages(acc(req), {
+    folder: folderOf(req.query.folder), q: String(req.query.q ?? "").slice(0, 200),
+    unread: req.query.unread === "1", flagged: req.query.flagged === "1", page: Number(req.query.page ?? 0) || 0,
+  })));
+
+mailRouter.get("/api/mail/message", wrap(async (req) => {
+  const m = await im.getMessage(acc(req), folderOf(req.query.folder), uidOf(req.query.uid));
+  const remote = req.query.images === "1";
+  const body = m.html ? m.html : `<div style="white-space:normal">${textToSafeHtml(m.text)}</div>`;
+  const { html, text, ...rest } = m;
+  return { ...rest, text, hasHtml: !!html, hasRemote: !!html && hasRemoteContent(html), srcdoc: wrapMailHtml(body, remote) };
+}));
+
+mailRouter.get("/api/mail/attachment", async (req, res) => {
+  try {
+    const at = await im.getAttachment(acc(req), folderOf(req.query.folder), uidOf(req.query.uid), Number(req.query.idx));
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeFilename(at.filename).replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(at.filename)}`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(at.content);
+  } catch (e) {
+    res.status(400).json({ error: friendly(e) });
+  }
+});
+
+const uidList = (v: unknown) => {
+  const l = (Array.isArray(v) ? v : []).map(uidOf);
+  if (!l.length || l.length > 500) throw new Error("Keine Mail ausgewählt");
+  return l;
+};
+
+mailRouter.post("/api/mail/flags", wrap((req) =>
+  im.setFlags(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String))));
+
+mailRouter.post("/api/mail/move", wrap(async (req) => ({
+  result: await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? "")),
+})));
+
+mailRouter.post("/api/mail/empty", wrap((req) => im.emptyFolder(acc(req), folderOf(req.body?.folder))));
+mailRouter.post("/api/mail/folder", wrap((req) => im.createFolder(acc(req), String(req.body?.name ?? ""))));
+
+// ---- Anhänge hochladen (roh, bis 20 MB) und kurz im Speicher halten ----
+const uploads = new Map<string, { name: string; content: Buffer; type: string; at: number }>();
+mailRouter.post("/api/mail/upload", express.raw({ type: "application/octet-stream", limit: "20mb" }), wrap((req) => {
+  const body = req.body as Buffer;
+  if (!Buffer.isBuffer(body) || !body.length) throw new Error("Datei ist leer");
+  const now = Date.now();
+  for (const [k, v] of uploads) if (now - v.at > 30 * 60_000) uploads.delete(k);
+  if (uploads.size >= 40 || [...uploads.values()].reduce((n, u) => n + u.content.length, 0) + body.length > 150 * 1048576) throw new Error("Zu viele Anhänge auf einmal, bitte zuerst senden");
+  const id = randomBytes(12).toString("hex");
+  const name = safeFilename(decodeURIComponent(String(req.query.name ?? "anhang")));
+  uploads.set(id, { name, content: body, type: String(req.query.type ?? "application/octet-stream").slice(0, 100), at: now });
+  return { id, name, size: body.length };
+}));
+
+/** Baut die Mail aus der Anfrage (Entwurf oder Senden). */
+async function outMail(req: express.Request): Promise<{ a: ReturnType<typeof acc>; m: im.OutMail }> {
+  const a = acc(req);
+  const b = req.body ?? {};
+  const attachments: NonNullable<im.OutMail["attachments"]> = [];
+  for (const id of Array.isArray(b.uploads) ? b.uploads.map(String) : []) {
+    const u = uploads.get(id);
+    if (u) attachments.push({ filename: u.name, content: u.content, contentType: u.type });
+  }
+  if (b.forwardOf) {
+    const f = b.forwardOf as { folder?: unknown; uid?: unknown };
+    const full = await im.getMessage(a, folderOf(f.folder), uidOf(f.uid));
+    for (const at of full.attachments.filter((x) => !x.inline)) {
+      const c = await im.getAttachment(a, folderOf(f.folder), uidOf(f.uid), at.idx);
+      attachments.push({ filename: c.filename, content: c.content, contentType: c.contentType });
+    }
+  }
+  const m: im.OutMail = {
+    to: im.parseRecipients(b.to), cc: im.parseRecipients(b.cc), bcc: im.parseRecipients(b.bcc),
+    subject: String(b.subject ?? "").replace(/[\r\n]+/g, " ").slice(0, 300),
+    text: String(b.text ?? ""),
+    inReplyTo: b.inReplyTo ? String(b.inReplyTo).slice(0, 500) : undefined,
+    references: Array.isArray(b.references) ? b.references.map(String).slice(-30) : undefined,
+    attachments,
+    receipt: b.receipt === true,
+  };
+  return { a, m };
+}
+
+/** Zeitpunkt aus der Anfrage: geplant (ISO) oder nach der Rückgängig-Frist (Standard 10 s). */
+function whenOf(b: Record<string, unknown>): number {
+  if (b.sendAt) {
+    const t = Date.parse(String(b.sendAt));
+    if (!Number.isFinite(t)) throw new Error("Ungültiger Sendezeitpunkt");
+    if (t > Date.now() + 366 * 86400_000) throw new Error("Sendezeitpunkt zu weit in der Zukunft");
+    return Math.max(t, Date.now() + 2000);
+  }
+  const d = Number(b.delaySec ?? 10);
+  return Date.now() + 1000 * (Number.isFinite(d) ? Math.min(Math.max(d, 0), 120) : 10);
+}
+
+mailRouter.post("/api/mail/send", wrap(async (req) => {
+  const { a, m } = await outMail(req);
+  const at = whenOf(req.body ?? {});
+  const id = outbox.enqueue(a.user, m, await im.buildRaw(a, m), at);
+  const rep = req.body?.replyTo as { folder?: unknown; uid?: unknown } | undefined;
+  if (rep?.uid) await im.setFlags(a, folderOf(rep.folder), [uidOf(rep.uid)], ["\\Answered"], []).catch(() => {});
+  return { ok: true, id, sendAt: at };
+}));
+
+/** Serienmail: jede Person bekommt ihre eigene Mail, mit Abstand in Sekunden, Platzhalter {{Vorname}} usw. */
+mailRouter.post("/api/mail/bulk", wrap(async (req) => {
+  const { a, m } = await outMail({ ...req, body: { ...req.body, to: "x@x.xx" } } as express.Request);
+  const list = outbox.parseRecipientLines(String(req.body?.recipients ?? ""));
+  if (!list.length) throw new Error("Bitte Empfänger eintragen (eine Adresse pro Zeile)");
+  const r = await outbox.enqueueBulk(a, { ...m, to: [], cc: [], bcc: [] }, list, whenOf(req.body ?? {}), Number(req.body?.intervalSec ?? 5) || 5);
+  return { ok: true, ...r };
+}));
+
+mailRouter.get("/api/mail/outbox", wrap(() => ({ items: outbox.list() })));
+mailRouter.post("/api/mail/outbox/:id/cancel", wrap((req) => ({ canceled: outbox.cancel(Number(req.params.id), req.body?.batch === true) })));
+mailRouter.post("/api/mail/outbox/:id/now", wrap((req) => ({ ok: outbox.sendNow(Number(req.params.id)) })));
+
+// ---- Signaturen und Vorlagen (lokal gespeichert) ----
+mailRouter.get("/api/mail/prefs", wrap(() => ({
+  signatures: getSetting<Record<string, string>>("mailSignatures", {}),
+  templates: getSetting<{ name: string; subject: string; text: string }[]>("mailTemplates", []),
+})));
+mailRouter.post("/api/mail/prefs", wrap((req) => {
+  const sig = req.body?.signatures;
+  if (sig && typeof sig === "object") {
+    setSetting("mailSignatures", Object.fromEntries(Object.entries(sig).slice(0, 30).map(([k, v]) => [k, String(v).slice(0, 4000)])));
+  }
+  const t = req.body?.templates;
+  if (Array.isArray(t)) {
+    setSetting("mailTemplates", t.slice(0, 100).map((x: Record<string, unknown>) => ({ name: String(x.name ?? "").slice(0, 80), subject: String(x.subject ?? "").slice(0, 300), text: String(x.text ?? "").slice(0, 20000) })).filter((x) => x.name));
+  }
+}));
+
+mailRouter.post("/api/mail/draft", wrap(async (req) => {
+  const { a, m } = await outMail(req);
+  return { ok: true, saved: await im.saveDraft(a, m) };
+}));
+
+/** Vorlage für Antworten und Weiterleiten: Empfänger, Betreff, Zitat. */
+mailRouter.get("/api/mail/compose-init", wrap(async (req) => {
+  const a = acc(req);
+  const mode = String(req.query.mode ?? "new");
+  if (mode === "new") return { account: a.user, to: String(req.query.to ?? ""), cc: "", subject: "", text: "", references: [], inReplyTo: "" };
+  const m = await im.getMessage(a, folderOf(req.query.folder), uidOf(req.query.uid));
+  const own = new Set(loadAccounts().map((x) => x.user));
+  const from = fmtAddr(m.from);
+  const when = m.date ? new Date(m.date) : null;
+  const body = m.text || "";
+  if (mode === "forward") {
+    return {
+      account: a.user, to: "", cc: "", subject: prefixSubject(m.subject, "forward"),
+      text: quoteBlock(from, when, body, "forward"), references: m.references, inReplyTo: "",
+      forwardOf: { folder: String(req.query.folder), uid: m.uid }, attachments: m.attachments.filter((x) => !x.inline),
+    };
+  }
+  const replyTo = m.replyTo[0] ?? m.from;
+  const to = [fmtAddr(replyTo)];
+  let cc: string[] = [];
+  if (mode === "replyall") {
+    const seen = new Set([replyTo.address.toLowerCase()]);
+    cc = [...m.to, ...m.cc].filter((x) => !own.has(x.address.toLowerCase()) && !seen.has(x.address.toLowerCase()) && seen.add(x.address.toLowerCase())).map(fmtAddr);
+  }
+  return {
+    account: a.user, to: to.join(", "), cc: cc.join(", "), subject: prefixSubject(m.subject, "reply"),
+    text: quoteBlock(from, when, body, "reply"),
+    inReplyTo: m.messageId, references: [...m.references, ...(m.messageId ? [m.messageId] : [])],
+    replyTo: { folder: String(req.query.folder), uid: m.uid },
+  };
+}));

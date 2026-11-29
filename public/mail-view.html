@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/mail/mail.css">
+</head>
+<body class="win">
+<div class="win-wrap"><section class="mb-read" id="read"></section></div>
+<script src="/mail/mail.js"></script>
+<script>
+(async () => {
+  const p = Object.fromEntries(new URLSearchParams(location.search));
+  const folders = (await MB.get("/api/mail/folders", { account: p.account }).catch(() => ({ folders: [] }))).folders;
+  const after = (kind) => { if (kind === "moved") window.close(); else MB.renderMessage({ account: p.account, folder: p.folder, uid: Number(p.uid), folders, container: document.getElementById("read"), standalone: true, onChange: after }); };
+  MB.renderMessage({ account: p.account, folder: p.folder, uid: Number(p.uid), folders, container: document.getElementById("read"), standalone: true, onChange: after });
+})();
+</script>
+</body>
+</html>

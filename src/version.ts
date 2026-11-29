@@ -29,6 +29,14 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.54",
+    items: [
+      "E-Mail ist jetzt ein richtiges Mailprogramm: Postfächer mit Ordnern, Mail-Liste, Lesebereich, Suche, Ungelesen, Markieren, Archiv, Spam, Papierkorb",
+      "Mails per Doppelklick im eigenen Fenster öffnen, Antworten, Weiterleiten, Anhänge herunterladen und per Ziehen anhängen",
+      "Emoji-Auswahl, Signatur, Vorlagen, Rückgängig nach dem Senden, Mails für später planen und Serienmails",
+    ],
+  },
+  {
     version: "0.4.53",
     items: ["Fehlermeldung bei der Postfach-Anmeldung zeigt nur noch die Passwortlänge, keine Zeichen daraus mehr"],
   },

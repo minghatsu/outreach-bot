@@ -37,3 +37,5 @@ OF THIS SOFTWARE.
 
 Die Bilder in Leerzuständen (`OB.art()` in `shell.js`) sind eigene Zeichnungen für dieses Projekt.
 Bilder aus Freepik o. Ä. liegen nur im Datenordner unter `Eigene Designs` und sind nicht Teil des Repos (siehe docs/UI.md).
+
+- Emoji-Daten: emojibase-data (MIT, Unicode/CLDR), deutsche Namen
