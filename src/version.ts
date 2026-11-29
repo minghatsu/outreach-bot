@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.45",
+    items: ["Postfach-Prüfung probiert verschiedene Schreibweisen des Benutzernamens durch und merkt sich die funktionierende"],
+  },
+  {
     version: "0.4.44",
     items: ["Postfächer: Der Anmeldename wird in der eingegebenen Groß-/Kleinschreibung an den Mailserver geschickt (wichtig z. B. bei GMX)"],
   },
