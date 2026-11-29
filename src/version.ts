@@ -29,6 +29,10 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.68",
+    items: ["Mailprogramm füllt jetzt das ganze Fenster (Lesebereich groß), die Spaltenbreiten lassen sich mit der Maus ziehen"],
+  },
+  {
     version: "0.4.67",
     items: [
       "Mailprogramm: geplante Mails tragen das Sendedatum, Unterordner stehen unter ihrem Ordner, doppelte Ordner (z. B. bei GMX) werden richtig zugeordnet",

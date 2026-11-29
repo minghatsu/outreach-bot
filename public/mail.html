@@ -8,10 +8,9 @@
 <link rel="stylesheet" href="/mail/mail.css">
 <script src="/ui/shell.js"></script>
 </head>
-<body data-page="email">
+<body data-page="email" class="mailpage">
 <div class="ob-top">
   <h1>E-Mail</h1>
-  <span class="spacer"></span>
   <div class="tabsline"><a class="on" href="/mail.html">Postfach</a><a href="/email.html">Versand &amp; Statistik</a></div>
 </div>
 
@@ -40,6 +39,24 @@
 
 <script src="/mail/mail.js"></script>
 <script>
+// Spaltenbreiten per Ziehen ändern und merken
+(() => {
+  const mb = document.getElementById("mb");
+  let w = { c1: 240, c2: 420 };
+  try { w = { ...w, ...JSON.parse(localStorage.getItem("mailCols") || "{}") }; } catch {}
+  const apply = () => { mb.style.setProperty("--c1", w.c1 + "px"); mb.style.setProperty("--c2", w.c2 + "px"); h1.style.left = w.c1 + "px"; h2.style.left = w.c1 + w.c2 + "px"; };
+  const mk = () => { const d = document.createElement("div"); d.className = "mb-res"; mb.append(d); return d; };
+  const h1 = mk(), h2 = mk();
+  const drag = (h, key, min, max) => h.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add("drag");
+    const x0 = e.clientX, v0 = w[key];
+    const mv = (ev) => { w[key] = Math.min(max, Math.max(min, v0 + ev.clientX - x0)); apply(); };
+    const up = () => { h.classList.remove("drag"); h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); try { localStorage.setItem("mailCols", JSON.stringify(w)); } catch {} };
+    h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up);
+  });
+  drag(h1, "c1", 150, 420); drag(h2, "c2", 260, 900);
+  apply();
+})();
 (async () => {
   const $ = (s) => document.querySelector(s);
   const mb = $("#mb");
