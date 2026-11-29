@@ -390,11 +390,65 @@
     showSheet("#sheetReply");
   }
 
+  // ---------- Benachrichtigungen (Web Push, src/push.ts) ----------
+  const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const deviceName = () => (isIOS ? "iPhone" : /android/i.test(navigator.userAgent) ? "Android-Handy" : "Handy");
+  const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+  async function currentSub() {
+    if (!pushOK) return null;
+    const reg = await navigator.serviceWorker.ready;
+    return reg.pushManager.getSubscription();
+  }
+  async function pushState() {
+    try {
+      if (!pushOK || (isIOS && !standalone)) return "Nicht möglich";
+      if (Notification.permission === "denied") return "Blockiert";
+      return (await currentSub()) ? "An" : "Aus";
+    } catch { return ""; }
+  }
+  async function togglePush() {
+    try {
+      if (!pushOK || (isIOS && !standalone)) {
+        toast(isIOS && !standalone ? "Zuerst über Teilen zum Home-Bildschirm hinzufügen und von dort öffnen." : "Dieses Handy unterstützt keine Benachrichtigungen.", { err: true });
+        return;
+      }
+      const sub = await currentSub();
+      if (sub) {
+        await post("/api/push/unsubscribe", { endpoint: sub.endpoint });
+        await sub.unsubscribe();
+        toast("Benachrichtigungen ausgeschaltet");
+      } else {
+        if ((await Notification.requestPermission()) !== "granted") {
+          toast("Benachrichtigungen sind blockiert. Erlaube sie in den Handy-Einstellungen für diese App.", { err: true });
+          return;
+        }
+        const { publicKey } = await api("/api/push/status");
+        const reg = await navigator.serviceWorker.ready;
+        const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+        await post("/api/push/subscribe", { subscription: s.toJSON(), device: deviceName() });
+        await post("/api/push/test");
+        toast("Eingeschaltet. Eine Testnachricht ist unterwegs.");
+      }
+      const el = $("#pushNow"); if (el) el.textContent = await pushState();
+    } catch (e) { toast(e.message || "Das hat nicht geklappt", { err: true }); }
+  }
+  // Abo beim Öffnen auffrischen, falls der PC es verloren hat oder der Push-Dienst die Adresse gewechselt hat
+  (async () => {
+    try {
+      if (!pushOK || Notification.permission !== "granted") return;
+      const s = await currentSub();
+      if (s) await post("/api/push/subscribe", { subscription: s.toJSON(), device: deviceName() });
+    } catch {}
+  })();
+
   function renderMenu() {
     const items = [
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
+      `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
       `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
       remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
       `<p class="m-foot-hint" id="mVer">${data?.version ? `Version ${esc(data.version)}` : ""}</p>`,
@@ -410,6 +464,8 @@
       if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme;
       $("#themeNow").textContent = themeNow();
     };
+    pushState().then((st) => { const el = $("#pushNow"); if (el) el.textContent = st; });
+    $("#menu").querySelector('[data-act="push"]').onclick = togglePush;
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}
       location.href = "/login.html?next=%2Fm%2F";
