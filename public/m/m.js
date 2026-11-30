@@ -19,7 +19,7 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
-  let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
+  let convs = null, convLoading = false, convFilter = "", convQuery = "", qTimer = 0;
   const VIEWS = ["messages", "campaigns", "appts"];
   const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
   const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
@@ -164,6 +164,47 @@
     finally { convLoading = false; }
   }
   let lastConvStatus = null;
+  /** Tippen wählt den Reiter, langes Drücken und Ziehen ordnet um. */
+  function bindSourceDrag() {
+    const box = $("#convSources");
+    box.querySelectorAll("button").forEach((btn) => {
+      let timer = 0, drag = false, sx = 0, grab = 0, moved = false;
+      const end = () => {
+        clearTimeout(timer);
+        if (drag) {
+          drag = false; btn.classList.remove("drag"); btn.style.transform = ""; box.classList.remove("dragging");
+          try { localStorage.setItem("ob-m-order", JSON.stringify([...box.querySelectorAll("button")].map((x) => x.dataset.f))); } catch {}
+          if (navigator.vibrate) navigator.vibrate(8);
+        }
+      };
+      btn.addEventListener("pointerdown", (e) => {
+        sx = e.clientX; moved = false;
+        const r0 = btn.getBoundingClientRect(); grab = e.clientX - (r0.left + r0.width / 2);
+        timer = setTimeout(() => {
+          drag = true; btn.classList.add("drag"); box.classList.add("dragging");
+          try { btn.setPointerCapture(e.pointerId); } catch {}
+          if (navigator.vibrate) navigator.vibrate(15);
+        }, 350);
+      });
+      btn.addEventListener("pointermove", (e) => {
+        if (!drag) { if (Math.abs(e.clientX - sx) > 8) clearTimeout(timer); return; }
+        moved = true;
+        const kids = [...box.querySelectorAll("button")];
+        for (const o of kids) {
+          if (o === btn) continue;
+          const r = o.getBoundingClientRect();
+          if (e.clientX > r.left && e.clientX < r.right) { box.insertBefore(btn, kids.indexOf(o) > kids.indexOf(btn) ? o.nextSibling : o); break; }
+        }
+        btn.style.transform = "";
+        const nat = btn.getBoundingClientRect();
+        btn.style.transform = `translateX(${e.clientX - grab - (nat.left + nat.width / 2)}px) scale(1.05)`;
+      });
+      btn.addEventListener("pointerup", end);
+      btn.addEventListener("pointercancel", end);
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("click", () => { if (moved) { moved = false; return; } convFilter = btn.dataset.f; renderConvs(); });
+    });
+  }
   $("#convQ").addEventListener("input", (e) => {
     clearTimeout(qTimer);
     qTimer = setTimeout(() => { convQuery = e.target.value.trim(); loadConvs(); }, 300);
@@ -172,16 +213,19 @@
     lastConvStatus = st;
     const unread = convs.filter((c) => c.unread).length;
     const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
-    if (convFilter.startsWith("box:") && !boxes.includes(convFilter.slice(4))) convFilter = "all";
     // Große Reiter: Alle, LinkedIn und je Postfach, jeweils mit Zahl der ungelesenen oben am Rand
     const boxList = st?.mailboxes?.length ? st.mailboxes : boxes.map((x) => ({ user: x, label: x }));
     const cnt = (f) => convs.filter((c) => c.unread && f(c)).length;
-    const sources = [["all", "Alle", icon("inbox"), cnt(() => true)], ["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
+    let sources = [["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
       ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), cnt((c) => c.account === m.user)])];
-    if (convFilter.startsWith("box:") && !boxList.some((m) => `box:${m.user}` === convFilter)) convFilter = "all";
+    // eigene Reihenfolge (lange drücken und ziehen), pro Gerät gespeichert
+    let saved = []; try { saved = JSON.parse(localStorage.getItem("ob-m-order") || "[]"); } catch {}
+    const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
+    sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
+    if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
     $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
-    document.querySelectorAll("#convSources [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; renderConvs(); });
-    const shown = convs.filter((c) => convFilter === "all" || (convFilter === "linkedin" ? c.channel === "linkedin" : c.account === convFilter.slice(4)));
+    bindSourceDrag();
+    const shown = convs.filter((c) => (convFilter === "linkedin" ? c.channel === "linkedin" : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = tabHtml("messages", unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">

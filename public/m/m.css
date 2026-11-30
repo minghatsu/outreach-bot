@@ -243,6 +243,9 @@ body.m {
   position: relative; flex: 1 0 auto; min-width: 76px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px;
   padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;
 }
+.m-sources button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .15s; }
+.m-sources button.drag { z-index: 2; transition: none; box-shadow: 0 6px 18px rgba(0,0,0,.2); opacity: .95; }
+.m-sources.dragging { overflow: visible; }
 .m-sources button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-sources button[aria-selected="true"] { background: var(--accent-soft, var(--surface)); border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .m-sources .n {
