@@ -66,7 +66,7 @@
 (async () => {
   const $ = (s) => document.querySelector(s);
   const mb = $("#mb");
-  const state = { account: null, folder: null, folders: {}, items: [], total: 0, page: 0, sel: new Set(), anchor: null, cur: null, q: "", unread: false, flagged: false, outbox: false };
+  const state = { account: null, folder: null, folders: {}, items: [], total: 0, page: 0, sel: new Set(), anchor: null, cur: null, q: "", unread: false, flagged: false, outbox: false, openThreads: new Set() };
   const ROLE_ICON = { inbox: "📥", drafts: "📝", sent: "📤", archive: "🗄", junk: "🚫", trash: "🗑", other: "📁" };
   let accounts = [];
   const hash = () => location.hash.slice(1);
@@ -154,17 +154,27 @@
   function drawRows() {
     const rows = $("#rows");
     if (!state.items.length) { rows.innerHTML = `<div class="mb-empty">${state.q || state.unread || state.flagged ? "Nichts gefunden." : "Dieser Ordner ist leer."}</div>`; bulk(); return; }
-    rows.innerHTML = state.items.map((m) => `<div class="mb-row ${m.seen ? "" : "unseen"} ${state.cur === m.uid ? "on" : ""}" draggable="true" data-uid="${m.uid}">
+    // Mails mit gleichem Betreff stapeln (wie Thunderbird): die neueste führt, der Rest klappt darunter auf
+    const key = (m) => (m.subject || "").replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim().toLowerCase();
+    const groups = new Map();
+    for (const m of state.items) { const k = key(m); if (!k) { groups.set(Symbol(), [m]); continue; } (groups.get(k) ?? groups.set(k, []).get(k)).push(m); }
+    const rowHtml = (m, o = {}) => `<div class="mb-row ${m.seen ? "" : "unseen"} ${state.cur === m.uid ? "on" : ""} ${o.child ? "child" : ""}" draggable="true" data-uid="${m.uid}">
       <input type="checkbox" ${state.sel.has(m.uid) ? "checked" : ""}><span class="dot"></span>
       <span class="from">${MB.esc(isSent() ? "An: " + (m.to[0] ? MB.who(m.to[0]) : "") : MB.who(m.from))}</span>
       <span class="date">${m.attachments ? "📎 " : ""}${MB.esc(MB.fmtDate(m.date))}</span>
       <button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button><span></span>
-      <span class="subj">${m.answered ? "↩ " : ""}${MB.esc(m.subject || "(kein Betreff)")}</span></div>`).join("") +
+      <span class="subj">${o.group ? `<button class="thr ${o.open ? "open" : ""}" data-k="${MB.esc(o.k)}" title="${o.open ? "Einklappen" : "Aufklappen"}">${o.open ? "▾" : "▸"} ${o.n}</button>` : ""}${m.answered ? "↩ " : ""}${MB.esc(m.subject || "(kein Betreff)")}${o.group && o.unread ? ` <small class="thr-un">${o.unread} ungelesen</small>` : ""}</span></div>`;
+    rows.innerHTML = [...groups.entries()].map(([k, g]) => {
+      if (g.length === 1) return rowHtml(g[0]);
+      const open = state.openThreads.has(k), unread = g.filter((x) => !x.seen).length;
+      return rowHtml({ ...g[0], seen: g[0].seen && !unread }, { group: true, k, n: g.length, open, unread }) + (open ? g.slice(1).map((m) => rowHtml(m, { child: true })).join("") : "");
+    }).join("") +
       (state.items.length < state.total ? `<div class="mb-more"><button class="btn sm sec" id="more">Mehr laden (${state.total - state.items.length} weitere)</button></div>` : "");
     $("#more")?.addEventListener("click", () => { state.page++; loadList(true); });
     rows.querySelectorAll(".mb-row").forEach((r) => {
       const uid = Number(r.dataset.uid), m = state.items.find((x) => x.uid === uid);
       r.onclick = (e) => {
+        if (e.target.closest(".thr")) { const k = e.target.closest(".thr").dataset.k; state.openThreads.has(k) ? state.openThreads.delete(k) : state.openThreads.add(k); drawRows(); return; }
         if (e.target.matches("input")) {
           if (e.shiftKey && state.anchor != null) { rangeSelect(uid, true); drawRows(); return; }
           e.target.checked ? state.sel.add(uid) : state.sel.delete(uid); state.anchor = uid; bulk(); return;
