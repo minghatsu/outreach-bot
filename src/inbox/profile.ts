@@ -43,10 +43,18 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
   // Berufserfahrung: erster Eintrag = aktuelle Stelle
   const ei = lines.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l));
   if (ei >= 0) {
-    const title = lines[ei + 1];
-    const comp = (lines[ei + 2] ?? "").split("·")[0].trim();
-    if (title && title.length <= 120) out.position = title;
-    if (comp && comp.length <= 120 && !/^\d{4}|^(seit|since)\b/i.test(comp)) out.company = comp;
+    const TYPE = /^(vollzeit|teilzeit|selbstständig|selbständig|freiberuflich|freelance|praktikum|werkstudent|befristet|ausbildung|full-time|part-time|self-employed|internship|contract)\b|^\d+\s+(jahre?|monate?|yrs?|mos?)\b/i;
+    const DATE = /^(\d{4}|(jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez|mar|may|oct|dec)\.?\s+\d{4}|seit|since)/i;
+    const l1 = lines[ei + 1] ?? "", l2 = lines[ei + 2] ?? "", l3 = lines[ei + 3] ?? "";
+    if (TYPE.test(l2.split("·")[0].trim()) || TYPE.test(l2)) {
+      // gruppiertes Layout: Firma, Anstellungsart/Dauer, dann die Rolle(n)
+      out.company = l1.split("·")[0].trim().slice(0, 120);
+      if (l3 && !DATE.test(l3) && l3.length <= 120) out.position = l3;
+    } else {
+      const comp = l2.split("·")[0].trim();
+      if (l1 && l1.length <= 120) out.position = l1;
+      if (comp && comp.length <= 120 && !DATE.test(comp)) out.company = comp;
+    }
   }
   if (!out.company && out.headline) {
     const m = out.headline.match(/(?:\s(?:bei|at)\s|\s@\s?)([^|•·,]{2,80})/i);
