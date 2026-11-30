@@ -216,8 +216,9 @@ body.m {
 .m-crow { position: relative; background: var(--bg); }
 .m-crow + .m-crow .m-main::before { content: ""; position: absolute; top: 0; left: 72px; right: 0; border-top: 1px solid var(--line); }
 .m-crow.unread b { font-weight: 700; }
-.m-crow .m-ch { display: inline-flex; align-items: center; gap: 4px; }
-.m-crow .m-ch svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
+.m-crow .m-ch { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.m-crow .m-ch svg { width: 12px; height: 12px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; }
+.m-crow .m-ch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-crow .m-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; margin-left: 6px; }
 .m-sheet-conv { display: flex; flex-direction: column; height: 92dvh; max-height: 92dvh; }
 .m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
