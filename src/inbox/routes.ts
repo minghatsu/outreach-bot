@@ -6,7 +6,7 @@ import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
-import { replyByEmail } from "./email-sync.ts";
+import { replyByEmail, trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
 import { inboxUnseen } from "../mailclient/imap.ts";
@@ -118,6 +118,13 @@ inboxRouter.post("/tabs/order", wrap((req) => {
 }));
 
 inboxRouter.get("/tags", wrap(() => store.allTags()));
+
+/** E-Mail endgültig löschen (Papierkorb des Postfachs). LinkedIn kennt nur Archivieren. */
+inboxRouter.post("/conversations/:id/trash", wrap(async (req) => {
+  const conv = idOf(req);
+  if (conv.channel !== "email") throw new Error("LinkedIn-Gespräche lassen sich nur archivieren");
+  return { ok: true, ...(await trashEmailConversation(conv)) };
+}));
 
 inboxRouter.post("/conversations/:id/archive", wrap((req) => {
   store.setArchived(idOf(req).id, req.body?.archived !== false);

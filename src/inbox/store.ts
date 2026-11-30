@@ -56,6 +56,11 @@ export function allTags(): string[] {
   for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != ''").all() as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
   return [...set].sort((a, b) => a.localeCompare(b, "de"));
 }
+/** Unterhaltung samt Nachrichten aus der lokalen Inbox löschen. */
+export function deleteConversation(convId: number): void {
+  db.prepare("DELETE FROM inbox_conversations WHERE id = ?").run(convId);
+}
+
 export function setArchived(convId: number, archived: boolean): void {
   db.prepare("UPDATE inbox_conversations SET archived = ? WHERE id = ?").run(archived ? 1 : 0, convId);
 }

@@ -289,12 +289,23 @@
   }
 
   // Nach links wischen entfernt die Unterhaltung aus der Inbox (archiviert, mit Rückgängig; neue Nachricht holt sie zurück)
+  // E-Mails: nach dem Rückgängig-Fenster wird endgültig gelöscht (Papierkorb des Postfachs). LinkedIn bleibt beim Archivieren.
+  const pendingTrash = new Map();
   async function archiveConv(id, archived) {
     const c = convs.find((x) => x.id === id);
     try {
+      if (!archived) { clearTimeout(pendingTrash.get(id)); pendingTrash.delete(id); }
       await post(`/api/inbox/conversations/${id}/archive`, { archived });
-      if (archived) { convs = convs.filter((x) => x.id !== id); renderConvs(); toast(`${c ? convName(c) : "Unterhaltung"} entfernt`, { action: "Rückgängig", onAction: () => archiveConv(id, false) }); }
-      else loadConvs();
+      if (archived) {
+        convs = convs.filter((x) => x.id !== id); renderConvs();
+        const mail = c?.channel === "email";
+        toast(`${c ? convName(c) : "Unterhaltung"} ${mail ? "gelöscht" : "entfernt"}`, { action: "Rückgängig", onAction: () => archiveConv(id, false) });
+        if (mail) pendingTrash.set(id, setTimeout(async () => {
+          pendingTrash.delete(id);
+          try { await post(`/api/inbox/conversations/${id}/trash`); }
+          catch (e) { toast(`Im Postfach nicht gelöscht: ${e.message}`, { err: true }); }
+        }, 6500));
+      } else loadConvs();
     } catch (e) { toast(e.message, { err: true }); renderConvs(); }
   }
   function bindConvSwipe(li) {
