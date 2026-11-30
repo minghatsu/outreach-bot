@@ -35,6 +35,7 @@ inboxRouter.get("/status", wrap(() => ({
   sync: store.syncStatus(),
   settings: inboxSettings(),
   unread: store.unreadCount(),
+  unreadLinkedin: store.unreadCount("linkedin"),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
 })));
