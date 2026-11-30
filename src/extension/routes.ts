@@ -56,7 +56,9 @@ export const extensionRouter = express.Router();
 extensionRouter.use("/api/ext", (req, res, next) => {
   if (remotePort() === req.socket.localPort || !isLocalHost(hostOf(req))) return res.status(403).send("Nur lokal erlaubt");
   const origin = req.get("origin");
-  if (origin !== EXTENSION_ORIGIN) return res.status(403).json({ error: "Nur für die Chrome-Erweiterung" });
+  // Chrome sendet bei GET-Anfragen aus Erweiterungen oft keinen Origin: dann zählt das Token (Host ist oben geprüft),
+  // schreibende Anfragen brauchen immer den festen Erweiterungs-Origin
+  if (origin ? origin !== EXTENSION_ORIGIN : req.method !== "GET") return res.status(403).json({ error: "Nur für die Chrome-Erweiterung" });
   res.setHeader("Access-Control-Allow-Origin", EXTENSION_ORIGIN);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");

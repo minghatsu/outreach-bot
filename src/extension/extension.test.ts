@@ -45,7 +45,9 @@ test("Schnittstelle: ohne Token, mit fremdem Origin oder ohne Origin abgelehnt",
     assert.equal((await call("/api/ext/ping", { token: null })).status, 401);
     assert.equal((await call("/api/ext/ping", { token: "falsch" })).status, 401);
     assert.equal((await call("/api/ext/ping", { origin: "https://evil.example" })).status, 403);
-    assert.equal((await call("/api/ext/ping", { origin: null })).status, 403);
+    assert.equal((await call("/api/ext/ping", { origin: null })).status, 200); // GET der Erweiterung ohne Origin, mit Token
+    assert.equal((await call("/api/ext/ping", { origin: null, token: null })).status, 401);
+    assert.equal((await call("/api/ext/import", { origin: null, body: { profiles: [] } })).status, 403);
     assert.equal((await call("/api/ext/import", { body: { profiles: [] }, type: "text/plain" })).status, 415);
   });
 });
