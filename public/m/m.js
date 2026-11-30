@@ -152,6 +152,8 @@
   }
 
   // ---- Nachrichten (gemeinsame Inbox) ----
+  // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
+  const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
   async function loadConvs() {
     if (convLoading) return;
@@ -229,7 +231,7 @@
     $("#tabMessages").innerHTML = tabHtml("messages", unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
-        <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
+        ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
           <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
