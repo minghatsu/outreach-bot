@@ -144,11 +144,34 @@ function createSession(req: Request, res: Response) {
   res.setHeader("Set-Cookie", cookieHeader(token, SESSION_DAYS * 86400));
 }
 
+// ---------- Erstes Passwort vom Handy aus ----------
+/**
+ * "tailscale serve" hängt jeder Anfrage aus dem Tailnet die Anmeldung des Absenders an
+ * (Kopf Tailscale-User-Login) und überschreibt dabei, was der Absender selbst mitschickt.
+ * Ist REMOTE_TAILSCALE_USER (dein Tailscale-Konto) gesetzt, darf genau dieses Konto das ERSTE Passwort
+ * auch vom Handy festlegen, solange noch keins existiert. Ändern oder ersetzen geht weiterhin nur am PC.
+ * Nur Anfragen, die der Tunnel selbst von 127.0.0.1 weiterreicht, zählen; Funnel-Anfragen (öffentlich) nie.
+ */
+export function tailscaleUser(): string {
+  return (process.env.REMOTE_TAILSCALE_USER ?? "").trim().toLowerCase();
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+export function hasTailscaleIdentity(req: Request): boolean {
+  const want = tailscaleUser();
+  if (!want) return false;
+  if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
+  if (req.headers["tailscale-funnel-request"] !== undefined) return false;
+  const got = req.headers["tailscale-user-login"];
+  return typeof got === "string" && got.trim().toLowerCase() === want;
+}
+
 /** Pfade, die über den Fernzugang auch ohne Login erreichbar sind (nur Login-Seite und App-Hülle ohne Daten). */
 export function isPublicPath(p: string): boolean {
   return [
     "/login.html", "/offline.html", "/manifest.webmanifest", "/sw.js", "/ui/app.css", "/ui/shell.js",
-    "/api/auth/login", "/api/auth/status",
+    "/api/auth/login", "/api/auth/status", "/api/auth/setup",
   ].includes(p) || /^\/icons\/[\w.-]+\.(png|svg)$/.test(p);
 }
 
@@ -163,6 +186,8 @@ authRouter.get("/status", (req, res) => {
     remote,
     loggedIn: remote ? hasSession(req) : true,
     passwordSet: passwordSet(),
+    // true: dieses Gerät darf das erste Passwort festlegen (Tailscale-Konto stimmt, noch kein Passwort)
+    canSetup: remote && !passwordSet() && hasTailscaleIdentity(req),
     // Details nur am PC selbst
     ...(remote ? {} : {
       remoteHosts: remoteHosts(),
@@ -191,6 +216,22 @@ authRouter.post("/login", (req, res) => {
   resetLoginFails();
   createSession(req, res);
   console.log("[Fernzugriff] Neues Gerät angemeldet");
+  res.json({ ok: true });
+});
+
+// Erstes Passwort vom Handy: nur solange keins existiert und nur mit dem eigenen Tailscale-Konto
+authRouter.post("/setup", (req, res) => {
+  if (!isRemote(res)) return res.status(403).json({ error: "Am PC unter Einstellungen festlegen" });
+  if (passwordSet() || !hasTailscaleIdentity(req)) {
+    return res.status(403).json({ error: "Das Passwort lässt sich nur am PC festlegen oder ändern" });
+  }
+  try {
+    setPassword(req.body?.password);
+  } catch (e) {
+    return res.status(400).json({ error: (e as Error).message });
+  }
+  createSession(req, res);
+  console.log("[Fernzugriff] Erstes Passwort vom Handy festgelegt");
   res.json({ ok: true });
 });
 

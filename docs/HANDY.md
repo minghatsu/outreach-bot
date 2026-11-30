@@ -101,6 +101,13 @@ automatisch dort. Über „Mehr“ kommst du jederzeit zur PC-Ansicht zurück.
 - **Aktualisieren:** Zum Neuladen ziehst du die Liste nach unten. Sonst lädt die App jede Minute
   von selbst neu.
 
+## Erstes Passwort vom Handy festlegen
+
+Normalerweise legst du das Passwort am PC fest. Ist in der `.env` `REMOTE_TAILSCALE_USER=<deine Tailscale-E-Mail>`
+eingetragen, kannst du das **erste** Passwort auch am Handy auf der Anmeldeseite festlegen, solange noch keins existiert.
+Tailscale meldet dem Bot dabei, wer anfragt; nur dein eigenes Konto wird akzeptiert, öffentliche Anfragen (Funnel) nie.
+Ändern oder ersetzen lässt sich ein vorhandenes Passwort weiterhin nur am PC.
+
 ## Benachrichtigungen
 
 Neue E-Mails und LinkedIn-Nachrichten melden sich auf dem Handy, auch wenn die App zu ist.
