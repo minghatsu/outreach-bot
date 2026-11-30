@@ -144,7 +144,7 @@ export function startInboxSync(): void {
       ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
       : Date.now() + 45_000 + Math.random() * 45_000;
   store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
-  let nextEnrich = Date.now() + 3 * 60_000;
+  let nextEnrich = Date.now() + 20 * 60_000;
   const tick = async () => {
     try {
       const now = Date.now();
