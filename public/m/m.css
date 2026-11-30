@@ -264,3 +264,7 @@ body.m {
 .m-cinfo summary { font-weight: 650; cursor: pointer; }
 .m-cinfo dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 8px; margin: 8px 0; }
 .m-cinfo dt { color: var(--muted); } .m-cinfo dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Profilbilder */
+.m .avatar { position: relative; overflow: hidden; flex: none; }
+.m .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
