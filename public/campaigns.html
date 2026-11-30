@@ -19,7 +19,7 @@
   .camp-stats div b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
   .camp-stats div span { font-size: 12px; color: var(--muted); }
   .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
-  .editor aside { position: sticky; top: 16px; }
+  .editor aside { position: sticky; top: 84px; }
   @media (max-width: 1000px) { .editor { grid-template-columns: minmax(0, 1fr); } .editor aside { position: static; } }
   .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
   .preset { text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font: inherit; color: var(--text); }
@@ -101,6 +101,7 @@
   .menu.ins summary:hover, .menu.ins[open] summary { color: var(--accent); border-color: var(--accent); }
   .menu.ins summary svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
   .menu.ins .menu-pop { left: 50%; right: auto; transform: translateX(-50%); min-width: 220px; z-index: 5; }
+  .menu.ins:last-child .menu-pop { top: auto; bottom: 100%; }
   .menu.ins .menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); border-radius: 8px; cursor: pointer; text-align: left; }
   .menu.ins .menu-pop button:hover { background: var(--surface-2); }
   .menu.ins .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
