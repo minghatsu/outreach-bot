@@ -124,6 +124,7 @@ export function startInboxSync(): void {
     if (!getSetting<boolean>("enrichReset4", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', region = '' WHERE headline != ''").run(); setSetting("enrichReset4", true); }
     if (!getSetting<boolean>("enrichReset5", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', region = '' WHERE headline != ''").run(); setSetting("enrichReset5", true); }
     if (!getSetting<boolean>("enrichReset6", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', company = '' WHERE headline != '' AND (company = '' OR company LIKE 'Vollzeit%' OR company LIKE 'Teilzeit%' OR company LIKE 'Selbst%')").run(); setSetting("enrichReset6", true); }
+    if (!getSetting<boolean>("enrichReset7", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', company = '' WHERE headline != ''").run(); setSetting("enrichReset7", true); }
     store.backfillContacts(); store.purgeSharedAvatars();
   } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;
