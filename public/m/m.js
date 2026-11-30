@@ -185,7 +185,7 @@
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
           <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
-          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span>
+          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}<span>${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span></span>
         </span>
       </button></li>`).join("")
       : convs.length || convQuery ? `<li class="m-empty">${icon("inbox", "m-ico")}<b>Nichts gefunden</b>Anderen Filter oder Suchbegriff probieren.</li>` : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
