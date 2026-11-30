@@ -38,10 +38,10 @@
   root.innerHTML = `<style>
     :host{all:initial}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-    .panel{position:fixed;right:16px;top:64px;z-index:2147483000;width:300px;background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;overflow:hidden}
-    .head{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#0f766e;color:#fff;cursor:pointer;font-weight:600}
+    .panel{position:fixed;left:0;top:0;z-index:2147483000;width:330px;max-width:calc(100vw - 16px);background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;overflow:hidden}
+    .head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;background:#0f766e;color:#fff;cursor:grab;font-weight:600;user-select:none;touch-action:none}.head:active{cursor:grabbing}.head .sp{flex:1}.head button{background:rgba(255,255,255,.18);padding:2px 9px;font-size:15px;line-height:1.2}.panel.min .body,.panel.min .bar{display:none!important}.fab{position:fixed;z-index:2147483000;width:44px;height:44px;border-radius:50%;background:#0f766e;color:#fff;border:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.3);font:700 14px system-ui;cursor:pointer;display:none;padding:0}
     .dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}.dot.on{background:#4ade80}.dot.off{background:#f87171}
-    .body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
+    .body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto}
     .body.hide{display:none}
     .sec{border-top:1px solid #e5e7eb;padding-top:8px}.sec:first-child{border:0;padding:0}
     .t{font-weight:600}.m{color:#6b7280;font-size:12px}
@@ -52,14 +52,40 @@
     button:disabled{opacity:.5;cursor:default}button.sec2{background:#e5e7eb;color:#1f2937}
     .tag{display:inline-block;background:#ecfdf5;color:#065f46;border-radius:6px;padding:1px 6px;margin:2px 4px 0 0;font-size:12px}
     .ok{color:#15803d;font-weight:600}.err{color:#b91c1c}
-    .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:2147483000;background:#fff;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:8px 12px;display:none;gap:8px;align-items:center;font-size:13px;color:#1f2937}
-    .bar select,.bar input{width:150px}
+    .bar{display:none;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid #e5e7eb;font-size:13px;color:#1f2937}
+    .bar select,.bar input{flex:1 1 120px;width:auto;min-width:0}.bar input[type=number]{flex:0 0 70px}.bar .m,.bar .t{flex:1 1 100%}
   </style>
-  <div class="bar" id="bar"></div>
-  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Outreach-Bot</span></div><div class="body" id="body"></div></div>`;
+  <button class="fab" id="fab" title="Outreach-Bot öffnen">OB</button>
+  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Outreach-Bot</span><span class="sp"></span><button id="bmin" title="Minimieren">–</button><button id="bclose" title="Schließen">×</button></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div>`;
   const $ = (id) => root.getElementById(id);
-  let collapsed = false;
-  $("head").addEventListener("click", () => { collapsed = !collapsed; $("body").classList.toggle("hide", collapsed); });
+  // Fenster: verschiebbar, minimierbar, schließbar; Lage und Zustand werden gemerkt
+  const ui = (() => { try { return JSON.parse(localStorage.getItem("ob_ui") || "{}"); } catch { return {}; } })();
+  const saveUi = () => { try { localStorage.setItem("ob_ui", JSON.stringify(ui)); } catch { /* egal */ } };
+  const panel = $("panel"), fab = $("fab");
+  function place() {
+    const w = panel.offsetWidth || 330;
+    let x = typeof ui.x === "number" ? ui.x : innerWidth - w - 16;
+    let y = typeof ui.y === "number" ? ui.y : 64;
+    x = Math.max(0, Math.min(innerWidth - Math.min(w, 120), x)); y = Math.max(0, Math.min(innerHeight - 40, y));
+    panel.style.left = x + "px"; panel.style.top = y + "px";
+    fab.style.left = Math.max(0, Math.min(innerWidth - 48, x + w - 44)) + "px"; fab.style.top = y + "px";
+  }
+  function applyUi() {
+    panel.style.display = ui.closed ? "none" : "block"; fab.style.display = ui.closed ? "block" : "none";
+    panel.classList.toggle("min", !!ui.min); $("bmin").textContent = ui.min ? "▢" : "–"; place();
+  }
+  $("bmin").addEventListener("click", () => { ui.min = !ui.min; saveUi(); applyUi(); });
+  $("bclose").addEventListener("click", () => { ui.closed = true; if (getJob()) { setJob(null); say("m", "Import gestoppt"); } saveUi(); applyUi(); document.querySelectorAll(".ob-check").forEach((n) => n.remove()); });
+  fab.addEventListener("click", () => { ui.closed = false; saveUi(); applyUi(); sig = ""; refresh(); });
+  $("head").addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    $("head").setPointerCapture(e.pointerId);
+    const move = (ev) => { ui.x = ev.clientX - dx; ui.y = ev.clientY - dy; place(); };
+    const up = () => { $("head").removeEventListener("pointermove", move); $("head").removeEventListener("pointerup", up); saveUi(); };
+    $("head").addEventListener("pointermove", move); $("head").addEventListener("pointerup", up);
+  });
+  addEventListener("resize", place);
 
   let online = null; // null = unbekannt
   let campaigns = [];
@@ -201,7 +227,7 @@
   let cardMap = new Map();
   function decorate() {
     const bar = $("bar");
-    if (!LIST_PATHS.test(location.pathname)) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
+    if (ui.closed || !LIST_PATHS.test(location.pathname)) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
     cardMap = findCards();
     for (const [url, card] of cardMap) {
       if (card.querySelector(".ob-check")) continue;
@@ -377,6 +403,7 @@
   }
 
   document.documentElement.append(host);
+  applyUi();
   let timer = 0;
   const kick = () => { clearTimeout(timer); timer = setTimeout(refresh, 700); };
   new MutationObserver(kick).observe(document.body, { childList: true, subtree: true });

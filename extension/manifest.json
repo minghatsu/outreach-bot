@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Outreach-Bot",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "LinkedIn-Profile per Klick in den Outreach-Bot übernehmen und Bot-Infos auf LinkedIn sehen.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz9rThkqA1s3pmxUHVzKXbCDvbSevsTmOKTZqKwzIGzYw/UmdAOiV71oZyKgdrJYat31gOpDNe4HQA+1tKRuVzp7dSELkQwdXediJvQqRwz9m/8cilwnYvMRlquVHBXsua3GD20lGNzcLzEkT7vJzOXlb07t3I/n7RKKC0xujSOzxuJ/dKWAXLA0i5gc+57Y9ps7jxfPOCLUe0U7lsiw4BvUbrCX2ahBfnrIJRvNra/yS71hNoe9ZNqtvetNftPZ4WA6rJVzMToOZF3UkEkA//jomUV6E9TcluC3jSnt9vBOpfmfdC0n5MrsBSeiTFAA3Mu8PbNL3CKzeEgbD3vliHwIDAQAB",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
