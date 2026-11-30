@@ -83,6 +83,9 @@
     <div class="ct-head"><h2 id="listTitle">Alle Kontakte</h2><span class="cnt-chip" id="total"></span><span class="spacer" style="flex:1"></span><span class="muted" id="shown"></span></div>
     <div class="toolbar">
       <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail suchen" aria-label="Kontakte durchsuchen">
+      <select id="fStatus" style="width:auto" aria-label="Status filtern"><option value="">Alle Status</option><option value="interested">Interessiert</option><option value="later_interested">Später interessiert</option><option value="not_interested">Nicht interessiert</option><option value="replied">Geantwortet</option><option value="finalized">Abgeschlossen</option><option value="none">Ohne Status</option></select>
+      <select id="fConn" style="width:auto" aria-label="Verbindung filtern"><option value="">Alle Verbindungen</option><option value="connected">Verbunden</option><option value="pending">Einladung offen</option><option value="not_connected">Nicht verbunden</option></select>
+      <select id="fContacted" style="width:auto" aria-label="Kontakt filtern"><option value="">Alle</option><option value="yes">Schon angeschrieben</option><option value="no">Noch nicht angeschrieben</option><option value="dnc">Nicht kontaktieren</option></select>
       <button class="btn" id="btnImport"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Importieren</button>
     </div>
     <div class="bulk" id="bulk">
@@ -95,8 +98,8 @@
     <div class="card">
       <div class="table-wrap" style="margin:-20px">
         <table>
-          <thead><tr><th class="chk"><input type="checkbox" id="all" aria-label="Alle sichtbaren auswählen"></th><th>Name</th><th>Position</th><th>Firma</th><th>Kanäle</th><th>Kampagnen</th></tr></thead>
-          <tbody id="rows"><tr><td colspan="6"><div class="empty">Lade Kontakte …</div></td></tr></tbody>
+          <thead><tr><th class="chk"><input type="checkbox" id="all" aria-label="Alle sichtbaren auswählen"></th><th>Name</th><th>Position</th><th>Firma</th><th>Status</th><th>Verbindung</th><th>Kanäle</th><th>Kampagnen</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="8"><div class="empty">Lade Kontakte …</div></td></tr></tbody>
         </table>
       </div>
     </div>
@@ -143,7 +146,12 @@ const LISTS = [
   ["li", "Mit LinkedIn-Profil", "link", (c) => !!c.linkedin_url],
   ["mail", "Mit E-Mail-Adresse", "mail", (c) => !!c.email],
 ];
+const STATUS = { interested: "Interessiert", later_interested: "Später interessiert", not_interested: "Nicht interessiert", replied: "Geantwortet", finalized: "Abgeschlossen" };
+const CONN = { connected: "Verbunden", pending: "Einladung offen", not_connected: "Nicht verbunden" };
+const tagsOf = (c) => (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+let tagCounts = [];
 const listFn = (key) => {
+  if (key.startsWith("t:")) { const t = key.slice(2); return (c) => tagsOf(c).includes(t); }
   const fixed = LISTS.find((l) => l[0] === key);
   if (fixed) return fixed[3];
   const id = Number(key.slice(1));
@@ -160,6 +168,10 @@ async function load() {
   }
   if (listSel.startsWith("c") && !campaigns.some((c) => `c${c.id}` === listSel)) listSel = "all";
   $("#bulkCamp").innerHTML = campaigns.length ? campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("") : `<option value="">Keine Kampagne vorhanden</option>`;
+  const cnt = new Map();
+  for (const c of contacts) for (const t of tagsOf(c)) cnt.set(t, (cnt.get(t) ?? 0) + 1);
+  tagCounts = [...cnt].sort((a, b) => b[1] - a[1]);
+  if (listSel.startsWith("t:") && !cnt.has(listSel.slice(2))) listSel = "all";
   drawLists(); draw();
 }
 
@@ -167,26 +179,30 @@ function drawLists() {
   const lq = $("#lq").value.trim().toLowerCase();
   const item = (key, name, ic, n) => `<button data-l="${esc(key)}" class="${key === listSel ? "on" : ""}" ${key === listSel ? 'aria-current="true"' : ""}><span class="lico">${icon(ic)}</span><span class="lname">${esc(name)}</span><span class="n">${OB.num(n)}</span></button>`;
   const fixed = LISTS.filter((l) => !lq || l[1].toLowerCase().includes(lq)).map(([k, n, ic, f]) => item(k, n, ic, contacts.filter(f).length)).join("");
+  const tl = tagCounts.filter(([t]) => !lq || t.toLowerCase().includes(lq)).map(([t, n]) => item(`t:${t}`, t, "list", n)).join("");
   const camps = campaigns.filter((c) => !lq || c.name.toLowerCase().includes(lq)).map((c) => item(`c${c.id}`, c.name, "rocket", c.enrolled)).join("");
-  $("#lists").innerHTML = fixed + (camps ? `<div class="cap">Kampagnen</div>${camps}` : "") || `<p class="muted" style="padding:0 10px">Keine Liste gefunden.</p>`;
+  $("#lists").innerHTML = fixed + (tl ? `<div class="cap">Listen</div>${tl}` : "") + (camps ? `<div class="cap">Kampagnen</div>${camps}` : "") || `<p class="muted" style="padding:0 10px">Keine Liste gefunden.</p>`;
   document.querySelectorAll("#lists [data-l]").forEach((b) => b.onclick = () => { listSel = b.dataset.l; limit = PAGE; selected.clear(); drawLists(); draw(); });
 }
 
 function filtered() {
   const q = $("#q").value.trim().toLowerCase(), inList = listFn(listSel);
-  return contacts.filter((c) => inList(c) && (!q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)));
+  const fs = $("#fStatus").value, fc = $("#fConn").value, fk = $("#fContacted").value;
+  const okExtra = (c) => (!fs || (fs === "none" ? !c.status : c.status === fs)) && (!fc || c.connection === fc)
+    && (!fk || (fk === "dnc" ? !!c.do_not_contact : fk === "yes" ? !!c.messaged_at : !c.messaged_at));
+  return contacts.filter((c) => inList(c) && okExtra(c) && (!q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)));
 }
 
 function draw() {
   const list = filtered();
   const fixed = LISTS.find((l) => l[0] === listSel);
-  $("#listTitle").textContent = fixed ? fixed[1] : (campaigns.find((c) => `c${c.id}` === listSel)?.name ?? "Kontakte");
+  $("#listTitle").textContent = fixed ? fixed[1] : listSel.startsWith("t:") ? listSel.slice(2) : (campaigns.find((c) => `c${c.id}` === listSel)?.name ?? "Kontakte");
   $("#total").innerHTML = `${OB.num(contacts.filter(listFn(listSel)).length)}${icon("users")}`;
   $("#shown").textContent = $("#q").value.trim() ? `${list.length} gefunden` : "";
   if (!contacts.length) {
-    $("#rows").innerHTML = `<tr><td colspan="6"><div class="empty">${OB.art("contacts")}<b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">${OB.icon("upload")}CSV importieren</button></div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="8"><div class="empty">${OB.art("contacts")}<b>Noch keine Kontakte</b>Importiere eine CSV-Datei, z. B. einen Export aus dem Sales Navigator oder einer Tabelle.<br><button class="btn" onclick="openImport()">${OB.icon("upload")}CSV importieren</button></div></td></tr>`;
   } else if (!list.length) {
-    $("#rows").innerHTML = `<tr><td colspan="6"><div class="empty">${OB.art("search")}<b>Keine Treffer</b>Wähle links eine andere Liste oder ändere die Suche.</div></td></tr>`;
+    $("#rows").innerHTML = `<tr><td colspan="8"><div class="empty">${OB.art("search")}<b>Keine Treffer</b>Wähle links eine andere Liste oder ändere die Suche.</div></td></tr>`;
   } else {
     $("#rows").innerHTML = list.slice(0, limit).map((c) => {
       const m = member.get(c.id) ?? [];
@@ -195,6 +211,8 @@ function draw() {
         <td>${person(c)}</td>
         <td class="small">${esc(c.position)}</td>
         <td class="small">${esc(c.company)}</td>
+        <td class="small">${c.do_not_contact ? '<span class="badge err">Nicht kontaktieren</span>' : c.status ? esc(STATUS[c.status] ?? c.status) : '<span class="muted">–</span>'}</td>
+        <td class="small">${c.connection ? esc(CONN[c.connection] ?? c.connection) : '<span class="muted">–</span>'}${c.replied_at ? ' <span class="badge ok">Antwort</span>' : c.messaged_at ? ' <span class="badge info">Angeschrieben</span>' : ""}</td>
         <td><div class="row" style="gap:4px">${OB.isLinkedIn(c.linkedin_url) ? '<span class="badge info">LinkedIn</span>' : ""}${c.email ? '<span class="badge ok">E-Mail</span>' : ""}</div></td>
         <td class="small" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(m.map((x) => x.name).join(", "))}">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
     }).join("");
@@ -240,6 +258,12 @@ const openPanel = guard(async (id) => {
       <dt>${icon("pencil")}Position</dt><dd>${c.position ? esc(c.position) : nd}</dd>
       <dt>${icon("mail")}E-Mail</dt><dd>${c.email ? esc(c.email) : nd}</dd>
       <dt>${icon("link")}LinkedIn</dt><dd>${OB.isLinkedIn(c.linkedin_url) ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">Profil öffnen</a>` : nd}</dd>
+      <dt>${icon("users")}Listen</dt><dd>${tagsOf(c).length ? esc(tagsOf(c).join(", ")) : nd}</dd>
+      <dt>${icon("reply")}Status</dt><dd><select id="pStatus" style="width:auto"><option value="">Ohne Status</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></dd>
+      <dt>${icon("link")}Verbindung</dt><dd>${c.connection ? esc(CONN[c.connection] ?? c.connection) : nd}</dd>
+      <dt>${icon("msg")}Angeschrieben</dt><dd>${c.messaged_at ? (c.messaged_at.startsWith("1970") ? "Ja, Datum unbekannt" : esc(c.messaged_at)) : nd}</dd>
+      <dt>${icon("reply")}Geantwortet</dt><dd>${c.replied_at ? (c.replied_at.startsWith("1970") ? "Ja, Datum unbekannt" : esc(c.replied_at)) : nd}</dd>
+      <dt>${icon("x")}Kontakt sperren</dt><dd><label><input type="checkbox" id="pDnc" ${c.do_not_contact ? "checked" : ""}> Nicht kontaktieren</label></dd>
       <dt>${icon("clock")}Hinzugefügt</dt><dd>${esc(fmtDate(c.created_at, false))}</dd>
     </dl></div>
     <div id="pHist" class="hist">${hist.length ? hist.map((h) => `<div class="it"><span class="ico ${h.ok ? "" : "err"}">${icon(HIST_ICON[h.type] ?? "clock")}</span>
@@ -253,6 +277,8 @@ const openPanel = guard(async (id) => {
   const tab = (t) => { pTab = t; $("#pInfo").hidden = t !== "info"; $("#pHist").hidden = t !== "hist"; document.querySelectorAll("#pTabs button").forEach((b) => b.classList.toggle("on", b.dataset.p === t)); };
   document.querySelectorAll("#pTabs button").forEach((b) => b.onclick = () => tab(b.dataset.p));
   tab(pTab);
+  $("#pStatus").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: $("#pStatus").value }) }); c.status = $("#pStatus").value; toast("Status gespeichert"); draw(); });
+  $("#pDnc").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do_not_contact: $("#pDnc").checked }) }); c.do_not_contact = $("#pDnc").checked ? 1 : 0; toast("Gespeichert"); draw(); });
   $("#pDel").onclick = guard(async () => {
     if (!(await OB.confirm("Kontakt löschen?", `${name} wird auch aus allen Kampagnen entfernt.`, { ok: "Löschen", danger: true }))) return;
     await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); closePanel(); load();
@@ -269,6 +295,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId !
 
 $("#q").oninput = () => { limit = PAGE; draw(); };
 $("#lq").oninput = drawLists;
+for (const id of ["#fStatus", "#fConn", "#fContacted"]) $(id).onchange = () => { limit = PAGE; draw(); };
 $("#more").onclick = () => { limit += PAGE; draw(); };
 $("#all").onchange = (e) => { for (const c of filtered().slice(0, limit)) e.target.checked ? selected.add(c.id) : selected.delete(c.id); draw(); };
 $("#btnClear").onclick = () => { selected.clear(); draw(); };
