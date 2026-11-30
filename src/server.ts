@@ -4,6 +4,7 @@ import { applyStoredKeys, keyStatus, saveKeys } from "./keys.ts";
 import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
 import { localOnly } from "./security.ts";
+import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
@@ -33,11 +34,14 @@ import { sleep } from "./util.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
+// Chrome-Erweiterung: eigene, strengere Prüfung (Token + fester Origin), deshalb vor localOnly
+app.use(extensionRouter);
 app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 // Login für den Zugriff vom Handy (docs/HANDY.md)
 app.use("/api/auth", authRouter);
+app.get("/api/extension/status", (_req, res) => res.json({ folder: EXTENSION_DIR(), lastSeen: extensionLastSeen() }));
 // Daten für die Handy-Oberfläche (public/m/)
 app.use("/api/m", mobileRouter);
 app.use("/api/push", pushRouter);
@@ -281,6 +285,7 @@ applyStoredKeys();
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
+  try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
   void startLoop();
   startInboxSync();
   startCalendar();

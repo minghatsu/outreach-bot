@@ -29,6 +29,7 @@ try { Run 'npm' @('run', 'bundle') } finally { Pop-Location }
 Copy-Item (Join-Path $root 'dist\server.mjs') (Join-Path $app 'dist')
 Copy-Item -Recurse (Join-Path $root 'public') $app
 Copy-Item -Recurse (Join-Path $root 'docs') $app
+Copy-Item -Recurse (Join-Path $root 'extension') $app
 foreach ($f in 'package.json', 'package-lock.json', '.env.example', 'README.md') {
   Copy-Item (Join-Path $root $f) $app
 }
