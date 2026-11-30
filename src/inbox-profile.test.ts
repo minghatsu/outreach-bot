@@ -63,3 +63,13 @@ test("Kleingeschriebene Kennung wird beim Zuordnen korrigiert, kein Doppelkontak
   assert.equal(store.contactByLinkedIn(real, "Lena Klein"), id);
   assert.equal((db.prepare("SELECT linkedin_url FROM contacts WHERE id = ?").get(id) as { linkedin_url: string }).linkedin_url, real);
 });
+
+test("parseProfileText: echtes LinkedIn-Layout (Erfahrung, Kontaktinformationen, Region mit ·)", () => {
+  const t = ["Anna Muster", "· 1.", "Marketing & Immobilien", "Rosenheim, Bayern, Deutschland", "·", "Kontaktinformationen", "WEDEON GmbH + 1 weitere",
+    "Info", "Erfahrung", "Geschäftsführer", "Am Bergwald Immobilien GmbH & Co. KG · Selbstständig", "Apr. 2020–Heute · 6 Jahre", "Aktuell"].join("\n");
+  const p = parseProfileText(t, "Anna Muster");
+  assert.equal(p.headline, "Marketing & Immobilien");
+  assert.equal(p.region, "Rosenheim, Bayern, Deutschland");
+  assert.equal(p.position, "Geschäftsführer");
+  assert.equal(p.company, "Am Bergwald Immobilien GmbH & Co. KG");
+});

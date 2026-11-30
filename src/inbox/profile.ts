@@ -19,7 +19,7 @@ export interface ParsedProfile {
 }
 
 const DEGREE = /^(·.*|\(?[123]\.?\)?|[123]\.\s?Grad|(1st|2nd|3rd)|·?\s?(1st|2nd|3rd)\b.*|\d\.\s?Grad.*)$/i;
-const NOISE = /^(kontaktinfo|contact info|nachricht|message|vernetzen|connect|folgen|follow|mehr|more|ausstehend|pending|premium|gemeinsame kontakte|\d+\+? (follower|kontakte|connections)|er\/ihm|sie\/ihr|he\/him|she\/her|they\/them)$/i;
+const NOISE = /^(kontaktinfo|kontaktinformationen|contact info|nachricht|message|vernetzen|connect|folgen|follow|mehr|more|ausstehend|pending|premium|gemeinsame kontakte|\d+\+? (follower|kontakte|connections)|er\/ihm|sie\/ihr|he\/him|she\/her|they\/them)$/i;
 
 const dedupe = (lines: string[]) => lines.filter((l, i) => l !== lines[i - 1]);
 
@@ -33,10 +33,15 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
   const head = top.find((l) => !DEGREE.test(l) && !NOISE.test(l) && l.length > 3 && l !== name);
   if (head) out.headline = head.slice(0, 300);
   // Ort: die Zeile direkt vor „Kontaktinfo“
-  const ci = top.findIndex((l) => /^(kontaktinfo|contact info)$/i.test(l));
-  if (ci > 0 && top[ci - 1] !== out.headline && !DEGREE.test(top[ci - 1])) out.region = top[ci - 1].slice(0, 200);
+  // (bei LinkedIn steht dazwischen meist eine Zeile „·“)
+  const ci = top.findIndex((l) => /^(kontaktinfo(rmationen)?|contact info)$/i.test(l));
+  for (let j = ci - 1; ci > 0 && j >= 0; j--) {
+    if (DEGREE.test(top[j]) || NOISE.test(top[j])) continue;
+    if (top[j] !== out.headline) out.region = top[j].slice(0, 200);
+    break;
+  }
   // Berufserfahrung: erster Eintrag = aktuelle Stelle
-  const ei = lines.findIndex((l) => /^(berufserfahrung|experience)$/i.test(l));
+  const ei = lines.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l));
   if (ei >= 0) {
     const title = lines[ei + 1];
     const comp = (lines[ei + 2] ?? "").split("·")[0].trim();
@@ -140,7 +145,7 @@ export async function enrichOne(): Promise<boolean> {
       const n = getSetting<number>("profileSamples", 0);
       if (n < 4) {
         const ls = raw.text.split("\n").map((l) => l.trim()).filter(Boolean);
-        const ei = ls.findIndex((l) => /^(berufserfahrung|experience)$/i.test(l));
+        const ei = ls.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l));
         const i0 = Math.max(0, ls.findIndex((l) => l === raw.name));
         writeFileSync(path.join(DATA_DIR, `profil-probe-${n + 1}.txt`), ls.slice(i0, (ei >= 0 ? ei + 6 : i0 + 30)).slice(0, 45).join("\n"));
         setSetting("profileSamples", n + 1);
