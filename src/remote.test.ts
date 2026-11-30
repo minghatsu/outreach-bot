@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { db } from "./db.ts";
 import { localOnly } from "./security.ts";
 import { authRouter, resetLoginFails, setPassword, SESSION_COOKIE } from "./remote.ts";
 
@@ -156,4 +157,57 @@ test("REMOTE_HOST darf Schema, Port und Schrägstrich enthalten", async () => {
   process.env.REMOTE_HOST = "https://Mein-PC.tailnet.ts.net:8443/, zweiter.ts.net";
   assert.deepEqual(remoteHosts(), ["mein-pc.tailnet.ts.net", "zweiter.ts.net"]);
   process.env.REMOTE_HOST = before;
+});
+
+test("Erstes Passwort vom Handy: nur mit dem eigenen Tailscale-Konto und nur solange keins existiert", async () => {
+  const before = process.env.REMOTE_TAILSCALE_USER;
+  try {
+    await withServer(async (send) => {
+      const id = (login: string, extra: Record<string, string> = {}) => ({ "Tailscale-User-Login": login, ...extra });
+      const setup = (headers: Record<string, string>, password = "ein-langes-passwort", origin = `https://${REMOTE}`) =>
+        send({ method: "POST", path: "/api/auth/setup", body: JSON.stringify({ password }),
+          headers: { "Content-Type": "application/json", Origin: origin, ...headers } });
+      const status = async (headers: Record<string, string> = {}) => JSON.parse((await send({ path: "/api/auth/status", headers })).body);
+      db.prepare("DELETE FROM settings WHERE key = 'remotePassword'").run();
+      db.prepare("DELETE FROM remote_sessions").run();
+
+      // ohne Einstellung geht nichts
+      delete process.env.REMOTE_TAILSCALE_USER;
+      assert.equal((await status(id("sascha@example.com"))).canSetup, false);
+      assert.equal((await setup(id("sascha@example.com"))).status, 403);
+
+      process.env.REMOTE_TAILSCALE_USER = "Sascha@Example.com";
+      assert.equal((await status()).canSetup, false);
+      assert.equal((await status(id("fremder@example.com"))).canSetup, false);
+      assert.equal((await status(id("sascha@example.com"))).canSetup, true);
+      // fremdes Konto, Funnel, fremder Origin, zu kurz: abgelehnt
+      assert.equal((await setup(id("fremder@example.com"))).status, 403);
+      assert.equal((await setup(id("sascha@example.com", { "Tailscale-Funnel-Request": "?1" }))).status, 403);
+      assert.equal((await setup(id("sascha@example.com"), "ein-langes-passwort", "https://evil.example")).status, 403);
+      assert.equal((await setup(id("sascha@example.com"), "kurz")).status, 400);
+      assert.equal((await status(id("sascha@example.com"))).passwordSet, false);
+      // am PC (lokaler Eingang) nicht über diesen Weg
+      assert.equal((await send({ method: "POST", path: "/api/auth/setup", host: "localhost", body: JSON.stringify({ password: "ein-langes-passwort" }),
+        headers: { "Content-Type": "application/json", ...id("sascha@example.com") } })).status, 403);
+
+      // richtig: Passwort gesetzt, Sitzung da
+      const ok = await setup(id("sascha@example.com"));
+      assert.equal(ok.status, 200);
+      const cookie = String(ok.headers["set-cookie"]?.[0] ?? "").split(";")[0];
+      assert.ok(cookie.startsWith(SESSION_COOKIE));
+      assert.equal((await send({ path: "/api/status", headers: { Cookie: cookie } })).status, 200);
+      // danach nie wieder über diesen Weg, auch nicht mit dem richtigen Konto
+      assert.equal((await status(id("sascha@example.com"))).canSetup, false);
+      assert.equal((await setup(id("sascha@example.com"), "ein-anderes-passwort")).status, 403);
+      // Anmeldung mit dem gesetzten Passwort geht
+      resetLoginFails();
+      const login = await send({ method: "POST", path: "/api/auth/login", body: JSON.stringify({ password: "ein-langes-passwort" }),
+        headers: { "Content-Type": "application/json", Origin: `https://${REMOTE}` } });
+      assert.equal(login.status, 200);
+    });
+  } finally {
+    if (before === undefined) delete process.env.REMOTE_TAILSCALE_USER; else process.env.REMOTE_TAILSCALE_USER = before;
+    db.prepare("DELETE FROM settings WHERE key = 'remotePassword'").run();
+    db.prepare("DELETE FROM remote_sessions").run();
+  }
 });

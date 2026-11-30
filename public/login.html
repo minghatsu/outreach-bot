@@ -33,6 +33,16 @@
     <button class="btn" type="submit">Anmelden</button>
     <div id="msg" role="alert"></div>
   </form>
+  <form class="card" id="setup" hidden>
+    <h1 style="font-size:19px;margin-bottom:6px">Passwort festlegen</h1>
+    <p class="muted" style="margin-top:0">Dein Tailscale-Konto ist erkannt. Lege jetzt das Passwort für dieses Handy fest, mindestens 10 Zeichen. Nimm eines, das du sonst nirgends benutzt.</p>
+    <label class="f" for="sp1">Neues Passwort</label>
+    <input id="sp1" type="password" autocomplete="new-password" minlength="10" required>
+    <label class="f" for="sp2" style="margin-top:10px">Noch einmal</label>
+    <input id="sp2" type="password" autocomplete="new-password" minlength="10" required>
+    <button class="btn" type="submit">Festlegen und anmelden</button>
+    <div id="smsg" role="alert" style="min-height:1.5em;margin-top:10px;color:var(--err);font-size:14px"></div>
+  </form>
 </main>
 <script>
 // Nur auf Pfade dieser App weiterleiten, nie auf fremde Seiten
@@ -47,6 +57,7 @@ const next = safeNext(new URLSearchParams(location.search).get("next"));
 const msg = document.getElementById("msg");
 fetch("/api/auth/status").then((r) => r.json()).then((s) => {
   if (s.loggedIn) location.replace(next);
+  else if (s.canSetup) { document.getElementById("form").hidden = true; document.getElementById("setup").hidden = false; document.getElementById("sp1").focus(); }
   else if (!s.passwordSet) msg.textContent = "Es ist noch kein Passwort festgelegt. Bitte am PC unter Einstellungen > Zugriff vom Handy festlegen.";
 }).catch(() => {});
 document.getElementById("form").onsubmit = async (e) => {
@@ -63,6 +74,20 @@ document.getElementById("form").onsubmit = async (e) => {
     msg.textContent = err.message;
     document.getElementById("pw").select();
   } finally { btn.disabled = false; }
+};
+document.getElementById("setup").onsubmit = async (e) => {
+  e.preventDefault();
+  const sm = document.getElementById("smsg"); sm.textContent = "";
+  const a = document.getElementById("sp1").value, b = document.getElementById("sp2").value;
+  if (a.length < 10) { sm.textContent = "Das Passwort braucht mindestens 10 Zeichen"; return; }
+  if (a !== b) { sm.textContent = "Die beiden Passwörter stimmen nicht überein"; return; }
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/auth/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: a }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt");
+    location.replace(next);
+  } catch (err) { sm.textContent = err.message; } finally { btn.disabled = false; }
 };
 </script>
 </body>
