@@ -19,7 +19,7 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
-  let convs = null, convLoading = false, convFilter = "all", convUnread = false, convQuery = "", qTimer = 0;
+  let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
   const VIEWS = ["messages", "campaigns", "appts"];
   const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
   const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
@@ -173,14 +173,15 @@
     const unread = convs.filter((c) => c.unread).length;
     const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
     if (convFilter.startsWith("box:") && !boxes.includes(convFilter.slice(4))) convFilter = "all";
-    $("#convToggle").innerHTML = [[false, "Alle"], [true, `Ungelesen${unread ? ` (${num(unread)})` : ""}`]]
-      .map(([v, l]) => `<button type="button" aria-pressed="${convUnread === v}" data-u="${v}">${esc(l)}</button>`).join("");
-    document.querySelectorAll("#convToggle [data-u]").forEach((b) => b.onclick = () => { convUnread = b.dataset.u === "true"; renderConvs(); });
-    const sources = [["all", "Alle Nachrichten"], ["linkedin", "Nur LinkedIn"], ...(boxes.length > 1 ? [["email", "Alle E-Mails"], ...boxes.map((x) => [`box:${x}`, x])] : [["email", "Nur E-Mail"]])];
-    $("#btnFilter").classList.toggle("on", convFilter !== "all");
-    $("#filterList").innerHTML = sources.map(([k, l]) => `<button type="button" data-f="${esc(k)}" aria-pressed="${convFilter === k}">${esc(l)}${convFilter === k ? icon("check") : ""}</button>`).join("");
-    document.querySelectorAll("#filterList [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; hideSheet(); renderConvs(); });
-    const shown = convs.filter((c) => (!convUnread || c.unread) && (convFilter === "all" || (convFilter === "linkedin" ? c.channel === "linkedin" : convFilter === "email" ? c.channel === "email" : c.account === convFilter.slice(4))));
+    // Große Reiter: Alle, LinkedIn und je Postfach, jeweils mit Zahl der ungelesenen oben am Rand
+    const boxList = st?.mailboxes?.length ? st.mailboxes : boxes.map((x) => ({ user: x, label: x }));
+    const cnt = (f) => convs.filter((c) => c.unread && f(c)).length;
+    const sources = [["all", "Alle", icon("inbox"), cnt(() => true)], ["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
+      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), cnt((c) => c.account === m.user)])];
+    if (convFilter.startsWith("box:") && !boxList.some((m) => `box:${m.user}` === convFilter)) convFilter = "all";
+    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    document.querySelectorAll("#convSources [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; renderConvs(); });
+    const shown = convs.filter((c) => convFilter === "all" || (convFilter === "linkedin" ? c.channel === "linkedin" : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = tabHtml("messages", unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
@@ -471,8 +472,6 @@
     });
   }
   $("#btnMore").innerHTML = icon("menu");
-  $("#btnFilter").innerHTML = icon("filter");
-  $("#btnFilter").onclick = () => showSheet("#sheetFilter");
   $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
 
   // ---- Rückmeldung ----
