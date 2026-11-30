@@ -73,5 +73,6 @@ export function normalizeLinkedInUrl(url: string): string {
   } catch {
     // fehlerhafte %-Kodierung: Slug unverändert übernehmen
   }
-  return `https://www.linkedin.com/in/${slug.toLowerCase()}/`;
+  // LinkedIns interne Kennungen (ACoAA…) unterscheiden Groß- und Kleinschreibung, normale Profilnamen nicht
+  return `https://www.linkedin.com/in/${/^ACo[A-Za-z0-9_-]{8,}$/.test(slug) ? slug : slug.toLowerCase()}/`;
 }

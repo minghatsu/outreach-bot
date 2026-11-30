@@ -157,10 +157,16 @@ export function contactByEmail(email: string): number | null {
 
 export function contactByLinkedIn(profileUrl: string | null, fullName: string): number | null {
   if (profileUrl) {
-    const r = db.prepare("SELECT id FROM contacts WHERE linkedin_url = ? LIMIT 1").get(profileUrl) as
-      | { id: number }
+    const r = db.prepare("SELECT id, linkedin_url FROM contacts WHERE lower(linkedin_url) = lower(?) LIMIT 1").get(profileUrl) as
+      | { id: number; linkedin_url: string }
       | undefined;
-    if (r) return r.id;
+    if (r) {
+      // früher kleingeschriebene interne Kennungen (ACoAA…) durch die richtige Schreibweise ersetzen
+      if (r.linkedin_url !== profileUrl && /\/in\/ACo/.test(profileUrl)) {
+        try { db.prepare("UPDATE contacts SET linkedin_url = ? WHERE id = ?").run(profileUrl, r.id); } catch { /* Adresse schon vergeben */ }
+      }
+      return r.id;
+    }
   }
   const name = fullName.trim().toLowerCase();
   if (!name) return null;

@@ -117,7 +117,7 @@ export function importThread(
     ...(summary.avatarUrl || thread.avatarUrl ? { avatar_url: summary.avatarUrl || thread.avatarUrl } : {}),
     out_seen: thread.seen ? 1 : 0,
     counterpart_name: name || conv.counterpart_name,
-    ...(profileUrl && !conv.counterpart_address ? { counterpart_address: profileUrl } : {}),
+    ...(profileUrl && (!conv.counterpart_address || (conv.counterpart_address !== profileUrl && conv.counterpart_address.toLowerCase() === profileUrl.toLowerCase())) ? { counterpart_address: profileUrl } : {}),
     ...(contactId && !conv.contact_id ? { contact_id: contactId } : {}),
     ...(!conv.thread_url ? { thread_url: summary.url } : {}),
   });

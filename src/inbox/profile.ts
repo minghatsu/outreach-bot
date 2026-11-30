@@ -7,6 +7,7 @@ import { db, getSetting, setSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { normalizeLinkedInUrl } from "../csv.ts";
 
 export interface ParsedProfile {
   headline: string;
@@ -67,14 +68,15 @@ const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getM
 const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
 
 /** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). */
-export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null } | null {
+export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | null {
   const r = db.prepare(
-    `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id
+    `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
+            (SELECT c.thread_url FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS thread_url
      FROM contacts k
      WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
        AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
      ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get() as
-    | { id: number; linkedin_url: string; conv_id: number | null } | undefined;
+    | { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | undefined;
   return r ?? null;
 }
 
@@ -92,7 +94,7 @@ export async function enrichOne(): Promise<boolean> {
   if (li.hasDriver()) return false; // Probelauf: keinen echten Browser öffnen
   const c = nextToEnrich();
   if (!c) return false;
-  const url = normUrl(c.linkedin_url);
+  let url = normUrl(c.linkedin_url);
   running = true;
   try {
     setSetting("profileEnrich", { day: dayKey(), n: n + 1 });
@@ -100,14 +102,33 @@ export async function enrichOne(): Promise<boolean> {
     if (!url) { db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ?").run(c.id); return true; }
     let raw: Awaited<ReturnType<typeof li.readProfile>>;
     try {
+      // Kleingeschriebene interne Kennung (ACoAA…) führt ins Leere: erst die richtige Adresse aus der Unterhaltung holen
+      const slug = url.match(/\/in\/([^/]+)\//)?.[1] ?? "";
+      if (/^acoa/i.test(slug) && slug === slug.toLowerCase()) {
+        const t = c.thread_url ? await li.readThread(c.thread_url) : null;
+        if (t && "danger" in t) { pause(t.danger); return true; }
+        const real = t?.profileUrl ? normalizeLinkedInUrl(t.profileUrl) : "";
+        if (!real || real.toLowerCase() !== url.toLowerCase()) {
+          console.error(`[Inbox/Profil] Kontakt ${c.id}: richtige Profiladresse nicht gefunden`);
+          db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
+          return true;
+        }
+        if (real !== url) {
+          try { db.prepare("UPDATE contacts SET linkedin_url = ? WHERE id = ?").run(real, c.id); } catch { /* vergeben */ }
+          if (c.conv_id) db.prepare("UPDATE inbox_conversations SET counterpart_address = ? WHERE id = ?").run(real, c.conv_id);
+          url = real;
+        }
+      }
       raw = await li.readProfile(url);
-    } catch {
+    } catch (e) {
+      console.error(`[Inbox/Profil] Kontakt ${c.id}:`, (e as Error).message);
       // Ladefehler: beim zweiten Mal aufgeben, damit die Karte nicht ewig „wird geholt“ zeigt
       db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
       return true;
     }
     if ("danger" in raw) { pause(raw.danger); return true; }
     if ("skip" in raw) {
+      console.error(`[Inbox/Profil] Kontakt ${c.id} übersprungen: ${raw.skip}`);
       db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
       return true;
     }
