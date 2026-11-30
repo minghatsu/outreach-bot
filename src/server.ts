@@ -3,6 +3,7 @@ import { applyStoredKeys, keyStatus, saveKeys } from "./keys.ts";
 // früh laden: merkt sich, ob schon Daten da waren, bevor andere Module etwas schreiben
 import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
+import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
@@ -117,6 +118,7 @@ app.get("/api/contacts", wrap(() =>
 
 app.post("/api/contacts/import", wrap((req) => {
   const rows = parseCsv(String(req.body ?? ""));
+  if (isWaalaxyExport(rows)) return importWaalaxy(rows);
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email)
      VALUES (?, ?, ?, ?, ?, ?)
