@@ -10,8 +10,8 @@ import * as mail from "./email.ts";
 import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
+import { sleep } from "./util.ts";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DAY = 24 * 3600 * 1000;
 
 export function isPaused(): { paused: boolean; reason?: string } {

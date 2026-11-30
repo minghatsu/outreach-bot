@@ -23,7 +23,7 @@
   const VIEWS = ["replies", "messages", "campaigns", "appts"];
   const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen", appts: "Termine" };
 
-  // ---------- Laden ----------
+  // ---- Laden ----
   async function load({ quiet = false } = {}) {
     if (loading) return;
     loading = true;
@@ -52,7 +52,7 @@
     $("#campaigns").innerHTML = row.repeat(3);
   }
 
-  // ---------- Darstellung ----------
+  // ---- Darstellung ----
   function render() {
     renderReplies();
     renderCampaigns();
@@ -162,7 +162,7 @@
       <span class="m-time">${esc(rel(a.at))}</span></li>`).join("") : `<li class="m-meta">Heute ist noch nichts passiert.</li>`;
   }
 
-  // ---------- Nachrichten (gemeinsame Inbox) ----------
+  // ---- Nachrichten (gemeinsame Inbox) ----
   const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
   async function loadConvs() {
     if (convLoading) return;
@@ -247,7 +247,7 @@
     };
   }
 
-  // ---------- Aktionen ----------
+  // ---- Aktionen ----
   function answerUrl(r) {
     if (isLinkedIn(r.linkedin_url)) return r.linkedin_url;
     if (r.email) return `mailto:${encodeURIComponent(r.email)}`;
@@ -293,7 +293,7 @@
     finally { $("#dockBtn").disabled = false; }
   };
 
-  // ---------- Wischen pro Zeile ----------
+  // ---- Wischen pro Zeile ----
   const THRESHOLD = 96;
   function bindRow(li) {
     const main = li.querySelector(".m-main");
@@ -333,7 +333,7 @@
     main.addEventListener("click", (e) => { if (swiped) { e.preventDefault(); swiped = false; return; } openReply(r); });
   }
 
-  // ---------- Blätter ----------
+  // ---- Blätter ----
   let openSheet = null, lastFocus = null;
   function showSheet(id) {
     const sh = $(id);
@@ -397,7 +397,7 @@
     showSheet("#sheetReply");
   }
 
-  // ---------- Benachrichtigungen (Web Push, src/push.ts) ----------
+  // ---- Benachrichtigungen (Web Push, src/push.ts) ----
   const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -481,7 +481,7 @@
   $("#btnMore").innerHTML = icon("menu");
   $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
 
-  // ---------- Rückmeldung ----------
+  // ---- Rückmeldung ----
   let toastTimer = 0;
   function toast(text, { action, onAction, err = false } = {}) {
     const t = $("#toast");
@@ -493,7 +493,7 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : err ? 7000 : 3500);
   }
 
-  // ---------- Termine (nur ansehen) ----------
+  // ---- Termine (nur ansehen) ----
   async function loadAppts() {
     try {
       const r = await api("/api/calendar/upcoming");
@@ -504,7 +504,7 @@
     } catch (e) { $("#appts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
   }
 
-  // ---------- Ansicht wechseln ----------
+  // ---- Ansicht wechseln ----
   function setView(v, { push = true } = {}) {
     view = v;
     $("#tabReplies").setAttribute("aria-selected", String(v === "replies"));
@@ -529,7 +529,7 @@
     setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns", appts: "#tabAppts" }[v]).focus();
   });
 
-  // ---------- Ziehen zum Aktualisieren ----------
+  // ---- Ziehen zum Aktualisieren ----
   (() => {
     let y0 = null, dy = 0;
     const pull = $("#pull");

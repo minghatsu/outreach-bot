@@ -2,6 +2,7 @@
  * Baut die ausgehende Mail: Footer mit Pflichtangaben und Abmeldelink, HTML-Variante, Verlauf (Re:).
  */
 import { createHmac } from "node:crypto";
+import { escapeHtml } from "../util.ts";
 
 export interface FooterInfo {
   fromName: string;
@@ -52,8 +53,7 @@ export function buildText(body: string, f: FooterInfo, mailto: string): string {
   return lines.join("\n");
 }
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = escapeHtml;
 
 /** Text zu schlichtem HTML (Absätze, klickbare Links). Schlichtes HTML landet seltener im Spam als Newsletter-Layouts. */
 export function textToHtml(text: string): string {

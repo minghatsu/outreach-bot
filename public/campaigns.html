@@ -161,7 +161,7 @@ const seqMini = (steps) => `<div class="seq-mini">${steps.map((s) => `<span clas
 
 let campaigns = [], listFilter = "on";
 
-// ---------- Liste ----------
+// ---- Liste ----
 // Jede Kampagne bekommt eine feste Farbe für ihr rundes Symbol (nach ID, ändert sich nicht)
 const AV = ["linear-gradient(135deg,#5b7cfa,#3f56e8)", "linear-gradient(135deg,#f59a7f,#ec6f5d)", "linear-gradient(135deg,#6fd3b8,#2fae8f)",
   "linear-gradient(135deg,#a88bf7,#7b55e0)", "linear-gradient(135deg,#5cc3f2,#2b8fe0)", "linear-gradient(135deg,#f7c06a,#e69b2e)"];
@@ -198,7 +198,7 @@ async function showList() {
   document.querySelectorAll("#listTabs button").forEach((b) => b.onclick = () => { listFilter = b.dataset.f; showList(); });
 }
 
-// ---------- Detail ----------
+// ---- Detail ----
 const stepText = (s) => s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? `höchstens ${OB.days(s.maxDays)}` :
   s.type === "invite" ? (s.note ? s.note : "ohne Notiz") : s.type === "message" ? s.text : s.type === "email" ? s.subject : STEP[s.type]?.label ?? "";
 let detailTab = "contacts", leftTab = "steps";
@@ -306,7 +306,7 @@ async function showDetail(id) {
   });
 }
 
-// ---------- Editor ----------
+// ---- Editor ----
 let draft = null, sample = null, focusedField = null;
 async function showEditor(fromId, presetKey) {
   const contacts = await api("/api/contacts").catch(() => []);
@@ -431,7 +431,7 @@ async function saveDraft() {
   location.hash = `k${r.id}`;
 }
 
-// ---------- Routing über den Anker ----------
+// ---- Routing über den Anker ----
 const route = guard(async () => {
   const h = location.hash.slice(1);
   window.scrollTo(0, 0);

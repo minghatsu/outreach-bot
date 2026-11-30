@@ -115,7 +115,6 @@ export function classify(m: InboundMail, ctx: LookupCtx): Classified {
   if (isBounce(m)) {
     const parsed = parseBounce(m.raw);
     const known = ourRecipientsInRaw(m.raw, ctx);
-    // Nur Adressen sperren, an die wir wirklich geschrieben haben
     // Nur Adressen sperren, an die wir wirklich geschrieben haben. Bounce-Mails kann jeder fälschen.
     const emails = [...new Set([...known, ...parsed.recipients.filter((r) => ctx.wasSentTo(r))])].filter((r) => !own.includes(r));
     // 5.x.x = dauerhaft; ohne lesbaren Status nur bei eindeutigem Fehler-Betreff; 2.x.x = nur Zustellbericht

@@ -29,6 +29,7 @@ import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
 import { insightsRouter } from "./insights/routes.ts";
+import { sleep } from "./util.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -242,7 +243,7 @@ async function shutdown(why: string) {
   // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
   await stopLoop(60_000);
   // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
-  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
+  await Promise.race([li.closeBrowser().catch(() => {}), sleep(10_000)]);
   process.exit(0);
 }
 process.on("SIGINT", () => void shutdown("Strg+C"));
