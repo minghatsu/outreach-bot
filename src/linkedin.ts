@@ -283,6 +283,30 @@ export function visitProfile(url: string): Promise<StepResult> {
   });
 }
 
+/** Rohdaten einer Profilseite (Text der Hauptspalte); die Auswertung steht in inbox/profile.ts. */
+export interface LiProfileRaw {
+  name: string;
+  text: string;
+  avatarUrl?: string;
+}
+
+/** Liest ein Profil wie ein Mensch (sichtbarer Browser, kleine Pausen). Nur zum Anreichern von Kontakten. */
+export function readProfile(url: string): Promise<LiProfileRaw | { skip: string } | { danger: string }> {
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    if (r) return r.kind === "pause" ? { danger: r.detail ?? "LinkedIn-Warnung" } : { skip: r.detail ?? "Profil nicht lesbar" };
+    return page.evaluate(() => {
+      const main = (document.querySelector("main") as HTMLElement | null) ?? document.body;
+      const h1 = main.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      const pic = [...main.querySelectorAll<HTMLImageElement>("img")]
+        .filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src) && (i.naturalWidth || 0) >= 80)
+        .map((i) => i.currentSrc || i.src)[0];
+      return { name: h1, text: (main.innerText ?? "").slice(0, 8000), avatarUrl: pic };
+    });
+  });
+}
+
 export function sendInvite(url: string, note?: string): Promise<StepResult> {
   if (driver) return driver.sendInvite(url, note);
   return exclusive(() => sendInviteInner(url, note));

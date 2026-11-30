@@ -10,6 +10,7 @@ import { syncEmail } from "./email-sync.ts";
 import { syncLinkedIn } from "./linkedin-sync.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { enrichOne, nextEnrichDelayMs } from "./profile.ts";
 
 const EMAIL_EVERY_MS = 5 * 60_000;
 const LI_MIN_MS = 30 * 60_000;
@@ -133,6 +134,7 @@ export function startInboxSync(): void {
       ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
       : Date.now() + 45_000 + Math.random() * 45_000;
   store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
+  let nextEnrich = Date.now() + 3 * 60_000;
   const tick = async () => {
     try {
       const now = Date.now();
@@ -141,6 +143,11 @@ export function startInboxSync(): void {
         if (inboxSettings().email && loadAccounts().length) {
           await runEmailSync().catch((e) => console.error("[Inbox/E-Mail]", (e as Error).message));
         }
+      }
+      // Profildaten der Gesprächspartner nachholen: ein Profil alle 5–10 Minuten, nie während eines Abrufs
+      if (now >= nextEnrich && !liRunning && !linkedInBlocker()) {
+        nextEnrich = now + nextEnrichDelayMs();
+        await enrichOne().catch((e) => console.error("[Inbox/Profil]", (e as Error).message));
       }
       // ein manueller Abruf verschiebt den nächsten geplanten
       const planned = store.syncStatus().linkedin.nextRun;
