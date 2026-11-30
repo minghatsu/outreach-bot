@@ -11,7 +11,7 @@
   body.inboxpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body.inboxpage .ob-bar { margin-bottom: 8px; }
   body.inboxpage .ob-top { margin-bottom: 4px; }
-  .inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; }
+  .inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr) 320px; gap: 14px; flex: 1; min-height: 0; }
   .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .inbox-list h1 { font-size: 24px; font-weight: 800; padding: 20px 18px 4px; }
@@ -70,8 +70,37 @@
   .composer { border-top: 1px solid var(--line); padding: 12px 20px; display: grid; gap: 8px; }
   .composer textarea { width: 100%; min-height: 80px; resize: vertical; }
   .sync { font-size: 12px; color: var(--muted); }
+  .inbox.nopanel { grid-template-columns: 380px minmax(0, 1fr); }
+  .inbox.nopanel #cpanel { display: none; }
+  #cpanel { overflow-y: auto; padding: 18px; }
+  .cp-who { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .cp-who .avatar { width: 64px; height: 64px; font-size: 20px; }
+  .cp-who b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+  .cp-who span.s { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .cp-acts { display: grid; gap: 8px; margin: 14px 0; }
+  .cp-acts .btn { justify-content: center; }
+  .cp-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .cp-box .cap { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .cp-box .r { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+  .cp-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 14px 0 8px; }
+  .cp-tabs button { background: none; border: 0; padding: 8px 0; font: inherit; font-weight: 650; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .cp-tabs button.on { color: var(--accent); border-color: var(--accent); }
+  #cpanel dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 8px; font-size: 14px; margin: 0; }
+  #cpanel dt { color: var(--muted); } #cpanel dd { margin: 0; overflow-wrap: anywhere; }
+  .cp-nd { background: var(--surface-2); color: var(--muted); border-radius: 8px; padding: 1px 8px; font-size: 12px; }
+  .cp-hist .it { display: grid; gap: 1px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .cp-hist .it span { color: var(--muted); font-size: 12px; }
+  #cpToggle { display: none; }
+  @media (max-width: 1280px) {
+    .inbox { grid-template-columns: 340px minmax(0, 1fr); }
+    .inbox:not(.nopanel) { grid-template-columns: minmax(0, 1fr); }
+    .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: none; }
+    #cpToggle { display: inline-flex; }
+  }
   @media (max-width: 900px) {
     .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: flex; }
+    .inbox:not(.nopanel) #cpanel { order: 3; }
     .inbox-list { max-height: 60vh; }
     .inbox-detail { min-height: 60vh; }
     .msg { max-width: 92%; }
@@ -103,15 +132,21 @@
     <div id="list" aria-label="Unterhaltungen"></div>
   </div>
   <div class="card inbox-detail" id="detail"></div>
+  <aside class="card" id="cpanel" aria-label="Kontaktdetails"></aside>
 </div>
 
 <script>
 const { api, post, esc, fmtDate, rel, icon, guard, toast, initials, stateBadge, isLinkedIn } = OB;
 const $ = (s) => document.querySelector(s);
-let convs = [], filter = "all", current = null, status = null, loadingDetail = 0;
+let convs = [], filter = "all", current = null, status = null, loadingDetail = 0, cpTab = "info";
+// Detailspalte: auf großen Bildschirmen offen, auf kleinen zugeklappt (Knopf „Kontakt“)
+const wide = () => matchMedia("(min-width: 1281px)").matches;
+let panelOpen = wide();
+function applyPanel() { document.querySelector(".inbox").classList.toggle("nopanel", !panelOpen); const t = $("#cpToggle"); if (t) t.textContent = panelOpen ? (wide() ? "Kontakt ausblenden" : "Zurück zur Unterhaltung") : "Kontakt anzeigen"; }
+matchMedia("(min-width: 1281px)").addEventListener("change", (e) => { panelOpen = e.matches; applyPanel(); });
 
 const cleanName = (n) => (n ?? "").replace(/\s*(Status|Online-Status)\s*:.*$/i, "").trim();
-const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || cleanName(c.counterpart_name) || c.counterpart_address || "Unbekannt";
+const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || cleanName(c.counterpart_name) || (/^https?:/i.test(c.counterpart_address ?? "") ? "" : c.counterpart_address) || "Unbekannt";
 // Adressen, auf die man nicht antworten kann (Systemmails, Newsletter)
 const NO_REPLY = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|mailings?|mailer-daemon|postmaster|newsletter|notifications?|bounce[sd]?|automated|system|alerts?)([-_.+@]|$)/i;
 const noReply = (addr) => NO_REPLY.test(String(addr ?? "").trim());
@@ -174,10 +209,12 @@ async function openConv(id) {
   const c = convs.find((x) => x.id === id);
   if (c && c.unread) { c.unread = 0; drawList(); loadStatus().catch(() => {}); }
   drawDetail(d.conversation, d.messages, c);
+  drawPanel(d.conversation, d.contact, c);
 }
 
 function drawDetail(conv, messages, row) {
   if (!conv) {
+    $("#cpanel").innerHTML = "";
     $("#detail").innerHTML = `<div class="empty" style="margin:auto">${OB.art("inbox")}<b style="font-size:18px">Wähle links eine Unterhaltung aus</b>Dann siehst du hier den ganzen Verlauf und kannst direkt antworten.</div>`;
     return;
   }
@@ -204,11 +241,12 @@ function drawDetail(conv, messages, row) {
   $("#detail").innerHTML = `
     <div class="d-head row between">
       <div class="person">${avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""))}
-        <div class="who"><b>${esc(name)}</b><span>${esc([row?.position, row?.company].filter(Boolean).join(" bei ") || conv.counterpart_address || "")}</span></div></div>
+        <div class="who"><b>${esc(name)}</b><span>${esc([row?.position, row?.company].filter(Boolean).join(" bei ") || (conv.channel === "email" ? conv.counterpart_address : "") || "")}</span></div></div>
       <div class="row">
         ${row?.sequence_state ? stateBadge(row.sequence_state) : ""}
         ${isLinkedIn(profile) ? `<a class="btn sec sm" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Profil</a>` : ""}
         ${conv.thread_url ? `<a class="btn sec sm" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}In LinkedIn öffnen</a>` : ""}
+        <button class="btn sec sm" type="button" id="cpToggle"></button>
         <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
       </div>
     </div>
@@ -221,6 +259,8 @@ function drawDetail(conv, messages, row) {
     </form>`;
   const box = $("#msgs");
   box.scrollTop = box.scrollHeight;
+  $("#cpToggle").onclick = () => { panelOpen = !panelOpen; applyPanel(); };
+  applyPanel();
   $("#markUnread").onclick = guard(async () => {
     await post(`/api/inbox/conversations/${conv.id}/read`, { read: false });
     await Promise.all([loadList(), loadStatus()]);
@@ -249,6 +289,40 @@ function drawDetail(conv, messages, row) {
     }
   });
   $("#text")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
+}
+
+// Kontaktkarte rechts: Stammdaten aus dem Kontakt, Kampagnen mit Status, Verlauf
+function drawPanel(conv, k, row) {
+  const nd = '<span class="cp-nd">Keine Daten</span>';
+  const name = k ? `${k.first_name} ${k.last_name}`.trim() || nameOf(row ?? conv) : row ? nameOf(row) : cleanName(conv.counterpart_name) || conv.counterpart_address || "Unbekannt";
+  const profile = k?.linkedin_url || row?.linkedin_url || (conv.channel === "linkedin" ? conv.counterpart_address : null);
+  const email = k?.email || (conv.channel === "email" ? conv.counterpart_address : null);
+  const pic = conv.avatar_url || row?.avatar_url;
+  const camps = k?.campaigns ?? [];
+  const hist = k?.history ?? [];
+  const infos = `<dl>
+    <dt>E-Mail</dt><dd>${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : `${nd} <a href="/finder.html">E-Mail finden</a>`}</dd>
+    <dt>Unternehmen</dt><dd>${k?.company ? esc(k.company) : nd}</dd>
+    <dt>Position</dt><dd>${k?.position ? esc(k.position) : nd}</dd>
+    <dt>LinkedIn</dt><dd>${isLinkedIn(profile) ? `<a href="${esc(profile)}" target="_blank" rel="noopener">Profil öffnen</a>` : nd}</dd>
+    <dt>Kanal</dt><dd>${chLabel(conv.channel)}</dd>
+    <dt>Hinzugefügt</dt><dd>${k ? esc(fmtDate(k.created_at, false)) : nd}</dd>
+  </dl>${k ? "" : `<p class="hint" style="margin-top:12px">Diese Person ist noch kein Kontakt. Sobald sie in deiner Kontaktliste steht, erscheinen hier alle Angaben.</p>`}`;
+  const histHtml = hist.length ? hist.map((h) => `<div class="it"><b>${esc(OB.ACTION[h.type] ?? h.type)}${h.ok ? "" : " (Fehler)"}</b><span title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span>${esc(h.detail)}</span>` : ""}</div>`).join("") : `<p class="hint">Noch nichts passiert.</p>`;
+  $("#cpanel").innerHTML = `
+    <div class="cp-who">${avatar(pic, initials(k?.first_name || row?.first_name || conv.counterpart_name, k?.last_name || row?.last_name || ""))}
+      <div><b>${esc(name)}</b><span class="s">${esc(k?.position ?? "")}</span><span class="s">${esc(k?.company ?? "")}</span></div></div>
+    <div class="cp-acts">
+      ${isLinkedIn(profile) ? `<a class="btn sec" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
+      ${conv.thread_url ? `<a class="btn sec" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}Unterhaltung in LinkedIn</a>` : ""}
+      ${k ? `<a class="btn sec" href="/calendar.html#neu=${k.id}">${icon("calendar")}Termin eintragen</a>` : ""}
+    </div>
+    <div class="cp-box"><div class="cap">Kampagnen</div>${camps.length ? camps.map((x) => `<div class="r"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<span class="muted">In keiner Kampagne</span>`}</div>
+    <div class="cp-tabs" id="cpTabs"><button data-t="info" type="button">Infos</button><button data-t="hist" type="button">Verlauf</button></div>
+    <div id="cpInfo">${infos}</div><div id="cpHist" class="cp-hist">${histHtml}</div>`;
+  const tab = (t) => { cpTab = t; $("#cpInfo").hidden = t !== "info"; $("#cpHist").hidden = t !== "hist"; document.querySelectorAll("#cpTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); };
+  document.querySelectorAll("#cpTabs button").forEach((b) => (b.onclick = () => tab(b.dataset.t)));
+  tab(cpTab);
 }
 
 function syncButton(sel, channel, label) {

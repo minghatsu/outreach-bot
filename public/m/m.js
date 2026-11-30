@@ -209,13 +209,20 @@
     let d;
     try { d = await api(`/api/inbox/conversations/${id}`); } catch (e) { toast(e.message, { err: true }); return; }
     if (c && c.unread) { c.unread = 0; renderConvs(); }
-    drawConv(d.conversation, d.messages, c);
+    drawConv(d.conversation, d.messages, c, d.contact);
     showSheet("#sheetConv");
     const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
   }
-  function drawConv(conv, messages, c) {
+  function drawConv(conv, messages, c, k) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
     $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}${conv.account ? ` · über ${conv.account}` : ""}`;
+    // aufklappbare Kontaktkarte unter dem Namen
+    const row = (l, v) => `<dt>${l}</dt><dd>${v ? esc(v) : "–"}</dd>`;
+    const li = k?.linkedin_url || (conv.channel === "linkedin" && isLinkedIn(conv.counterpart_address) ? conv.counterpart_address : "");
+    $("#cvInfo").innerHTML = `<details class="m-cinfo"><summary>Kontakt</summary><dl>
+      ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
+      ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
+    </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>`;
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => `<div class="m-bubble ${m.direction}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span></div>`).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
@@ -233,7 +240,7 @@
       try {
         const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
         toast("Gesendet");
-        drawConv(conv, r.messages, c);
+        drawConv(conv, r.messages, c, k);
         const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
         loadConvs();
       } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }

@@ -258,3 +258,8 @@ body.m {
 .m-appt span { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
 .m-appt a { color: var(--accent); font-weight: 600; }
 .m-empty { padding: 24px 18px; color: var(--muted); font-size: 14.5px; list-style: none; }
+
+.m-cinfo { margin: 8px 0 0; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.m-cinfo summary { font-weight: 650; cursor: pointer; }
+.m-cinfo dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 8px; margin: 8px 0; }
+.m-cinfo dt { color: var(--muted); } .m-cinfo dd { margin: 0; overflow-wrap: anywhere; }
