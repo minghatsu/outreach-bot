@@ -42,3 +42,8 @@ test("Headline mit Wörtern wie Premium/Connected/1&1 wird nicht verworfen", () 
   assert.equal(parseProfileText("Max M\n1&1 Ionos Manager\nKontaktinfo", "Max M").headline, "1&1 Ionos Manager");
   assert.equal(parseProfileText("Max M\nMehrwert-Berater bei X\nKontaktinfo", "Max M").headline, "Mehrwert-Berater bei X");
 });
+
+test("Rückstand wird gezählt", async () => {
+  const { backlogCount } = await import("./inbox/profile.ts");
+  assert.equal(typeof backlogCount(), "number");
+});
