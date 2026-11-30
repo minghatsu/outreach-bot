@@ -74,6 +74,11 @@ CREATE TABLE IF NOT EXISTS settings (
 for (const col of ["phone", "region", "headline", "birthday", "gender", "custom_json", "tags", "enriched_at"]) {
   try { db.exec(`ALTER TABLE contacts ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`); } catch { /* Spalte gibt es schon */ }
 }
+// Herkunft und Vorgeschichte (z. B. aus Waalaxy): verhindert Doppelansprache
+for (const col of ["avatar_url", "status", "connection", "invited_at", "connected_at", "messaged_at", "replied_at", "source"]) {
+  try { db.exec(`ALTER TABLE contacts ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`); } catch { /* Spalte gibt es schon */ }
+}
+try { db.exec("ALTER TABLE contacts ADD COLUMN do_not_contact INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 try { db.exec("ALTER TABLE contacts ADD COLUMN enrich_tries INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
 
