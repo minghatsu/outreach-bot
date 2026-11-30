@@ -47,3 +47,19 @@ test("Rückstand wird gezählt", async () => {
   const { backlogCount } = await import("./inbox/profile.ts");
   assert.equal(typeof backlogCount(), "number");
 });
+
+test("Interne LinkedIn-Kennungen behalten ihre Schreibweise", async () => {
+  const { normalizeLinkedInUrl } = await import("./csv.ts");
+  assert.equal(normalizeLinkedInUrl("https://www.linkedin.com/in/ACoAABc1DeFgHiJkLmNoP/"), "https://www.linkedin.com/in/ACoAABc1DeFgHiJkLmNoP/");
+  assert.equal(normalizeLinkedInUrl("https://www.linkedin.com/in/Max-Mustermann"), "https://www.linkedin.com/in/max-mustermann/");
+});
+
+test("Kleingeschriebene Kennung wird beim Zuordnen korrigiert, kein Doppelkontakt", async () => {
+  const { db } = await import("./db.ts");
+  const store = await import("./inbox/store.ts");
+  const low = "https://www.linkedin.com/in/acoaaxyz123abcdef/";
+  const real = "https://www.linkedin.com/in/ACoAAxyz123abcdef/";
+  const id = Number(db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES ('Lena','Klein',?)").run(low).lastInsertRowid);
+  assert.equal(store.contactByLinkedIn(real, "Lena Klein"), id);
+  assert.equal((db.prepare("SELECT linkedin_url FROM contacts WHERE id = ?").get(id) as { linkedin_url: string }).linkedin_url, real);
+});

@@ -3,7 +3,7 @@
  * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
  * - LinkedIn kurz nach dem Start, danach alle 30–50 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
-import { getSetting } from "../db.ts";
+import { db, getSetting, setSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { syncEmail } from "./email-sync.ts";
@@ -116,7 +116,11 @@ let timer: NodeJS.Timeout | null = null;
 export function startInboxSync(): void {
   if (started) return;
   started = true;
-  try { store.backfillContacts(); store.purgeSharedAvatars(); } catch { /* nicht kritisch */ }
+  try {
+    // einmalig: erfolglose Profilabrufe (kleingeschriebene Kennungen) zurücksetzen
+    if (!getSetting<boolean>("enrichReset2", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0 WHERE headline = ''").run(); setSetting("enrichReset2", true); }
+    store.backfillContacts(); store.purgeSharedAvatars();
+  } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;
   // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
   // nichts passiert. War der letzte Abruf vor weniger als 30 Minuten (z. B. mehrere Neustarts hintereinander),
