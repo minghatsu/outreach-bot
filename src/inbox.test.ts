@@ -171,3 +171,34 @@ test("buildReplyPrompt nimmt nur die letzten 12 Nachrichten", () => {
   const p = buildReplyPrompt("Anna", h);
   assert.ok(p.includes("msg19") && !p.includes("msg0\n") && !p.includes("msg7\n"));
 });
+
+test("Kontaktkarte liefert Zusatzfelder und Kampagnen", () => {
+  const c = addContact("Karla", "Karte", "karla@karte.de", null);
+  db.prepare("UPDATE contacts SET phone = '123', region = 'Bayern', custom_json = ? WHERE id = ?").run(JSON.stringify([{ name: "Quelle", value: "Messe" }]), c.id);
+  const d = store.contactDetail(c.id) as unknown as { phone: string; region: string; custom_json: string; campaigns: unknown[] };
+  assert.equal(d.phone, "123");
+  assert.equal(d.region, "Bayern");
+  assert.equal(JSON.parse(d.custom_json)[0].value, "Messe");
+  assert.deepEqual(d.campaigns, []);
+  assert.equal(store.contactDetail(null), null);
+});
+
+test("Filter: Tags, Archiv, letzte Nachricht", () => {
+  const c = addContact("Tina", "Tag", "tina@tag.de", null);
+  db.prepare("UPDATE contacts SET tags = 'Heiß, Messe' WHERE id = ?").run(c.id);
+  const r = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, contact_id, counterpart_name, last_direction) VALUES ('linkedin', 'tk-filter', ?, 'Tina Tag', 'out')").run(c.id);
+  const id = Number(r.lastInsertRowid);
+  const ids = (f: store.ListFilter) => (store.listConversations({ channel: "linkedin", ...f }) as { id: number }[]).map((x) => x.id);
+  assert.ok(ids({ tagsIn: ["Messe"] }).includes(id));
+  assert.ok(!ids({ tagsIn: ["Heiß"], tagsOut: ["Messe"] }).includes(id));
+  assert.ok(ids({ last: "out" }).includes(id));
+  assert.ok(!ids({ last: "in" }).includes(id));
+  store.setArchived(id, true);
+  assert.ok(!ids({}).includes(id));
+  assert.ok(ids({ archived: true }).includes(id));
+  store.setArchived(id, false);
+  store.setReminder(id, 1);
+  assert.ok(ids({ reminder: true }).includes(id));
+  db.prepare("UPDATE inbox_conversations SET reminder_at = datetime('now', '-1 hours') WHERE id = ?").run(id);
+  assert.equal((store.listConversations({ channel: "linkedin" }) as { id: number; unread: number }[]).find((x) => x.id === id)?.unread, 1);
+});

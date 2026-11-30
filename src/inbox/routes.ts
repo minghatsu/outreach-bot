@@ -58,6 +58,14 @@ inboxRouter.get("/conversations", wrap((req) => {
     replied: q.replied === "none" || q.replied === "yes" ? q.replied : undefined,
     bulk: q.bulk === "1",
     q: typeof q.q === "string" ? q.q.slice(0, 100) : undefined,
+    planned: q.planned === "1",
+    reminder: q.reminder === "1",
+    archived: q.archived === "1",
+    last: q.last === "in" || q.last === "out" ? q.last : undefined,
+    from: typeof q.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.from) ? q.from : undefined,
+    to: typeof q.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.to) ? q.to : undefined,
+    tagsIn: typeof q.tagsIn === "string" ? q.tagsIn.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
+    tagsOut: typeof q.tagsOut === "string" ? q.tagsOut.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
     contactId: q.contact ? Number(q.contact) || undefined : undefined,
     before: typeof q.before === "string" ? q.before.slice(0, 19) : undefined,
     limit: Number(q.limit) || 50,
@@ -68,6 +76,18 @@ inboxRouter.get("/conversations/:id", wrap((req) => {
   const conv = idOf(req);
   if (req.query.keepUnread !== "1") store.markRead(conv.id, true);
   return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id), contact: store.contactDetail(conv.contact_id) };
+}));
+
+inboxRouter.get("/tags", wrap(() => store.allTags()));
+
+inboxRouter.post("/conversations/:id/archive", wrap((req) => {
+  store.setArchived(idOf(req).id, req.body?.archived !== false);
+}));
+
+inboxRouter.post("/conversations/:id/reminder", wrap((req) => {
+  const d = req.body?.days;
+  if (d !== null && !(Number.isInteger(d) && d >= 1 && d <= 365)) throw new Error("Erinnerung: 1 bis 365 Tage");
+  store.setReminder(idOf(req).id, d);
 }));
 
 inboxRouter.post("/conversations/:id/read", wrap((req) => {
