@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/ui/app.css">
 <link rel="stylesheet" href="/mail/mail.css">
 <script src="/ui/shell.js"></script>
+<script src="/ui/tabs.js"></script>
 </head>
 <body data-page="email" class="mailpage">
 <div class="ob-top">
@@ -86,7 +87,9 @@
     const pos = folderOrder[user] ?? [], rank = (g) => { const i = pos.indexOf(g[0].path); return i < 0 ? 1e6 : i; };
     return groups.map((g, i) => ({ g, i })).sort((x, y) => rank(x.g) - rank(y.g) || x.i - y.i).flatMap((x) => x.g);
   }
+  const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return ""; } };
   function drawFolders() {
+    window.OBTabs?.reload();
     const el = $("#folders");
     el.innerHTML = `<button class="btn newbtn" id="newMail">✎ Neue Mail</button>` +
       accounts.map((a) => `<details class="mb-acc" data-acc="${MB.esc(a.user)}" ${collapsed.has(a.user) ? "" : "open"}><summary>${MB.esc(a.user)}</summary>${
@@ -132,6 +135,7 @@
 
   async function open(account, folder, keep) {
     state.outbox = false; state.account = account; state.folder = folder;
+    window.OBTabs?.active("mail:" + account);
     if (!keep) { state.page = 0; state.sel.clear(); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Wähle links eine Mail aus.</div>`; }
     mb.classList.remove("s-folders");
     drawFolders();
@@ -300,9 +304,16 @@
   try { accounts = (await MB.get("/api/mail/accounts")).accounts; } catch (e) { MB.fail(e); }
   if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }
   await Promise.all(accounts.map((a) => loadFolders(a.user)));
-  const first = accounts[0].user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
+  const wanted = safeDecode((location.hash.match(/acc=([^&]+)/) ?? [])[1] ?? "");
+  const first = accounts.find((a) => a.user === wanted)?.user ?? accounts[0].user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
   drawFolders();
   if (inbox) open(first, inbox.path);
+  window.OBTabs?.active("mail:" + first);
+  window.addEventListener("hashchange", () => {
+    const w = safeDecode((location.hash.match(/acc=([^&]+)/) ?? [])[1] ?? "");
+    const f = state.folders[w]?.find((x) => x.role === "inbox");
+    if (f && w !== state.account) open(w, f.path);
+  });
   MB.get("/api/mail/outbox").then((r) => { $("#outN") && ($("#outN").textContent = r.items.filter((i) => i.status === "queued").length || ""); }).catch(() => {});
 })();
 </script>
