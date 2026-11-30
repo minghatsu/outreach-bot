@@ -96,7 +96,7 @@ export function importThread(
 ): number {
   const name = store.cleanName(thread.name || summary.name);
   const profileUrl = thread.profileUrl ? normalizeLinkedInUrl(thread.profileUrl) || null : null;
-  const contactId = store.contactByLinkedIn(profileUrl, name);
+  const contactId = store.contactByLinkedIn(profileUrl, name) ?? store.ensureContact(profileUrl, name);
   const key = `li:${summary.threadId}`;
   let conv = store.conversationByKey(key);
   if (!conv && contactId) {
@@ -112,7 +112,8 @@ export function importThread(
   conv ??= store.createConversation({ channel: "linkedin", threadKey: key, contactId, name, address: profileUrl, threadUrl: summary.url });
   store.updateConversation(conv.id, {
     remote_preview: `${summary.preview}|${summary.timeLabel}`,
-    ...(thread.avatarUrl || summary.avatarUrl ? { avatar_url: thread.avatarUrl || summary.avatarUrl } : {}),
+    // Bild aus der Listenzeile zuerst: die Gesprächsseite zeigt daneben die ganze Liste, ihr erstes Bild gehört oft zu einer anderen Person
+    ...(summary.avatarUrl || thread.avatarUrl ? { avatar_url: summary.avatarUrl || thread.avatarUrl } : {}),
     out_seen: thread.seen ? 1 : 0,
     counterpart_name: name || conv.counterpart_name,
     ...(profileUrl && !conv.counterpart_address ? { counterpart_address: profileUrl } : {}),
