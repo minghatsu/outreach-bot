@@ -36,3 +36,9 @@ test("Unbekannter Text liefert leere Felder statt Fehler", () => {
   const p = parseProfileText("", "");
   assert.deepEqual({ ...p }, { headline: "", region: "", company: "", position: "" });
 });
+
+test("Headline mit Wörtern wie Premium/Connected/1&1 wird nicht verworfen", () => {
+  assert.equal(parseProfileText("Max M\nConnected Mobility Lead | Premium Accounts\nKontaktinfo", "Max M").headline, "Connected Mobility Lead | Premium Accounts");
+  assert.equal(parseProfileText("Max M\n1&1 Ionos Manager\nKontaktinfo", "Max M").headline, "1&1 Ionos Manager");
+  assert.equal(parseProfileText("Max M\nMehrwert-Berater bei X\nKontaktinfo", "Max M").headline, "Mehrwert-Berater bei X");
+});

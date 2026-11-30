@@ -15,8 +15,8 @@ export interface ParsedProfile {
   position: string;
 }
 
-const DEGREE = /^(·\s*)?(\(?(1|2|3)\.?\)?|1st|2nd|3rd|\d\.\s?Grad|3\+)\b.*$|^·/i;
-const NOISE = /^(kontaktinfo|contact info|nachricht|message|vernetzen|connect|folgen|follow|mehr|more|ausstehend|pending|\d+\+? (follower|kontakte|connections|gemeinsame)|gemeinsame kontakte|premium|er\/ihm|sie\/ihr|he\/him|she\/her|they\/them)/i;
+const DEGREE = /^(·.*|\(?[123]\.?\)?|[123]\.\s?Grad|(1st|2nd|3rd)|·?\s?(1st|2nd|3rd)\b.*|\d\.\s?Grad.*)$/i;
+const NOISE = /^(kontaktinfo|contact info|nachricht|message|vernetzen|connect|folgen|follow|mehr|more|ausstehend|pending|premium|gemeinsame kontakte|\d+\+? (follower|kontakte|connections)|er\/ihm|sie\/ihr|he\/him|she\/her|they\/them)$/i;
 
 const dedupe = (lines: string[]) => lines.filter((l, i) => l !== lines[i - 1]);
 
@@ -49,14 +49,15 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
 }
 
 const PER_DAY = 15;
-const dayKey = () => new Date().toISOString().slice(0, 10);
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
 
 /** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). */
 export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null } | null {
   const r = db.prepare(
     `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id
      FROM contacts k
-     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/%'
+     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
        AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
      ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get() as
     | { id: number; linkedin_url: string; conv_id: number | null } | undefined;
@@ -74,13 +75,23 @@ export async function enrichOne(): Promise<boolean> {
   const hour = new Date().getHours();
   if (hour < 7 || hour >= 22) return false;
   if (isPaused().paused || (await li.sessionStatus()).loggedIn === false) return false;
+  if (li.hasDriver()) return false; // Probelauf: keinen echten Browser öffnen
   const c = nextToEnrich();
   if (!c) return false;
+  const url = normUrl(c.linkedin_url);
   running = true;
   try {
     setSetting("profileEnrich", { day: dayKey(), n: n + 1 });
     db.prepare("UPDATE contacts SET enrich_tries = enrich_tries + 1 WHERE id = ?").run(c.id);
-    const raw = await li.readProfile(c.linkedin_url);
+    if (!url) { db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ?").run(c.id); return true; }
+    let raw: Awaited<ReturnType<typeof li.readProfile>>;
+    try {
+      raw = await li.readProfile(url);
+    } catch {
+      // Ladefehler: beim zweiten Mal aufgeben, damit die Karte nicht ewig „wird geholt“ zeigt
+      db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
+      return true;
+    }
     if ("danger" in raw) { pause(raw.danger); return true; }
     if ("skip" in raw) {
       db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
@@ -88,7 +99,7 @@ export async function enrichOne(): Promise<boolean> {
     }
     const p = parseProfileText(raw.text, raw.name);
     db.prepare(
-      `UPDATE contacts SET headline = ?, region = ?,
+      `UPDATE contacts SET headline = ?, region = CASE WHEN region = '' THEN ? ELSE region END,
          company = CASE WHEN company = '' THEN ? ELSE company END,
          position = CASE WHEN position = '' THEN ? ELSE position END,
          enriched_at = datetime('now') WHERE id = ?`).run(p.headline, p.region, p.company, p.position, c.id);

@@ -393,7 +393,7 @@ export function messagesOf(convId: number): Message[] {
 /** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
 export function contactDetail(contactId: number | null) {
   if (!contactId) return null;
-  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ?").get(contactId);
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ?").get(contactId);
   if (!contact) return null;
   const campaigns = db.prepare(
     `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id

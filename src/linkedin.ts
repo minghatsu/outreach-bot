@@ -274,6 +274,8 @@ export function __setLinkedInDriver(d: LinkedInDriver | null): void {
   driver = d;
 }
 
+export const hasDriver = (): boolean => driver !== null;
+
 export function visitProfile(url: string): Promise<StepResult> {
   if (driver) return driver.visitProfile(url);
   return exclusive(async () => {
