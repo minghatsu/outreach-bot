@@ -359,11 +359,11 @@ export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }
 
-export function unreadCount(): number {
+export function unreadCount(channel?: Channel): number {
   fireReminders();
   const r = db
-    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
-    .get() as { n: number };
+    .prepare(`SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)${channel ? " AND channel = ?" : ""}`)
+    .get(...(channel ? [channel] : [])) as { n: number };
   return Number(r.n);
 }
 

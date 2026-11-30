@@ -12,7 +12,7 @@
   body.inboxpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body.inboxpage .ob-bar { margin-bottom: 8px; }
   body.inboxpage .ob-top { margin-bottom: 4px; }
-  .inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr) 320px; gap: 14px; flex: 1; min-height: 0; }
+  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr) 300px; gap: 14px; flex: 1; min-height: 0; }
   .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .il-head { display: flex; justify-content: space-between; align-items: center; padding: 20px 18px 8px; }
@@ -61,7 +61,7 @@
   #msgs { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
   .msg { max-width: 76%; padding: 11px 15px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; line-height: 1.45; }
   .msg .m-text { white-space: pre-wrap; }
-  #list .avatar, .d-head .avatar, .row-msg .avatar { position: relative; overflow: hidden; }
+  #list .avatar, .d-head .avatar, .row-msg .avatar, .cp-who .avatar { position: relative; overflow: hidden; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
   @keyframes pop { from { transform: scale(0); opacity: 0 } 70% { transform: scale(1.25) } to { transform: scale(1); opacity: 1 } }
   .m-state.seen .avatar { animation: pop .35s ease-out; }
@@ -98,9 +98,9 @@
   .emo-grid button { border: 0; background: none; font-size: 22px; padding: 3px; border-radius: 6px; cursor: pointer; line-height: 1.2; }
   .emo-grid button:hover { background: var(--accent-soft); }
   .emo-name { font-size: 12px; color: var(--muted); height: 18px; overflow: hidden; }
-  .cbar { display: flex; align-items: flex-end; gap: 4px; border: 1.5px solid var(--line); border-radius: 16px; padding: 6px 8px; background: var(--surface); }
+  .cbar { flex-wrap: wrap; display: flex; align-items: flex-end; gap: 4px; border: 1.5px solid var(--line); border-radius: 16px; padding: 6px 8px; background: var(--surface); }
   .cbar:focus-within { border-color: var(--accent); }
-  .cbar textarea { flex: 1; min-height: 38px; max-height: 160px; border: 0; outline: 0; resize: none; background: none; padding: 8px 6px; font: inherit; color: var(--text); }
+  .cbar textarea { flex: 1 1 200px; min-width: 0; min-height: 38px; max-height: 160px; border: 0; outline: 0; resize: none; background: none; padding: 8px 6px; font: inherit; color: var(--text); }
   .cbar .ib { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; border-radius: 10px; color: var(--muted); cursor: pointer; flex: none; }
   .cbar .ib:hover:not(:disabled) { background: var(--surface-2); color: var(--accent); }
   .cbar .ib:disabled { opacity: .45; cursor: not-allowed; }
@@ -129,6 +129,7 @@
   .cp-hist .it { display: grid; gap: 1px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .cp-hist .it span { color: var(--muted); font-size: 12px; }
   #cpToggle { display: none; }
+  #fbtn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
   @media (max-width: 1280px) {
     .inbox { grid-template-columns: 340px minmax(0, 1fr); }
     .inbox:not(.nopanel) { grid-template-columns: minmax(0, 1fr); }
@@ -225,7 +226,7 @@ async function loadStatus() {
   const liExtra = status.linkedinBlocked ? ` (gerade nicht: ${esc(status.linkedinBlocked)})` : s.linkedin.nextRun ? `, nächster Abruf ${esc(rel(s.linkedin.nextRun))}` : "";
   $("#syncInfo").innerHTML = `${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
   $("#sum").textContent = "";
-  const un = $("#unreadN"); un.hidden = !status.unread; un.textContent = status.unread;
+  const un = $("#unreadN"); un.hidden = !status.unreadLinkedin; un.textContent = status.unreadLinkedin;
 }
 
 // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
@@ -501,6 +502,10 @@ guard(async () => {
   else if (convs[0]) await openConv(convs[0].id);
   else drawDetail(null);
 })();
+// Umschalt+Strg+Enter erstellt die KI-Antwort, auch wenn der Cursor nicht im Textfeld steht
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && e.target.id !== "text") { e.preventDefault(); document.querySelector("#aiReply")?.click(); }
+});
 setInterval(() => { if (!document.hidden) { loadList().catch(() => {}); loadStatus().catch(() => {}); } }, 60000);
 </script>
 </body>
