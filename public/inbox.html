@@ -427,6 +427,7 @@ function drawPanel(conv, k, row) {
   $("#cpanel").innerHTML = `
     <div class="cp-who">${avatar(pic, initials(k?.first_name || row?.first_name || conv.counterpart_name, k?.last_name || row?.last_name || ""))}
       <div><b>${esc(name)}</b><span class="s">${esc(k?.position ?? "")}</span><span class="s">${esc(k?.company ?? "")}</span></div></div>
+    ${k && !k.enriched_at && !k.headline && k.enrich_tries < 2 && /linkedin\.com\/in\//.test(k.linkedin_url ?? "") ? `<p class="hint" style="margin:10px 0 0">Die LinkedIn-Angaben dieser Person werden nach und nach im Hintergrund geholt.</p>` : ""}
     <div class="cp-acts">
       ${isLinkedIn(profile) ? `<a class="btn sec" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
       ${conv.thread_url ? `<a class="btn sec" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}Unterhaltung in LinkedIn</a>` : ""}

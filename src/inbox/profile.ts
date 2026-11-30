@@ -1,0 +1,117 @@
+/**
+ * Kontakte im Hintergrund mit LinkedIn-Profildaten füllen (Position, Firma, Headline, Region, Profilbild).
+ * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag, nur tagsüber, nie parallel zum
+ * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt.
+ */
+import { db, getSetting, setSetting } from "../db.ts";
+import { isPaused, pause } from "../engine.ts";
+import * as li from "../linkedin.ts";
+import * as store from "./store.ts";
+
+export interface ParsedProfile {
+  headline: string;
+  region: string;
+  company: string;
+  position: string;
+}
+
+const DEGREE = /^(·.*|\(?[123]\.?\)?|[123]\.\s?Grad|(1st|2nd|3rd)|·?\s?(1st|2nd|3rd)\b.*|\d\.\s?Grad.*)$/i;
+const NOISE = /^(kontaktinfo|contact info|nachricht|message|vernetzen|connect|folgen|follow|mehr|more|ausstehend|pending|premium|gemeinsame kontakte|\d+\+? (follower|kontakte|connections)|er\/ihm|sie\/ihr|he\/him|she\/her|they\/them)$/i;
+
+const dedupe = (lines: string[]) => lines.filter((l, i) => l !== lines[i - 1]);
+
+/** Wertet den Text der Profilseite aus. Bewusst tolerant: was nicht erkannt wird, bleibt leer. */
+export function parseProfileText(text: string, name = ""): ParsedProfile {
+  const lines = dedupe(text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean));
+  const out: ParsedProfile = { headline: "", region: "", company: "", position: "" };
+  let start = name ? lines.findIndex((l) => l === name) : -1;
+  if (start < 0) start = 0;
+  const top = lines.slice(start + 1, start + 14);
+  const head = top.find((l) => !DEGREE.test(l) && !NOISE.test(l) && l.length > 3 && l !== name);
+  if (head) out.headline = head.slice(0, 300);
+  // Ort: die Zeile direkt vor „Kontaktinfo“
+  const ci = top.findIndex((l) => /^(kontaktinfo|contact info)$/i.test(l));
+  if (ci > 0 && top[ci - 1] !== out.headline && !DEGREE.test(top[ci - 1])) out.region = top[ci - 1].slice(0, 200);
+  // Berufserfahrung: erster Eintrag = aktuelle Stelle
+  const ei = lines.findIndex((l) => /^(berufserfahrung|experience)$/i.test(l));
+  if (ei >= 0) {
+    const title = lines[ei + 1];
+    const comp = (lines[ei + 2] ?? "").split("·")[0].trim();
+    if (title && title.length <= 120) out.position = title;
+    if (comp && comp.length <= 120 && !/^\d{4}|^(seit|since)\b/i.test(comp)) out.company = comp;
+  }
+  if (!out.company && out.headline) {
+    const m = out.headline.match(/(?:\s(?:bei|at)\s|\s@\s?)([^|•·,]{2,80})/i);
+    if (m) out.company = m[1].trim();
+  }
+  if (!out.position && out.headline) out.position = out.headline.split(/\s*[|•·]\s*/)[0].replace(/\s(?:bei|at)\s.*$/i, "").slice(0, 120);
+  return out;
+}
+
+const PER_DAY = 15;
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
+
+/** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). */
+export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null } | null {
+  const r = db.prepare(
+    `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id
+     FROM contacts k
+     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
+       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
+     ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get() as
+    | { id: number; linkedin_url: string; conv_id: number | null } | undefined;
+  return r ?? null;
+}
+
+let running = false;
+
+/** Reichert genau einen Kontakt an. Gibt zurück, ob etwas getan wurde. */
+export async function enrichOne(): Promise<boolean> {
+  if (running) return false;
+  const used = getSetting<{ day: string; n: number }>("profileEnrich", { day: "", n: 0 });
+  const n = used.day === dayKey() ? used.n : 0;
+  if (n >= PER_DAY) return false;
+  const hour = new Date().getHours();
+  if (hour < 7 || hour >= 22) return false;
+  if (isPaused().paused || (await li.sessionStatus()).loggedIn === false) return false;
+  if (li.hasDriver()) return false; // Probelauf: keinen echten Browser öffnen
+  const c = nextToEnrich();
+  if (!c) return false;
+  const url = normUrl(c.linkedin_url);
+  running = true;
+  try {
+    setSetting("profileEnrich", { day: dayKey(), n: n + 1 });
+    db.prepare("UPDATE contacts SET enrich_tries = enrich_tries + 1 WHERE id = ?").run(c.id);
+    if (!url) { db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ?").run(c.id); return true; }
+    let raw: Awaited<ReturnType<typeof li.readProfile>>;
+    try {
+      raw = await li.readProfile(url);
+    } catch {
+      // Ladefehler: beim zweiten Mal aufgeben, damit die Karte nicht ewig „wird geholt“ zeigt
+      db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
+      return true;
+    }
+    if ("danger" in raw) { pause(raw.danger); return true; }
+    if ("skip" in raw) {
+      db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
+      return true;
+    }
+    const p = parseProfileText(raw.text, raw.name);
+    db.prepare(
+      `UPDATE contacts SET headline = ?, region = CASE WHEN region = '' THEN ? ELSE region END,
+         company = CASE WHEN company = '' THEN ? ELSE company END,
+         position = CASE WHEN position = '' THEN ? ELSE position END,
+         enriched_at = datetime('now') WHERE id = ?`).run(p.headline, p.region, p.company, p.position, c.id);
+    if (raw.avatarUrl && c.conv_id) {
+      const conv = store.getConversation(c.conv_id);
+      if (conv && !conv.avatar_url) store.updateConversation(conv.id, { avatar_url: raw.avatarUrl });
+    }
+    return true;
+  } finally {
+    running = false;
+  }
+}
+
+/** Nächster Abruf in 5 bis 10 Minuten. */
+export const nextEnrichDelayMs = () => (5 + Math.random() * 5) * 60_000;
