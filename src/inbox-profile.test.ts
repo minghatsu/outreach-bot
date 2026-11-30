@@ -80,3 +80,10 @@ test("parseProfileText: gruppiertes Layout (Firma, Vollzeit, Rolle)", () => {
   assert.equal(p.company, "RedForest GmbH");
   assert.equal(p.position, "Geschäftsführer");
 });
+
+test("parseProfileText: Ort/Remote wird nicht als Rolle genommen", () => {
+  const t = ["A B", "· 1.", "Head", "München", "·", "Kontaktinformationen", "Erfahrung", "RedForest GmbH", "Vollzeit · 5 Jahre", "Remote", "Geschäftsführer", "Jan. 2020–Heute"].join("\n");
+  const p = parseProfileText(t, "A B");
+  assert.equal(p.company, "RedForest GmbH");
+  assert.equal(p.position, "Geschäftsführer");
+});

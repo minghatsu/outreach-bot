@@ -49,7 +49,13 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
     if (TYPE.test(l2.split("·")[0].trim()) || TYPE.test(l2)) {
       // gruppiertes Layout: Firma, Anstellungsart/Dauer, dann die Rolle(n)
       out.company = l1.split("·")[0].trim().slice(0, 120);
-      if (l3 && !DATE.test(l3) && l3.length <= 120) out.position = l3;
+      const LOC = /^(remote|hybrid|vor ort|on-?site)$|,\s*(deutschland|germany|österreich|schweiz|bayern)\b|^metropolregion\b|\bund umgebung$/i;
+      let role = l3 && !DATE.test(l3) && !LOC.test(l3) && !TYPE.test(l3) && l3.length <= 120 ? l3 : "";
+      // sonst: die Zeile, auf die direkt ein Zeitraum folgt
+      for (let k = ei + 3; !role && k < Math.min(lines.length - 1, ei + 12); k++) {
+        if (DATE.test(lines[k + 1]) && !DATE.test(lines[k]) && !LOC.test(lines[k]) && !TYPE.test(lines[k]) && lines[k].length <= 120) role = lines[k];
+      }
+      out.position = role;
     } else {
       const comp = l2.split("·")[0].trim();
       if (l1 && l1.length <= 120) out.position = l1;

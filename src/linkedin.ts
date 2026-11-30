@@ -310,8 +310,8 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
     const first = await grab();
     const parts = [first.text];
     try {
-      for (let i = 0; i < 7; i++) {
-        await page.mouse.wheel(0, 800); await human(600, 1200);
+      for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(0, 900); await human(600, 1200);
         const ls = (await grab()).text.split("\n");
         const hi = ls.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l.trim()));
         if (hi >= 0) { parts.push(ls.slice(hi, hi + 16).join("\n")); break; }
