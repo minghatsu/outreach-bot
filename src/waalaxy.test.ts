@@ -67,3 +67,22 @@ test("Schutz: schon Angeschriebene, Verbundene und Desinteressierte bekommen nic
   assert.ok(calls.includes("invite https://www.linkedin.com/in/bernd-neu/"));
   assert.ok(!calls.some((c) => c.startsWith("message https://www.linkedin.com/in/anna-alt/")));
 });
+
+test("Dubletten: Posteingangs-Kontakt wird in den Waalaxy-Kontakt übernommen, Unterhaltung zieht um", async () => {
+  const { mergeDuplicates } = await import("./merge.ts");
+  const w = db.prepare("SELECT id FROM contacts WHERE linkedin_url = 'https://www.linkedin.com/in/anna-alt/'").get() as { id: number };
+  const old = Number(db.prepare("INSERT INTO contacts (first_name,last_name,company,linkedin_url,email,tags) VALUES ('Anna','Alt','alt gmbh','https://www.linkedin.com/in/ACoAAB123456789/','anna@alt.de','Messe')").run().lastInsertRowid);
+  db.prepare("UPDATE contacts SET company = 'Texte AG' WHERE linkedin_url = 'https://www.linkedin.com/in/bernd-neu/'").run();
+  // Fremder Kontakt mit gleichem Namen, aber anderer Firma: wird nicht angefasst
+  const other = Number(db.prepare("INSERT INTO contacts (first_name,last_name,company,linkedin_url) VALUES ('Bernd','Neu','Ganz Andere AG','https://www.linkedin.com/in/ACoAAB999999999/')").run().lastInsertRowid);
+  db.prepare("INSERT INTO inbox_conversations (channel, thread_key, contact_id, counterpart_name, counterpart_address) VALUES ('linkedin','t-1',?, 'Anna Alt','https://www.linkedin.com/in/ACoAAB123456789/')").run(old);
+  assert.deepEqual(mergeDuplicates(true), { merged: 1, skipped: 1, ambiguous: 0 });
+  const r = mergeDuplicates();
+  assert.equal(r.merged, 1);
+  assert.equal(db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(old), undefined);
+  assert.ok(db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(other));
+  const conv = db.prepare("SELECT contact_id, counterpart_address FROM inbox_conversations WHERE thread_key = 't-1'").get() as any;
+  assert.equal(conv.contact_id, w.id); assert.equal(conv.counterpart_address, "https://www.linkedin.com/in/anna-alt/");
+  const a = db.prepare("SELECT email, tags, messaged_at FROM contacts WHERE id = ?").get(w.id) as any;
+  assert.equal(a.email, "anna@example.de"); assert.equal(a.tags, "Werbeagenturen NRW, Messe"); assert.equal(a.messaged_at, "2026-11-08");
+});

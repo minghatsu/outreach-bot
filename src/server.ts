@@ -4,6 +4,7 @@ import { applyStoredKeys, keyStatus, saveKeys } from "./keys.ts";
 import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
 import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
+import { mergeDuplicates, startMerge } from "./merge.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
@@ -93,6 +94,7 @@ app.get("/api/status", wrap(() => {
   };
 }));
 
+app.post("/api/contacts/merge-duplicates", wrap((req) => mergeDuplicates(req.body?.dryRun === true)));
 app.post("/api/pause", wrap(() => pause("Manuell pausiert")));
 app.post("/api/app/seen-version", wrap(() => markVersionSeen()));
 app.post("/api/resume", wrap(() => resume()));
@@ -293,6 +295,7 @@ app.listen(port, "127.0.0.1", () => {
   try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
   void startLoop();
   startInboxSync();
+  startMerge();
   startCalendar();
   startOutbox();
   startMailWatch();
