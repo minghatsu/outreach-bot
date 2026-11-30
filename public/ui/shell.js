@@ -159,7 +159,7 @@
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
   const MINI_PAGES = [];
 
-  // ---------- Hilfsfunktionen ----------
+  // ---- Hilfsfunktionen ----
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   async function api(path, opts = {}) {
@@ -243,7 +243,7 @@
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
-  // ---------- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----------
+  // ---- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----
   const QUICK = [
     ["li", "LinkedIn klassisch", "Besuch, Einladung, 2 Nachrichten"],
     ["invite", "Nur vernetzen", "Besuch und Einladung"],
@@ -273,7 +273,7 @@
     return order.map((t) => (n[t] === 1 ? SEQ_WORD[t][0] : `${n[t]} ${SEQ_WORD[t][1]}`)).join(" + ") || "Keine Aktionen";
   }
 
-  // ---------- Auswertung (Übersicht und Kampagnen-Detail), Daten aus /api/insights ----------
+  // ---- Auswertung (Übersicht und Kampagnen-Detail), Daten aus /api/insights ----
   const SENT = [["visit", "Besuche", "eye"], ["invite", "Einladungen", "link"], ["message", "Nachrichten", "msg"], ["email", "E-Mails", "mail"]];
   const pct = (x) => `${num(100 * x, 1)} %`;
   const shortDay = (key) => { const [, m, d] = key.split("-"); return `${+d}.${+m}.`; };
@@ -334,7 +334,7 @@
     draw();
   }
 
-  // ---------- Status (gemeinsam für alle Seiten) ----------
+  // ---- Status (gemeinsam für alle Seiten) ----
   let lastStatus = null;
   async function refreshStatus() {
     try {
@@ -409,7 +409,7 @@
     return s.map((d) => DAYS[d]).join(", ") || "keine Tage";
   }
 
-  // ---------- Hülle aufbauen ----------
+  // ---- Hülle aufbauen ----
   async function moduleExists(href) {
     const key = `ob-mod:${href}`;
     // nur Treffer merken, damit eine neu hinzugekommene Seite beim nächsten Laden erscheint
@@ -420,7 +420,7 @@
     return ok;
   }
 
-  // ---------- Installierbare App (PWA) ----------
+  // ---- Installierbare App (PWA) ----
   function addHead(tag, attrs) {
     const sel = `${tag}${Object.entries(attrs).filter(([k]) => k === "rel" || k === "name").map(([k, v]) => `[${k}="${v}"]`).join("")}`;
     if (document.head.querySelector(sel)) return;

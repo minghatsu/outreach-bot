@@ -8,6 +8,7 @@ import { db, getSetting, logAction } from "../db.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { sleep } from "../util.ts";
 
 export const LI_MAX_OPENS_PER_RUN = 60;
 /** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
@@ -161,7 +162,6 @@ function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Ein Abruf. Öffnet nur geänderte Unterhaltungen. `onDanger` pausiert den Planer bei Warnzeichen.

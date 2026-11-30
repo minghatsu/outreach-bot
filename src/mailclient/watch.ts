@@ -8,6 +8,7 @@ import type { ImapFlow } from "imapflow";
 import { loadAccounts, type MailAccount } from "../email/accounts.ts";
 import { imapClient } from "../email.ts";
 import { runEmailSync } from "../inbox/sync.ts";
+import { sleep } from "../util.ts";
 
 export const mailEvents = new EventEmitter();
 mailEvents.setMaxListeners(50);
@@ -46,7 +47,7 @@ async function watch(a: MailAccount, w: Watcher) {
       w.client = null;
     }
     if (w.stop) return;
-    await new Promise((r) => setTimeout(r, Math.min(300_000, 10_000 * 2 ** Math.min(w.fails, 5))));
+    await sleep(Math.min(300_000, 10_000 * 2 ** Math.min(w.fails, 5)));
   }
 }
 

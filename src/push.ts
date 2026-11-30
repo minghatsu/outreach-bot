@@ -88,7 +88,7 @@ export async function sendPush(p: PushPayload, send: typeof webpush.sendNotifica
   return { sent, failed };
 }
 
-// ---------- Neue Nachrichten bündeln ----------
+// ---- Neue Nachrichten bündeln ----
 const WINDOW_MS = 4000;
 let pending: NewInbound[] = [];
 let timer: NodeJS.Timeout | null = null;
@@ -123,7 +123,7 @@ export function startPush(): void {
   });
 }
 
-// ---------- Schnittstelle für die Handy-App ----------
+// ---- Schnittstelle für die Handy-App ----
 export const pushRouter = express.Router();
 
 pushRouter.get("/status", (_req, res) => {

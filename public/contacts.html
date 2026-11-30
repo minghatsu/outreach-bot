@@ -214,7 +214,7 @@ function drawBulk() {
   $("#btnEnroll").disabled = !campaigns.length;
 }
 
-// ---------- Seitenpanel: Infos und Verlauf ----------
+// ---- Seitenpanel: Infos und Verlauf ----
 let pTab = "info";
 const HIST_ICON = { visit: "eye", invite: "link", message: "msg", email: "mail", reply_detected: "reply", wait_accept: "clock" };
 const openPanel = guard(async (id) => {
@@ -285,7 +285,7 @@ $("#btnDelete").onclick = guard(async () => {
   toast(`${selected.size} Kontakte gelöscht`); selected.clear(); load();
 });
 
-// ---------- Import ----------
+// ---- Import ----
 function splitCsv(text) {
   text = text.replace(/^﻿/, "");
   const first = text.split(/\r?\n/, 1)[0] ?? "";

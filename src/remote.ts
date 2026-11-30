@@ -55,7 +55,7 @@ export function hostOf(req: Request): string {
 
 export const isLocalHost = (host: string) => host === "localhost" || host === "127.0.0.1";
 
-// ---------- Passwort ----------
+// ---- Passwort ----
 type PwRecord = { salt: string; hash: string };
 
 function hashPassword(pw: string, salt: Buffer): Buffer {
@@ -85,7 +85,7 @@ export function checkPassword(pw: unknown): boolean {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-// ---------- Fehlversuche bremsen ----------
+// ---- Fehlversuche bremsen ----
 // Bewusst global statt pro IP: hinter dem Tunnel kommen alle Anfragen von 127.0.0.1,
 // und es gibt nur einen Nutzer.
 let fails: number[] = [];
@@ -97,7 +97,7 @@ export function resetLoginFails() {
   fails = [];
 }
 
-// ---------- Sitzungen ----------
+// ---- Sitzungen ----
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 function readCookie(req: Request, name: string): string | null {
@@ -144,7 +144,7 @@ function createSession(req: Request, res: Response) {
   res.setHeader("Set-Cookie", cookieHeader(token, SESSION_DAYS * 86400));
 }
 
-// ---------- Erstes Passwort vom Handy aus ----------
+// ---- Erstes Passwort vom Handy aus ----
 /**
  * "tailscale serve" hängt jeder Anfrage aus dem Tailnet die Anmeldung des Absenders an
  * (Kopf Tailscale-User-Login) und überschreibt dabei, was der Absender selbst mitschickt.
@@ -175,7 +175,7 @@ export function isPublicPath(p: string): boolean {
   ].includes(p) || /^\/icons\/[\w.-]+\.(png|svg)$/.test(p);
 }
 
-// ---------- Routen ----------
+// ---- Routen ----
 export const authRouter = express.Router();
 
 const isRemote = (res: Response) => res.locals.remote === true;

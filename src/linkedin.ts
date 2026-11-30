@@ -11,6 +11,7 @@ import path from "node:path";
 import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import type { StepResult } from "./types.ts";
+import { sleep } from "./util.ts";
 
 let context: BrowserContext | null = null;
 let contextPromise: Promise<BrowserContext> | null = null;
@@ -68,7 +69,6 @@ export async function restoreSession(ctx: BrowserContext): Promise<boolean> {
   return true;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const human = (min = 800, max = 2500) => sleep(min + Math.random() * (max - min));
 
 /**
@@ -432,7 +432,7 @@ async function hasRepliedInner(fullName: string, myName: string): Promise<boolea
   return !mine;
 }
 
-// ---------- Inbox: Unterhaltungen lesen und beantworten ----------
+// ---- Inbox: Unterhaltungen lesen und beantworten ----
 
 export interface LiThreadSummary {
   threadId: string;
