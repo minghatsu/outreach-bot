@@ -196,7 +196,7 @@ function draw() {
         <td class="small">${esc(c.position)}</td>
         <td class="small">${esc(c.company)}</td>
         <td><div class="row" style="gap:4px">${OB.isLinkedIn(c.linkedin_url) ? '<span class="badge info">LinkedIn</span>' : ""}${c.email ? '<span class="badge ok">E-Mail</span>' : ""}</div></td>
-        <td class="small">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
+        <td class="small" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(m.map((x) => x.name).join(", "))}">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
     }).join("");
   }
   $("#more").hidden = list.length <= limit;
