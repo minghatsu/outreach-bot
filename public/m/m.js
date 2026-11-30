@@ -20,8 +20,10 @@
 
   let data = null, view = "replies", remote = false, loading = false;
   let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
-  const VIEWS = ["replies", "messages", "campaigns", "appts"];
-  const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen", appts: "Termine" };
+  const VIEWS = ["messages", "campaigns", "appts"];
+  const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
+  const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
+  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
 
   // ---------- Laden ----------
   async function load({ quiet = false } = {}) {
@@ -37,7 +39,7 @@
       loadConvs();
     } catch (e) {
       banner(e.message === "Failed to fetch" || e instanceof TypeError ? "Keine Verbindung zum PC." : e.message);
-      if (!data) { $("#replies").innerHTML = ""; $("#campaigns").innerHTML = ""; }
+      if (!data) $("#campaigns").innerHTML = "";
     } finally { loading = false; }
   }
   function banner(text) {
@@ -48,13 +50,12 @@
   }
   function skeleton() {
     const row = `<li class="m-skel" aria-hidden="true"><span class="skel"></span><div><span class="skel" style="width:55%"></span><span class="skel" style="width:80%"></span></div></li>`;
-    $("#replies").innerHTML = row.repeat(5);
+    $("#convs").innerHTML = row.repeat(5);
     $("#campaigns").innerHTML = row.repeat(3);
   }
 
   // ---------- Darstellung ----------
   function render() {
-    renderReplies();
     renderCampaigns();
     renderDock();
     if (!$("#sheetPlanner").hidden) renderPlanner();
@@ -76,18 +77,6 @@
           <span class="m-meta">${esc(r.campaign)}</span>
         </span>
       </button></li>`;
-  }
-
-  function renderReplies() {
-    const o = open(), d = done();
-    $("#replies").innerHTML = o.length ? o.map(replyRow).join("") : `<li class="m-empty">${icon("inbox", "m-ico")}
-      <b>${d.length ? "Alles beantwortet" : "Noch keine Antworten"}</b>
-      ${d.length ? "Neue Antworten erscheinen hier, sobald jemand schreibt." : "Sobald jemand auf eine Einladung oder Nachricht antwortet, erscheint die Person hier."}</li>`;
-    $("#doneBox").hidden = !d.length;
-    $("#doneLabel").textContent = `Erledigt (${num(d.length)})`;
-    $("#repliesDone").innerHTML = d.map(replyRow).join("");
-    $("#tabReplies").innerHTML = `Antworten${o.length ? `<span class="n">${num(o.length)}</span>` : ""}`;
-    document.querySelectorAll(".m-row").forEach(bindRow);
   }
 
   function renderCampaigns() {
@@ -139,11 +128,11 @@
   function renderDock() {
     const s = plannerState();
     $("#dockDot").className = `m-dot ${s.cls}`;
-    $("#dockTitle").textContent = s.title;
+    $("#dockTitle").textContent = data.pause.paused ? "Pausiert" : data.workingNow ? "Läuft" : "Wartet";
     $("#dockSub").textContent = s.sub;
     const btn = $("#dockBtn");
     btn.hidden = false;
-    btn.className = `m-dock-btn ${data.pause.paused ? "resume" : ""}`;
+    btn.className = `m-big ${data.pause.paused ? "primary" : ""}`;
     btn.innerHTML = data.pause.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`;
   }
 
@@ -189,7 +178,7 @@
     $("#convChips").innerHTML = chips.map(([k, l]) => `<button type="button" class="m-chip" data-f="${esc(k)}" aria-pressed="${convFilter === k}">${esc(l)}</button>`).join("");
     document.querySelectorAll("#convChips [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; renderConvs(); });
     const shown = convs.filter((c) => convFilter === "all" || (convFilter === "unread" ? c.unread : convFilter === "linkedin" ? c.channel === "linkedin" : convFilter === "email" ? c.channel === "email" : c.account === convFilter.slice(4)));
-    $("#tabMessages").innerHTML = `Nachrichten${unread ? `<span class="n">${num(unread)}</span>` : ""}`;
+    $("#tabMessages").innerHTML = tabHtml("messages", unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
@@ -228,8 +217,8 @@
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `<textarea id="cvText" placeholder="Antworten …" aria-label="Antwort"></textarea>
-         <button class="m-big primary" type="submit" id="cvSend">${icon("check")}Senden</button>
+      ? `<textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
+         <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
          ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
     form.onsubmit = async (e) => {
@@ -268,7 +257,7 @@
       await post(`/api/m/replies/${r.id}/handled`, { done });
       if (done) toast(`${r.first_name || "Antwort"} erledigt`, { action: "Rückgängig", onAction: () => markDone(r, false) });
     } catch (e) {
-      r.handled_at = prev; renderReplies(); toast(e.message, { err: true });
+      r.handled_at = prev; toast(e.message, { err: true });
     }
   }
   async function toggleCampaign(id, btn) {
@@ -507,26 +496,25 @@
   // ---------- Ansicht wechseln ----------
   function setView(v, { push = true } = {}) {
     view = v;
-    $("#tabReplies").setAttribute("aria-selected", String(v === "replies"));
-    $("#tabMessages").setAttribute("aria-selected", String(v === "messages"));
-    $("#tabCampaigns").setAttribute("aria-selected", String(v === "campaigns"));
-    $("#pReplies").hidden = v !== "replies";
-    $("#pMessages").hidden = v !== "messages";
-    $("#pCampaigns").hidden = v !== "campaigns";
-    $("#tabAppts").setAttribute("aria-selected", String(v === "appts"));
-    $("#pAppts").hidden = v !== "appts";
+    for (const k of VIEWS) {
+      $("#" + { messages: "tabMessages", campaigns: "tabCampaigns", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
+      $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
+    }
     if (v === "appts") loadAppts();
     $("#title").textContent = TITLES[v];
     if (v === "messages" && !convs) loadConvs();
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "messages" ? "#nachrichten" : v === "appts" ? "#termine" : location.pathname);
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
     window.scrollTo({ top: 0 });
   }
-  document.querySelectorAll(".m-seg button").forEach((b) => b.onclick = () => setView(b.dataset.view));
-  $(".m-seg").addEventListener("keydown", (e) => {
+  $("#tabCampaigns").innerHTML = tabHtml("campaigns");
+  $("#tabAppts").innerHTML = tabHtml("appts");
+  $("#tabMessages").innerHTML = tabHtml("messages");
+  document.querySelectorAll(".m-tabs button").forEach((b) => b.onclick = () => setView(b.dataset.view));
+  $(".m-tabs").addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
     const v = VIEWS[(i + VIEWS.length) % VIEWS.length];
-    setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns", appts: "#tabAppts" }[v]).focus();
+    setView(v); $({ messages: "#tabMessages", campaigns: "#tabCampaigns", appts: "#tabAppts" }[v]).focus();
   });
 
   // ---------- Ziehen zum Aktualisieren ----------
@@ -534,7 +522,7 @@
     let y0 = null, dy = 0;
     const pull = $("#pull");
     window.addEventListener("touchstart", (e) => {
-      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-dock") ? e.touches[0].clientY : null; dy = 0;
+      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-tabs") ? e.touches[0].clientY : null; dy = 0;
     }, { passive: true });
     window.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
@@ -559,9 +547,7 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" ? "campaigns" : location.hash === "#nachrichten" ? "messages" : "replies", { push: false });
-  // "Erledigt"-Aufklapper mit dem SVG-Pfeil
-  $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
+  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" ? "campaigns" : "messages", { push: false });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
   document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });

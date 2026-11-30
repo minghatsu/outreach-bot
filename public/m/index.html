@@ -12,14 +12,11 @@
 
 <header class="m-head">
   <div class="m-titlebar">
-    <h1 id="title">Antworten</h1>
+    <h1 id="title">Inbox</h1>
+    <button class="m-pill" id="dockInfo" type="button" aria-haspopup="dialog" aria-controls="sheetPlanner">
+      <span class="m-dot" id="dockDot"></span><b id="dockTitle">Lade …</b><span id="dockSub" hidden></span>
+    </button>
     <button class="m-iconbtn" id="btnMore" type="button" aria-label="Mehr"></button>
-  </div>
-  <div class="m-seg" role="tablist" aria-label="Ansicht">
-    <button role="tab" id="tabReplies" aria-controls="pReplies" aria-selected="true" data-view="replies">Antworten</button>
-    <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="false" data-view="messages">Nachrichten</button>
-    <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns">Kampagnen</button>
-    <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts">Termine</button>
   </div>
 </header>
 
@@ -27,14 +24,7 @@
 
 <main class="m-body" id="body">
   <div class="m-banner" id="banner" role="alert" hidden></div>
-  <section id="pReplies" role="tabpanel" aria-labelledby="tabReplies">
-    <ul class="m-list" id="replies"></ul>
-    <details class="m-done" id="doneBox" hidden>
-      <summary><span id="doneLabel">Erledigt</span></summary>
-      <ul class="m-list" id="repliesDone"></ul>
-    </details>
-  </section>
-  <section id="pMessages" role="tabpanel" aria-labelledby="tabMessages" hidden>
+  <section id="pMessages" role="tabpanel" aria-labelledby="tabMessages">
     <div class="m-filters">
       <input class="m-search" id="convQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Nachrichten suchen" aria-label="Nachrichten suchen">
       <div class="m-chips" id="convChips" role="group" aria-label="Filter"></div>
@@ -52,13 +42,11 @@
   </section>
 </main>
 
-<footer class="m-dock" id="dock">
-  <button class="m-dock-info" id="dockInfo" type="button" aria-haspopup="dialog" aria-controls="sheetPlanner">
-    <span class="m-dot" id="dockDot"></span>
-    <span class="m-dock-text"><b id="dockTitle">Lade …</b><span id="dockSub"></span></span>
-  </button>
-  <button class="m-dock-btn" id="dockBtn" type="button" hidden></button>
-</footer>
+<nav class="m-tabs" role="tablist" aria-label="Bereiche">
+  <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="true" data-view="messages"></button>
+  <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns"></button>
+  <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts"></button>
+</nav>
 
 <div class="m-scrim" id="scrim" hidden></div>
 
@@ -66,6 +54,7 @@
   <div class="m-grab" aria-hidden="true"></div>
   <div class="m-sheet-head"><h2 id="plTitle">Heute</h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
   <p class="m-sheet-sub" id="plSub"></p>
+  <button class="m-big" id="dockBtn" type="button" hidden></button>
   <ul class="m-quota" id="quota"></ul>
   <h3>Zuletzt erledigt</h3>
   <ul class="m-recent" id="recent"></ul>
