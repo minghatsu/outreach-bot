@@ -59,6 +59,23 @@
   .more .menu-pop button, .more .menu-pop a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); text-decoration: none; border-radius: 8px; cursor: pointer; text-align: left; }
   .more .menu-pop button:hover, .more .menu-pop a:hover { background: var(--surface-2); }
   .more .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .camp-list { padding: 0; overflow: visible; }
+  .cl-head, .cl-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 110px 110px 40px; gap: 16px; align-items: center; padding: 14px 20px; }
+  .cl-head { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .cl-row + .cl-row { border-top: 1px solid var(--line); }
+  .cl-row:hover { background: var(--surface-2); }
+  .cl-name { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .cl-name .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .cl-name .body a { font-weight: 700; font-size: 15.5px; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-name .body a:hover { color: var(--accent); }
+  .cl-name .body span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-prog .meter { margin: 0 0 4px; }
+  .cl-num b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .cl-row .more { position: relative; }
+  .cl-row .more summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 8px; color: var(--muted); }
+  .cl-row .more summary::-webkit-details-marker { display: none; }
+  .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
+  @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) 40px; } .cl-prog, .cl-num { display: none; } }
   /* Detail: Kopfkarte */
   .chead { padding: 22px 26px; margin-bottom: 18px; }
   .chead .r1 { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -180,17 +197,18 @@ async function showList() {
   const shown = campaigns.filter((c) => listFilter === "all" || (listFilter === "on") === !!c.active);
   $("#view").innerHTML = `<div class="pillbar" id="listTabs" role="tablist">${Object.entries(TABS).map(([k, [l, n, ic]]) => `<button role="tab" aria-selected="${k === listFilter}" data-f="${k}" class="${k === listFilter ? "on" : ""}">${icon(ic)}${l}<span class="n">${n}</span></button>`).join("")}</div>
   ${shown.length ? "" : `<div class="card"><div class="empty"><b>${listFilter === "on" ? "Gerade läuft keine Kampagne" : "Keine gestoppte Kampagne"}</b>${listFilter === "on" ? "Starte eine Kampagne über ihr Menü oder lege eine neue an." : ""}</div></div>`}
-  <div class="camp-grid">${shown.map((c) => `<div class="card camp-tile">
-      ${avatar(c)}
-      <div class="body"><h3><a href="#k${c.id}">${esc(c.name)}</a></h3>
-        <div class="muted">${esc(OB.seqSummary(stepsOf(c)))}</div>
-        <div class="meta"><span class="cnt-chip" title="Kontakte in der Kampagne">${OB.num(c.enrolled)}${icon("users")}</span>
-          <span class="sdot ${c.active ? "on" : ""}" title="${c.active ? "Läuft" : "Gestoppt"}"></span><span class="muted">${c.active ? "Läuft" : "Gestoppt"} · ${OB.num(c.replied)} ${c.replied === 1 ? "Antwort" : "Antworten"}</span></div></div>
+  <div class="card camp-list"><div class="cl-head"><span>Kampagne</span><span>Fortschritt</span><span>Kontakte</span><span>Antworten</span><span></span></div>
+  ${shown.map((c) => { const pc = c.enrolled ? Math.round(100 * c.finished_n / c.enrolled) : 0; return `<div class="cl-row">
+      <div class="cl-name">${avatar(c, "sm")}<div class="body"><a href="#k${c.id}">${esc(c.name)}</a><span class="muted small">${esc(OB.seqSummary(stepsOf(c)))}</span></div>
+        <span class="spill ${c.active ? "" : "off"}">${c.active ? "Läuft" : "Gestoppt"}</span></div>
+      <div class="cl-prog" title="${c.finished_n} von ${c.enrolled} abgeschlossen"><div class="meter"><i style="width:${pc}%"></i></div><span class="muted small">${pc} %</span></div>
+      <div class="cl-num"><b>${OB.num(c.enrolled)}</b><span class="muted small">${c.active_n} aktiv</span></div>
+      <div class="cl-num"><b>${OB.num(c.replied)}</b><span class="muted small">${c.enrolled ? OB.num(100 * c.replied / c.enrolled, 1) : 0} %</span></div>
       <details class="menu more"><summary aria-label="Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
         <div class="menu-pop"><a href="#k${c.id}">${icon("eye")}Details</a>
           <button data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
           <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details>
-    </div>`).join("")}</div>`;
+    </div>`; }).join("")}</div>`;
   document.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = guard(async () => {
     await post(`/api/campaigns/${b.dataset.toggle}/active`, { active: b.dataset.active === "1" });
     toast(b.dataset.active === "1" ? "Kampagne gestartet" : "Kampagne gestoppt"); showList();

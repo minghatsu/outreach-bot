@@ -193,7 +193,9 @@ function validateSteps(steps: unknown): Step[] {
 app.get("/api/campaigns", wrap(() =>
   db.prepare(
     `SELECT k.*, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id) AS enrolled,
-            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='active') AS active_n,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state != 'active') AS finished_n
      FROM campaigns k ORDER BY id DESC`).all()));
 
 app.post("/api/campaigns", wrap((req) => {
