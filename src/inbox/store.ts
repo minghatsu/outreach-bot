@@ -170,6 +170,30 @@ export function contactByLinkedIn(profileUrl: string | null, fullName: string): 
   return rows.length === 1 ? rows[0].id : null; // nur eindeutige Namen zuordnen
 }
 
+/** Legt zu einem Gesprächspartner automatisch einen Kontakt an (nur mit LinkedIn-Profil und echtem Namen). */
+export function ensureContact(profileUrl: string | null, fullName: string): number | null {
+  const name = fullName.trim();
+  if (!profileUrl || !name || /^linkedin[\s-]*mitglied$|^linkedin member$/i.test(name)) return null;
+  const known = contactByLinkedIn(profileUrl, "");
+  if (known) return known;
+  const [first, ...rest] = name.split(/\s+/);
+  try {
+    const r = db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES (?, ?, ?)").run(first, rest.join(" "), profileUrl);
+    return Number(r.lastInsertRowid);
+  } catch { return null; }
+}
+
+/** Einmaliger Nachtrag: bestehende LinkedIn-Unterhaltungen ohne Kontakt bekommen einen. */
+export function backfillContacts(): number {
+  const rows = db.prepare("SELECT id, counterpart_name, counterpart_address FROM inbox_conversations WHERE channel = 'linkedin' AND contact_id IS NULL AND counterpart_address LIKE 'https://%linkedin.com/%'").all() as { id: number; counterpart_name: string; counterpart_address: string }[];
+  let n = 0;
+  for (const r of rows) {
+    const id = ensureContact(r.counterpart_address, cleanName(r.counterpart_name));
+    if (id) { db.prepare("UPDATE inbox_conversations SET contact_id = ? WHERE id = ?").run(id, r.id); n++; }
+  }
+  return n;
+}
+
 export function createConversation(c: {
   channel: Channel;
   threadKey: string;

@@ -700,9 +700,9 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
           if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text });
         }
       }
-      const head = document.querySelector("main") ?? document.body;
-      const pics = [...head.querySelectorAll<HTMLImageElement>("img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
-      const avatarUrl = pics.find((i) => i.closest(".msg-entity-lockup, .msg-thread__link-to-profile, [class*=message-group]"))?.src ?? pics[0]?.src;
+      // nur Bilder aus dem Kopf der offenen Unterhaltung; ohne Treffer kein Bild (sonst käme das der ersten Listenzeile)
+      const pics = [...document.querySelectorAll<HTMLImageElement>(".msg-entity-lockup img, .msg-thread__link-to-profile img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
+      const avatarUrl = pics[0]?.currentSrc || pics[0]?.src;
       // „Gesehen“: kleines Profilbild/Hinweis unter der letzten Nachricht
       const seen = !!document.querySelector('[class*="seen-receipt"], [class*="read-receipt"]') ||
         /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");

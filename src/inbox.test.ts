@@ -202,3 +202,17 @@ test("Filter: Tags, Archiv, letzte Nachricht", () => {
   db.prepare("UPDATE inbox_conversations SET reminder_at = datetime('now', '-1 hours') WHERE id = ?").run(id);
   assert.equal((store.listConversations({ channel: "linkedin" }) as { id: number; unread: number }[]).find((x) => x.id === id)?.unread, 1);
 });
+
+test("Gesprächspartner werden automatisch Kontakt (nicht 'LinkedIn Mitglied')", () => {
+  const url = "https://www.linkedin.com/in/auto-person";
+  const id = store.ensureContact(url, "Anna Beispiel Müller");
+  assert.ok(id);
+  const row = db.prepare("SELECT first_name, last_name FROM contacts WHERE id = ?").get(id) as { first_name: string; last_name: string };
+  assert.deepEqual({ ...row }, { first_name: "Anna", last_name: "Beispiel Müller" });
+  assert.equal(store.ensureContact(url, "Anna Beispiel Müller"), id); // kein Duplikat
+  assert.equal(store.ensureContact("https://www.linkedin.com/in/x", "LinkedIn Mitglied"), null);
+  assert.equal(store.ensureContact(null, "Ohne Profil"), null);
+  const r = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, counterpart_address) VALUES ('linkedin', 'tk-bf', 'Bernd Neu', 'https://www.linkedin.com/in/bernd-neu')").run();
+  assert.ok(store.backfillContacts() >= 1);
+  assert.ok((db.prepare("SELECT contact_id FROM inbox_conversations WHERE id = ?").get(r.lastInsertRowid) as { contact_id: number | null }).contact_id);
+});
