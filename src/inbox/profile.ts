@@ -142,13 +142,14 @@ export async function enrichOne(): Promise<boolean> {
     const p = parseProfileText(raw.text, raw.name);
     // Zur Fehlersuche: Struktur der ersten Profile lokal ablegen (nur Zeilen von Name bis Berufserfahrung, nur auf diesem PC)
     try {
-      const n = getSetting<number>("profileSamples", 0);
-      if (n < 4) {
+      const n = getSetting<number>("profileSamples2", 0);
+      const lsAll = raw.text.split("\n").map((l) => l.trim());
+      if (n < 3 && !lsAll.some((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l))) {
         const ls = raw.text.split("\n").map((l) => l.trim()).filter(Boolean);
         const ei = ls.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l));
         const i0 = Math.max(0, ls.findIndex((l) => l === raw.name));
-        writeFileSync(path.join(DATA_DIR, `profil-probe-${n + 1}.txt`), ls.slice(i0, (ei >= 0 ? ei + 6 : i0 + 30)).slice(0, 45).join("\n"));
-        setSetting("profileSamples", n + 1);
+        writeFileSync(path.join(DATA_DIR, `profil-ohne-erfahrung-${n + 1}.txt`), ls.slice(i0, i0 + 80).join("\n"));
+        setSetting("profileSamples2", n + 1);
       }
     } catch { /* nicht kritisch */ }
     db.prepare(

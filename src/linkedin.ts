@@ -298,12 +298,8 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
     const page = await getPage();
     const r = await openProfile(page, url);
     if (r) return r.kind === "pause" ? { danger: r.detail ?? "LinkedIn-Warnung" } : { skip: r.detail ?? "Profil nicht lesbar" };
-    // Berufserfahrung lädt erst beim Scrollen nach: langsam nach unten, dann wieder hoch
-    try {
-      for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, 800); await human(600, 1200); }
-      await page.evaluate(() => window.scrollTo(0, 0));
-    } catch { /* Text trotzdem lesen */ }
-    return page.evaluate(() => {
+    // Berufserfahrung lädt erst beim Scrollen nach (und LinkedIn entlädt Abschnitte wieder): nach jedem Schritt Text sammeln
+    const grab = () => page.evaluate(() => {
       const main = (document.querySelector("main") as HTMLElement | null) ?? document.body;
       const h1 = main.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
       const pic = [...main.querySelectorAll<HTMLImageElement>("img")]
@@ -311,6 +307,18 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
         .map((i) => i.currentSrc || i.src)[0];
       return { name: h1, text: (main.innerText ?? "").slice(0, 20000), avatarUrl: pic };
     });
+    const first = await grab();
+    const parts = [first.text];
+    try {
+      for (let i = 0; i < 7; i++) {
+        await page.mouse.wheel(0, 800); await human(600, 1200);
+        const t = (await grab()).text;
+        parts.push(t);
+        if (t.split("\n").some((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l.trim()))) break;
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } catch { /* gesammelten Text trotzdem verwenden */ }
+    return { name: first.name, text: parts.join("\n").slice(0, 60000), avatarUrl: first.avatarUrl };
   });
 }
 
