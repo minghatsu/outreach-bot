@@ -216,3 +216,18 @@ test("Gesprächspartner werden automatisch Kontakt (nicht 'LinkedIn Mitglied')",
   assert.ok(store.backfillContacts() >= 1);
   assert.ok((db.prepare("SELECT contact_id FROM inbox_conversations WHERE id = ?").get(r.lastInsertRowid) as { contact_id: number | null }).contact_id);
 });
+
+test("Ein Profilbild bei zwei Unterhaltungen wird gesperrt", () => {
+  const mk = (k: string) => Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name) VALUES ('linkedin', ?, ?)").run(k, k).lastInsertRowid);
+  const a = mk("av-a"), b = mk("av-b"), c = mk("av-c");
+  const get = (id: number) => (db.prepare("SELECT avatar_url FROM inbox_conversations WHERE id = ?").get(id) as { avatar_url: string | null }).avatar_url;
+  store.updateConversation(a, { avatar_url: "https://media.licdn.com/x1" });
+  assert.equal(get(a), "https://media.licdn.com/x1");
+  store.updateConversation(b, { avatar_url: "https://media.licdn.com/x1" });
+  assert.equal(get(a), null);
+  assert.equal(get(b), null);
+  store.updateConversation(a, { avatar_url: "https://media.licdn.com/x1" }); // bleibt gesperrt
+  assert.equal(get(a), null);
+  store.updateConversation(c, { avatar_url: "https://media.licdn.com/own-c" });
+  assert.equal(get(c), "https://media.licdn.com/own-c");
+});

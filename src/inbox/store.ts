@@ -223,7 +223,23 @@ export function createConversation(c: {
   return conversationByKey(c.threadKey)!;
 }
 
+/**
+ * Ein Profilbild, das bei zwei verschiedenen Unterhaltungen auftaucht, gehört meist niemandem davon
+ * (eigenes Bild, Platzhalter, Bild der falschen Zeile). Es wird gesperrt und überall entfernt.
+ */
+function vetAvatar(id: number, url: string | null): string | null {
+  if (!url) return null;
+  const bad = getSetting<string[]>("badAvatars", []);
+  if (bad.includes(url)) return null;
+  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' LIMIT 1").get(url, id);
+  if (!other) return url;
+  setSetting("badAvatars", [...bad, url].slice(-200));
+  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(url);
+  return null;
+}
+
 export function updateConversation(id: number, fields: Partial<Omit<Conversation, "id">>): void {
+  if ("avatar_url" in fields) fields = { ...fields, avatar_url: vetAvatar(id, fields.avatar_url ?? null) };
   const keys = Object.keys(fields).filter((k) => /^[a-z_]+$/.test(k));
   if (!keys.length) return;
   db.prepare(`UPDATE inbox_conversations SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(
