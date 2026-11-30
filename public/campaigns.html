@@ -76,6 +76,34 @@
   .cl-row .more summary::-webkit-details-marker { display: none; }
   .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
   @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) 40px; } .cl-prog, .cl-num { display: none; } }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .preset { padding: 7px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 600; }
+  .flowx { display: flex; flex-direction: column; align-items: stretch; max-width: 560px; margin: 0 auto; }
+  .fx { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 10px 12px; cursor: grab; }
+  .fx.card-s { cursor: pointer; }
+  .fx.card-s:hover { border-color: var(--accent); }
+  .fx.card-s.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .fx.drag { opacity: .4; }
+  .fx.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .fx .ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; background: var(--accent); }
+  .fx.li .ico { background: var(--info); }
+  .fx .ico svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .fx .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fx .txt b { font-size: 14.5px; }
+  .fx .txt span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fx.wait { align-self: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 99px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
+  .fx.wait svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .fx.wait input { width: 52px; padding: 3px 6px; font-size: 13px; }
+  .fx .btn.sm { padding: 2px; }
+  .menu.ins { align-self: center; position: relative; height: 26px; }
+  .menu.ins summary { list-style: none; cursor: pointer; width: 22px; height: 22px; margin: 2px 0; border-radius: 50%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); background: var(--surface); }
+  .menu.ins summary::-webkit-details-marker { display: none; }
+  .menu.ins summary:hover, .menu.ins[open] summary { color: var(--accent); border-color: var(--accent); }
+  .menu.ins summary svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
+  .menu.ins .menu-pop { left: 50%; right: auto; transform: translateX(-50%); min-width: 220px; z-index: 5; }
+  .menu.ins .menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); border-radius: 8px; cursor: pointer; text-align: left; }
+  .menu.ins .menu-pop button:hover { background: var(--surface-2); }
+  .menu.ins .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Detail: Kopfkarte */
   .chead { padding: 22px 26px; margin-bottom: 18px; }
   .chead .r1 { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -325,7 +353,7 @@ async function showDetail(id) {
 }
 
 // ---- Editor ----
-let draft = null, sample = null, focusedField = null;
+let draft = null, sample = null, focusedField = null, selected = null, dragStep = null;
 async function showEditor(fromId, presetKey) {
   const contacts = await api("/api/contacts").catch(() => []);
   sample = contacts.find((c) => c.first_name && c.company) ?? { first_name: "Julia", last_name: "Beispiel", company: "Muster GmbH", position: "Geschäftsführerin" };
@@ -335,36 +363,68 @@ async function showEditor(fromId, presetKey) {
   draft = src ? { name: `${src.name} (Kopie)`, steps: stepsOf(src), preset: null } : { name: "", steps: structuredClone(PRESETS[pk].steps), preset: pk };
   $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${src ? "Kampagne duplizieren" : "Neue Kampagne"}`;
   $("#topActions").innerHTML = `<div class="row"><a class="btn ghost" href="#">Abbrechen</a><button class="btn" id="save">${icon("check")}Kampagne anlegen</button></div>`;
+  selected = null;
   $("#view").innerHTML = `
     <div class="editor">
       <div class="stack">
         <div class="card">
           <label class="f" for="cName" style="margin-top:0">Name der Kampagne</label>
           <input id="cName" placeholder="z. B. Geschäftsführer Handwerk NRW" value="${esc(draft.name)}">
-          ${src ? "" : `<label class="f">Vorlage</label><div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}"><b>${p.name}</b><span>${p.desc}</span></button>`).join("")}</div>`}
+          ${src ? "" : `<div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}" title="${esc(p.desc)}">${p.name}</button>`).join("")}</div>`}
         </div>
         <div class="card">
-          <div class="card-head"><h2>Sequenz</h2><span class="spacer"></span><span class="muted" id="stepCount"></span></div>
-          <div class="timeline" id="steps"></div>
-          <div class="add-step" id="addBar"><span class="muted" style="align-self:center">Schritt hinzufügen:</span>${Object.entries(STEP).map(([k, v]) => `<button class="btn sec sm" data-add="${k}">${icon(v.icon)}${v.label}</button>`).join("")}</div>
+          <div class="card-head"><h2>Ablauf</h2><span class="spacer"></span><span class="muted" id="stepCount"></span></div>
+          <div class="flowx" id="steps"></div>
         </div>
       </div>
-      <aside class="card">
-        <h2>Vorschau</h2>
-        <p class="muted" style="margin-top:-6px">So sieht es für <b>${esc(sample.first_name)} ${esc(sample.last_name)}</b>${sample.company ? ` (${esc(sample.company)})` : ""} aus. Bei Varianten wie {Hallo|Hi} zeigt die Vorschau die erste.</p>
-        <div id="preview"></div>
-        <h3 style="margin-top:16px">Platzhalter</h3>
-        <p class="hint" style="margin-top:0">Klick fügt ihn an der Cursorposition des zuletzt bearbeiteten Textfelds ein.</p>
-        <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>
+      <aside class="stack">
+        <div class="card" id="stepEdit"></div>
+        <div class="card">
+          <h2>Vorschau</h2>
+          <p class="muted" style="margin-top:-6px">So sieht es für <b>${esc(sample.first_name)} ${esc(sample.last_name)}</b>${sample.company ? ` (${esc(sample.company)})` : ""} aus. Bei Varianten wie {Hallo|Hi} zeigt die Vorschau die erste.</p>
+          <div id="preview"></div>
+        </div>
       </aside>
     </div>`;
   $("#cName").oninput = (e) => { draft.name = e.target.value; };
   document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
-    draft.preset = b.dataset.p; draft.steps = structuredClone(PRESETS[b.dataset.p].steps);
+    draft.preset = b.dataset.p; draft.steps = structuredClone(PRESETS[b.dataset.p].steps); selected = null;
     document.querySelectorAll("[data-p]").forEach((x) => x.classList.toggle("on", x === b)); drawSteps();
   });
-  document.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => { draft.steps.push(NEW_STEP[b.dataset.add]()); drawSteps(); });
-  document.querySelectorAll("[data-var]").forEach((b) => b.onmousedown = (e) => {
+  $("#save").onclick = guard(saveDraft);
+  drawSteps();
+}
+
+const EDITABLE = ["invite", "message", "email"];
+function stepBody(s, i) {
+  const f = (k, v, tag = "textarea", extra = "") => tag === "textarea"
+    ? `<textarea data-i="${i}" data-k="${k}" ${extra}>${esc(v)}</textarea>` : `<input data-i="${i}" data-k="${k}" value="${esc(v)}" ${extra}>`;
+  switch (s.type) {
+    case "invite": return `<label class="f">Notiz (optional)</label>${f("note", s.note ?? "", "textarea", 'maxlength="300"')}<div class="counter" data-count="${i}"></div>`;
+    case "message": return `<label class="f">Nachricht</label>${f("text", s.text)}${draft.steps.slice(0, i).some((x) => x.type === "wait_accept") ? "" : '<div class="hint">Nachrichten erreichen nur Kontakte, mit denen du schon vernetzt bist. Für neue Kontakte vorher „Einladung senden“ und „Warten bis angenommen“ einfügen.</div>'}`;
+    case "email": return `<label class="f">Betreff</label>${f("subject", s.subject, "input")}<label class="f">Text</label>${f("text", s.text)}`;
+  }
+  return "";
+}
+const insMenu = (i) => `<details class="menu ins"><summary aria-label="Schritt hier einfügen" title="Schritt einfügen">${icon("plus")}</summary><div class="menu-pop">${Object.entries(STEP).map(([k, v]) => `<button type="button" data-addat="${i}:${k}">${icon(v.icon)}${v.label}</button>`).join("")}</div></details>`;
+
+function drawEdit() {
+  const i = draft.steps.indexOf(selected), s = draft.steps[i];
+  if (!s || !EDITABLE.includes(s.type)) {
+    $("#stepEdit").innerHTML = `<h2>Schritt bearbeiten</h2><p class="muted" style="margin:0">Klick links auf einen Schritt, um seinen Text zu bearbeiten. Wartezeiten stellst du direkt im Ablauf ein.</p>`;
+    return;
+  }
+  $("#stepEdit").innerHTML = `<div class="card-head"><h2>${STEP[s.type].label}</h2><span class="spacer"></span><button class="btn ghost icon" id="rmStep" aria-label="Schritt entfernen">${icon("x")}</button></div>
+    ${stepBody(s, i)}
+    <h3 style="margin-top:16px">Platzhalter</h3>
+    <p class="hint" style="margin-top:0">Klick fügt ihn an der Cursorposition ein.</p>
+    <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`;
+  document.querySelectorAll("#stepEdit [data-k]").forEach((el) => {
+    el.onfocus = () => { focusedField = el; };
+    el.oninput = () => { s[el.dataset.k] = el.value; updateCounters(); drawPreview(); drawFlow(); };
+  });
+  $("#rmStep").onclick = () => { draft.steps.splice(i, 1); selected = null; drawSteps(); };
+  document.querySelectorAll("#stepEdit [data-var]").forEach((b) => b.onmousedown = (e) => {
     e.preventDefault();
     const el = focusedField; if (!el || !el.isConnected) { toast("Klick zuerst in ein Textfeld"); return; }
     const ins = b.dataset.var.startsWith("{") ? b.dataset.var : `{{${b.dataset.var}}}`;
@@ -373,50 +433,58 @@ async function showEditor(fromId, presetKey) {
     el.focus(); el.selectionStart = el.selectionEnd = a + ins.length;
     el.dispatchEvent(new Event("input"));
   });
-  $("#save").onclick = guard(saveDraft);
-  drawSteps();
+  updateCounters();
 }
 
-function stepBody(s, i) {
-  const f = (k, v, tag = "textarea", extra = "") => tag === "textarea"
-    ? `<textarea data-i="${i}" data-k="${k}" ${extra}>${esc(v)}</textarea>` : `<input data-i="${i}" data-k="${k}" value="${esc(v)}" ${extra}>`;
-  switch (s.type) {
-    case "wait": return `<div class="wait-inline">Dauer <input type="number" min="1" data-i="${i}" data-k="days" value="${s.days}"> Tage</div>`;
-    case "wait_accept": return `<div class="wait-inline">Höchstens <input type="number" min="1" data-i="${i}" data-k="maxDays" value="${s.maxDays}"> Tage warten</div><div class="hint">Wird die Einladung nicht angenommen, springt die Sequenz zum nächsten E-Mail-Schritt (falls vorhanden), sonst endet sie.</div>`;
-    case "visit": return `<div class="muted small">Besucht das LinkedIn-Profil. Die Person sieht deinen Besuch.</div>`;
-    case "invite": return `<label class="f">Notiz (optional)</label>${f("note", s.note ?? "", "textarea", 'maxlength="300"')}<div class="counter" data-count="${i}"></div>`;
-    case "message": return `<label class="f">Nachricht</label>${f("text", s.text)}${draft.steps.slice(0, i).some((x) => x.type === "wait_accept") ? "" : '<div class="hint">Nachrichten erreichen nur Kontakte, mit denen du schon vernetzt bist. Für neue Kontakte vorher „Einladung senden“ und „Warten bis angenommen“ einfügen.</div>'}`;
-    case "email": return `<label class="f">Betreff</label>${f("subject", s.subject, "input")}<label class="f">Text</label>${f("text", s.text)}`;
-  }
-  return "";
-}
-
-function drawSteps() {
+function drawFlow() {
   const n = draft.steps.length;
   $("#stepCount").textContent = n ? `${n} Schritte` : "";
-  $("#steps").innerHTML = n ? draft.steps.map((s, i) => {
+  const item = (s, i) => {
     const m = STEP[s.type];
-    return `<div class="tl-item ${m.ch}"><span class="tl-dot">${icon(m.icon)}</span><div class="step ${m.ch === "wait" ? "wait" : ""}">
-      <div class="step-head"><b>${m.label}</b><span class="spacer"></span>
-        <button class="btn ghost icon" data-mv="${i}:-1" ${i === 0 ? "disabled" : ""} aria-label="Nach oben">${icon("up")}</button>
-        <button class="btn ghost icon" data-mv="${i}:1" ${i === n - 1 ? "disabled" : ""} aria-label="Nach unten">${icon("down")}</button>
-        <button class="btn ghost icon" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>
-      ${stepBody(s, i)}</div></div>`;
-  }).join("") : `<div class="empty" style="margin-left:-28px"><b>Noch keine Schritte</b>Füge unten den ersten Schritt hinzu.</div>`;
-  document.querySelectorAll("#steps [data-k]").forEach((el) => {
-    el.onfocus = () => { focusedField = el; };
-    el.oninput = () => { const s = draft.steps[+el.dataset.i]; s[el.dataset.k] = el.type === "number" ? Math.max(1, +el.value || 1) : el.value; updateCounters(); drawPreview(); };
+    if (m.ch === "wait") {
+      const k = s.type === "wait" ? "days" : "maxDays";
+      return `<div class="fx wait" draggable="true" data-i="${i}">${icon("clock")}<span>${s.type === "wait" ? "Warten" : "Warten bis angenommen, höchstens"}</span>
+        <input type="number" min="1" data-wi="${i}" data-wk="${k}" value="${s[k]}" aria-label="Tage"><span>Tage</span>
+        <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+    }
+    return `<div class="fx card-s ${m.ch} ${s === selected ? "sel" : ""}" draggable="true" data-i="${i}" tabindex="0" role="button" aria-label="${m.label} bearbeiten">
+      <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}</b><span>${esc(String(stepText(s) || "").slice(0, 70))}</span></span>
+      <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+  };
+  $("#steps").innerHTML = n ? draft.steps.map((s, i) => insMenu(i) + item(s, i)).join("") + insMenu(n)
+    : `<div class="empty"><b>Noch keine Schritte</b>Füge mit dem Plus den ersten Schritt hinzu.</div>${insMenu(0)}`;
+  const q = (sel, fn) => document.querySelectorAll("#steps " + sel).forEach(fn);
+  q("[data-addat]", (b) => b.onclick = () => {
+    const [i, k] = b.dataset.addat.split(":"); const st = NEW_STEP[k]();
+    draft.steps.splice(+i, 0, st); selected = EDITABLE.includes(k) ? st : selected; drawSteps();
   });
-  document.querySelectorAll("[data-mv]").forEach((b) => b.onclick = () => {
-    const [i, d] = b.dataset.mv.split(":").map(Number); const s = draft.steps;
-    [s[i], s[i + d]] = [s[i + d], s[i]]; drawSteps();
+  q("[data-rm]", (b) => b.onclick = (e) => { e.stopPropagation(); const i = +b.dataset.rm; if (draft.steps[i] === selected) selected = null; draft.steps.splice(i, 1); drawSteps(); });
+  q("[data-wi]", (el) => {
+    el.onclick = (e) => e.stopPropagation();
+    el.oninput = () => { draft.steps[+el.dataset.wi][el.dataset.wk] = Math.max(1, +el.value || 1); drawPreview(); };
   });
-  document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { draft.steps.splice(+b.dataset.rm, 1); drawSteps(); });
-  updateCounters(); drawPreview();
+  q(".fx", (el) => {
+    const i = +el.dataset.i;
+    const pick = () => { selected = draft.steps[i]; drawFlow(); drawEdit(); };
+    if (el.classList.contains("card-s")) { el.onclick = pick; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }; }
+    el.ondragstart = (e) => { dragStep = draft.steps[i]; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); el.classList.add("drag"); };
+    el.ondragend = () => { dragStep = null; el.classList.remove("drag"); q(".over", (x) => x.classList.remove("over")); };
+    el.ondragover = (e) => { if (dragStep) { e.preventDefault(); el.classList.add("over"); } };
+    el.ondragleave = () => el.classList.remove("over");
+    el.ondrop = (e) => {
+      e.preventDefault();
+      if (!dragStep) return;
+      const from = draft.steps.indexOf(dragStep), to = draft.steps.indexOf(draft.steps[i]);
+      if (from !== to) { draft.steps.splice(from, 1); draft.steps.splice(to, 0, dragStep); }
+      dragStep = null; drawSteps();
+    };
+  });
 }
+
+function drawSteps() { drawFlow(); drawEdit(); drawPreview(); }
 function updateCounters() {
   document.querySelectorAll("[data-count]").forEach((el) => {
-    const s = draft.steps[+el.dataset.count]; const len = longest(s.note, sample).length;
+    const s = draft.steps[+el.dataset.count]; if (!s) return; const len = longest(s.note, sample).length;
     el.textContent = `${len} / 300 Zeichen (längste Variante, Platzhalter ersetzt)`; el.classList.toggle("over", len > 300);
   });
 }
