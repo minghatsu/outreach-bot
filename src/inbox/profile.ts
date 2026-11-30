@@ -1,6 +1,6 @@
 /**
  * Kontakte im Hintergrund mit LinkedIn-Profildaten füllen (Position, Firma, Headline, Region, Profilbild).
- * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag, nur tagsüber, nie parallel zum
+ * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag (beim Nachholen von mehr als 20 Kontakten: alle 1,5–3 Minuten, höchstens 230 am Tag), nur tagsüber, nie parallel zum
  * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt.
  */
 import { db, getSetting, setSetting } from "../db.ts";
@@ -48,7 +48,21 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
   return out;
 }
 
+/** Normaltempo für neue Kontakte. */
 const PER_DAY = 15;
+/** Nachholen vieler Kontakte auf Wunsch von Sascha: mehr pro Tag und kürzere Abstände, mit Stopp bei jeder LinkedIn-Warnung. */
+const CATCHUP_FROM = 20;
+const CATCHUP_PER_DAY = 230;
+
+/** Wie viele Kontakte noch auf ihre Profildaten warten. */
+export function backlogCount(): number {
+  const r = db.prepare(
+    `SELECT COUNT(*) AS n FROM contacts k
+     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
+       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)`).get() as { n: number };
+  return Number(r.n);
+}
+const catchingUp = () => backlogCount() > CATCHUP_FROM;
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
 
@@ -71,7 +85,7 @@ export async function enrichOne(): Promise<boolean> {
   if (running) return false;
   const used = getSetting<{ day: string; n: number }>("profileEnrich", { day: "", n: 0 });
   const n = used.day === dayKey() ? used.n : 0;
-  if (n >= PER_DAY) return false;
+  if (n >= (catchingUp() ? CATCHUP_PER_DAY : PER_DAY)) return false;
   const hour = new Date().getHours();
   if (hour < 7 || hour >= 22) return false;
   if (isPaused().paused || (await li.sessionStatus()).loggedIn === false) return false;
@@ -113,5 +127,5 @@ export async function enrichOne(): Promise<boolean> {
   }
 }
 
-/** Nächster Abruf in 5 bis 10 Minuten. */
-export const nextEnrichDelayMs = () => (5 + Math.random() * 5) * 60_000;
+/** Nächster Abruf: beim Nachholen 1,5 bis 3 Minuten, sonst 5 bis 10 Minuten. */
+export const nextEnrichDelayMs = () => (catchingUp() ? 1.5 + Math.random() * 1.5 : 5 + Math.random() * 5) * 60_000;
