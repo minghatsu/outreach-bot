@@ -231,3 +231,12 @@ test("Ein Profilbild bei zwei Unterhaltungen wird gesperrt", () => {
   store.updateConversation(c, { avatar_url: "https://media.licdn.com/own-c" });
   assert.equal(get(c), "https://media.licdn.com/own-c");
 });
+
+test("Beim Start werden schon gespeicherte Doppel-Bilder entfernt", () => {
+  const mk = (k: string, u: string) => Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, avatar_url) VALUES ('linkedin', ?, ?, ?)").run(k, k, u).lastInsertRowid);
+  const a = mk("pv-a", "https://media.licdn.com/dup"), b = mk("pv-b", "https://media.licdn.com/dup"), c = mk("pv-c", "https://media.licdn.com/solo");
+  assert.ok(store.purgeSharedAvatars() >= 1);
+  const get = (id: number) => (db.prepare("SELECT avatar_url FROM inbox_conversations WHERE id = ?").get(id) as { avatar_url: string | null }).avatar_url;
+  assert.equal(get(a), null); assert.equal(get(b), null);
+  assert.equal(get(c), "https://media.licdn.com/solo");
+});

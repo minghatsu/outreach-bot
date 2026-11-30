@@ -238,6 +238,16 @@ function vetAvatar(id: number, url: string | null): string | null {
   return null;
 }
 
+/** Beim Start: schon gespeicherte Bilder, die bei mehreren Unterhaltungen vorkommen, sperren und entfernen. */
+export function purgeSharedAvatars(): number {
+  const dup = db.prepare("SELECT avatar_url AS u FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url HAVING COUNT(*) > 1").all() as { u: string }[];
+  if (!dup.length) return 0;
+  const bad = getSetting<string[]>("badAvatars", []);
+  setSetting("badAvatars", [...new Set([...bad, ...dup.map((d) => d.u)])].slice(-200));
+  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(d.u);
+  return dup.length;
+}
+
 export function updateConversation(id: number, fields: Partial<Omit<Conversation, "id">>): void {
   if ("avatar_url" in fields) fields = { ...fields, avatar_url: vetAvatar(id, fields.avatar_url ?? null) };
   const keys = Object.keys(fields).filter((k) => /^[a-z_]+$/.test(k));
