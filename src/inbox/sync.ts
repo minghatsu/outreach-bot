@@ -119,6 +119,8 @@ export function startInboxSync(): void {
   try {
     // einmalig: erfolglose Profilabrufe (kleingeschriebene Kennungen) zurücksetzen
     if (!getSetting<boolean>("enrichReset2", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0 WHERE headline = ''").run(); setSetting("enrichReset2", true); }
+    // einmalig: ohne Scrollen gelesene Profile (falsche Position, keine Firma) noch einmal abrufen
+    if (!getSetting<boolean>("enrichReset3", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '' WHERE headline != ''").run(); setSetting("enrichReset3", true); }
     store.backfillContacts(); store.purgeSharedAvatars();
   } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;

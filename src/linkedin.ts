@@ -298,6 +298,11 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
     const page = await getPage();
     const r = await openProfile(page, url);
     if (r) return r.kind === "pause" ? { danger: r.detail ?? "LinkedIn-Warnung" } : { skip: r.detail ?? "Profil nicht lesbar" };
+    // Berufserfahrung lädt erst beim Scrollen nach: langsam nach unten, dann wieder hoch
+    try {
+      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 900); await human(500, 1100); }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } catch { /* Text trotzdem lesen */ }
     return page.evaluate(() => {
       const main = (document.querySelector("main") as HTMLElement | null) ?? document.body;
       const h1 = main.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ?? "";

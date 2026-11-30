@@ -3,7 +3,9 @@
  * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag (beim Nachholen von mehr als 20 Kontakten: alle 1,5–3 Minuten, höchstens 230 am Tag), nur tagsüber, nie parallel zum
  * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt.
  */
-import { db, getSetting, setSetting } from "../db.ts";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { db, DATA_DIR, getSetting, setSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
@@ -133,6 +135,17 @@ export async function enrichOne(): Promise<boolean> {
       return true;
     }
     const p = parseProfileText(raw.text, raw.name);
+    // Zur Fehlersuche: Struktur der ersten Profile lokal ablegen (nur Zeilen von Name bis Berufserfahrung, nur auf diesem PC)
+    try {
+      const n = getSetting<number>("profileSamples", 0);
+      if (n < 4) {
+        const ls = raw.text.split("\n").map((l) => l.trim()).filter(Boolean);
+        const ei = ls.findIndex((l) => /^(berufserfahrung|experience)$/i.test(l));
+        const i0 = Math.max(0, ls.findIndex((l) => l === raw.name));
+        writeFileSync(path.join(DATA_DIR, `profil-probe-${n + 1}.txt`), ls.slice(i0, (ei >= 0 ? ei + 6 : i0 + 30)).slice(0, 45).join("\n"));
+        setSetting("profileSamples", n + 1);
+      }
+    } catch { /* nicht kritisch */ }
     db.prepare(
       `UPDATE contacts SET headline = ?, region = CASE WHEN region = '' THEN ? ELSE region END,
          company = CASE WHEN company = '' THEN ? ELSE company END,
