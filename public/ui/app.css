@@ -513,3 +513,6 @@ details.menu[open] > summary .caret { transform: rotate(180deg); }
 .otab.drag { opacity: .4; }
 .otab.over { outline: 2px dashed var(--accent); }
 .ot-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--err); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; background: var(--card, #fff); }

@@ -201,7 +201,8 @@
   /** Zahl im deutschen Format, z. B. 16,7 */
   const num = (n, digits = 0) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits });
   const initials = (a, b) => ((a?.[0] ?? "") + (b?.[0] ?? "")).toUpperCase() || "?";
-  const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
+  const avImg = (c) => /^https:\/\//.test(c.avatar_url || "") ? `<img src="${esc(c.avatar_url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : "";
+  const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}${avImg(c)}</span>
     <div class="who"><b>${esc(`${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
 
   function toast(text, kind = "") {
@@ -566,7 +567,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { avImg, api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   loadOwn();

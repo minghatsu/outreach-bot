@@ -225,7 +225,7 @@ const openPanel = guard(async (id) => {
   const m = member.get(c.id) ?? [];
   const name = `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen";
   const nd = '<span class="nodata">Keine Daten</span>';
-  const body = (hist) => `<div class="who"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
+  const body = (hist) => `<div class="who"><span class="avatar">${esc(initials(c.first_name, c.last_name))}${OB.avImg(c)}</span>
       <div><b>${esc(name)}</b><span>${esc(c.position)}</span><span>${esc(c.company)}</span></div></div>
     <div class="acts">
       ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn sec" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
