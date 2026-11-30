@@ -195,6 +195,7 @@
       if (t && profileUrlOf(a.href) === url && !/^(profil|view|ansehen)/i.test(t)) { name = t; break; }
     }
     const text = card.innerText.split("\n").filter((l) => !/^(Im Bot|Bot)$/.test(l.trim())).join("\n");
+    name = name.replace(/\s*[•·].*$/, "").trim();
     return { url, name, card: text.slice(0, 2000), avatarUrl: avatarIn(card) };
   }
   let cardMap = new Map();

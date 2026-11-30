@@ -5,7 +5,7 @@ const NOISE = /^(vernetzen|connect|folgen|follow|nachricht|message|ausstehend|pe
 
 /** Titel und Zusätze hinter dem Namen entfernen und in Vor- und Nachname teilen. */
 export function splitName(full: string): { first: string; last: string } {
-  const n = full.replace(/\s*[,(].*$/, "").replace(/\b(dr|prof|dipl|ing|mag|mba|msc|bsc)\b\.?/gi, " ").replace(/\s+/g, " ").trim();
+  const n = full.replace(/\s*[•·].*$/, "").replace(/\s*[,(].*$/, "").replace(/\b(dr|prof|dipl|ing|mag|mba|msc|bsc)\b\.?/gi, " ").replace(/\s+/g, " ").trim();
   const parts = n.split(" ").filter(Boolean);
   if (parts.length <= 1) return { first: parts[0] ?? "", last: "" };
   return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
