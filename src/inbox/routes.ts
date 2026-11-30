@@ -90,9 +90,9 @@ inboxRouter.get("/conversations/:id", wrap((req) => {
 const unseenCache = new Map<string, { at: number; n: number | null }>();
 async function mailUnseen(a: ReturnType<typeof loadAccounts>[number]): Promise<number | null> {
   const c = unseenCache.get(a.user);
-  if (c && Date.now() - c.at < 30_000) return c.n;
-  let n: number | null = null;
-  try { n = await inboxUnseen(a); } catch { /* Postfach gerade nicht erreichbar: keine Zahl */ }
+  if (c && Date.now() - c.at < 10_000) return c.n;
+  let n: number | null = c?.n ?? null; // bei einem Fehler bleibt die letzte bekannte Zahl
+  try { n = await Promise.race([inboxUnseen(a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung")), 8000).unref())]); } catch { /* Postfach gerade nicht erreichbar */ }
   unseenCache.set(a.user, { at: Date.now(), n });
   return n;
 }
@@ -100,10 +100,12 @@ inboxRouter.get("/tabs", wrap(async () => {
   const tabs: { id: string; kind: "linkedin" | "mail"; label: string; sub?: string; unread: number | null }[] = [
     { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
   ];
-  for (const a of loadAccounts()) {
+  const accounts = loadAccounts();
+  const counts = await Promise.all(accounts.map((a) => mailUnseen(a)));
+  accounts.forEach((a, i) => {
     const prov = PROVIDERS.find((p) => p.imapHost === a.imapHost) ?? PROVIDERS.find((p) => p.domains.includes(a.user.split("@")[1] ?? ""));
-    tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: await mailUnseen(a) });
-  }
+    tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: counts[i] });
+  });
   const order = getSetting<string[]>("inboxTabOrder", []);
   const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? 1e6 : i; };
   return tabs.map((t, i) => ({ t, i })).sort((x, y) => rank(x.t.id) - rank(y.t.id) || x.i - y.i).map((x) => x.t);

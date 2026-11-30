@@ -2,14 +2,15 @@
    Reihenfolge per Drag and Drop selbst festlegen (wird im Programm gespeichert). */
 (function () {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let tabs = [], active = null, dragId = null;
+  let tabs = [], active = null, dragId = null, reloadTimer = 0;
+  const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return ""; } };
   const page = () => document.body.dataset.page;
-  const api = (p, o = {}) => fetch(p, { ...o, headers: { "Content-Type": "application/json", "X-Outreach": "1" } }).then((r) => r.json());
+  const api = (p, o = {}) => fetch(p, { ...o, headers: { "Content-Type": "application/json", "X-Outreach": "1" } }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
 
   function activeFromPage() {
     if (page() === "inbox") return "linkedin";
     const m = location.hash.match(/acc=([^&]+)/);
-    return m ? "mail:" + decodeURIComponent(m[1]) : active;
+    return m ? "mail:" + safeDecode(m[1]) : active;
   }
   function draw() {
     const bar = document.getElementById("obTabs");
@@ -61,7 +62,9 @@
     window.addEventListener("focus", load);
     window.addEventListener("hashchange", () => { active = activeFromPage() ?? active; draw(); });
   }
-  window.OBTabs = { active(id) { active = id; draw(); }, reload: load };
+  // Zahlen nach Änderungen im Postfach auffrischen (höchstens alle 3 Sekunden)
+  const soon = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 3000); };
+  window.OBTabs = { active(id) { active = id; draw(); }, reload: soon };
   const start = () => setTimeout(mount, 0);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
