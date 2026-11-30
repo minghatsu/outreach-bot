@@ -101,8 +101,18 @@ extensionRouter.get("/api/ext/ping", wrap(() => {
   return { ok: true, app: "outreach-bot", version: APP_VERSION, extension: extensionVersion() };
 }));
 
+/** Listen = Tags der Kontakte, mit Anzahl, größte zuerst. */
+function listsOf(): { name: string; n: number }[] {
+  const count = new Map<string, number>();
+  for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != ''").all() as { tags: string }[]) {
+    for (const t of r.tags.split(",").map((x) => x.trim()).filter(Boolean)) count.set(t, (count.get(t) ?? 0) + 1);
+  }
+  return [...count].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n).slice(0, 100);
+}
+
 extensionRouter.get("/api/ext/campaigns", wrap(() => ({
   campaigns: db.prepare("SELECT id, name FROM campaigns WHERE active = 1 ORDER BY id DESC").all(),
+  lists: listsOf(),
 })));
 
 /** Bekannte Kontakte zu Profil-Adressen (und, falls keine Adresse da ist, zu einem Namen) nachschlagen. */
