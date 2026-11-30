@@ -115,7 +115,7 @@ let timer: NodeJS.Timeout | null = null;
 export function startInboxSync(): void {
   if (started) return;
   started = true;
-  try { store.backfillContacts(); } catch { /* nicht kritisch */ }
+  try { store.backfillContacts(); store.purgeSharedAvatars(); } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;
   // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
   // nichts passiert. War der letzte Abruf vor weniger als 30 Minuten (z. B. mehrere Neustarts hintereinander),
