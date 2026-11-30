@@ -73,3 +73,10 @@ test("parseProfileText: echtes LinkedIn-Layout (Erfahrung, Kontaktinformationen,
   assert.equal(p.position, "Geschäftsführer");
   assert.equal(p.company, "Am Bergwald Immobilien GmbH & Co. KG");
 });
+
+test("parseProfileText: gruppiertes Layout (Firma, Vollzeit, Rolle)", () => {
+  const t = ["Timo H", "· 1.", "Inspiring people | Agentur", "München", "·", "Kontaktinformationen", "Erfahrung", "RedForest GmbH", "Vollzeit · 5 Jahre", "Geschäftsführer", "Jan. 2020–Heute · 5 Jahre"].join("\n");
+  const p = parseProfileText(t, "Timo H");
+  assert.equal(p.company, "RedForest GmbH");
+  assert.equal(p.position, "Geschäftsführer");
+});
