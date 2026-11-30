@@ -116,7 +116,7 @@ app.post("/api/settings/warmup", wrap((req) => {
 // ---- Kontakte ----
 app.get("/api/contacts", wrap(() =>
   db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
-    FROM contacts k ORDER BY k.id DESC LIMIT 2000`).all()));
+    FROM contacts k ORDER BY k.id DESC LIMIT 20000`).all()));
 
 app.post("/api/contacts/import", wrap((req) => {
   const rows = parseCsv(String(req.body ?? ""));
@@ -169,6 +169,12 @@ app.patch("/api/contacts/:id", wrap((req) => {
     const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
     sets.push(`${k} = ?`); args.push(k === "email" && !v ? null : val);
   }
+  if ("status" in b) {
+    const st = String(b.status ?? "");
+    if (!["", "interested", "later_interested", "not_interested", "replied", "finalized"].includes(st)) throw new Error("Unbekannter Status");
+    sets.push("status = ?"); args.push(st);
+  }
+  if ("do_not_contact" in b) { sets.push("do_not_contact = ?"); args.push(b.do_not_contact ? "1" : "0"); }
   if ("custom" in b) {
     if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Höchstens 20 eigene Felder");
     const list = b.custom.map((x) => ({ name: String((x as { name?: unknown })?.name ?? "").trim().slice(0, 60), value: String((x as { value?: unknown })?.value ?? "").trim().slice(0, 500) })).filter((x) => x.name);
