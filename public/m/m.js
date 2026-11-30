@@ -229,7 +229,8 @@
     bindSourceDrag();
     const shown = convs.filter((c) => (convFilter === "linkedin" ? c.channel === "linkedin" : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = tabHtml("messages", unread);
-    $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
+    $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
+      <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
@@ -242,6 +243,7 @@
     const s = st?.sync;
     $("#convHint").textContent = s ? `E-Mail ${s.email.lastOk ? `zuletzt ${rel(s.email.lastOk)}` : "noch nicht abgerufen"} · LinkedIn ${s.linkedin.lastOk ? `zuletzt ${rel(s.linkedin.lastOk)}` : "noch nicht abgerufen"}` : "";
     document.querySelectorAll("[data-conv]").forEach((b) => b.onclick = () => openConv(+b.dataset.conv));
+    document.querySelectorAll(".m-crow").forEach(bindConvSwipe);
   }
   async function openConv(id) {
     const c = convs?.find((x) => x.id === id);
@@ -284,6 +286,47 @@
         loadConvs();
       } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }
     };
+  }
+
+  // Nach links wischen entfernt die Unterhaltung aus der Inbox (archiviert, mit Rückgängig; neue Nachricht holt sie zurück)
+  async function archiveConv(id, archived) {
+    const c = convs.find((x) => x.id === id);
+    try {
+      await post(`/api/inbox/conversations/${id}/archive`, { archived });
+      if (archived) { convs = convs.filter((x) => x.id !== id); renderConvs(); toast(`${c ? convName(c) : "Unterhaltung"} entfernt`, { action: "Rückgängig", onAction: () => archiveConv(id, false) }); }
+      else loadConvs();
+    } catch (e) { toast(e.message, { err: true }); renderConvs(); }
+  }
+  function bindConvSwipe(li) {
+    const main = li.querySelector(".m-main");
+    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false, swiped = false;
+    main.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "wait"; armed = false; swiped = false;
+    });
+    main.addEventListener("pointermove", (e) => {
+      if (!mode) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (mode === "wait") {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = null; return; }
+        if (Math.abs(mx) < 10) return;
+        mode = "drag"; li.classList.add("dragging"); main.setPointerCapture(e.pointerId);
+      }
+      dx = Math.min(0, mx);
+      const damp = -dx > THRESHOLD ? THRESHOLD + (-dx - THRESHOLD) * 0.35 : -dx;
+      main.style.transform = `translateX(${-damp}px)`;
+      const now = -dx >= THRESHOLD;
+      if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
+    });
+    const end = (e) => {
+      if (mode !== "drag") { mode = null; return; }
+      mode = null; swiped = true; li.classList.remove("dragging", "armed");
+      main.style.transform = "";
+      if (e.type === "pointerup" && -dx >= THRESHOLD) archiveConv(+li.dataset.cid, true);
+    };
+    main.addEventListener("pointerup", end);
+    main.addEventListener("pointercancel", end);
+    main.addEventListener("click", (e) => { if (swiped) { e.preventDefault(); e.stopImmediatePropagation(); swiped = false; } }, true);
   }
 
   // ---- Aktionen ----

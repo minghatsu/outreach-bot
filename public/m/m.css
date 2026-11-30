@@ -268,3 +268,9 @@ body.m {
 /* Profilbilder */
 .m .avatar { position: relative; overflow: hidden; flex: none; }
 .m .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+/* Wischen zum Entfernen in der Inbox */
+.m-crow { overflow: hidden; }
+.m-crow.dragging .m-main { transition: none; }
+.m-crow .m-acts .del { background: var(--err); color: #fff; justify-content: flex-end; }
+.m-crow.armed .m-acts .m-ico { opacity: 1; transform: scale(1.15); }
