@@ -298,6 +298,21 @@ export function messagesOf(convId: number): Message[] {
     .all(convId) as unknown as Message[];
 }
 
+/** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
+export function contactDetail(contactId: number | null) {
+  if (!contactId) return null;
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at FROM contacts WHERE id = ?").get(contactId);
+  if (!contact) return null;
+  const campaigns = db.prepare(
+    `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id
+     WHERE e.contact_id = ? ORDER BY e.id DESC LIMIT 10`).all(contactId);
+  const history = db.prepare(
+    `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
+     FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
+     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 30`).all(contactId);
+  return { ...contact, campaigns, history };
+}
+
 export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }

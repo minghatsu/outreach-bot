@@ -67,7 +67,7 @@ inboxRouter.get("/conversations", wrap((req) => {
 inboxRouter.get("/conversations/:id", wrap((req) => {
   const conv = idOf(req);
   if (req.query.keepUnread !== "1") store.markRead(conv.id, true);
-  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id) };
+  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id), contact: store.contactDetail(conv.contact_id) };
 }));
 
 inboxRouter.post("/conversations/:id/read", wrap((req) => {
