@@ -256,7 +256,8 @@ export function addMessage(convId: number, m: {
   if (m.direction === "in") {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
     if (!m.historic && (!lastOut || at > lastOut)) {
-      db.prepare("UPDATE inbox_conversations SET unread = unread + 1 WHERE id = ?").run(convId);
+      // eine neue Antwort holt die Unterhaltung aus dem Archiv
+      db.prepare("UPDATE inbox_conversations SET unread = unread + 1, archived = 0 WHERE id = ?").run(convId);
       emitNewInbound({
         channel: conv.channel,
         conversationId: convId,
@@ -285,6 +286,8 @@ export interface ListFilter {
   tagsIn?: string[];
   tagsOut?: string[];
   archived?: boolean;
+  /** interne Aufrufer: archivierte Unterhaltungen mitnehmen */
+  anyArchive?: boolean;
   last?: "in" | "out";
   from?: string;
   to?: string;
@@ -307,7 +310,7 @@ export function listConversations(f: ListFilter = {}) {
       OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?)`);
     args.push(like, like, like, like);
   }
-  where.push(f.archived ? "c.archived = 1" : "c.archived = 0");
+  if (!f.anyArchive) where.push(f.archived ? "c.archived = 1" : "c.archived = 0");
   if (f.planned) where.push("EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.contact_id AND e.state = 'active')");
   if (f.reminder) where.push("c.reminder_at IS NOT NULL");
   if (f.last) { where.push("c.last_direction = ?"); args.push(f.last); }
@@ -357,8 +360,9 @@ export function markRead(convId: number, read = true): void {
 }
 
 export function unreadCount(): number {
+  fireReminders();
   const r = db
-    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
+    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
     .get() as { n: number };
   return Number(r.n);
 }

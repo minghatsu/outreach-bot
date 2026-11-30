@@ -318,8 +318,8 @@ function drawDetail(conv, messages, row) {
         ${isLinkedIn(profile) ? `<a class="btn sec sm" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Profil</a>` : ""}
         ${conv.thread_url ? `<a class="btn sec sm" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}In LinkedIn öffnen</a>` : ""}
         <button class="btn sec sm" type="button" id="cpToggle"></button>
-        <button class="btn sec sm" type="button" id="archBtn">${row?.archived ? "Aus Archiv holen" : "Archivieren"}</button>
-        <select class="sm" id="remSel" style="width:auto" aria-label="Erinnerung"><option value="">${row?.reminder_at ? "Erinnerung ändern" : "Erinnerung"}</option><option value="1">In 1 Tag</option><option value="3">In 3 Tagen</option><option value="7">In 7 Tagen</option><option value="30">In 30 Tagen</option>${row?.reminder_at ? '<option value="0">Entfernen</option>' : ""}</select>
+        <button class="btn sec sm" type="button" id="archBtn">${conv.archived ? "Aus Archiv holen" : "Archivieren"}</button>
+        <select class="sm" id="remSel" style="width:auto" aria-label="Erinnerung"><option value="">${conv.reminder_at ? "Erinnerung ändern" : "Erinnerung"}</option><option value="1">In 1 Tag</option><option value="3">In 3 Tagen</option><option value="7">In 7 Tagen</option><option value="30">In 30 Tagen</option>${conv.reminder_at ? '<option value="0">Entfernen</option>' : ""}</select>
         <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
       </div>
     </div>
@@ -341,7 +341,7 @@ function drawDetail(conv, messages, row) {
     </form>`;
   const box = $("#msgs");
   box.scrollTop = box.scrollHeight;
-  $("#archBtn").onclick = guard(async () => { await post(`/api/inbox/conversations/${conv.id}/archive`, { archived: !row?.archived }); toast(row?.archived ? "Zurückgeholt" : "Archiviert"); current = null; await loadList(); if (convs[0]) await openConv(convs[0].id); else drawDetail(null); });
+  $("#archBtn").onclick = guard(async () => { await post(`/api/inbox/conversations/${conv.id}/archive`, { archived: !conv.archived }); toast(conv.archived ? "Zurückgeholt" : "Archiviert"); current = null; await loadList(); if (convs[0]) await openConv(convs[0].id); else drawDetail(null); });
   $("#remSel").onchange = guard(async (e) => { const d = e.target.value === "" ? undefined : Number(e.target.value); if (d === undefined) return; await post(`/api/inbox/conversations/${conv.id}/reminder`, { days: d || null }); toast(d ? `Erinnerung in ${d} Tag${d === 1 ? "" : "en"}` : "Erinnerung entfernt"); loadList().catch(() => {}); });
   $("#cpToggle").onclick = () => { panelOpen = !panelOpen; applyPanel(); };
   applyPanel();

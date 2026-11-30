@@ -151,7 +151,13 @@ app.patch("/api/contacts/:id", wrap((req) => {
     if (!(k in b)) continue;
     const v = String(b[k] ?? "").trim();
     if (v.length > max) throw new Error(`${k}: höchstens ${max} Zeichen`);
-    sets.push(`${k} = ?`); args.push(k === "email" && !v ? null : v);
+    if (k === "email" && v) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
+      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt");
+    }
+    // Tags einheitlich speichern: "a, b" ohne Leerstellen vor dem Komma und ohne Doppelte
+    const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
+    sets.push(`${k} = ?`); args.push(k === "email" && !v ? null : val);
   }
   if ("custom" in b) {
     if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Höchstens 20 eigene Felder");
