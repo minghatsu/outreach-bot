@@ -237,17 +237,18 @@ body.m {
 /* Filter der Nachrichten */
 .m-filters { padding: 8px 16px 4px; display: grid; gap: 8px; }
 .m-search { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
-.m-searchrow { display: flex; gap: 8px; }
-.m-searchrow .m-search { flex: 1; min-width: 0; }
-.m-filterbtn { flex: none; position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
-.m-filterbtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.m-filterbtn.on { color: var(--accent); border-color: var(--accent); }
-.m-filterbtn.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.m-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: 10px; background: var(--line); }
-.m-toggle button { min-height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
-.m-toggle button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-#filterList button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#filterList button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+.m-sources { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 8px 2px 2px; }
+.m-sources::-webkit-scrollbar { display: none; }
+.m-sources button {
+  position: relative; flex: 1 0 auto; min-width: 76px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px;
+  padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.m-sources button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.m-sources button[aria-selected="true"] { background: var(--accent-soft, var(--surface)); border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.m-sources .n {
+  position: absolute; top: -7px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--err, #d92d20); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg);
+}
 
 /* Termine */
 .m-appt { padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--bg); }

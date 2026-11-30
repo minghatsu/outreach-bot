@@ -8,6 +8,7 @@ import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
 import { replyByEmail } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
+import { PROVIDERS } from "../email/providers.ts";
 import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
 
 /** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
@@ -38,6 +39,11 @@ inboxRouter.get("/status", wrap(() => ({
   unreadLinkedin: store.unreadCount("linkedin"),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
+  // Kurzname je Postfach für die Reiter der Handy-Inbox (IONOS, GMX, Gmail …)
+  mailboxes: loadAccounts().map((a) => ({
+    user: a.user,
+    label: (PROVIDERS.find((p) => p.imapHost && p.imapHost === a.imapHost)?.label ?? a.user).split(/[ /]/)[0],
+  })),
 })));
 
 inboxRouter.post("/settings", wrap((req) => {
