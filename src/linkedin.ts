@@ -300,7 +300,7 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
     if (r) return r.kind === "pause" ? { danger: r.detail ?? "LinkedIn-Warnung" } : { skip: r.detail ?? "Profil nicht lesbar" };
     // Berufserfahrung lädt erst beim Scrollen nach: langsam nach unten, dann wieder hoch
     try {
-      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 900); await human(500, 1100); }
+      for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, 800); await human(600, 1200); }
       await page.evaluate(() => window.scrollTo(0, 0));
     } catch { /* Text trotzdem lesen */ }
     return page.evaluate(() => {
@@ -309,7 +309,7 @@ export function readProfile(url: string): Promise<LiProfileRaw | { skip: string 
       const pic = [...main.querySelectorAll<HTMLImageElement>("img")]
         .filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src) && (i.naturalWidth || 0) >= 80)
         .map((i) => i.currentSrc || i.src)[0];
-      return { name: h1, text: (main.innerText ?? "").slice(0, 8000), avatarUrl: pic };
+      return { name: h1, text: (main.innerText ?? "").slice(0, 20000), avatarUrl: pic };
     });
   });
 }
