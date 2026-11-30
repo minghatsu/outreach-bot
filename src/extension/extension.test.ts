@@ -10,6 +10,7 @@ import { parseCardText, splitName } from "./parse.ts";
 test("Namen werden sauber geteilt", () => {
   assert.deepEqual(splitName("Max Mustermann"), { first: "Max", last: "Mustermann" });
   assert.deepEqual(splitName("Dr. Anna Maria Schmidt, MBA"), { first: "Anna Maria", last: "Schmidt" });
+  assert.deepEqual(splitName("Miriam Weis • 2."), { first: "Miriam", last: "Weis" });
   assert.deepEqual(splitName("Madonna"), { first: "Madonna", last: "" });
 });
 

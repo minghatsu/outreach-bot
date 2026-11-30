@@ -154,7 +154,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
       const p = (raw ?? {}) as Record<string, unknown>;
       const url = normalizeLinkedInUrl(String(p.url ?? ""));
       if (!url) { skipped++; continue; }
-      const full = clip(p.name, 150);
+      const full = clip(p.name, 150).replace(/\s*[•·].*$/, "").trim();
       const parsed = typeof p.text === "string" && p.text
         ? parseProfileText(String(p.text).slice(0, 12000), full)
         : parseCardText(String(p.card ?? "").slice(0, 2000), full);
