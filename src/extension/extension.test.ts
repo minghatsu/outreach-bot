@@ -70,5 +70,7 @@ test("Import legt Kontakt an, ergänzt nur leere Felder und weist Kampagne zu", 
     const l = await call("/api/ext/lookup", { body: { urls: ["https://www.linkedin.com/in/max-muster/"] } });
     const card = Object.values(l.json.found)[0] as any;
     assert.equal(card.campaigns[0].campaign, "Test");
+    const lists = (await call("/api/ext/campaigns")).json.lists as { name: string; n: number }[];
+    assert.equal(lists.find((x) => x.name === "Messe")?.n, 1);
   });
 });

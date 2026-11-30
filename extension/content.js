@@ -229,11 +229,29 @@
     }
   }
   const checked = new Set();
+  // Eingaben der Leiste bleiben erhalten, auch wenn sie neu gezeichnet wird
+  const barState = { count: 10, list: "", campaign: "" };
+  let lists = [];
+  const JOB = "ob_job";
+  const getJob = () => { try { return JSON.parse(sessionStorage.getItem(JOB) || "null"); } catch { return null; } };
+  const setJob = (j) => { try { j ? sessionStorage.setItem(JOB, JSON.stringify(j)) : sessionStorage.removeItem(JOB); } catch { /* egal */ } };
+  let barMsg = { cls: "m", text: "" };
+  const say = (cls, text) => { barMsg = { cls, text }; const m = $("bar").querySelector(".m"); if (m) { m.className = cls; m.textContent = text; } };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   function renderBar() {
     const bar = $("bar");
-    bar.style.display = cardMap.size ? "flex" : "none";
-    if (!cardMap.size) return;
+    const job = getJob();
+    bar.style.display = cardMap.size || job ? "flex" : "none";
+    if (!cardMap.size && !job) return;
     bar.replaceChildren();
+    const msg = el("span", { className: barMsg.cls, textContent: barMsg.text });
+    if (job) {
+      const stop = el("button", { className: "sec2", textContent: "Abbrechen" });
+      stop.addEventListener("click", () => { setJob(null); say("m", "Abgebrochen"); renderBar(); });
+      bar.append(el("span", { className: "t", textContent: `Import läuft: ${job.done} von ${job.target}` }), stop, msg);
+      return;
+    }
     const all = el("button", { className: "sec2", textContent: selected.size === cardMap.size ? "Keine" : `Alle ${cardMap.size}` });
     all.addEventListener("click", () => {
       const on = selected.size !== cardMap.size;
@@ -242,24 +260,85 @@
       document.querySelectorAll(".ob-check input").forEach((i) => { i.checked = on; });
       renderBar();
     });
-    const sel = campaignSelect();
-    const tags = el("input", { placeholder: "Tags", value: lastTags });
-    const go = el("button", { textContent: `${selected.size} übernehmen`, disabled: !selected.size });
-    const msg = el("span", { className: "m" });
-    go.addEventListener("click", async () => {
-      go.disabled = true; lastTags = tags.value;
-      const r = await send("import", { profiles: [...selected.values()], campaignId: sel.value ? Number(sel.value) : null, tags: tags.value });
-      if (!r.ok) { renderBar(); const m = $("bar").querySelector(".m"); if (m) { m.className = "err"; m.textContent = r.error; } return; }
-      const d = r.data;
-      for (const u of selected.keys()) known.set(u, { name: "" });
-      selected.clear();
-      document.querySelectorAll(".ob-check input").forEach((i) => { i.checked = false; });
-      document.querySelectorAll(".ob-check").forEach((n) => { if (known.has(n.dataset.url)) n.lastChild.textContent = "Im Bot"; });
-      renderBar();
-      const m = $("bar").querySelector(".m");
-      if (m) { m.className = "ok"; m.textContent = `${d.created} neu, ${d.updated} ergänzt${d.enrolled ? `, ${d.enrolled} in Kampagne` : ""}`; }
+    const count = el("input", { type: "number", min: "1", max: "100", value: String(barState.count), title: "Anzahl (über mehrere Seiten)" });
+    count.style.width = "64px";
+    count.addEventListener("change", () => { barState.count = Math.max(1, Math.min(100, Number(count.value) || 10)); });
+    const list = el("select", { title: "Liste" });
+    list.append(el("option", { value: "", textContent: "Keine Liste" }));
+    for (const l of lists) list.append(el("option", { value: l.name, textContent: `${l.name} (${l.n})` }));
+    list.append(el("option", { value: "__new", textContent: "Neue Liste …" }));
+    list.value = barState.list;
+    list.addEventListener("change", () => {
+      if (list.value === "__new") {
+        const inp = el("input", { placeholder: "Name der Liste" });
+        inp.addEventListener("change", () => { const v = inp.value.trim().slice(0, 60); if (v) { if (!lists.some((l) => l.name === v)) lists.unshift({ name: v, n: 0 }); barState.list = v; } renderBar(); });
+        list.replaceWith(inp); inp.focus();
+      } else barState.list = list.value;
     });
-    bar.append(all, sel, tags, go, msg);
+    const sel = campaignSelect();
+    sel.value = barState.campaign;
+    sel.addEventListener("change", () => { barState.campaign = sel.value; });
+    const manual = selected.size > 0;
+    const go = el("button", { textContent: manual ? `${selected.size} übernehmen` : `${barState.count} importieren` });
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      barState.count = Math.max(1, Math.min(100, Number(count.value) || 10));
+      const base = { campaignId: barState.campaign ? Number(barState.campaign) : null, tags: barState.list };
+      if (manual) {
+        const r = await send("import", { profiles: [...selected.values()], ...base });
+        if (!r.ok) { go.disabled = false; say("err", r.error); return; }
+        for (const u of selected.keys()) known.set(u, { name: "" });
+        selected.clear();
+        document.querySelectorAll(".ob-check input").forEach((i) => { i.checked = false; });
+        document.querySelectorAll(".ob-check").forEach((n) => { if (known.has(n.dataset.url)) n.lastChild.textContent = "Im Bot"; });
+        say("ok", `${r.data.created} neu, ${r.data.updated} ergänzt${r.data.enrolled ? `, ${r.data.enrolled} in Kampagne` : ""}`);
+        renderBar();
+      } else {
+        const pg = Number(new URL(location.href).searchParams.get("page") || 1);
+        setJob({ target: barState.count, done: 0, created: 0, updated: 0, enrolled: 0, page: pg, ...base, path: location.pathname });
+        say("m", "");
+        runJob();
+      }
+    });
+    bar.append(all, count, list, sel, go, msg);
+  }
+
+  // Import über mehrere Suchseiten: pro Seite alle Einträge lesen, senden, mit zufälliger Pause zur nächsten Seite
+  let jobRunning = false;
+  async function runJob() {
+    let job = getJob();
+    if (!job || jobRunning || !LIST_PATHS.test(location.pathname)) return;
+    jobRunning = true;
+    try {
+      renderBar();
+      if (/checkpoint|authwall|login/.test(location.href)) { setJob(null); say("err", "LinkedIn verlangt eine Prüfung, Import gestoppt"); return; }
+      await sleep(2500 + Math.random() * 1500);
+      // langsam nach unten scrollen, damit alle Einträge geladen sind
+      for (let i = 0; i < 4; i++) { window.scrollBy(0, innerHeight * 0.8); await sleep(500 + Math.random() * 500); }
+      window.scrollTo(0, 0);
+      cardMap = findCards();
+      job = getJob();
+      if (!job) return;
+      const entries = [...cardMap].map(([u, c]) => entryOf(u, c)).filter((e) => e.name).slice(0, job.target - job.done);
+      if (!entries.length) { setJob(null); say("m", `Fertig: keine weiteren Einträge (${job.done} importiert)`); renderBar(); return; }
+      const r = await send("import", { profiles: entries, campaignId: job.campaignId, tags: job.tags });
+      if (!r.ok) { setJob(null); say("err", r.error); renderBar(); return; }
+      job = getJob();
+      if (!job) return;
+      job.done += entries.length; job.created += r.data.created; job.updated += r.data.updated; job.enrolled += r.data.enrolled;
+      if (job.done >= job.target) {
+        setJob(null);
+        say("ok", `Fertig: ${job.created} neu, ${job.updated} ergänzt${job.enrolled ? `, ${job.enrolled} in Kampagne` : ""}`);
+        for (const [u] of cardMap) known.set(u, { name: "" });
+        renderBar();
+        return;
+      }
+      job.page += 1; setJob(job); renderBar();
+      await sleep(4000 + Math.random() * 5000);
+      if (!getJob()) return; // abgebrochen
+      const u = new URL(location.href); u.searchParams.set("page", String(job.page));
+      location.href = u.toString();
+    } finally { jobRunning = false; }
   }
 
   // ---------- Steuerung ----------
@@ -284,7 +363,7 @@
         if (ping.offline) body.append(el("div", { className: "m", textContent: "Bitte den Outreach-Bot starten." }));
         return;
       }
-      if (!campaigns.length) { const c = await send("campaigns"); if (c.ok) campaigns = c.data.campaigns; }
+      if (!campaigns.length) { const c = await send("campaigns"); if (c.ok) { campaigns = c.data.campaigns; lists = c.data.lists || []; } }
       let any = false;
       if (isProfile) {
         const url = profileUrlOf(location.href);
@@ -302,5 +381,5 @@
   const kick = () => { clearTimeout(timer); timer = setTimeout(refresh, 700); };
   new MutationObserver(kick).observe(document.body, { childList: true, subtree: true });
   setInterval(kick, 3000);
-  refresh();
+  refresh().then(() => { if (getJob()) runJob(); });
 })();
