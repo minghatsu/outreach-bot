@@ -38,7 +38,7 @@
   root.innerHTML = `<style>
     :host{all:initial}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-    .panel{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:300px;background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;overflow:hidden}
+    .panel{position:fixed;right:16px;top:64px;z-index:2147483000;width:300px;background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;overflow:hidden}
     .head{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#0f766e;color:#fff;cursor:pointer;font-weight:600}
     .dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}.dot.on{background:#4ade80}.dot.off{background:#f87171}
     .body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
@@ -94,7 +94,9 @@
   // ---------- Profilseite ----------
   function profileData() {
     const main = document.querySelector("main") || document.body;
-    const name = firstLine(main.querySelector("h1")?.innerText || document.querySelector("h1")?.innerText || "");
+    const h2 = [...main.querySelectorAll("h2")].find((h) => !h.closest("aside") && firstLine(h.innerText));
+    const name = firstLine(main.querySelector("h1")?.innerText || h2?.innerText || "") ||
+      document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*\|\s*LinkedIn\s*$/, "").trim();
     let av = "";
     for (const i of main.querySelectorAll("img")) {
       const s = i.currentSrc || i.src || "";
@@ -162,6 +164,15 @@
   const known = new Map(); // url -> Karte
   function findCards() {
     const out = new Map();
+    // Listeneinträge (Suche, Kontakte): ganze Karte mit Foto, erster Profil-Link ist die Person
+    const items = [...document.querySelectorAll('main [role="listitem"], main li')].filter((x) => !host.contains(x));
+    for (const it of items) {
+      if (it.parentElement?.closest('[role="listitem"], li') && items.includes(it.parentElement.closest('[role="listitem"], li'))) continue;
+      const a = [...it.querySelectorAll('a[href*="/in/"]')].find((x) => profileUrlOf(x.href));
+      const url = a ? profileUrlOf(a.href) : "";
+      if (url && !out.has(url) && it.getBoundingClientRect().height > 40) out.set(url, it);
+    }
+    if (out.size) return out;
     for (const a of document.querySelectorAll('a[href*="/in/"]')) {
       if (host.contains(a)) continue;
       const url = profileUrlOf(a.href);
@@ -183,9 +194,8 @@
       const t = firstLine(a.innerText);
       if (t && profileUrlOf(a.href) === url && !/^(profil|view|ansehen)/i.test(t)) { name = t; break; }
     }
-    const clone = card.cloneNode(true);
-    clone.querySelectorAll(".ob-check").forEach((n) => n.remove());
-    return { url, name, card: clone.innerText?.slice(0, 2000) || card.innerText.slice(0, 2000), avatarUrl: avatarIn(card) };
+    const text = card.innerText.split("\n").filter((l) => !/^(Im Bot|Bot)$/.test(l.trim())).join("\n");
+    return { url, name, card: text.slice(0, 2000), avatarUrl: avatarIn(card) };
   }
   let cardMap = new Map();
   function decorate() {
@@ -196,8 +206,9 @@
       if (card.querySelector(".ob-check")) continue;
       const cb = document.createElement("label");
       cb.className = "ob-check";
-      cb.style.cssText = "position:absolute;top:8px;right:8px;z-index:50;background:#fff;border:1px solid #0f766e;border-radius:6px;padding:2px 6px;font:600 12px system-ui;color:#0f766e;cursor:pointer;display:flex;gap:4px;align-items:center";
+      cb.style.cssText = "position:absolute;bottom:8px;right:8px;z-index:50;background:#fff;border:1px solid #0f766e;border-radius:6px;padding:2px 6px;font:600 12px system-ui;color:#0f766e;cursor:pointer;display:flex;gap:4px;align-items:center";
       const box = document.createElement("input"); box.type = "checkbox"; box.checked = selected.has(url);
+      cb.addEventListener("click", (e) => e.stopPropagation());
       box.addEventListener("change", () => { if (box.checked) selected.set(url, entryOf(url, card)); else selected.delete(url); renderBar(); });
       const txt = document.createElement("span"); txt.textContent = known.has(url) ? "Im Bot" : "Bot";
       cb.dataset.url = url; cb.append(box, txt);
