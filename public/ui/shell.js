@@ -148,7 +148,6 @@
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
     { id: "calendar", href: "/calendar.html", label: "Kalender", icon: "calendar" },
     { group: "Werkzeuge" },
-    { id: "email", href: "/mail.html", label: "E-Mail", icon: "mail", module: true },
     { id: "finder", href: "/finder.html", label: "Lead-Finder", icon: "search", module: true },
     { id: "ai", href: "/ai.html", label: "KI-Assistent", icon: "spark", module: true },
     { id: "integrations", href: "/integrations.html", label: "Integrationen", icon: "plug", module: true },
@@ -488,7 +487,9 @@
     const page = document.body.dataset.page ?? "";
     const app = document.createElement("div");
     app.className = "ob-app";
-    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${n.id === page ? "on" : ""}" ${n.id === page ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    // E-Mail gehört zur Inbox (ein gemeinsamer Menüpunkt, die Postfächer wählt man über die Reiter)
+    const isOn = (id) => id === page || (id === "inbox" && page === "email");
+    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
     const nav = NAV.map((n) => n.sub
       ? `<details class="${n.sub.some((x) => x.id === page) ? "on" : ""}" ${n.sub.some((x) => x.id === page) ? "open" : ""}><summary title="${esc(n.label)}">${icon(n.icon)}<span>${esc(n.label)}</span>${icon("down", "caret")}</summary>
           <div class="sub">${n.sub.map((x) => link(x, true)).join("")}</div></details>`

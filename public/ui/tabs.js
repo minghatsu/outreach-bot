@@ -15,9 +15,10 @@
   function draw() {
     const bar = document.getElementById("obTabs");
     if (!bar) return;
-    bar.innerHTML = tabs.map((t) => `<button type="button" class="otab ${t.id === active ? "on" : ""}" draggable="true" data-id="${esc(t.id)}" title="${esc(t.sub || t.label)} – zum Sortieren ziehen">
-        <span class="ot-l">${esc(t.label)}</span>${t.sub ? `<span class="ot-s">${esc(t.sub)}</span>` : ""}
-        ${t.unread ? `<span class="ot-n" aria-label="${t.unread} ungelesen">${t.unread > 99 ? "99+" : t.unread}</span>` : ""}</button>`).join("");
+    // schlicht: Name und Zahl; nur bei zwei Postfächern desselben Anbieters steht die Adresse statt des Anbieters
+    const dup = (l) => tabs.filter((x) => x.label === l).length > 1;
+    bar.innerHTML = tabs.map((t) => `<button type="button" class="otab ${t.id === active ? "on" : ""}" draggable="true" data-id="${esc(t.id)}" aria-label="${esc(t.sub || t.label)}">
+        <span class="ot-l">${esc(t.sub && dup(t.label) ? t.sub : t.label)}</span>${t.unread ? `<span class="ot-n" aria-label="${t.unread} ungelesen">${t.unread > 99 ? "99+" : t.unread}</span>` : ""}</button>`).join("");
     bar.querySelectorAll(".otab").forEach((b) => {
       b.onclick = () => go(b.dataset.id);
       b.ondragstart = (e) => { dragId = b.dataset.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId); b.classList.add("drag"); };
