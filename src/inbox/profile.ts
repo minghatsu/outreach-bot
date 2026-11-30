@@ -1,6 +1,6 @@
 /**
  * Kontakte im Hintergrund mit LinkedIn-Profildaten füllen (Position, Firma, Headline, Region, Profilbild).
- * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag (beim Nachholen von mehr als 20 Kontakten: alle 1,5–3 Minuten, höchstens 230 am Tag), nur tagsüber, nie parallel zum
+ * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag (beim Nachholen von mehr als 20 Kontakten: alle 8–15 Minuten, höchstens 40 am Tag), nur tagsüber, nie parallel zum
  * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt.
  */
 import { writeFileSync } from "node:fs";
@@ -74,7 +74,7 @@ export function parseProfileText(text: string, name = ""): ParsedProfile {
 const PER_DAY = 15;
 /** Nachholen vieler Kontakte auf Wunsch von Sascha: mehr pro Tag und kürzere Abstände, mit Stopp bei jeder LinkedIn-Warnung. */
 const CATCHUP_FROM = 20;
-const CATCHUP_PER_DAY = 230;
+const CATCHUP_PER_DAY = 40;
 
 /** Wie viele Kontakte noch auf ihre Profildaten warten. */
 export function backlogCount(): number {
@@ -182,4 +182,4 @@ export async function enrichOne(): Promise<boolean> {
 }
 
 /** Nächster Abruf: beim Nachholen 1,5 bis 3 Minuten, sonst 5 bis 10 Minuten. */
-export const nextEnrichDelayMs = () => (catchingUp() ? 1.5 + Math.random() * 1.5 : 5 + Math.random() * 5) * 60_000;
+export const nextEnrichDelayMs = () => (catchingUp() ? 8 + Math.random() * 7 : 10 + Math.random() * 10) * 60_000;
