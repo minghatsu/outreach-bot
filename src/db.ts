@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 `);
+// Zusatzfelder der Kontaktkarte (wie bei Waalaxy)
+for (const col of ["phone", "region", "headline", "birthday", "gender", "custom_json", "tags"]) {
+  try { db.exec(`ALTER TABLE contacts ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`); } catch { /* Spalte gibt es schon */ }
+}
+
 
 export function getSetting<T>(key: string, fallback: T): T {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as

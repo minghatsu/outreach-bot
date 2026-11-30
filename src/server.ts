@@ -140,6 +140,34 @@ app.post("/api/contacts/import", wrap((req) => {
   return { imported: n, total: rows.length };
 }));
 
+/** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */
+const EDITABLE: Record<string, number> = { first_name: 100, last_name: 100, company: 200, position: 200, email: 200, phone: 50, region: 200, headline: 300, birthday: 40, gender: 20, tags: 300 };
+app.patch("/api/contacts/:id", wrap((req) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(id)) throw new Error("Kontakt nicht gefunden");
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const sets: string[] = [], args: (string | null)[] = [];
+  for (const [k, max] of Object.entries(EDITABLE)) {
+    if (!(k in b)) continue;
+    const v = String(b[k] ?? "").trim();
+    if (v.length > max) throw new Error(`${k}: höchstens ${max} Zeichen`);
+    if (k === "email" && v) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
+      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt");
+    }
+    // Tags einheitlich speichern: "a, b" ohne Leerstellen vor dem Komma und ohne Doppelte
+    const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
+    sets.push(`${k} = ?`); args.push(k === "email" && !v ? null : val);
+  }
+  if ("custom" in b) {
+    if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Höchstens 20 eigene Felder");
+    const list = b.custom.map((x) => ({ name: String((x as { name?: unknown })?.name ?? "").trim().slice(0, 60), value: String((x as { value?: unknown })?.value ?? "").trim().slice(0, 500) })).filter((x) => x.name);
+    sets.push("custom_json = ?"); args.push(JSON.stringify(list));
+  }
+  if (sets.length) db.prepare(`UPDATE contacts SET ${sets.join(", ")} WHERE id = ?`).run(...args, id);
+  return db.prepare("SELECT * FROM contacts WHERE id = ?").get(id);
+}));
+
 app.delete("/api/contacts/:id", wrap((req) => {
   db.prepare("DELETE FROM contacts WHERE id = ?").run(Number(req.params.id));
 }));

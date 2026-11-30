@@ -46,6 +46,27 @@ try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN avatar_url TEXT"); } c
 // 1 = der andere hat meine letzte Nachricht gesehen (LinkedIn "Gesehen"), 0 = noch nicht bekannt
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN reminder_at TEXT"); } catch { /* Spalte gibt es schon */ }
+
+/** Tags eines Kontakts: kommagetrennt gespeichert, hier als Liste. */
+export const parseTags = (t: unknown): string[] => String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+export function allTags(): string[] {
+  const set = new Set<string>();
+  for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != ''").all() as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
+  return [...set].sort((a, b) => a.localeCompare(b, "de"));
+}
+export function setArchived(convId: number, archived: boolean): void {
+  db.prepare("UPDATE inbox_conversations SET archived = ? WHERE id = ?").run(archived ? 1 : 0, convId);
+}
+/** Erinnerung in n Tagen (null = löschen). Fällige Erinnerungen setzen die Unterhaltung wieder auf ungelesen. */
+export function setReminder(convId: number, days: number | null): void {
+  db.prepare("UPDATE inbox_conversations SET reminder_at = CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', '+' || ? || ' days') END WHERE id = ?").run(days, days, convId);
+}
+function fireReminders(): void {
+  db.prepare("UPDATE inbox_conversations SET unread = 1, archived = 0, reminder_at = NULL WHERE reminder_at IS NOT NULL AND reminder_at <= datetime('now')").run();
+}
+
 /** LinkedIn hängt dem Namen unsichtbar „Status: online/offline …“ an. */
 export function cleanName(n: string): string {
   return (n ?? "").replace(/\s*(Online-)?Status\s*:.*$/i, "").trim();
@@ -235,7 +256,8 @@ export function addMessage(convId: number, m: {
   if (m.direction === "in") {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
     if (!m.historic && (!lastOut || at > lastOut)) {
-      db.prepare("UPDATE inbox_conversations SET unread = unread + 1 WHERE id = ?").run(convId);
+      // eine neue Antwort holt die Unterhaltung aus dem Archiv
+      db.prepare("UPDATE inbox_conversations SET unread = unread + 1, archived = 0 WHERE id = ?").run(convId);
       emitNewInbound({
         channel: conv.channel,
         conversationId: convId,
@@ -259,6 +281,16 @@ export interface ListFilter {
   bulk?: boolean;
   q?: string;
   contactId?: number;
+  planned?: boolean;
+  reminder?: boolean;
+  tagsIn?: string[];
+  tagsOut?: string[];
+  archived?: boolean;
+  /** interne Aufrufer: archivierte Unterhaltungen mitnehmen */
+  anyArchive?: boolean;
+  last?: "in" | "out";
+  from?: string;
+  to?: string;
   limit?: number;
   before?: string;
 }
@@ -278,11 +310,21 @@ export function listConversations(f: ListFilter = {}) {
       OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?)`);
     args.push(like, like, like, like);
   }
+  if (!f.anyArchive) where.push(f.archived ? "c.archived = 1" : "c.archived = 0");
+  if (f.planned) where.push("EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.contact_id AND e.state = 'active')");
+  if (f.reminder) where.push("c.reminder_at IS NOT NULL");
+  if (f.last) { where.push("c.last_direction = ?"); args.push(f.last); }
+  if (f.from) { where.push("c.last_at >= ?"); args.push(`${f.from} 00:00:00`); }
+  if (f.to) { where.push("c.last_at <= ?"); args.push(`${f.to} 23:59:59`); }
+  // Tags: kommagetrennt gespeichert, daher mit Kommas umrahmt vergleichen
+  for (const t of f.tagsIn ?? []) { where.push("(',' || replace(coalesce(k.tags,''), ', ', ',') || ',') LIKE ?"); args.push(`%,${t.replace(/[%_]/g, "")},%`); }
+  for (const t of f.tagsOut ?? []) { where.push("(',' || replace(coalesce(k.tags,''), ', ', ',') || ',') NOT LIKE ?"); args.push(`%,${t.replace(/[%_]/g, "")},%`); }
+  fireReminders();
   const limit = Math.min(Math.max(Number(f.limit) || 50, 1), 200);
   return db
     .prepare(
       `SELECT c.id, c.channel, c.contact_id, c.account, c.counterpart_name, c.counterpart_address, c.thread_url,
-              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen,
+              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen, c.archived, c.reminder_at,
               k.first_name, k.last_name, k.company, k.position, k.linkedin_url, k.email,
               (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
        FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
@@ -301,7 +343,7 @@ export function messagesOf(convId: number): Message[] {
 /** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
 export function contactDetail(contactId: number | null) {
   if (!contactId) return null;
-  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at FROM contacts WHERE id = ?").get(contactId);
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ?").get(contactId);
   if (!contact) return null;
   const campaigns = db.prepare(
     `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id
@@ -318,8 +360,9 @@ export function markRead(convId: number, read = true): void {
 }
 
 export function unreadCount(): number {
+  fireReminders();
   const r = db
-    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
+    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
     .get() as { n: number };
   return Number(r.n);
 }
