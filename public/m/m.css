@@ -237,10 +237,17 @@ body.m {
 /* Filter der Nachrichten */
 .m-filters { padding: 8px 16px 4px; display: grid; gap: 8px; }
 .m-search { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
-.m-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
-.m-chips::-webkit-scrollbar { display: none; }
-.m-chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
-.m-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.m-searchrow { display: flex; gap: 8px; }
+.m-searchrow .m-search { flex: 1; min-width: 0; }
+.m-filterbtn { flex: none; position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.m-filterbtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.m-filterbtn.on { color: var(--accent); border-color: var(--accent); }
+.m-filterbtn.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.m-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: 10px; background: var(--line); }
+.m-toggle button { min-height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+.m-toggle button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+#filterList button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#filterList button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 
 /* Termine */
 .m-appt { padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--bg); }
