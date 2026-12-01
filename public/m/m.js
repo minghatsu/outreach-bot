@@ -334,6 +334,19 @@
     showSheet("#sheetConv");
     const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
   }
+  // Notizen zum Kontakt (aufklappbar); die Zahl in der Zeile wird nach dem Laden und bei Änderungen nachgeführt
+  let notesOpen = false;
+  function notesBox(host, contactId) {
+    if (!contactId) return;
+    const html = `<details class="m-cinfo m-notes"${notesOpen ? " open" : ""}><summary>Notizen<span class="m-count" hidden></span></summary><div class="m-notes-body"></div></details>`;
+    // direkt hinter die Kontaktkarte, sonst ans Ende
+    const first = host.querySelector(":scope > details");
+    if (first) first.insertAdjacentHTML("afterend", html); else host.insertAdjacentHTML("beforeend", html);
+    const box = first ? first.nextElementSibling : host.lastElementChild, cnt = box.querySelector(".m-count");
+    const count = (n) => { cnt.textContent = n.length; cnt.hidden = !n.length; };
+    box.addEventListener("toggle", () => { notesOpen = box.open; });
+    OB.notes.mount(box.querySelector(".m-notes-body"), contactId, { onChange: count }).then((m) => count(m.notes()));
+  }
   function drawConv(conv, messages, c, k) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
     $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}${conv.account ? ` · über ${conv.account}` : ""}`;
@@ -345,6 +358,7 @@
       ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
     </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>
       <button class="m-big m-remove" type="button" id="cvRemove">${icon("trash", "m-ico")}${conv.channel === "email" ? "E-Mail löschen" : "Aus der Inbox entfernen"}</button>`;
+    notesBox($("#cvInfo"), k?.id);
     // gleiche Aktion wie Nach-links-Wischen, für alle, die nicht wischen können oder wollen
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
@@ -695,7 +709,9 @@
         ${r.email ? `<a class="m-big ${li ? "" : "primary"}" href="mailto:${esc(encodeURIComponent(r.email))}" data-act="mail">${icon("mail")}E-Mail schreiben</a>` : ""}
         <button class="m-big" type="button" data-act="done">${icon(r.handled_at ? "up" : "check")}${r.handled_at ? "Wieder als offen markieren" : "Als erledigt markieren"}</button>
       </div>
-      ${li ? `<p class="m-foot-hint">Der Link öffnet das Profil in der LinkedIn-App. Die Unterhaltung findest du dort unter „Nachricht“.</p>` : ""}`;
+      ${li ? `<p class="m-foot-hint">Der Link öffnet das Profil in der LinkedIn-App. Die Unterhaltung findest du dort unter „Nachricht“.</p>` : ""}
+      <div id="rpNotes"></div>`;
+    notesBox($("#rpNotes"), r.contact_id);
     $("#rpBody").querySelector('[data-act="done"]').onclick = () => { hideSheet(); markDone(r, !r.handled_at); };
     showSheet("#sheetReply");
   }

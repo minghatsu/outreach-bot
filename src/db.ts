@@ -122,6 +122,22 @@ CREATE INDEX IF NOT EXISTS idx_enroll_due ON enrollments(state, next_run_at);
 CREATE INDEX IF NOT EXISTS idx_campaigns_account ON campaigns(account_id);
 `);
 
+// Notizen je Kontakt, je LinkedIn-Konto getrennt (account_id wie oben)
+db.exec(`
+CREATE TABLE IF NOT EXISTS contact_notes (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL DEFAULT 1,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  edited INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_contact_notes_contact ON contact_notes(contact_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_contact_notes_account ON contact_notes(account_id);
+`);
+
 /**
  * Korrektur (Echtlauf 1.12.): Früher galt „nicht in den ersten Treffern der Liste“ fälschlich als zurückgezogen.
  * Solche Einladungen wieder als offen führen und die Fehlmeldung aus der Zählung nehmen.

@@ -305,6 +305,12 @@ body.m {
 .m-cinfo dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 8px; margin: 8px 0; }
 .m-cinfo dt { color: var(--muted); } .m-cinfo dd { margin: 0; overflow-wrap: anywhere; }
 
+.m-cinfo summary { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.m-count { min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 650; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.m-notes-body { margin: 8px 0 4px; }
+.m .ob-notes textarea { font-size: 16px; }
+.m .ob-note-text { font-size: 15.5px; }
+
 /* Profilbilder */
 .m .avatar { position: relative; overflow: hidden; flex: none; }
 .m .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

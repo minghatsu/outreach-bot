@@ -6,6 +6,7 @@ import { emitNewInbound } from "../events.ts";
 import { createHash } from "node:crypto";
 import { db, getSetting, setSetting } from "../db.ts";
 import { MAIN_ACCOUNT, accountKey, currentAccountId, withAccount } from "../scope.ts";
+import { byNewest, noteHistory, searchNotes, type HistoryItem } from "../notes.ts";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS inbox_conversations (
@@ -418,9 +419,11 @@ export function listConversations(f: ListFilter = {}) {
   if (f.before) { where.push("c.last_at < ?"); args.push(f.before); }
   if (f.q) {
     const like = `%${f.q.toLowerCase().replace(/[%_]/g, "")}%`;
+    // auch Kontakte, in deren Notizen der Suchtext steht
+    const noteIds = searchNotes(f.q).map((h) => h.contact_id);
     where.push(`(lower(c.counterpart_name) LIKE ? OR lower(coalesce(c.counterpart_address,'')) LIKE ?
-      OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?)`);
-    args.push(like, like, like, like);
+      OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?${noteIds.length ? ` OR c.contact_id IN (${noteIds.map(() => "?").join(",")})` : ""})`);
+    args.push(like, like, like, like, ...noteIds);
   }
   if (!f.anyArchive) where.push(f.archived ? "c.archived = 1" : "c.archived = 0");
   if (f.planned) where.push("EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.contact_id AND e.state = 'active')");
@@ -498,8 +501,9 @@ export function contactDetail(contactId: number | null) {
   const history = db.prepare(
     `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
      FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
-     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 30`).all(contactId);
-  return { ...contact, campaigns, history };
+     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 30`).all(contactId) as unknown as HistoryItem[];
+  const merged = [...history, ...noteHistory(contactId, 30)].sort(byNewest).slice(0, 30);
+  return { ...contact, campaigns, history: merged };
 }
 
 export function markRead(convId: number, read = true): void {

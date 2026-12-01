@@ -6,6 +6,7 @@
 <title>Inbox · Outreach-Bot</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
+<script src="/ui/notes.js"></script>
 <script src="/mail/mail.js"></script>
 <script src="/ui/tabs.js"></script>
 <style>
@@ -143,6 +144,9 @@
   .cp-box .r { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
   .cp-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 14px 0 8px; }
   .cp-tabs button { background: none; border: 0; padding: 8px 0; font: inherit; font-weight: 650; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .cp-hist .it span.note-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; color: var(--text); font-size: 12.5px; }
+  .tabn { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+  .cp-tabs button.on .tabn { background: var(--accent-soft); color: var(--accent); }
   .cp-tabs button.on { color: var(--accent); border-color: var(--accent); }
   #cpanel dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 8px; font-size: 14px; margin: 0; }
   #cpanel dt { color: var(--muted); } #cpanel dd { margin: 0; overflow-wrap: anywhere; }
@@ -491,7 +495,8 @@ function drawPanel(conv, k, row) {
     <div style="font-size:12px;color:var(--muted)">Eigene Felder</div><div id="cpCustom" style="display:grid;gap:6px">${custom.map((x) => `<div class="row" style="gap:6px"><input data-n placeholder="Name" value="${esc(x.name)}" maxlength="60"><input data-v placeholder="Wert" value="${esc(x.value)}" maxlength="500"></div>`).join("")}</div>
     <button class="btn ghost sm" type="button" id="cpAdd">+ Eigenschaft hinzufügen</button>
     <div class="row" style="gap:8px"><button class="btn" type="submit">Speichern</button><button class="btn sec" type="button" id="cpCancel">Abbrechen</button></div></form>` : "";
-  const histHtml = hist.length ? hist.map((h) => `<div class="it"><b>${esc(OB.ACTION[h.type] ?? h.type)}${h.ok ? "" : " (Fehler)"}</b><span title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span>${esc(h.detail)}</span>` : ""}</div>`).join("") : `<p class="hint">Noch nichts passiert.</p>`;
+  const histRows = (list) => list.length ? list.map((h) => `<div class="it"><b>${esc(OB.ACTION[h.type] ?? h.type)}${h.ok ? "" : " (Fehler)"}</b><span title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span class="${h.type === "note" ? "note-line" : ""}">${esc(h.detail)}</span>` : ""}</div>`).join("") : `<p class="hint">Noch nichts passiert.</p>`;
+  const histHtml = histRows(hist);
   $("#cpanel").innerHTML = `
     <div class="cp-who">${avatar(pic, initials(k?.first_name || row?.first_name || conv.counterpart_name, k?.last_name || row?.last_name || ""))}
       <div><b>${esc(name)}</b><span class="s">${esc(k?.position ?? "")}</span><span class="s">${esc(k?.company ?? "")}</span></div></div>
@@ -503,12 +508,16 @@ function drawPanel(conv, k, row) {
     </div>
     <div class="cp-box"><div class="cap">Tags</div>${tagList.length ? tagList.map((t) => `<span class="badge">${esc(t)}</span>`).join(" ") : `<span class="muted">Kein Tag</span>`}</div>
     <div class="cp-box"><div class="cap">Kampagnen</div>${camps.length ? camps.map((x) => `<div class="r"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<span class="muted">In keiner Kampagne</span>`}</div>
-    <div class="cp-tabs" id="cpTabs"><button data-t="info" type="button">Infos</button><button data-t="hist" type="button">Verlauf</button></div>
-    <div id="cpInfo">${infos}</div><div id="cpEditBox" hidden>${form}</div><div id="cpHist" class="cp-hist">${histHtml}</div>`;
-  const tab = (t) => { cpTab = t; $("#cpInfo").hidden = t !== "info"; $("#cpHist").hidden = t !== "hist"; document.querySelectorAll("#cpTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); };
+    <div class="cp-tabs" id="cpTabs"><button data-t="info" type="button">Infos</button>${k ? '<button data-t="notes" type="button">Notizen<span class="tabn" id="cpNoteN" hidden></span></button>' : ""}<button data-t="hist" type="button">Verlauf</button></div>
+    <div id="cpInfo">${infos}</div><div id="cpEditBox" hidden>${form}</div><div id="cpNotes" hidden></div><div id="cpHist" class="cp-hist">${histHtml}</div>`;
+  const tab = (t) => { if (t === "notes" && !k) t = "info"; cpTab = t; $("#cpInfo").hidden = t !== "info"; $("#cpNotes").hidden = t !== "notes"; $("#cpHist").hidden = t !== "hist"; document.querySelectorAll("#cpTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); };
   document.querySelectorAll("#cpTabs button").forEach((b) => (b.onclick = () => tab(b.dataset.t)));
   tab(cpTab);
   if (!k) return;
+  const noteCount = (n) => { const b = $("#cpNoteN"); if (b) { b.textContent = n.length; b.hidden = !n.length; } };
+  OB.notes.mount($("#cpNotes"), k.id, {
+    onChange: (n) => { noteCount(n); api(`/api/contacts/${k.id}/history`).then((h) => { if ($("#cpHist")) $("#cpHist").innerHTML = histRows(h.slice(0, 30)); }).catch(() => {}); },
+  }).then((m) => noteCount(m.notes()));
   const showEdit = (on) => { $("#cpInfo").hidden = on; $("#cpEditBox").hidden = !on; };
   $("#cpEdit").onclick = () => showEdit(true);
   $("#cpCancel").onclick = () => showEdit(false);
