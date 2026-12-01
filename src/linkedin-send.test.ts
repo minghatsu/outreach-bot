@@ -55,3 +55,18 @@ test("bleibt das Feld gefüllt, gibt es einen klaren Fehler", async (t) => {
     assert.equal(r?.kind, "fail");
   } finally { await br.close(); }
 });
+
+test("direkte Antwort: schnelle Bestätigung ohne Wartezeiten", async (t) => {
+  const br = await launch(t); if (!br) return;
+  try {
+    const p = await br.newPage();
+    await p.setContent(`<form class=msg-form>${FIELD}</form>`);
+    const box = p.locator("#box");
+    await box.click();
+    await p.keyboard.insertText("Hallo");
+    const t0 = Date.now();
+    assert.equal(await submitTypedMessage(p.locator("form.msg-form"), box, true), null);
+    assert.ok(Date.now() - t0 < 400, "Bestätigung darf nicht 400 bis 600 ms Pause abwarten");
+    assert.equal(await p.locator("#log").textContent(), "Hallo|");
+  } finally { await br.close(); }
+});
