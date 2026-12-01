@@ -405,3 +405,5 @@ body.m {
 
 /* Große Systemschrift: Reiter bleiben mittig, wenn eine Zeile umbricht */
 .m-toggle button { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 .3em; padding: 4px 6px; line-height: 1.25; }
+/* Platzhalter gut lesbar (Standard der Browser ist zu blass) */
+.m input::placeholder, .m textarea::placeholder { color: var(--muted); opacity: 1; }

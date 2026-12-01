@@ -353,6 +353,7 @@ for (const [name, w, h] of SIZES) {
     await p.goto(BASE + "/inbox.html", { waitUntil: "networkidle" });
     assert.ok(await p.locator(".inbox").isVisible());
     assert.ok(await p.locator("#list").count() > 0);
+    assert.match(await p.locator(".kbd-hint").innerText(), /J.*K.*E/s);
     assert.deepEqual(errs, []);
     await ctx.close();
   });

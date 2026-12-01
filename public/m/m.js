@@ -693,6 +693,8 @@
     $("#scrim").hidden = false; sh.hidden = false;
     requestAnimationFrame(() => { $("#scrim").classList.add("on"); sh.classList.add("on"); });
     openSheet = sh;
+    // Hintergrund sperren: Tab und Vorlese-Fokus bleiben im Blatt (aria-modal allein genügt Tastaturen nicht)
+    for (const el of document.body.children) if (el !== sh && el.id !== "scrim" && el.id !== "toast" && el.tagName !== "SCRIPT") el.inert = true;
     sh.querySelector("[data-close]")?.focus({ preventScroll: true });
     document.body.style.overflow = "hidden";
   }
@@ -700,6 +702,7 @@
     const sh = openSheet;
     if (!sh) return;
     openSheet = null;
+    for (const el of document.body.children) el.inert = false;
     sh.classList.remove("on", "dragging"); sh.style.transform = ""; $("#scrim").style.opacity = ""; $("#scrim").classList.remove("on");
     document.body.style.overflow = "";
     const fin = () => { sh.hidden = true; sh.style.transform = ""; if (!openSheet) $("#scrim").hidden = true; };

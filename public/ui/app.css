@@ -659,3 +659,8 @@ dialog.ob-sched-dlg .dlg-body { display: grid; gap: 12px; }
 @media (pointer: coarse) { dialog.ob-sched-dlg textarea, dialog.ob-sched-dlg input { font-size: 16px; } .ob-sched { padding: 0 12px; } }
 /* Touch-Geräte haben keine Tasten: Kürzel-Zeile ausblenden */
 @media (pointer: coarse) { .ob-pal-h { display: none; } }
+
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.kbd-hint { padding: 6px 18px 12px; font-size: 12px; color: var(--muted); }
+.kbd-hint kbd { font: inherit; font-size: 11px; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+@media (hover: none), (max-width: 860px) { .kbd-hint { display: none; } }
