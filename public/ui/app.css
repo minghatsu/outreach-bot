@@ -153,6 +153,7 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
 .ob-runner .pop { position: absolute; top: calc(100% + 8px); left: 0; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-hi); padding: 14px; z-index: 40; font-size: 13px; }
 .ob-runner .why { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
 .ob-runner .pop .btn { width: 100%; }
+@media (max-width: 560px) { .ob-runner .pop { left: auto; right: 0; max-width: calc(100vw - 24px); } }
 
 .ob-main { min-width: 0; padding: 0 32px 48px; max-width: none; width: 100%; margin: 0; }
 .ob-top { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
