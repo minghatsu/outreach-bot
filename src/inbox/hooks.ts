@@ -18,6 +18,7 @@ export function recordCampaignEmail(c: Contact, subject: string, text: string): 
     threadKey: `email:${sent?.references?.[0] ?? messageId ?? `contact:${c.id}:${Date.now()}`}`,
     contactId: c.id,
     account: sent?.account ?? null,
+    accountId: store.accountOfContact(c.id),
     name: fullName(c) || c.email,
     address: c.email.toLowerCase(),
     subject: subject.replace(/^\s*(re|aw)\s*:\s*/i, ""),
@@ -45,6 +46,7 @@ export function recordCampaignLinkedIn(c: Contact, text: string): void {
       channel: "linkedin",
       threadKey: `li:contact:${c.id}`,
       contactId: c.id,
+      accountId: store.accountOfContact(c.id),
       name: fullName(c),
       address: c.linkedin_url,
     });

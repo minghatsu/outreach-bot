@@ -4,7 +4,8 @@
  * - pro Lauf höchstens 10 Unterhaltungen öffnen (beim allerersten Lauf 15), und nur solche, deren Vorschau sich geändert hat
  * - höchstens 60 geöffnete Unterhaltungen pro Tag
  */
-import { db, getSetting, logAction } from "../db.ts";
+import { db, getAccountSetting, logAction } from "../db.ts";
+import { currentAccountId } from "../scope.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
@@ -98,7 +99,7 @@ export function importThread(
   const name = store.cleanName(thread.name || summary.name);
   const profileUrl = thread.profileUrl ? normalizeLinkedInUrl(thread.profileUrl) || null : null;
   const contactId = store.contactByLinkedIn(profileUrl, name) ?? store.ensureContact(profileUrl, name);
-  const key = `li:${summary.threadId}`;
+  const key = store.liThreadKey(summary.threadId);
   let conv = store.conversationByKey(key);
   if (!conv && contactId) {
     // vom Planer angelegte Unterhaltung (vor dem ersten Abruf) übernehmen
@@ -140,7 +141,7 @@ export function importThread(
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const isNew = store.addMessage(conv.id, {
-      externalId: `li:${summary.threadId}:${store.sha(`${base}|${n}`)}`,
+      externalId: `li:${summary.threadId}${store.acctSuffix()}:${store.sha(`${base}|${n}`)}`,
       direction: mine ? "out" : "in",
       senderName: sender || (mine ? myName : name),
       senderAddress: mine ? null : profileUrl,
@@ -171,13 +172,13 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
   const status = store.syncStatus().linkedin;
   const today = localDay();
   let opensToday = status.opensToday.day === today ? status.opensToday.n : 0;
-  const myName = getSetting("linkedinName", "");
+  const myName = getAccountSetting("linkedinName", "");
 
   // bekannte Unterhaltungen (Name → ID), damit beim Einlesen der Liste nicht jede erneut angeklickt werden muss
   const known = new Map<string, string>();
-  for (const c of db.prepare("SELECT thread_key, counterpart_name FROM inbox_conversations WHERE channel = 'linkedin' AND thread_key LIKE 'li:%' AND thread_key NOT LIKE 'li:contact:%'").all() as { thread_key: string; counterpart_name: string }[]) {
+  for (const c of db.prepare("SELECT thread_key, counterpart_name FROM inbox_conversations WHERE channel = 'linkedin' AND account_id = ? AND thread_key LIKE 'li:%' AND thread_key NOT LIKE 'li:contact:%'").all(currentAccountId()) as { thread_key: string; counterpart_name: string }[]) {
     const k = store.cleanName(c.counterpart_name).toLowerCase();
-    known.set(k, known.has(k) ? "" : c.thread_key.slice(3)); // doppelte Namen: nicht eindeutig, dann klicken
+    known.set(k, known.has(k) ? "" : store.liThreadId(c.thread_key)); // doppelte Namen: nicht eindeutig, dann klicken
   }
   for (const [k, v] of known) if (!v) known.delete(k);
   const list = await li.readConversationList(1000, known);
@@ -186,15 +187,15 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     throw new Error(list.danger);
   }
   const firstRun = !status.lastOk;
-  const changed = list.filter((s) => store.conversationByKey(`li:${s.threadId}`)?.remote_preview !== `${s.preview}|${s.timeLabel}`);
+  const changed = list.filter((s) => store.conversationByKey(store.liThreadKey(s.threadId))?.remote_preview !== `${s.preview}|${s.timeLabel}`);
   // Profilbilder aus der Liste auch für unveränderte Unterhaltungen auffrischen (ohne sie zu öffnen)
   for (const s of list) {
-    const c = s.avatarUrl ? store.conversationByKey(`li:${s.threadId}`) : undefined;
+    const c = s.avatarUrl ? store.conversationByKey(store.liThreadKey(s.threadId)) : undefined;
     if (c && s.avatarUrl && c.avatar_url !== s.avatarUrl) store.updateConversation(c.id, { avatar_url: s.avatarUrl });
   }
   // neue Unterhaltungen (Erstimport) dürfen in größerer Zahl, geänderte bekannte nur wenige
-  const fresh = changed.filter((s) => !store.conversationByKey(`li:${s.threadId}`));
-  const changedKnown = changed.filter((s) => store.conversationByKey(`li:${s.threadId}`));
+  const fresh = changed.filter((s) => !store.conversationByKey(store.liThreadKey(s.threadId)));
+  const changedKnown = changed.filter((s) => store.conversationByKey(store.liThreadKey(s.threadId)));
   const todo = [...fresh.slice(0, LI_MAX_NEW_PER_RUN), ...changedKnown.slice(0, LI_MAX_OPENS_PER_RUN)].slice(0, Math.max(0, LI_MAX_OPENS_PER_DAY - opensToday));
 
   let imported = 0, opened = 0;

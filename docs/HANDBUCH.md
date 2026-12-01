@@ -229,7 +229,7 @@ Dein bisheriges Konto heißt **Hauptkonto**. Daran ändert sich nichts.
 
 Ändert sich Rolle oder Passwort, oder sperrst du jemanden, werden dessen Geräte sofort abgemeldet.
 
-**Gut zu wissen:** Eine Person gehört immer zu nur einem Konto, damit nie zwei Konten dieselbe Person anschreiben. Inbox, Mail, Kalender und Berichte gelten bisher nur fürs Hauptkonto und sind nur für Inhaber und Verwalter sichtbar.
+**Gut zu wissen:** Eine Person gehört immer zu nur einem Konto, damit nie zwei Konten dieselbe Person anschreiben. Inbox, Kalender und Berichte zeigen immer nur das gewählte Konto (nur für Inhaber und Verwalter sichtbar); die Mail-Postfächer bleiben gemeinsam, eine Mail kommt in das Konto des passenden Kontakts, sonst ins Hauptkonto.
 
 Ausführlich: `docs/KONTEN-TEAM.md`
 

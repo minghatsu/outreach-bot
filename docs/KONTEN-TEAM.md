@@ -12,7 +12,7 @@ Dein bisheriges Konto heißt jetzt „Hauptkonto“. Nichts ändert sich daran, 
 | Rolle | darf |
 |---|---|
 | Inhaber (du, am PC oder mit dem Handy-Passwort) | alles |
-| Verwalter | alle Konten und alle Seiten, aber keine Schlüssel, keine Datensicherung, kein Team |
+| Verwalter | alle Konten und alle Seiten (auch Inbox, Mail, Kalender, Berichte), aber keine Schlüssel, keine Datensicherung, kein Team |
 | Mitarbeiter | nur die zugewiesenen Konten: Kontakte, Kampagnen, Warteschlange, Pause. Keine Einstellungen, Inbox, Mail |
 | Leser | wie Mitarbeiter, aber nur ansehen |
 
@@ -24,5 +24,12 @@ Rolle, Sperre oder neues Passwort melden alle Geräte dieses Mitglieds sofort ab
 - Eine Person (LinkedIn-Adresse) gehört immer nur zu einem Konto. So schreiben zwei Konten nie dieselbe Person an. Ein Import in Konto B überspringt Personen, die schon zu Konto A gehören (die Antwort nennt die Zahl).
 - Chrome-Erweiterung: Wer direkt in eine Kampagne importiert, importiert in das Konto dieser Kampagne, sonst ins Hauptkonto.
 
-## Noch nicht je Konto
-Inbox, Mail, Kalender, Berichte und der Inbox-Abruf bei LinkedIn laufen weiter nur für das Hauptkonto und sind nur für Inhaber und Verwalter sichtbar. Das ist der nächste Ausbau.
+## Inbox, Mail, Kalender und Berichte je Konto
+Auch diese Seiten zeigen immer nur das oben gewählte Konto. Beim Umschalten lädt die Seite neu (PC und Handy).
+- **Inbox (LinkedIn):** Jedes Konto hat seine eigenen Unterhaltungen, Zähler, Tags, Abrufstatus und seinen eigenen Schalter „LinkedIn-Import“. Der Abruf läuft je Konto mit dessen eigenem Browserfenster, nacheinander, nie zwei Konten gleichzeitig. Ein Konto ohne bestätigte LinkedIn-Anmeldung wird nicht abgerufen. Antworten aus der Inbox zählen gegen die Limits dieses Kontos.
+- **Mail:** Die Postfächer bleiben für alle gemeinsam (ein Abruf alle 5 Minuten). Jede Mail kommt in das Konto des Kontakts, dessen E-Mail-Adresse passt, sonst ins Hauptkonto. Wird der Kontakt später angelegt, zieht die Unterhaltung zu seinem Konto um. Die Mail-Reiter in der Inbox zeigen bei weiteren Konten nur die Ungelesenen dieses Kontos.
+- **Kalender:** Termine und Anfragen gehören zum Konto, in dem die Nachricht ankam bzw. der Termin angelegt wurde. Meeting-Link und „Termine automatisch erkennen“ gelten je Konto. Die Erinnerung vor einem Termin kommt für alle Konten aufs Handy.
+- **Berichte und Zahlen:** Wochenbericht, Kampagnenvergleich, Auswertung und Kontingente zählen nur das gewählte Konto. Jedes Konto bekommt seinen eigenen Wochenbericht am Montag (bei mehreren Konten steht der Kontoname in der Meldung).
+- **Rechte:** Mitarbeiter und Leser sehen weiterhin keine Inbox, keine Mail, keinen Kalender und keine Berichte. Verwalter sehen alle Konten, der Inhaber alles.
+
+Bestehende Daten bleiben beim Hauptkonto, es gibt keinen Umzug.

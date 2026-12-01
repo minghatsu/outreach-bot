@@ -3,7 +3,8 @@
  * und trägt sie automatisch in den Kalender ein. Vorher filtert eine billige Textprüfung, damit das kleine
  * Modell nur bei Nachrichten gefragt wird, in denen es um einen Termin gehen kann.
  */
-import { db, getSetting } from "../db.ts";
+import { db, getAccountSetting } from "../db.ts";
+import { withAccount } from "../scope.ts";
 import { onNewInbound, type NewInbound } from "../events.ts";
 import * as inbox from "../inbox/store.ts";
 import { askJson, isConfigured } from "../ai/claude.ts";
@@ -64,9 +65,14 @@ export async function detect(turns: { who: "me" | "them"; text: string }[], name
 
 /** Eine neue eingehende Nachricht prüfen und gegebenenfalls einen Termin anlegen. Gibt den Termin zurück. */
 export async function handleInbound(e: NewInbound): Promise<cal.Appointment | null> {
-  if (!getSetting("calendarAuto", true) || !isConfigured()) return null;
+  // Das Ereignis kommt ohne Konto-Zusammenhang: der Termin gehört zu dem Konto, in dem die Unterhaltung liegt.
   const conv = inbox.getConversation(e.conversationId);
   if (!conv) return null;
+  return withAccount(conv.account_id, () => handleInboundIn(e, conv));
+}
+
+async function handleInboundIn(e: NewInbound, conv: inbox.Conversation): Promise<cal.Appointment | null> {
+  if (!getAccountSetting("calendarAuto", true) || !isConfigured()) return null;
   const msgs = inbox.messagesOf(conv.id);
   const last = msgs[msgs.length - 1];
   if (!last || last.direction !== "in" || !looksLikeScheduling(`${last.subject} ${last.body}`)) return null;
