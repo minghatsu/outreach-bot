@@ -153,3 +153,6 @@ ein neues Passwort setzen. Zusätzlich in der Tailscale-Verwaltung
 - „Browser öffnen und anmelden“ (LinkedIn) öffnet das Fenster immer auf dem PC, auch wenn
   du es vom Handy aus antippst.
 - Am PC über `localhost` ändert sich nichts. Dort ist kein Login nötig.
+
+### Selbst-Update der Android-App
+Die App prüft beim Öffnen (höchstens stündlich) `version.txt` im Release `android-app` und lädt bei neuer Version die APK. Einmalig muss "Unbekannte Apps installieren" für die App erlaubt werden; danach genügt höchstens ein Bestätigungs-Tipp.
