@@ -50,7 +50,10 @@
   const mb = document.getElementById("mb");
   let w = { c1: 240, c2: 420 };
   try { w = { ...w, ...JSON.parse(localStorage.getItem("mailCols") || "{}") }; } catch {}
-  const apply = () => { mb.style.setProperty("--c1", w.c1 + "px"); mb.style.setProperty("--c2", w.c2 + "px"); h1.style.left = w.c1 + "px"; h2.style.left = w.c1 + w.c2 + "px"; };
+  // Spaltenbreite direkt am Raster setzen (keine vererbte CSS-Variable) und höchstens einmal pro Bild
+  let raf = 0;
+  const paint = () => { raf = 0; mb.style.gridTemplateColumns = `${w.c1}px ${w.c2}px minmax(0, 1fr)`; h1.style.transform = `translateX(${w.c1}px)`; h2.style.transform = `translateX(${w.c1 + w.c2}px)`; };
+  const apply = () => { raf = raf || requestAnimationFrame(paint); };
   const mk = () => { const d = document.createElement("div"); d.className = "mb-res"; mb.append(d); return d; };
   const h1 = mk(), h2 = mk();
   const drag = (h, key, min, max) => h.addEventListener("pointerdown", (e) => {
@@ -61,7 +64,7 @@
     h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up);
   });
   drag(h1, "c1", 150, 420); drag(h2, "c2", 260, 900);
-  apply();
+  paint();
 })();
 (async () => {
   const $ = (s) => document.querySelector(s);
@@ -237,7 +240,9 @@
   $("#selAll").onchange = (e) => selectAll(e.target.checked);
   async function toggleFlag(m) {
     await MB.post("/api/mail/flags", { account: state.account, folder: state.folder, uids: [m.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }).catch(MB.fail);
-    m.flagged = !m.flagged; drawRows();
+    m.flagged = !m.flagged;
+    document.querySelector(`.mb-row[data-uid="${m.uid}"] .star`)?.classList.toggle("on", m.flagged); // nur das Sternchen ändern, Liste bleibt stehen
+    if (state.flagged) drawRows();
   }
   async function read(m) {
     state.cur = m.uid; mb.classList.add("s-read");
@@ -322,18 +327,22 @@
   (() => {
     const edge = document.createElement("div"); edge.className = "mb-edge"; mb.append(edge);
     const rd = $("#read"), list = mb.querySelector(".mb-list");
-    let x0 = 0, hist = [], on = false;
+    let x0 = 0, hist = [], on = false, cur = 0, fr = 0;
     const W = () => mb.clientWidth;
     edge.addEventListener("pointerdown", (e) => { on = true; x0 = e.clientX; hist = [[e.timeStamp, e.clientX]]; edge.setPointerCapture(e.pointerId); mb.classList.add("dragging"); });
     edge.addEventListener("pointermove", (e) => {
       if (!on) return;
       hist.push([e.timeStamp, e.clientX]); if (hist.length > 6) hist.shift();
-      const dx = Math.max(0, e.clientX - x0), p = Math.min(1, dx / W());
-      rd.style.transform = `translateX(${dx}px)`;
-      list.style.transform = `translateX(${-28 * (1 - p)}%)`; list.style.opacity = String(.6 + .4 * p);
+      cur = e.clientX;
+      if (!fr) fr = requestAnimationFrame(() => { // höchstens einmal pro Bild schreiben
+        fr = 0;
+        const dx = Math.max(0, cur - x0), p = Math.min(1, dx / W());
+        rd.style.transform = `translate3d(${dx}px,0,0)`;
+        list.style.transform = `translate3d(${-28 * (1 - p)}%,0,0)`; list.style.opacity = String(.6 + .4 * p);
+      });
     });
     const end = (e) => {
-      if (!on) return; on = false; mb.classList.remove("dragging");
+      if (!on) return; on = false; mb.classList.remove("dragging"); cancelAnimationFrame(fr); fr = 0;
       const a = hist[0], b = hist[hist.length - 1], v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; // px/s
       const dx = Math.max(0, b[1] - x0), proj = dx + (v / 1000) * .998 / (1 - .998) * 0.12; // Impuls weitergedacht
       const close = e.type !== "pointercancel" && proj > W() * .5;
