@@ -499,11 +499,25 @@ for (const [name, w, h] of SIZES) {
     await p.waitForSelector(".ob-lib-err:not([hidden])");
     assert.match(await p.locator(".ob-lib-err").innerText(), /schon/);
     await p.locator("dialog.ob-lib [data-back]").click();
+    await p.waitForSelector("dialog.ob-lib .ob-lib-list");
+    assert.equal(await p.locator("dialog.ob-lib .ob-lib-item").count(), 1, "Zurück führt in die Liste");
+    // Enter im Namensfeld speichert wie ein Formular
+    await p.locator("dialog.ob-lib [data-new]").click();
+    await p.locator("#libName").fill(`Enter ${name}`);
+    await p.locator("#libBody").fill("Per Enter gespeichert");
+    await p.locator("#libName").press("Enter");
+    await p.waitForSelector(`dialog.ob-lib .ob-lib-item:has-text("Enter ${name}")`);
+    // Klick neben den Dialog im Formular verwirft nichts
+    await p.locator("dialog.ob-lib [data-new]").click();
+    await p.locator("#libName").fill("Ungespeichert");
+    await p.mouse.click(2, 2);
+    assert.equal(await p.locator("dialog.ob-lib #libName").inputValue(), "Ungespeichert");
+    await p.locator("dialog.ob-lib [data-back]").click();
     // Umbenennen über das Stift-Symbol
     await p.locator("dialog.ob-lib").evaluate((d) => (d as HTMLDialogElement).close());
     await p.locator("#steps .stp-body textarea[data-k=text]").fill("");
     await p.locator('#steps [data-lib="insert"]').click();
-    await p.locator("dialog.ob-lib [data-edit]").first().click();
+    await p.locator("dialog.ob-lib .ob-lib-list li", { hasText: `Kurze Frage ${name}` }).locator("[data-edit]").click();
     await p.locator("#libName").fill(`Frage kurz ${name}`);
     await p.locator("dialog.ob-lib [data-save]").click();
     await p.waitForSelector(`dialog.ob-lib .ob-lib-item:has-text("Frage kurz ${name}")`);
@@ -516,10 +530,15 @@ for (const [name, w, h] of SIZES) {
     assert.match(await p.locator("#preview").innerText(), /Hallo .*, kurze Frage zu/, "Vorschau zieht mit");
     // Löschen mit Rückfrage
     await p.locator('#steps [data-lib="insert"]').click();
-    await p.locator("dialog.ob-lib [data-edit]").first().click();
-    await p.locator("dialog.ob-lib [data-del]").click();
-    await p.locator("dialog:not(.ob-lib) button[value=yes]").click();
+    await p.waitForSelector("dialog.ob-lib .ob-lib-item");
+    for (let n = await p.locator("dialog.ob-lib [data-edit]").count(); n > 0; n--) {
+      await p.locator("dialog.ob-lib [data-edit]").first().click();
+      await p.locator("dialog.ob-lib [data-del]").click();
+      await p.locator("dialog:not(.ob-lib) button[value=yes]").click();
+      await p.waitForSelector("dialog.ob-lib .ob-lib-item", { state: n > 1 ? "attached" : "detached" });
+    }
     await p.waitForSelector("dialog.ob-lib .ob-lib-empty");
+    await p.locator("dialog.ob-lib [data-x]").click();
     assert.match(await p.locator("dialog.ob-lib").innerText(), /Noch keine Vorlagen/);
     // Absichtlich ausgelöste 400er (leerer Name, doppelter Name) sind keine Fehler der Seite
     assert.deepEqual(errs.filter((e) => !/status of 400/.test(e)), []);

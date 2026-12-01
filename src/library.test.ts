@@ -14,7 +14,7 @@ const remote = await import("./remote.ts");
 const store = await import("./inbox/store.ts");
 const { inboxRouter } = await import("./inbox/routes.ts");
 const { notesRouter } = await import("./notes.ts");
-const { libraryRouter, renderTemplate } = await import("./library.ts");
+const { libraryRouter, renderTemplate, mailTemplates, saveMailTemplates } = await import("./library.ts");
 assert.match(process.env.DATA_DIR!, /\.test-data/);
 after(() => rmSync(process.env.DATA_DIR!, { recursive: true, force: true }));
 
@@ -140,14 +140,26 @@ test("Vorlagen: Platzhalter wie in der Sequenz, Einfügen in der Inbox mit den A
 
 test("Vorlagen aus dem Mailprogramm werden einmalig ins Hauptkonto übernommen", async () => {
   db.exec("DELETE FROM settings WHERE key = 'templatesImported'");
-  setSetting("mailTemplates", [{ name: "Alt eins", subject: "Betreff", text: "Hallo {{Vorname}}" }, { name: "", text: "ohne Namen" }, { name: "Leer", text: "" }]);
+  setSetting("mailTemplates", [{ name: "Alt eins", subject: "Betreff", text: "Hallo {{Vorname}}" }, { name: "", text: "ohne Namen" }, { name: "Leer", text: "" },
+    { name: "Lang", subject: "s".repeat(250), text: "t".repeat(9000) }]);
   const owner = session(null);
   await withServer(async (call) => {
     // ein anderes Konto bekommt sie nicht
     assert.deepEqual((await call(owner, "GET", "/api/templates", undefined, B)).body.templates, []);
     const first = (await call(owner, "GET", "/api/templates")).body.templates;
-    assert.deepEqual(first.map((t: any) => [t.name, t.subject, t.body]), [["Alt eins", "Betreff", "Hallo {{Vorname}}"]]);
+    assert.deepEqual(first.map((t: any) => t.name), ["Alt eins", "Lang"]);
+    assert.deepEqual([first[1].subject.length, first[1].body.length], [200, 8000], "zu Langes wird gekürzt statt verworfen");
     await call(owner, "DELETE", `/api/templates/${first[0].id}`);
-    assert.deepEqual((await call(owner, "GET", "/api/templates")).body.templates, [], "nicht noch einmal");
+    assert.deepEqual((await call(owner, "GET", "/api/templates")).body.templates.map((t: any) => t.name), ["Lang"], "nicht noch einmal");
   });
+});
+
+test("Mailprogramm und Bibliothek teilen dieselben Vorlagen, je Konto getrennt", () => {
+  saveMailTemplates([{ name: "Gruß", subject: "Hallo", text: "Hi {{Vorname}}" }, { name: "gruß", text: "doppelt" }, { name: "Leer", text: "" }, { name: "", text: "x" }]);
+  assert.deepEqual(mailTemplates(), [{ name: "Gruß", subject: "Hallo", text: "Hi {{Vorname}}" }]);
+  assert.deepEqual(withAccount(B, () => mailTemplates()), [], "anderes Konto sieht sie nicht");
+  withAccount(B, () => saveMailTemplates([{ name: "Nur B", text: "b" }]));
+  assert.deepEqual(mailTemplates().map((t) => t.name), ["Gruß"], "Speichern in B ändert A nicht");
+  saveMailTemplates([]);
+  assert.deepEqual(mailTemplates(), [], "leere Liste löscht alle");
 });

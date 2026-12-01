@@ -583,6 +583,7 @@ dialog.ob-pal { margin-top: 12vh; overflow: hidden; }
 dialog.ob-lib { width: min(520px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 24px)); display: flex; flex-direction: column; }
 dialog.ob-lib[open] { display: flex; }
 .ob-lib-body { overflow-y: auto; flex: 1; min-height: 0; }
+.ob-lib-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .ob-lib-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .ob-lib-head h2 { margin: 0; }
 .ob-lib-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }

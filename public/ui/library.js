@@ -17,11 +17,15 @@
     d.setAttribute("aria-label", "Vorlagen");
     document.body.append(d);
     d.onclose = () => d.remove();
-    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    // Klick auf den Hintergrund schließt nur die Liste (nicht das Formular mit ungespeichertem Text) und nur, wenn auch das Drücken dort begann
+    let editing = false, downOnBackdrop = false;
+    d.addEventListener("mousedown", (e) => { downOnBackdrop = e.target === d; });
+    d.addEventListener("click", (e) => { if (e.target === d && downOnBackdrop && !editing) d.close(); });
 
     const reload = async () => { list = (await api("/api/templates")).templates; };
 
     function drawList() {
+      editing = false;
       const needle = q.trim().toLowerCase();
       const shown = list.filter((t) => !needle || `${t.name} ${t.body}`.toLowerCase().includes(needle));
       d.innerHTML = `<div class="dlg-body ob-lib-body">
@@ -47,8 +51,9 @@
     }
 
     function edit(t, from) {
+      editing = true;
       const v = t ?? { name: "", subject: from?.subject ?? "", body: from?.body ?? "" };
-      d.innerHTML = `<form class="dlg-body ob-lib-body" novalidate>
+      d.innerHTML = `<form class="ob-lib-form" novalidate><div class="dlg-body ob-lib-body">
           <div class="ob-lib-head"><h2>${t ? "Vorlage bearbeiten" : "Neue Vorlage"}</h2><button class="btn ghost icon" type="button" data-x aria-label="Schließen">${icon("x")}</button></div>
           <label class="f" for="libName">Name</label><input id="libName" maxlength="80" value="${esc(v.name)}" placeholder="z. B. Erstkontakt freundlich" autocomplete="off">
           <label class="f" for="libSubj">Betreff (nur für E-Mails, optional)</label><input id="libSubj" maxlength="200" value="${esc(v.subject)}" autocomplete="off">
@@ -56,12 +61,12 @@
           <div class="ob-lib-chips">${VARS.map((x) => `<button type="button" class="chip" data-var="{{${x}}}">{{${x}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>
           <p class="hint">Platzhalter werden beim Senden mit den Angaben der Person gefüllt. Mit {Hallo|Hi} wählt der Bot zufällig eine Fassung.</p>
           <p class="ob-lib-err" role="alert" hidden></p>
-        </form>
-        <div class="dlg-foot">${t ? `<button class="btn ghost danger-text" type="button" data-del>${icon("trash")}Löschen</button><span class="spacer"></span>` : ""}<button class="btn sec" type="button" data-back>Zurück</button><button class="btn" type="button" data-save>Speichern</button></div>`;
+        </div>
+        <div class="dlg-foot">${t ? `<button class="btn ghost danger-text" type="button" data-del>${icon("trash")}Löschen</button><span class="spacer"></span>` : ""}<button class="btn sec" type="button" data-back>Zurück</button><button class="btn" type="submit" data-save>Speichern</button></div></form>`;
       const f = d.querySelector("form"), err = d.querySelector(".ob-lib-err");
       const show = (m) => { err.textContent = m; err.hidden = !m; };
       d.querySelector("[data-x]").onclick = () => d.close();
-      d.querySelector("[data-back]").onclick = () => drawList;
+      d.querySelector("[data-back]").onclick = () => drawList();
       d.querySelectorAll("[data-var]").forEach((b) => b.onmousedown = (e) => {
         e.preventDefault();
         const el = d.querySelector("#libBody"), a = el.selectionStart ?? el.value.length, z = el.selectionEnd ?? a;
@@ -77,7 +82,6 @@
           await reload(); toast(t ? "Vorlage gespeichert" : "Vorlage angelegt"); drawList();
         } catch (e) { show(e.message); } finally { busy = false; }
       };
-      d.querySelector("[data-save]").onclick = save;
       f.onsubmit = (e) => { e.preventDefault(); save(); };
       d.querySelector("#libBody").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } };
       d.querySelector("[data-del]")?.addEventListener("click", async () => {

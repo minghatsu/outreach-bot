@@ -68,20 +68,44 @@ const wrap = (fn: (req: express.Request) => unknown) => (req: express.Request, r
   try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
 };
 
+/** Zu lange Angaben aus dem Mailprogramm kürzen statt verwerfen. */
+const clamp = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+
 /**
- * Einmalig: die Vorlagen aus dem Mailprogramm (Signatur & Vorlagen) kommen in die Bibliothek des Hauptkontos,
- * damit nach dem Umstieg nichts fehlt, was die Inbox bisher angeboten hat.
+ * Einmalig: die Vorlagen aus dem Mailprogramm (Einstellung mailTemplates) kommen in die Bibliothek des Hauptkontos,
+ * damit nach dem Umstieg nichts fehlt. Danach ist die Bibliothek die einzige Quelle (auch für das Mailprogramm).
  */
-function importMailTemplatesOnce(): void {
+export function importMailTemplatesOnce(): void {
   if (currentAccountId() !== MAIN_ACCOUNT || getSetting("templatesImported", false)) return;
-  setSetting("templatesImported", true);
   const old = getSetting<{ name?: string; subject?: string; text?: string }[]>("mailTemplates", []);
   for (const t of Array.isArray(old) ? old : []) {
-    try {
-      const name = cleanName(t?.name), body = cleanText(t?.text);
-      if (!nameTaken(name)) db.prepare("INSERT INTO message_templates (account_id, name, subject, body) VALUES (?, ?, ?, ?)").run(MAIN_ACCOUNT, name, cleanSubject(t?.subject), body);
-    } catch { /* leere oder zu lange Vorlage überspringen */ }
+    const name = clamp(t?.name, 80).replace(/\s+/g, " "), body = clamp(t?.text, MAX_TEMPLATE);
+    if (!name || !body || nameTaken(name)) continue;
+    db.prepare("INSERT INTO message_templates (account_id, name, subject, body) VALUES (?, ?, ?, ?)").run(MAIN_ACCOUNT, name, clamp(t?.subject, 200), body);
   }
+  setSetting("templatesImported", true);
+}
+
+/** Das Mailprogramm liest und schreibt seine Vorlagen (Name, Betreff, Text) über dieselbe Bibliothek. */
+export function mailTemplates(): { name: string; subject: string; text: string }[] {
+  importMailTemplatesOnce();
+  return listTemplates().map((t) => ({ name: t.name, subject: t.subject, text: t.body }));
+}
+export function saveMailTemplates(list: unknown[]): void {
+  importMailTemplatesOnce();
+  const seen = new Set<string>(), rows: { name: string; subject: string; body: string }[] = [];
+  for (const x of list.slice(0, MAX_TEMPLATES) as Record<string, unknown>[]) {
+    const name = clamp(x?.name, 80).replace(/\s+/g, " "), body = clamp(x?.text, MAX_TEMPLATE);
+    if (!name || !body || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    rows.push({ name, subject: clamp(x?.subject, 200), body });
+  }
+  db.exec("BEGIN");
+  try {
+    db.prepare("DELETE FROM message_templates WHERE account_id = ?").run(currentAccountId());
+    for (const r of rows) db.prepare("INSERT INTO message_templates (account_id, name, subject, body) VALUES (?, ?, ?, ?)").run(currentAccountId(), r.name, r.subject, r.body);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
 }
 
 libraryRouter.get("/api/templates", wrap(() => { importMailTemplatesOnce(); return { templates: listTemplates() }; }));

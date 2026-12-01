@@ -1,4 +1,5 @@
 /** API des Mailprogramms (public/mail.html, mail-view.html, mail-compose.html). Alles live per IMAP/SMTP vom Postfach. */
+import { mailTemplates, saveMailTemplates } from "../library.ts";
 import express from "express";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -181,7 +182,7 @@ mailRouter.post("/api/mail/outbox/:id/now", wrap((req) => ({ ok: outbox.sendNow(
 // ---- Signaturen und Vorlagen (lokal gespeichert) ----
 mailRouter.get("/api/mail/prefs", wrap(() => ({
   signatures: getSetting<Record<string, string>>("mailSignatures", {}),
-  templates: getSetting<{ name: string; subject: string; text: string }[]>("mailTemplates", []),
+  templates: mailTemplates(),
 })));
 mailRouter.post("/api/mail/prefs", wrap((req) => {
   const sig = req.body?.signatures;
@@ -190,7 +191,7 @@ mailRouter.post("/api/mail/prefs", wrap((req) => {
   }
   const t = req.body?.templates;
   if (Array.isArray(t)) {
-    setSetting("mailTemplates", t.slice(0, 100).map((x: Record<string, unknown>) => ({ name: String(x.name ?? "").slice(0, 80), subject: String(x.subject ?? "").slice(0, 300), text: String(x.text ?? "").slice(0, 20000) })).filter((x) => x.name));
+    saveMailTemplates(t); // gemeinsame Bibliothek (src/library.ts), je LinkedIn-Konto
   }
 }));
 

@@ -160,7 +160,7 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 **Abnahme:**
 - [x] Notiz am Kontakt anlegen, bearbeiten, löschen, auf Handy und PC
 - [x] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
-- [x] Tests, Code- und Sicherheitsprüfung grün
+- [x] Tests, Code- und Sicherheitsprüfung grün (Sicherheitsprüfung von Hand am Diff, siehe unten)
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität
 **Stand 1.12.:** Notizen in Pull Request #176, Vorlagen-Bibliothek im Folge-Pull-Request. Der Skill security-review prüft weiter den Ordner der Sitzung statt `origin/main...HEAD` (und bricht ab, wenn der Ordner kein Repo ist); der Diff wurde von Hand geprüft.
 
