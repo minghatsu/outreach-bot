@@ -818,6 +818,7 @@
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
       restricted() ? "" : `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
+      `<a href="/help.html" data-desktop>${micon("help")}Hilfe<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,

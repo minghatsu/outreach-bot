@@ -57,7 +57,7 @@ function renderStatus(s) {
   const count = (st) => (s.enrollments ?? []).find((e) => e.state === st)?.n ?? 0;
   const replied = count("replied"), failed = count("failed");
   const rows = [];
-  if (p.paused) rows.push(todoRow("warn", "pause", `<b>Der Planer ist pausiert.</b> <span>${esc((p.reason ?? "").replace(/\.?$/, "."))} Bei einem Sicherheitsstopp zuerst LinkedIn im Browserfenster prüfen.</span>`, `<button class="btn sm" id="btnRun">${icon("play")}Fortsetzen</button>`));
+  if (p.paused) rows.push(todoRow("warn", "pause", `<b>Der Planer ist pausiert.</b> <span>${esc((p.reason ?? "").replace(/\.?$/, "."))} Bei einem Sicherheitsstopp zuerst LinkedIn im Browserfenster prüfen. <a href=\"/help.html#stopp\">Was tun?</a></span>`, `<button class="btn sm" id="btnRun">${icon("play")}Fortsetzen</button>`));
   else if (s.guard && s.guard.level === "stop") rows.push(todoRow("warn", "pause", `<b>Der Planer steht.</b> <span>${esc(s.guard.reason)}</span>`));
   if (replied) rows.push(todoRow("hot", "reply", `<b>${replied} ${replied === 1 ? "Kontakt hat" : "Kontakte haben"} geantwortet.</b>`, `<a class="btn sm sec" href="/inbox.html">Zur Inbox</a>`));
   if (failed) rows.push(todoRow("err", "bell", `<b>${failed} ${failed === 1 ? "Kontakt" : "Kontakte"} mit Fehler.</b> <span>Die Kampagne läuft für alle anderen weiter.</span>`, `<a class="btn sm sec" href="/campaigns.html">Ansehen</a>`));
@@ -83,8 +83,7 @@ function renderStatus(s) {
   $("#quotaSum").textContent = `Heute ${num(today)} von ${num(max)} Aktionen`;
 
   renderRecent();
-  const total = s.enrollments.reduce((acc, e) => acc + e.n, 0);
-  renderOnboarding(s, total);
+  renderOnboarding(s);
 }
 
 // Standard: nur Antworten, Fehler und Wichtiges. Alle Aktionen auf Wunsch.
@@ -115,21 +114,14 @@ function renderInsights() {
   OB.drawInsights($("#ins"), ins, "message", { rates: false });
 }
 
-// Erste Schritte, bis alles einmal eingerichtet ist
-function renderOnboarding(s, total) {
-  const steps = [
-    { done: !!s.linkedinName, title: "LinkedIn verbinden", text: "Im Browser anmelden und deinen Namen eintragen.", href: "/settings.html", link: "Zu den Einstellungen" },
-    { done: (contactsCount ?? 0) !== 0, title: "Kontakte importieren", text: "CSV aus Sales Navigator oder einer Tabelle.", href: "/contacts.html#import", link: "CSV importieren" },
-    { done: campaigns.length > 0, title: "Kampagne anlegen", text: "Sequenz aus Besuch, Einladung und Nachrichten.", href: "/campaigns.html#neu", link: "Neue Kampagne" },
-    { done: total > 0, title: "Kontakte hinzufügen", text: "Der Planer startet dann in deinen Arbeitszeiten.", href: "/contacts.html", link: "Kontakte auswählen" },
-  ];
-  const open = steps.map((x, i) => ({ ...x, i })).filter((x) => !x.done);
+// Erste Schritte: nur bei einer frischen Installation (kein Name, keine Kampagne). Wer schon eingerichtet ist, sieht nichts.
+function renderOnboarding(s) {
   let hidden = false; try { hidden = localStorage.getItem("onboardHidden") === "1"; } catch { /* egal */ }
-  if (!open.length || contactsCount === null || hidden) { $("#onboard").innerHTML = ""; return; }
-  $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte"><button class="ob-close" title="Ausblenden" aria-label="Ausblenden">✕</button>${open.map((x) => `<div class="ob-step">
-    <span class="ob-num">${x.i + 1}</span>
-    <div><b>${x.title}</b><div class="muted">${x.text}</div><a href="${x.href}">${x.link}</a></div></div>`).join("")}</div>`;
-  $("#onboard .ob-close").onclick = () => { try { localStorage.setItem("onboardHidden", "1"); } catch { /* egal */ } $("#onboard").innerHTML = ""; };
+  const fresh = !s.linkedinName && campaigns.length === 0 && contactsCount === 0;
+  if (!fresh || hidden) { $("#onboard").innerHTML = ""; return; }
+  $("#onboard").innerHTML = `<div class="card onboard" aria-label="Erste Schritte"><div class="ob-step"><div><b>Willkommen. In vier Schritten zur ersten Kampagne.</b><div class="muted">LinkedIn verbinden, Postfach und KI-Schlüssel eintragen, Kampagne anlegen.</div></div></div>
+    <div class="ob-step"><a class="btn" href="/start.html">Loslegen</a><button class="btn ghost" type="button" id="obHide">Später</button></div></div>`;
+  $("#obHide").onclick = () => { try { localStorage.setItem("onboardHidden", "1"); } catch { /* egal */ } $("#onboard").innerHTML = ""; };
 }
 
 function renderCampaigns() {
