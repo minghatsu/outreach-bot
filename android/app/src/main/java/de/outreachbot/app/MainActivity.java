@@ -17,6 +17,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.addJavascriptInterface(new Bridge(), "OutreachApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -77,6 +79,28 @@ public class MainActivity extends Activity {
         // Android 13+: Erlaubnis für Meldungen einmal abfragen
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
+        }
+    }
+
+    /** Brücke für die Handy-Oberfläche: Benachrichtigungen der App (nicht Web-Push). */
+    private class Bridge {
+        @JavascriptInterface public String notifState() {
+            boolean ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+            return ok && ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "on" : "off";
+        }
+        @JavascriptInterface public void notifToggle() {
+            runOnUiThread(() -> {
+                PollJob.schedule(MainActivity.this);
+                if (notifState().equals("off") && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
+                    return;
+                }
+                Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                startActivity(i);
+            });
         }
     }
 

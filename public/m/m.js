@@ -526,7 +526,9 @@
     const reg = await navigator.serviceWorker.ready;
     return reg.pushManager.getSubscription();
   }
+  const nativeApp = !!window.OutreachApp;
   async function pushState() {
+    if (nativeApp) return window.OutreachApp.notifState() === "on" ? "An" : "Aus";
     try {
       if (!pushOK || (isIOS && !standalone)) return "Nicht möglich";
       if (Notification.permission === "denied") return "Blockiert";
@@ -534,6 +536,14 @@
     } catch { return ""; }
   }
   async function togglePush() {
+    if (nativeApp) {
+      // Android-App: eigene Benachrichtigungen; beim Zurückkehren Status neu lesen
+      window.OutreachApp.notifToggle();
+      const upd = () => { const el = $("#pushNow"); if (el) pushState().then((t) => { el.textContent = t; }); };
+      setTimeout(upd, 1500);
+      document.addEventListener("visibilitychange", upd, { once: true });
+      return;
+    }
     try {
       if (!pushOK || (isIOS && !standalone)) {
         toast(isIOS && !standalone ? "Zuerst über Teilen zum Home-Bildschirm hinzufügen und von dort öffnen." : "Dieses Handy unterstützt keine Benachrichtigungen.", { err: true });
