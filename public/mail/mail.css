@@ -339,3 +339,87 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-rows { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .mb-row.child { contain-intrinsic-size: auto 52px; }
 @media (hover: none) { .mb-row { transition: background-color .12s; } }
+
+/* ===== Bewegung (improve-animations): Ein- und Ausgänge, Platzhalter, Rückmeldungen ===== */
+:root { --ease-out: cubic-bezier(.23, 1, .32, 1); }
+@keyframes mb-spin { to { transform: rotate(360deg); } }
+@keyframes mb-pulse { 50% { opacity: .45; } }
+@keyframes mb-arrive { from { opacity: .4; } to { opacity: 1; } }
+@keyframes mb-fadeout { to { opacity: 0; } }
+@keyframes mb-toast-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
+@keyframes mb-num { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes mb-tick { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes mb-fly { to { opacity: 0; transform: translate(24px, 40px) scale(.94); } }
+@keyframes mb-sheet { to { opacity: .6; transform: translateY(100%); } }
+@keyframes mb-drain { to { transform: scaleX(0); } }
+@keyframes mb-pill-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes mb-pill-out { to { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* Hinweis blendet beim Ausgang wirklich aus (die Eingangs-Animation hielt ihn sonst fest) */
+.mb-toast.out { animation: mb-toast-out .2s var(--ease-out) both; transition: none; }
+
+/* Mail verschwindet: Zeile gleitet weg, Höhe klappt zu, darunter rutscht nach */
+.mb-row.leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; overflow: hidden; content-visibility: visible;
+  transition: opacity .15s var(--ease-out), transform .17s var(--ease-out), height .2s var(--ease-out) .05s, padding .2s var(--ease-out) .05s, border-width .2s var(--ease-out) .05s; }
+
+/* Neue Mail kommt oben herein */
+.mb-row.fresh { overflow: hidden; content-visibility: visible; transition: height .25s var(--ease-out), padding .25s var(--ease-out), opacity .25s var(--ease-out), transform .25s var(--ease-out); }
+.mb-row.fresh.pre { height: 0 !important; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; opacity: 0; transform: translateY(-10px); }
+.mb-newpill { position: absolute; z-index: 5; top: 62px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 12.5px; font-weight: 650; color: #fff; background: var(--accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); cursor: pointer; animation: mb-pill-in .2s var(--ease-out) both; }
+.mb-newpill:active { transform: translateX(-50%) scale(.97); }
+.mb-newpill.out { animation: mb-pill-out .15s var(--ease-out) both; pointer-events: none; }
+
+/* Ladezustand: graue Platzhalter, die sanft pulsieren */
+.mb-rows.loading { pointer-events: none; }
+.mb-rows.arrive { animation: mb-arrive .15s var(--ease-out) both; }
+.mb-sk i { display: block; background: var(--line); border-radius: 6px; }
+.mb-sk-r { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 7px 10px; padding: 12px 14px 12px 28px; border-bottom: 1px solid var(--line); animation: mb-pulse 1.4s ease-in-out infinite; }
+.mb-sk-r .a { grid-row: span 2; width: 38px; height: 38px; border-radius: 50%; }
+.mb-sk-r .b { height: 10px; width: 45%; margin-top: 4px; }
+.mb-sk-r .c { height: 9px; width: 80%; }
+.mb-sk-r:nth-child(2n) .b { width: 60%; } .mb-sk-r:nth-child(3n) .c { width: 65%; }
+.mb-sk-r:nth-child(2) { animation-delay: .1s; } .mb-sk-r:nth-child(3) { animation-delay: .2s; } .mb-sk-r:nth-child(4) { animation-delay: .3s; }
+.mb-sk-read { padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; animation: mb-pulse 1.4s ease-in-out infinite; }
+.mb-sk-read .t { height: 20px; width: 70%; } .mb-sk-read .t.s { width: 40%; }
+.mb-sk-read .who { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
+.mb-sk-read .who > div { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.mb-sk-read .a { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.mb-sk-read .b { height: 10px; width: 40%; } .mb-sk-read .c { height: 9px; width: 60%; }
+.mb-sk-read .l { height: 11px; } .mb-sk-read .l.m { width: 55%; }
+
+/* Aktualisieren: Symbol dreht sich, danach kurz ein Häkchen; Handy: Ziehen zum Aktualisieren */
+#reload .rl { display: inline-block; }
+#reload.spin .rl { animation: mb-spin .8s linear infinite; }
+#reload.ok .rl { color: var(--ok, var(--accent)); animation: mb-tick .25s var(--ease-out) both; }
+.mb-ptr { flex: none; height: 0; overflow: hidden; display: grid; place-items: center; transition: height .25s var(--spring); }
+.mb-ptr.pulling { transition: none; }
+.mb-ptr span { color: var(--muted); font-size: 18px; line-height: 1; opacity: 0; }
+.mb-ptr.armed span { color: var(--accent); }
+.mb-ptr.loading span { opacity: 1; animation: mb-spin .8s linear infinite; }
+@media (min-width: 861px) { .mb-ptr { display: none; } }
+
+/* Zähler: Zahl blendet beim Ändern neu ein */
+.mb-f .n.bump { animation: mb-num .15s var(--ease-out) both; }
+#outN.bump { display: inline-block; animation: mb-num .2s var(--ease-out) both; }
+
+/* Schreibfenster: Senden-Bestätigung und Rückgängig-Streifen */
+#sending > div { animation: mb-soft .22s var(--ease-out) both; }
+.cmp { transform-origin: 100% 100%; }
+.cmp.fly { animation: mb-fly .26s var(--ease-out) both; }
+@media (max-width: 860px) { .cmp.fly { animation: mb-sheet .3s var(--spring) both; transform-origin: 50% 100%; } }
+.tick { display: inline-block; color: var(--ok, var(--accent)); animation: mb-tick .3s var(--spring) both; }
+.undo-bar { width: min(260px, 70vw); height: 3px; margin: 16px auto 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+.undo-bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; animation: mb-drain 10s linear both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-toast.out { animation: mb-fadeout .15s linear both; }
+  .mb-newpill, .mb-newpill.out { animation: none; }
+  .mb-sk-r, .mb-sk-read { animation: mb-pulse 2s ease-in-out infinite; }
+  #reload.spin .rl { animation: mb-pulse 1.2s ease-in-out infinite; }
+  #reload.ok .rl, .tick { animation: none; }
+  .mb-ptr { transition: none; }
+  .mb-ptr.loading span { animation: mb-pulse 1.2s ease-in-out infinite; }
+  .mb-f .n.bump, #outN.bump { animation: mb-arrive .15s linear both; }
+  .cmp.fly, #sending > div { animation: none; }
+  .mb-rows.arrive { animation: mb-arrive .15s linear both; }
+}

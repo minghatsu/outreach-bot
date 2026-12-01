@@ -48,6 +48,10 @@
     t.addEventListener("remove", () => clearTimeout(timer));
     return t;
   }
+  // Platzhalter statt leerer Fläche (erscheinen erst, wenn das Laden länger als 200 ms dauert)
+  const skeleton = (kind) => kind === "read"
+    ? `<div class="mb-sk mb-sk-read" aria-hidden="true"><i class="t"></i><i class="t s"></i><div class="who"><i class="a"></i><div><i class="b"></i><i class="c"></i></div></div><i class="l"></i><i class="l"></i><i class="l m"></i></div>`
+    : `<div class="mb-sk" aria-hidden="true" role="presentation">${"<div class=\"mb-sk-r\"><i class=\"a\"></i><i class=\"b\"></i><i class=\"c\"></i></div>".repeat(7)}</div>`;
   const fail = (e) => toast(e.message || String(e), { kind: "err" });
 
   // ---- Fenster ----
@@ -151,10 +155,13 @@
    */
   async function renderMessage(ctx) {
     const box = ctx.container;
-    box.innerHTML = `<div class="mb-empty">Lade Mail …</div>`;
+    const seq = box._seq = (box._seq ?? 0) + 1;
+    const sk = setTimeout(() => { if (box._seq === seq) box.innerHTML = skeleton("read"); }, 200);
     let m;
     try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
-    catch (e) { box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
+    catch (e) { clearTimeout(sk); box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
+    clearTimeout(sk);
+    if (box._seq !== seq) return null; // inzwischen wurde eine andere Mail geöffnet
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
     const to = m.to.map(whoFull).join(", "), cc = m.cc.map(whoFull).join(", ");
@@ -201,5 +208,5 @@
     return m;
   }
 
-  window.MB = { hue, initials, esc, api, get, post, fmtDate, fmtFull, who, whoFull, sizeText, toast, fail, openCompose, openView, emojiPicker, menu, popup, renderMessage, q };
+  window.MB = { hue, initials, esc, api, get, post, fmtDate, fmtFull, who, whoFull, sizeText, toast, fail, skeleton, openCompose, openView, emojiPicker, menu, popup, renderMessage, q };
 })();
