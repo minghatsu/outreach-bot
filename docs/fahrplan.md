@@ -163,6 +163,13 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] Tests, Code- und Sicherheitsprüfung grün
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität
 
+### 18a. Design-Leitfaden (Recherche vor Design, Sascha 1.12.)
+**Auftrag:** Vorgabe: minimalistisch, modern, vor allem intuitiv. Die Abteilung Recherche (deep-research, Mobbin-Vorbilder) untersucht gute Outreach-, CRM- und Mail-Oberflächen und schreibt `docs/design-leitfaden.md` (Prinzipien, Beispiele, Muster für Navigation, Listen, Detailansicht, Formulare, Leerzustände, Handy). Die Abteilung Design nutzt ihn als Grundlage für Schritt 18.
+**Abnahme:**
+- [ ] Leitfaden mit konkreten Mustern und Quellen liegt vor
+- [ ] Design-Abteilung hat ihn für das Audit übernommen
+**Abteilungen:** Recherche, danach Design
+
 ### 18. Qualitätsoffensive (vorgezogen, nach Schritt 13)
 **Auftrag:** (1) Testabdeckung erhöhen (webapp-testing, run): Lücken in Planer, Inbox, Kampagnen-Editor, Konten, Mail; Browser-Tests der Hauptwege auf Handy- und PC-Größe. (2) Fehlersuche (diagnosing-bugs) über alle Seiten: Konsolenfehler, tote Knöpfe, Leerzustände, Fehlermeldungen, Ladezustände. (3) Design-Audit (impeccable, emil-design-eng) aller Seiten auf Handy und PC mit Umsetzung der Funde, auch größere Umbauten des Designs sind ausdrücklich erlaubt (Sascha 1.12.): Abstände, Typografie, Kontrast, Animationen, einheitliche Bausteine.
 **Abnahme:**
