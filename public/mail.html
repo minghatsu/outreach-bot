@@ -91,11 +91,10 @@
     return groups.map((g, i) => ({ g, i })).sort((x, y) => rank(x.g) - rank(y.g) || x.i - y.i).flatMap((x) => x.g);
   }
   const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return ""; } };
-  let nPrev = null, nPrevUser = null, outCount = -1;
+  let outCount = -1;
   function setOut(n) {
     const el = $("#outN"); if (!el) return;
     el.textContent = n || "";
-    if (outCount >= 0 && n !== outCount && n) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
     outCount = n;
   }
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -111,10 +110,6 @@
       `<div class="mb-more-nav"><div class="mb-f ${state.outbox ? "on" : ""}" data-out="1"><span class="ic">⏱</span><span class="lb">Postausgang &amp; geplant</span><span class="n" id="outN"></span></div>
       <div class="mb-f" id="bulkMail"><span class="ic">✉</span><span class="lb">Serienmail</span></div>
       <div class="mb-f" id="prefs"><span class="ic">⚙</span><span class="lb">Signatur &amp; Vorlagen</span></div></div>`;
-    // Ändert sich ein Ungelesen-Zähler, blendet die Zahl kurz neu ein
-    const nNow = new Map();
-    el.querySelectorAll(".mb-f[data-f] .n").forEach((n) => { const d = n.parentElement, k = `${d.dataset.a}|${d.dataset.f}`; nNow.set(k, n.textContent); if (nPrev && nPrevUser === d.dataset.a && nPrev.get(k) !== n.textContent) n.classList.add("bump"); });
-    nPrev = nNow; nPrevUser = el.querySelector(".mb-f[data-a]")?.dataset.a ?? null;
     if (outCount > 0) $("#outN").textContent = outCount;
     $("#newMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user });
     $("#bulkMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user, mode: "bulk" });
@@ -303,7 +298,6 @@
     if (!m.seen) { m.seen = true; const f = state.folders[state.account]?.find((x) => x.path === state.folder); if (f && f.unseen) f.unseen--; drawFolders(); }
     drawRows();
     await MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed });
-    const rd = $("#read"); rd.classList.remove("swap"); void rd.offsetWidth; rd.classList.add("swap");
   }
   async function changed(kind) {
     if (kind === "moved") { await leave([state.cur]); state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }
