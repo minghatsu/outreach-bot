@@ -380,7 +380,12 @@ for (const [name, w, h] of SIZES) {
     // Leere Notiz wird nicht gespeichert
     await p.locator("#pNotes .ob-note-new [type=submit]").click();
     assert.equal(await p.locator("#pNotes .ob-note").count(), 1);
-    // Bearbeiten
+    // Bearbeiten: eine halbfertige neue Notiz geht dabei nicht verloren
+    await nf.fill("Halbfertig");
+    await p.locator("#pNotes [data-edit]").first().click();
+    await p.locator("#pNotes [data-cancel]").click();
+    assert.equal(await nf.inputValue(), "Halbfertig");
+    await nf.fill("");
     await p.locator("#pNotes [data-edit]").first().click();
     await p.locator("#pNotes .ob-note-edit textarea").fill("Rückruf am Dienstag");
     await p.locator("#pNotes .ob-note-edit [type=submit]").click();

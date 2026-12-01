@@ -155,6 +155,14 @@ test("Notizen: im Verlauf des Kontakts, in der Inbox-Kontaktkarte, in der Suche 
     assert.match(s[0].snippet, /Montag/);
     assert.deepEqual((await call(owner, "GET", "/api/notes/search?q=%25")).body.items, [], "Prozentzeichen ist kein Platzhalter");
     assert.deepEqual((await call(owner, "GET", "/api/notes/search?q=a")).body.items, [], "zu kurz");
+    // Umlaute: groß geschriebene Wörter werden mit kleinem Suchtext gefunden (SQLite lower() kann das nicht)
+    const k2 = contact("Bea", 1);
+    await call(owner, "POST", `/api/contacts/${k2}/notes`, { body: "Äußerte Interesse. Über Preise sprechen." });
+    assert.deepEqual((await call(owner, "GET", `/api/notes/search?q=${encodeURIComponent("äußerte")}`)).body.items.map((i: any) => i.contact_id), [k2]);
+    assert.deepEqual((await call(owner, "GET", `/api/notes/search?q=${encodeURIComponent("ÜBER")}`)).body.items.map((i: any) => i.contact_id), [k2]);
+    const c2 = store.createConversation({ channel: "linkedin", threadKey: "li:n2", contactId: k2, name: "Bea Muster" });
+    store.addMessage(c2.id, { externalId: "n2", direction: "in", senderName: "Bea", body: "Hi", at: new Date() });
+    assert.equal((await call(owner, "GET", `/api/inbox/conversations?q=${encodeURIComponent("äußerte")}`)).body.length, 1, "Inbox-Suche mit Umlaut in der Notiz");
   });
   // Zusammenführen: Notizen ziehen mit zum bleibenden Kontakt
   const wax = Number(db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url, source) VALUES ('Dora', 'Zwei', 'ACME', 'https://www.linkedin.com/in/dora', 'waalaxy')").run().lastInsertRowid);
@@ -162,6 +170,12 @@ test("Notizen: im Verlauf des Kontakts, in der Inbox-Kontaktkarte, in der Suche 
   db.prepare("INSERT INTO contact_notes (account_id, contact_id, body) VALUES (1, ?, 'Alte Notiz')").run(old);
   assert.equal(mergeDuplicates().merged, 1);
   assert.deepEqual((db.prepare("SELECT body FROM contact_notes WHERE contact_id = ?").all(wax) as any[]).map((r) => r.body), ["Alte Notiz"]);
+  // Notizen gehören nach dem Zusammenführen zum Konto des bleibenden Kontakts
+  const otherAcc = Number(db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url, source, account_id) VALUES ('Eva', 'Drei', 'X', 'https://www.linkedin.com/in/eva', 'waalaxy', ?)").run(B).lastInsertRowid);
+  const oldEva = Number(db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url) VALUES ('Eva', 'Drei', 'X', 'https://www.linkedin.com/in/ACoAAEVA')").run().lastInsertRowid);
+  db.prepare("INSERT INTO contact_notes (account_id, contact_id, body) VALUES (1, ?, 'Eva-Notiz')").run(oldEva);
+  mergeDuplicates();
+  assert.equal((db.prepare("SELECT account_id FROM contact_notes WHERE contact_id = ?").get(otherAcc) as any).account_id, B);
 });
 
 test("Notizen: werden mit dem Kontakt gelöscht", () => {

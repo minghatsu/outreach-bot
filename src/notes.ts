@@ -52,20 +52,22 @@ export function noteHistory(contactId: number, limit = 50): HistoryItem[] {
     .map((n) => ({ id: `n${n.id}`, type: "note", ok: 1, detail: n.body.length > 200 ? `${n.body.slice(0, 199)}…` : n.body, at: n.created_at, campaign_name: null }));
 }
 
-/** Kontakte des Kontos, deren Notizen den Suchtext enthalten, mit einem Ausschnitt. */
+/**
+ * Kontakte des Kontos, deren Notizen den Suchtext enthalten, mit einem Ausschnitt (je Kontakt ein Treffer, neueste Notiz zuerst).
+ * Gesucht wird in JavaScript: das lower() von SQLite kennt keine Umlaute („Über“ würde nie zu „über“ passen).
+ */
 export function searchNotes(q: string): { contact_id: number; snippet: string }[] {
   const needle = q.trim().toLowerCase().slice(0, 100);
   if (needle.length < 2) return [];
-  // Zeichen für LIKE entschärfen, damit "%" und "_" wörtlich gesucht werden
-  const like = `%${needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const rows = db.prepare(
-    `SELECT contact_id, body FROM contact_notes WHERE account_id = ? AND lower(body) LIKE ? ESCAPE '\\'
-     ORDER BY updated_at DESC, id DESC LIMIT 500`).all(currentAccountId(), like) as { contact_id: number; body: string }[];
+  const rows = db.prepare("SELECT contact_id, body FROM contact_notes WHERE account_id = ? ORDER BY updated_at DESC, id DESC").all(currentAccountId()) as { contact_id: number; body: string }[];
   const seen = new Map<number, string>();
   for (const r of rows) {
     if (seen.has(r.contact_id)) continue;
-    const at = Math.max(0, r.body.toLowerCase().indexOf(needle) - 30);
+    const at0 = r.body.toLowerCase().indexOf(needle);
+    if (at0 < 0) continue;
+    const at = Math.max(0, at0 - 30);
     seen.set(r.contact_id, `${at > 0 ? "…" : ""}${r.body.slice(at, at + 120).replace(/\s+/g, " ")}${r.body.length > at + 120 ? "…" : ""}`);
+    if (seen.size >= 500) break;
   }
   return [...seen].map(([contact_id, snippet]) => ({ contact_id, snippet }));
 }

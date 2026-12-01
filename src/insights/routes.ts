@@ -124,7 +124,7 @@ export function contactHistory(contactId: number) {
     `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
      FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
      WHERE a.contact_id = ? AND a.account_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId, currentAccountId()) as unknown as HistoryItem[];
-  return [...actions, ...noteHistory(contactId)].sort(byNewest).slice(0, 200);
+  return [...actions, ...noteHistory(contactId, 200)].sort(byNewest).slice(0, 200);
 }
 
 insightsRouter.get("/api/contacts/:id/history", wrap((req) =>

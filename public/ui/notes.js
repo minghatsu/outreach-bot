@@ -9,7 +9,7 @@
   async function mount(el, contactId, { onChange } = {}) {
     const me = await OB.team;
     const canEdit = me ? me.canEdit !== false : true;
-    let notes = [], editing = null, busy = false;
+    let notes = [], editing = null, busy = false, draft = ""; // draft: halbfertige neue Notiz, bleibt beim Neuzeichnen erhalten
     const base = `/api/contacts/${contactId}/notes`;
     const changed = () => { try { onChange?.(notes); } catch { /* nur Hinweis an die Seite */ } };
 
@@ -21,7 +21,7 @@
       if (!el.isConnected) return;
       const open = editing !== null;
       el.classList.add("ob-notes");
-      el.innerHTML = `${canEdit ? `<form class="ob-note-new" aria-label="Neue Notiz"><textarea rows="2" maxlength="5000" placeholder="Notiz hinzufügen …" aria-label="Neue Notiz"></textarea>
+      el.innerHTML = `${canEdit ? `<form class="ob-note-new" aria-label="Neue Notiz"><textarea rows="2" maxlength="5000" placeholder="Notiz hinzufügen …" aria-label="Neue Notiz">${esc(draft)}</textarea>
           <div class="ob-note-bar"><span class="hint">Strg+Enter speichert</span><button class="btn sm" type="submit">Speichern</button></div></form>` : ""}
         <ul class="ob-note-list">${notes.map((n) => n.id === editing
           ? `<li class="ob-note editing" data-id="${n.id}"><form class="ob-note-edit"><textarea rows="3" maxlength="5000" aria-label="Notiz bearbeiten">${esc(n.body)}</textarea>
@@ -33,6 +33,7 @@
       const nf = area(".ob-note-new");
       if (nf) {
         const ta = nf.querySelector("textarea");
+        ta.oninput = () => { draft = ta.value; };
         nf.onsubmit = (e) => { e.preventDefault(); add(ta); };
         ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); nf.requestSubmit(); } };
       }
@@ -59,7 +60,7 @@
       const body = ta.value.trim();
       if (!body) { ta.focus(); return; }
       const r = await api(base, { method: "POST", body: JSON.stringify({ body }) });
-      notes = [r.note, ...notes]; draw(); changed();
+      notes = [r.note, ...notes]; draft = ""; draw(); changed();
       el.querySelector(".ob-note-new textarea")?.focus();
     });
     const save = (value) => run(async () => {
