@@ -1,0 +1,21 @@
+import { record } from "./lib.mjs";
+await record("5-sicherheit", { outDir: process.argv[2], run: async (a) => {
+  await a.go("/settings.html");
+  await a.card("5", "Sicherheit und Kontoschutz", "LinkedIn erlaubt Automatisierung nicht.\nDer Bot arbeitet deshalb langsam und mit Schutzfunktionen.", 4200);
+  await a.cap("Unter „Einstellungen“ liegen alle Schutzfunktionen.", 2800);
+  await a.click("text=Kontoschutz >> nth=0", 1300);
+  await a.cap("Kontoschutz: Werden zu wenige Einladungen angenommen, bremst der Bot selbst.", 3800);
+  await a.cap("Alte Einladungen zieht er nach 14 Tagen zurück und bleibt unter 450 offenen.", 3800);
+  await a.click("text=Limits >> nth=0", 1300);
+  await a.cap("Limits: Obergrenzen pro Tag und Aktion. Niedrig anfangen.", 3400);
+  await a.click("text=Arbeitszeiten >> nth=0", 1300);
+  await a.cap("Arbeitszeiten: Der Bot arbeitet nur dann, mit zufälligen Pausen.", 3400);
+  await a.click("text=Sicherung >> nth=0", 1300);
+  await a.cap("Datensicherung: einmal am Tag automatisch, die letzten 14 Stände bleiben.", 3800);
+  await a.cap("Du kannst jederzeit „Jetzt sichern“ drücken oder einen alten Stand wiederherstellen.", 3800);
+  await a.uncap();
+  await a.go("/team.html");
+  await a.cap("Team und Konten: Rollen Inhaber, Verwalter, Mitarbeiter und Leser.", 3800);
+  await a.uncap();
+  await a.card("!", "Warnung von LinkedIn?", "Bei Captcha oder Sicherheitsstopp hält der Bot an.\nDu prüfst selbst im Browser und setzt den Planer fort.", 4200);
+}});
