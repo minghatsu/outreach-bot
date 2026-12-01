@@ -17,8 +17,8 @@ export interface LimitConfig {
 
 // Bewusst unter den Waalaxy-Pro-Werten und unter den gängigen "sicheren" Branchenwerten.
 export const DEFAULT_LIMITS: LimitConfig = {
-  daily: { visit: 40, invite: 10, message: 30, email: 40, follow: 15, like: 20, endorse: 8 },
-  weekly: { visit: 200, invite: 50, message: 150, email: 200, follow: 75, like: 100, endorse: 40 },
+  daily: { visit: 40, invite: 10, message: 30, email: 40, follow: 15, like: 20, endorse: 8, react: 25 },
+  weekly: { visit: 200, invite: 50, message: 150, email: 200, follow: 75, like: 100, endorse: 40, react: 120 },
   warmupUntil: null,
   workingHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   delayMinutes: { min: 3, max: 9 },

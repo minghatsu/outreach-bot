@@ -81,6 +81,25 @@
   .msg.out .m-meta { color: inherit; opacity: .8; }
   .msg .m-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 8px; }
   .msg .m-subj { font-weight: 600; margin-bottom: 4px; }
+  /* Emoji-Reaktionen (nur LinkedIn): Knopf beim Überfahren, Chips unter der Blase */
+  .msg { position: relative; }
+  .msg.has-react { margin-bottom: 12px; }
+  .react-add { position: absolute; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .12s ease; padding: 0; }
+  .msg.in .react-add { left: 100%; margin-left: 6px; } .msg.out .react-add { right: 100%; margin-right: 6px; }
+  .react-add svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .msg:hover .react-add, .react-add:focus-visible, .react-add[aria-expanded=true] { opacity: 1; }
+  @media (hover: none) { .react-add { display: none; } }
+  .react-add:hover { color: var(--text); background: var(--surface-2); }
+  .chips { position: absolute; bottom: -12px; display: flex; gap: 4px; }
+  .msg.in .chips { left: 10px; } .msg.out .chips { right: 10px; }
+  .chip { height: 22px; min-width: 22px; padding: 0 6px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; line-height: 20px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+  .chip.me { border-color: var(--accent); background: var(--accent-soft); }
+  .chip.wait { opacity: .55; pointer-events: none; }
+  .react-pop { display: flex; gap: 2px; padding: 6px; }
+  .react-pop button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; font-size: 22px; cursor: pointer; line-height: 1; }
+  .react-pop button:hover, .react-pop button:focus-visible { background: var(--surface-2); }
+  .react-pop button.on { background: var(--accent-soft); }
+  @media (prefers-reduced-motion: reduce) { .react-add { transition: none; } }
   .mailcard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; width: 100%; }
   .mailcard .mh { padding: 14px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
   .mailcard .mh .subj { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
@@ -309,7 +328,12 @@ function drawDetail(conv, messages, row) {
     const state = last && m.direction === "out" && conv.channel === "linkedin"
       ? `<div class="m-state ${conv.out_seen ? "seen" : ""}" title="${conv.out_seen ? "Dein Gegenüber hat die Nachricht gesehen" : "Zugestellt, noch nicht als gesehen gemeldet"}">${conv.out_seen ? avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""), "xs") + " Gesehen" : "✓ Gesendet"}</div>` : "";
     const pic = m.direction === "in" ? avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""), "sm") : "";
-    return `${sep}<div class="row-msg ${m.direction}">${pic}<div class="msg ${m.direction}"><div class="m-meta"><span>${esc(m.direction === "out" ? "Du" : m.sender_name || name)}</span><span>${esc(fmtDate(m.at).split(",")[1] ?? "")}</span></div>
+    const rx = m.reactions ?? { me: [], them: [] };
+    const chips = [...rx.them.map((e) => ({ e, me: false })), ...rx.me.map((e) => ({ e, me: true }))];
+    const react = conv.channel === "linkedin" && conv.thread_url
+      ? `<button class="react-add" type="button" data-react="${m.id}" aria-label="Mit Emoji reagieren" title="Mit Emoji reagieren" aria-haspopup="true" aria-expanded="false">${icon("smile")}</button>` : "";
+    const chipHtml = chips.length ? `<div class="chips">${chips.map((c) => `<button class="chip ${c.me ? "me" : ""}" type="button" ${c.me ? `data-unreact="${m.id}" data-e="${esc(c.e)}" title="Reaktion zurücknehmen" aria-label="Deine Reaktion ${esc(c.e)} zurücknehmen"` : `disabled aria-label="Reaktion von ${esc(name)}: ${esc(c.e)}"`}>${esc(c.e)}</button>`).join("")}</div>` : "";
+    return `${sep}<div class="row-msg ${m.direction}">${pic}<div class="msg ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}">${react}${chipHtml}<div class="m-meta"><span>${esc(m.direction === "out" ? "Du" : m.sender_name || name)}</span><span>${esc(fmtDate(m.at).split(",")[1] ?? "")}</span></div>
       ${conv.channel === "email" && m.subject ? `<div class="m-subj">${esc(m.subject)}</div>` : ""}<div class="m-text">${esc(m.body)}</div>${state}</div></div>`;
   }).join("");
   const canReply = conv.channel === "email" ? !!conv.counterpart_address && !noReply(conv.counterpart_address) : !!conv.thread_url;
@@ -346,6 +370,7 @@ function drawDetail(conv, messages, row) {
     </form>`;
   const box = $("#msgs");
   box.scrollTop = box.scrollHeight;
+  if (conv.channel === "linkedin") wireReactions(conv, messages, row, box);
   $("#archBtn").onclick = guard(async () => { await post(`/api/inbox/conversations/${conv.id}/archive`, { archived: !conv.archived }); toast(conv.archived ? "Zurückgeholt" : "Archiviert"); current = null; await loadList(); if (convs[0]) await openConv(convs[0].id); else drawDetail(null); });
   $("#remSel").onchange = guard(async (e) => { const d = e.target.value === "" ? undefined : Number(e.target.value); if (d === undefined) return; await post(`/api/inbox/conversations/${conv.id}/reminder`, { days: d || null }); toast(d ? `Erinnerung in ${d} Tag${d === 1 ? "" : "en"}` : "Erinnerung entfernt"); loadList().catch(() => {}); });
   $("#cpToggle").onclick = () => { panelOpen = !panelOpen; applyPanel(); };
@@ -391,6 +416,44 @@ function drawDetail(conv, messages, row) {
     e.preventDefault();
     if (e.shiftKey) $("#aiReply")?.click(); // Umschalt+Strg+Enter = KI-Antwort
     else form.requestSubmit();
+  });
+}
+
+// Emoji-Reaktionen: Knopf an der Blase öffnet die Auswahl, ein Klick auf das eigene Chip nimmt zurück
+const REACTIONS = ["👍", "❤️", "😂", "👏", "😮", "😢"];
+function wireReactions(conv, messages, row, box) {
+  const send = guard(async (mid, emoji, on, btn) => {
+    btn?.classList.add("wait");
+    toast(on ? "Reaktion wird bei LinkedIn gesetzt …" : "Reaktion wird zurückgenommen …");
+    try {
+      const r = await post(`/api/inbox/conversations/${conv.id}/messages/${mid}/react`, { emoji, on });
+      if (current !== conv.id) return;
+      const top = box.scrollTop;
+      drawDetail(conv, r.messages, row);
+      const nb = $("#msgs"); if (nb) nb.scrollTop = top;
+    } finally { btn?.classList.remove("wait"); }
+  });
+  box.addEventListener("click", (e) => {
+    const un = e.target.closest("[data-unreact]");
+    if (un) return send(un.dataset.unreact, un.dataset.e, false, un);
+    const add = e.target.closest("[data-react]");
+    if (!add) return;
+    const mid = add.dataset.react;
+    const m = messages.find((x) => String(x.id) === mid);
+    const mine = new Set(m?.reactions?.me ?? []);
+    add.setAttribute("aria-expanded", "true");
+    const el = document.createElement("div");
+    el.innerHTML = `<div class="react-pop" role="group" aria-label="Reaktion wählen">${REACTIONS.map((x) => `<button type="button" class="${mine.has(x) ? "on" : ""}" data-pick="${x}" aria-label="${x}" aria-pressed="${mine.has(x)}">${x}</button>`).join("")}</div>`;
+    const pop = MB.popup(add, el);
+    pop.querySelector("button")?.focus();
+    pop.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { pop.remove(); add.setAttribute("aria-expanded", "false"); add.focus(); } });
+    pop.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-pick]");
+      if (!b) return;
+      pop.remove();
+      add.setAttribute("aria-expanded", "false");
+      send(mid, b.dataset.pick, !mine.has(b.dataset.pick), null);
+    });
   });
 }
 

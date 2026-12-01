@@ -85,7 +85,7 @@ inboxRouter.get("/conversations", wrap((req) => {
 inboxRouter.get("/conversations/:id", wrap((req) => {
   const conv = idOf(req);
   if (req.query.keepUnread !== "1") store.markRead(conv.id, true);
-  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id), contact: store.contactDetail(conv.contact_id) };
+  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesWithReactions(conv.id), contact: store.contactDetail(conv.contact_id) };
 }));
 
 /** Reiter der Inbox: LinkedIn und jedes Postfach, mit Zahl der Ungelesenen, in der gespeicherten Reihenfolge. */
@@ -164,7 +164,7 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
   if (text.length > 8000) throw new Error("Text ist zu lang (max. 8000 Zeichen)");
   if (conv.channel === "email") {
     await replyByEmail(conv, text);
-    return { ok: true, messages: store.messagesOf(conv.id) };
+    return { ok: true, messages: store.messagesWithReactions(conv.id) };
   }
   // LinkedIn: zählt wie eine Nachricht des Planers gegen das Tageslimit
   if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
@@ -182,7 +182,33 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
     body: text,
     at: new Date(),
   });
-  return { ok: true, messages: store.messagesOf(conv.id) };
+  return { ok: true, messages: store.messagesWithReactions(conv.id) };
+}));
+
+/**
+ * Emoji-Reaktion auf eine einzelne LinkedIn-Nachricht setzen (on: true) oder zurücknehmen (on: false).
+ * Wird wirklich bei LinkedIn gesetzt; zählt gegen das Tageslimit für Reaktionen, mit zufälliger Pause davor.
+ */
+inboxRouter.post("/conversations/:id/messages/:mid/react", wrap(async (req) => {
+  const conv = idOf(req);
+  if (conv.channel !== "linkedin") throw new Error("Reaktionen gibt es nur bei LinkedIn-Nachrichten");
+  const mid = Number(req.params.mid);
+  const msg = Number.isInteger(mid) && mid > 0 ? store.messageInConversation(conv.id, mid) : undefined;
+  if (!msg) throw new Error("Nachricht nicht gefunden");
+  const emoji = req.body?.emoji;
+  if (!(store.REACTION_EMOJIS as readonly string[]).includes(emoji)) throw new Error("Dieses Emoji bietet LinkedIn nicht an");
+  const on = req.body?.on !== false;
+  if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
+  const p = isPaused();
+  if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn reagieren.`);
+  // Zurücknehmen zählt nicht mit; Setzen braucht ein freies Tageslimit
+  if (on && !canDo("react")) throw new Error("Tageslimit für Reaktionen erreicht. Bitte später noch einmal versuchen.");
+  const r = await li.reactToMessage(conv.thread_url, { text: msg.body, fromEnd: store.laterSameText(msg) }, emoji, on);
+  if (on || r.kind !== "done") logAction("react", r.kind === "done", r.kind === "done" ? `Reaktion ${emoji}` : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
+  if (r.kind === "pause") pause(r.detail);
+  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Reaktion fehlgeschlagen");
+  store.setReaction(msg.id, "me", emoji, on);
+  return { ok: true, messages: store.messagesWithReactions(conv.id) };
 }));
 
 inboxRouter.post("/sync", wrap(async (req) => {

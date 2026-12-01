@@ -344,15 +344,21 @@
       ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("Headline", k?.headline)}${row("Region", k?.region)}${row("Telefon", k?.phone)}${row("Geburtstag", k?.birthday)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
       ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
     </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>`;
-    $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => `<div class="m-bubble ${m.direction}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span></div>`).join("")
+    const canReact = conv.channel === "linkedin" && !!conv.thread_url;
+    $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
+      const rx = m.reactions ?? { me: [], them: [] };
+      const chips = [...rx.them.map((e) => [e, false]), ...rx.me.map((e) => [e, true])];
+      return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span>${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
+    }).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
+    if (canReact) wireReactions(conv, messages, c, k);
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
       ? `${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}
          <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
          <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
-         ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.</p>` : ""}`
+         ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.${canReact ? " Eine Nachricht gedrückt halten, um mit Emoji zu reagieren." : ""}</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
     const ai = $("#cvAi");
     if (ai) ai.onclick = async () => {
@@ -377,6 +383,60 @@
         loadConvs();
       } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }
     };
+  }
+
+  // Emoji-Reaktion: Nachricht gedrückt halten (ca. 0,5 s) öffnet eine Leiste; ein Tipp auf das eigene Emoji nimmt zurück
+  const REACTIONS = ["👍", "❤️", "😂", "👏", "😮", "😢"];
+  function wireReactions(conv, messages, c, k) {
+    const box = $("#cvMsgs");
+    let timer = 0, sx = 0, sy = 0;
+    const closeBar = () => document.querySelector(".m-reactbar")?.remove();
+    const send = async (mid, emoji, on) => {
+      closeBar();
+      toast(on ? "Reaktion wird bei LinkedIn gesetzt …" : "Reaktion wird zurückgenommen …");
+      try {
+        const r = await post(`/api/inbox/conversations/${conv.id}/messages/${mid}/react`, { emoji, on });
+        const top = box.scrollTop;
+        drawConv(conv, r.messages, c, k);
+        $("#cvMsgs").scrollTop = top;
+      } catch (err) { toast(err.message, { err: true }); }
+    };
+    const open = (bub) => {
+      closeBar();
+      const m = messages.find((x) => String(x.id) === bub.dataset.mid);
+      if (!m) return;
+      const mine = new Set(m.reactions?.me ?? []);
+      navigator.vibrate?.(12);
+      const bar = document.createElement("div");
+      bar.className = "m-reactbar"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Reaktion wählen");
+      bar.innerHTML = REACTIONS.map((e) => `<button type="button" class="${mine.has(e) ? "on" : ""}" data-e="${e}" aria-label="${e}" aria-pressed="${mine.has(e)}">${e}</button>`).join("");
+      const sheet = $("#sheetConv");
+      sheet.append(bar);
+      const r = bub.getBoundingClientRect(), sr = sheet.getBoundingClientRect();
+      const top = Math.max(sr.top + 8, r.top - bar.offsetHeight - 6);
+      bar.style.top = `${top - sr.top}px`;
+      const left = bub.classList.contains("out") ? r.right - bar.offsetWidth : r.left;
+      bar.style.left = `${Math.max(8, Math.min(left - sr.left, sr.width - bar.offsetWidth - 8))}px`;
+      bar.onclick = (ev) => { const b = ev.target.closest("[data-e]"); if (b) send(m.id, b.dataset.e, !mine.has(b.dataset.e)); };
+      setTimeout(() => document.addEventListener("pointerdown", function off(ev) { if (!bar.contains(ev.target)) { bar.remove(); document.removeEventListener("pointerdown", off); } }), 0);
+    };
+    box.addEventListener("pointerdown", (e) => {
+      const bub = e.target.closest(".m-bubble[data-mid]");
+      if (!bub || e.target.closest(".m-chip")) return;
+      sx = e.clientX; sy = e.clientY;
+      clearTimeout(timer);
+      timer = setTimeout(() => open(bub), 500);
+    });
+    const cancel = () => clearTimeout(timer);
+    box.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cancel(); });
+    box.addEventListener("pointerup", cancel); box.addEventListener("pointercancel", cancel); box.addEventListener("scroll", cancel, { passive: true });
+    box.addEventListener("contextmenu", (e) => { if (e.target.closest(".m-bubble[data-mid]")) e.preventDefault(); });
+    // eigene Reaktion antippen = zurücknehmen
+    box.addEventListener("click", (e) => {
+      const chip = e.target.closest(".m-chip.me");
+      const bub = chip?.closest(".m-bubble");
+      if (chip && bub) send(bub.dataset.mid, chip.textContent, false);
+    });
   }
 
   // ---- Gemeinsame Wisch-Helfer (Finger 1:1, Loslassen mit Tempo, mitten in der Bewegung fangbar) ----
