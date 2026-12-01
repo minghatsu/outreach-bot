@@ -31,10 +31,16 @@
   }
   const mode = p.mode || "new";
   const esc = MB.esc;
-  const accounts = (await MB.get("/api/mail/accounts")).accounts;
+  const accounts = (await MB.get("/api/mail/accounts").catch((e) => { MB.fail(e); return { accounts: [] }; })).accounts;
   if (!p.account && accounts[0]) p.account = accounts[0].user;
   const prefs = await MB.get("/api/mail/prefs").catch(() => ({ signatures: {}, templates: [] }));
   if (mode === "prefs") return prefsUi();
+  // Ohne Postfach gibt es nichts zu schreiben: freundlich erklären statt eine Anfrage zu senden, die mit 400 scheitert
+  if (!accounts.length) {
+    $("#cmp").innerHTML = `<div class="mb-empty" style="margin:15vh auto;max-width:360px;text-align:center"><b>Noch kein Postfach verbunden</b><br>Trage zuerst ein E-Mail-Postfach ein, dann kannst du hier schreiben.<br><br><a class="btn" href="/settings.html" target="_blank">Einstellungen öffnen</a> <button class="btn sec" id="again">Erneut prüfen</button></div>`;
+    $("#again").onclick = () => location.reload();
+    return;
+  }
 
   const init = await MB.get("/api/mail/compose-init", { account: p.account, mode: mode === "bulk" ? "new" : mode, folder: p.folder, uid: p.uid, to: p.to, cc: p.cc, subject: p.subject, body: p.body }).catch((e) => { MB.fail(e); return {}; });
   const bulk = mode === "bulk";

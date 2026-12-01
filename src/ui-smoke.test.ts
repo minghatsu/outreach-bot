@@ -41,7 +41,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "m/"];
+const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "mail.html", "inbox.html", "reports.html", "calendar.html", "login.html", "offline.html", "m/"];
 const SIZES = [["PC", 1440, 900], ["Handy", 390, 844]] as const;
 
 for (const [name, w, h] of SIZES) {
@@ -183,3 +183,16 @@ for (const [name, w, h] of SIZES) {
     await ctx.close();
   });
 }
+
+test("Neue Mail ohne Postfach: freundlicher Hinweis statt Konsolenfehler", async (t) => {
+  if (!br) return t.skip(reason);
+  const p = await (await br.newContext({ viewport: { width: 1000, height: 800 } })).newPage();
+  const errs: string[] = [];
+  p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(BASE + "/mail-compose.html", { waitUntil: "networkidle" });
+  await p.waitForSelector("text=Noch kein Postfach verbunden");
+  assert.ok(await p.locator("#again").isVisible());
+  assert.deepEqual(errs, []);
+  await p.context().close();
+});
