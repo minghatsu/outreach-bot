@@ -29,6 +29,13 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.306",
+    items: [
+      "Mehrere LinkedIn-Konten: jedes mit eigenem Browser-Profil, eigenen Kontakten, Kampagnen, Limits und Kontoschutz (Team und Konten)",
+      "Team mit Rollen: Verwalter, Mitarbeiter und Leser melden sich am Handy mit Namen und Passwort an und sehen nur ihre Konten",
+    ],
+  },
+  {
     version: "0.4.116",
     items: [
       "Tägliche Datensicherung: Kontakte, Kampagnen, Nachrichten und LinkedIn-Anmeldung werden automatisch gesichert (Einstellungen → Datensicherung)",

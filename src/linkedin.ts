@@ -107,6 +107,13 @@ export async function getContext(opts: { visible?: boolean } = {}): Promise<Brow
   }
   if (state.context) return state.context;
   if (!state.contextPromise) {
+    // Alle Browser-Aktionen laufen nacheinander: Browser anderer Konten, die gerade nichts tun, werden geschlossen (spart Arbeitsspeicher).
+    // Ein Fenster, in dem du dich gerade anmeldest, bleibt offen.
+    for (const [id, other] of states) {
+      if (id !== accountId && (other.context || other.contextPromise) && Date.now() >= other.headedUntil) {
+        await withAccount(id, () => closeBrowser()).catch(() => {});
+      }
+    }
     const channel = process.env.BROWSER_CHANNEL === "chromium" ? undefined : "chrome";
     state.contextHeadless = wantHeadless;
     state.contextPromise = chromium

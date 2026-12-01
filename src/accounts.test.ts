@@ -237,3 +237,25 @@ test("Profil-Ordner je Konto", () => {
   assert.match(withAccount(b, () => li.SESSION_FILE()), new RegExp(`accounts[\\\\/]${b}[\\\\/]linkedin-session\\.json$`));
   assert.ok(dailyQuota);
 });
+
+test("Rechteprüfung sieht denselben Pfad wie Express (Groß-/Kleinschreibung, Kodierung, Umwege)", async () => {
+  const c = team.canonPath;
+  assert.equal(c("/API/Keys/"), "/api/keys");
+  assert.equal(c("/api/%6Beys"), "/api/keys");
+  assert.ok(!team.allowed("admin", "GET", c("/API/KEYS")));
+  assert.ok(!team.allowed("admin", "GET", c("/api/%4Beys")));
+  assert.ok(!team.allowed("admin", "GET", c("/api/team/USERS")));
+  assert.ok(!team.allowed("member", "GET", c("/api/contacts/../keys")));
+  assert.ok(!team.allowed("member", "GET", c("/api//contacts")));
+  assert.ok(!team.allowed("member", "GET", c("/api/%zz")));
+  assert.ok(team.allowed("member", "GET", c("/API/CONTACTS")));
+  assert.ok(!team.allowed("member", "GET", c("/api/contactsx")), "kein Treffer nur am Wortanfang");
+  assert.ok(!team.allowed("member", "POST", c("/api/auth/logout-all")));
+  assert.ok(team.allowed("owner", "GET", c("/api/%zz")), "der Inhaber darf alles");
+  await withServer(async (call) => {
+    const verw = session(users.createUser({ name: "Veit", password: "geheimes-passwort", role: "admin" }));
+    assert.equal((await call(verw, "GET", "/API/KEYS")).status, 403);
+    assert.equal((await call(verw, "GET", "/api/%6Beys")).status, 403);
+    assert.equal((await call(verw, "GET", "/api/keys/")).status, 403);
+  });
+});

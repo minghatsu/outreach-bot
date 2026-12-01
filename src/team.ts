@@ -21,9 +21,23 @@ const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "
 const AUTH_OPEN = ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup"];
 const under = (p: string, prefix: string) => p === prefix || p.startsWith(prefix + "/");
 
+/**
+ * Express nimmt Pfade ohne Rücksicht auf Groß-/Kleinschreibung und mit Prozent-Kodierung an.
+ * Die Rechteprüfung muss denselben Pfad sehen, sonst käme man mit /API/KEYS an der Sperre vorbei.
+ * Unlesbare Pfade (kaputte Kodierung, doppelte Schrägstriche, ..) werden zu einem Pfad, den niemand außer dem Inhaber darf.
+ */
+const INVALID_PATH = "/api/?ungültig";
+export function canonPath(raw: string): string {
+  let p: string;
+  try { p = decodeURIComponent(raw).toLowerCase(); } catch { return INVALID_PATH; }
+  if (p.includes("//") || /\/\.\.?(\/|$)/.test(p) || p.includes("\0") || p.includes("\\")) return INVALID_PATH;
+  return p.length > 1 ? p.replace(/\/+$/, "") : p;
+}
+
 export function allowed(role: Who["role"], method: string, p: string): boolean {
   if (p.startsWith("/api/auth")) return role === "owner" || AUTH_OPEN.includes(p);
   if (role === "owner") return true;
+  if (p === INVALID_PATH) return false;
   if (OWNER_ONLY.some((x) => under(p, x))) return false;
   if (role === "admin") return true;
   if (p === "/api/team/me") return method === "GET";
@@ -44,7 +58,7 @@ export function visibleAccounts(who: Who): { id: number; name: string; active: n
 }
 
 export function teamAccess(req: Request, res: Response, next: NextFunction) {
-  const p = req.path;
+  const p = canonPath(req.path);
   let who: Who = { role: "owner", id: null, name: "Inhaber" };
   if (res.locals.remote) {
     const uid = sessionUser(req);

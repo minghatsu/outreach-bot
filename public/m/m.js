@@ -777,7 +777,8 @@
     }
     if (v === "appts") loadAppts();
     if (v === "campaigns" && !restricted()) loadReport();
-    $("#title").textContent = TITLES[v] + (accountName() ? ` · ${accountName()}` : "");
+    // Inbox und Termine gehören zum Hauptkonto, nur die Kampagnen folgen dem gewählten Konto
+    $("#title").textContent = TITLES[v] + (v === "campaigns" && accountName() ? ` · ${accountName()}` : "");
     if (v === "messages" && !convs && !restricted()) loadConvs();
     if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
     window.scrollTo({ top: 0 });
