@@ -67,8 +67,16 @@
   }
 
   // ---- Pop-ups (Menü, Emoji) ----
+  // Pop-ups blenden kurz aus statt zu verschwinden (Eingang und Ausgang gleich schnell, 110 ms)
+  function closePop(el) {
+    if (!el.isConnected || el.classList.contains("out")) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+    el.classList.add("out");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 200);
+  }
   function popup(anchor, el) {
-    document.querySelectorAll(".pop").forEach((x) => x.remove());
+    document.querySelectorAll(".pop").forEach(closePop);
     el.classList.add("pop");
     document.body.append(el);
     const r = anchor.getBoundingClientRect();
@@ -79,7 +87,7 @@
     el.style.setProperty("--ox", Math.max(0, r.left + r.width / 2 - parseFloat(el.style.left)) + "px");
     el.style.setProperty("--oy", up ? "100%" : "0");
     setTimeout(() => {
-      const off = (e) => { if (!el.contains(e.target)) { el.remove(); document.removeEventListener("mousedown", off, true); } };
+      const off = (e) => { if (!el.contains(e.target)) { closePop(el); document.removeEventListener("mousedown", off, true); } };
       document.addEventListener("mousedown", off, true);
     });
     return el;
@@ -91,7 +99,7 @@
       if (!it) continue;
       const b = document.createElement("button");
       b.textContent = it.label;
-      b.onclick = () => { el.remove(); it.fn(); };
+      b.onclick = () => { closePop(el); it.fn(); };
       el.append(b);
     }
     popup(anchor, el);

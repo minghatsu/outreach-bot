@@ -247,13 +247,21 @@
     const rd = $("#read"); rd.classList.remove("swap"); void rd.offsetWidth; rd.classList.add("swap");
   }
   async function changed(kind) {
-    if (kind === "moved") { state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }
+    if (kind === "moved") { await leave([state.cur]); state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }
     await Promise.all([loadFolders(state.account)]); drawFolders();
     if (kind === "moved") drawRows(); else await loadList(true);
     if (kind === "flags" && state.cur) { const m = state.items.find((x) => x.uid === state.cur); if (m) MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed }); }
   }
+  // Verschobene Zeilen gleiten kurz zur Seite, bevor die Liste neu gezeichnet wird
+  const leave = (uids) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+    const els = [...document.querySelectorAll("#rows .mb-row")].filter((r) => uids.includes(+r.dataset.uid) || (r.dataset.uids ?? "").split(",").some((u) => uids.includes(+u)));
+    els.forEach((r) => r.classList.add("leaving"));
+    return els.length ? new Promise((ok) => setTimeout(ok, 170)) : Promise.resolve();
+  };
   async function moveTo(uids, to) {
     const r = await MB.post("/api/mail/move", { account: state.account, folder: state.folder, uids, to });
+    await leave(uids);
     state.items = state.items.filter((x) => !uids.includes(x.uid)); state.sel.clear();
     if (uids.includes(state.cur)) { state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; }
     MB.toast(`Verschoben: ${r.result}`); await loadFolders(state.account); drawFolders(); drawRows();
