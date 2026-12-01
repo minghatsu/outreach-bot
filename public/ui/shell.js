@@ -311,7 +311,7 @@
     document.body.append(d); draw(); d.showModal(); q.focus();
   }
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && document.body.dataset.shell !== "off") { e.preventDefault(); openPalette(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && document.querySelector(".ob-app") && !document.querySelector("dialog[open]")) { e.preventDefault(); openPalette(); }
   });
 
   /** Fehler einheitlich anzeigen. */

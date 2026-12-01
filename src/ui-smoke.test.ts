@@ -102,8 +102,9 @@ test("Barrierefreiheit: Sprunglink und Befehlsleiste per Tastatur (PC)", async (
   if (!br) return t.skip(reason);
   const p = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.locator(".ob-skip").waitFor({ state: "attached" });
   await p.keyboard.press("Tab");
-  assert.match(await p.evaluate(() => document.activeElement?.textContent ?? ""), /Zum Inhalt springen/);
+  assert.match(await p.evaluate("document.activeElement?.textContent ?? ''") as string, /Zum Inhalt springen/);
   await p.keyboard.press("Control+k");
   assert.ok(await p.locator("dialog.ob-pal").isVisible());
   await p.keyboard.type("kalender");
