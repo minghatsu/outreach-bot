@@ -39,9 +39,9 @@
   .camp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 20px; }
   .camp-tile { display: flex; align-items: center; gap: 20px; padding: 22px 22px; position: relative; cursor: pointer; transition: box-shadow .15s; }
   .camp-tile:hover { box-shadow: var(--shadow-hi); }
-  .camp-av { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
-  .camp-av svg { width: 30px; height: 30px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .camp-av.sm { width: 52px; height: 52px; } .camp-av.sm svg { width: 22px; height: 22px; }
+  .camp-av { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .camp-av svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .camp-av.sm { width: 40px; height: 40px; } .camp-av.sm svg { width: 18px; height: 18px; }
   .camp-tile .body { flex: 1; min-width: 0; }
   .camp-tile h3 { font-size: 16.5px; font-weight: 750; margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .camp-tile h3 a { color: var(--text); text-decoration: none; }
@@ -62,7 +62,7 @@
   .more .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .camp-list { padding: 0; overflow: visible; }
   .cl-head, .cl-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 110px 110px 40px; gap: 16px; align-items: center; padding: 14px 20px; }
-  .cl-head { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .cl-head { font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
   .cl-row + .cl-row { border-top: 1px solid var(--line); }
   .cl-row:hover { background: var(--surface-2); }
   .cl-name { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -131,7 +131,7 @@
   .chead .seqbox span { display: block; font-size: 13px; color: var(--muted); }
   .chead .r2 { display: flex; align-items: center; gap: 28px; margin-top: 18px; flex-wrap: wrap; }
   .chead .rr { min-width: 200px; }
-  .chead .rr .lbl { font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .chead .rr .lbl { font-size: 12.5px; font-weight: 500; }
   .chead .rr .lbl b { margin-left: 8px; font-size: 15px; letter-spacing: 0; }
   .chead .facts { display: flex; gap: 28px; flex-wrap: wrap; margin-left: auto; }
   .chead .facts b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -150,7 +150,7 @@
   .act-tile .ico svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .act-tile b { font-size: 26px; font-weight: 800; color: var(--accent); }
   .act-tile span { font-size: 13px; color: var(--muted); line-height: 1.3; }
-  .cap { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 16px 0 4px; }
+  .cap { font-size: 12px; font-weight: 500; color: var(--muted); margin: 16px 0 4px; }
   .chips-f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .chips-f button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--text); cursor: pointer; }
   .chips-f button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -257,9 +257,7 @@ let campaigns = [], listFilter = "on";
 
 // ---- Liste ----
 // Jede Kampagne bekommt eine feste Farbe für ihr rundes Symbol (nach ID, ändert sich nicht)
-const AV = ["linear-gradient(135deg,#5b7cfa,#3f56e8)", "linear-gradient(135deg,#f59a7f,#ec6f5d)", "linear-gradient(135deg,#6fd3b8,#2fae8f)",
-  "linear-gradient(135deg,#a88bf7,#7b55e0)", "linear-gradient(135deg,#5cc3f2,#2b8fe0)", "linear-gradient(135deg,#f7c06a,#e69b2e)"];
-const avatar = (c, cls = "") => `<span class="camp-av ${cls}" style="background:${AV[c.id % AV.length]}" aria-hidden="true">${icon(c.steps_json?.includes('"email"') && !c.steps_json?.includes('"invite"') ? "mail" : "rocket")}</span>`;
+const avatar = (c, cls = "") => `<span class="camp-av ${cls}" aria-hidden="true">${icon(c.steps_json?.includes('"email"') && !c.steps_json?.includes('"invite"') ? "mail" : "rocket")}</span>`;
 async function showList() {
   $("#top").hidden = false;
   $("#title").textContent = "Kampagnen";

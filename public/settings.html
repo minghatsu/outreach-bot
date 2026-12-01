@@ -30,13 +30,21 @@
   .designs .thumb .art .paper { fill: var(--surface); }
   .designs .thumb .art .soft { stroke: var(--muted); opacity: .55; }
   .designs .grow { flex: 1; min-width: 200px; }
+  .set-nav { display: flex; gap: 6px; flex-wrap: wrap; margin: -8px 0 20px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; }
+  .set-nav a { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; text-decoration: none; transition: border-color .12s var(--ease), color .12s var(--ease); }
+  .set-nav a:hover { border-color: var(--accent); color: var(--accent); }
+  .stack > .card { scroll-margin-top: 64px; }
 </style>
 </head>
 <body data-page="settings">
 <div class="ob-top"><h1>Einstellungen</h1></div>
 
+<nav class="set-nav" aria-label="Bereiche">
+  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
+</nav>
+
 <div class="stack">
-  <div class="card">
+  <div class="card" id="connections">
     <h2>Verbindungen</h2>
     <div class="conn">
       <span class="ico"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></span>
@@ -147,7 +155,7 @@
     <div class="table-wrap"><table class="limits"><thead><tr><th>Aktion</th><th>pro Tag</th><th>pro Woche</th><th>Einschätzung</th></tr></thead><tbody id="limitRows"></tbody></table></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="hours">
     <h2>Arbeitszeiten</h2>
     <p class="muted" style="margin-top:-6px">Der Planer arbeitet nur in diesen Zeiten (Uhrzeit deines Rechners) und macht zwischen zwei Aktionen eine zufällige Pause.</p>
     <label class="f">Tage</label>
