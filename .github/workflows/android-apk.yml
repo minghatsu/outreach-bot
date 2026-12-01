@@ -2,9 +2,7 @@
 # - Pull Requests und manuell: APK als Download unter "Artifacts"
 # - Merge auf main (Änderung unter android/): zusätzlich Release "android-app" mit Outreach-Bot.apk
 #   Feste Adresse: https://github.com/<repo>/releases/download/android-app/Outreach-Bot.apk
-# Die APK wird mit einem bei jedem Bau neu erzeugten Schlüssel signiert (kein Schlüssel im Repo).
-# Folge: Eine neue APK lässt sich nicht über die alte installieren, die alte App zuerst entfernen.
-# Das ist selten nötig, weil die Oberfläche selbst vom PC kommt.
+# Signatur mit einem Schlüssel aus dem Actions-Zwischenspeicher (kein Schlüssel im Repo).
 name: Android-App
 
 on:
@@ -43,13 +41,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Einmal-Schlüssel erzeugen
+      # Der Schlüssel wird beim ersten Bau erzeugt und im Actions-Zwischenspeicher gehalten (nicht im Repo),
+      # damit neue APKs über die alte installiert werden können. Geht der Zwischenspeicher verloren,
+      # gibt es einen neuen Schlüssel: dann die alte App einmal entfernen.
+      - uses: actions/cache@v4
+        id: ks
+        with:
+          path: ${{ runner.temp }}/ks
+          key: android-signing-v1
+      - name: Schlüssel bereitstellen
         run: |
-          PW=$(openssl rand -hex 16)
+          mkdir -p "$RUNNER_TEMP/ks"
+          if [ ! -f "$RUNNER_TEMP/ks/ob.keystore" ]; then
+            openssl rand -hex 16 > "$RUNNER_TEMP/ks/pw"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ks/ob.keystore" -alias outreachbot -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$(cat "$RUNNER_TEMP/ks/pw")" -keypass "$(cat "$RUNNER_TEMP/ks/pw")" -dname "CN=Outreach-Bot" >/dev/null
+          fi
+          PW=$(cat "$RUNNER_TEMP/ks/pw")
           echo "::add-mask::$PW"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/ob.keystore" -alias outreachbot -keyalg RSA -keysize 2048 -validity 36500 \
-            -storepass "$PW" -keypass "$PW" -dname "CN=Outreach-Bot" >/dev/null
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/ob.keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/ks/ob.keystore" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=outreachbot" >> "$GITHUB_ENV"
       - name: APK bauen
