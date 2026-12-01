@@ -308,8 +308,28 @@
     };
   }
 
+  // ---- Gemeinsame Wisch-Helfer (Finger 1:1, Loslassen mit Tempo, mitten in der Bewegung fangbar) ----
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+  const rubber = (d) => (d > THRESHOLD ? THRESHOLD + (d - THRESHOLD) * 0.35 : d);
+  const currentX = (el) => { const m = getComputedStyle(el).transform; return m && m !== "none" ? new DOMMatrix(m).m41 : 0; };
+  // Entscheidet beim Loslassen: weit genug gezogen ODER schnell genug geflickt
+  const committed = (dx, vx) => Math.abs(dx) >= THRESHOLD || (Math.abs(dx) >= 28 && Math.abs(vx) > 0.55);
+  // Zeile fliegt in Wischrichtung raus und klappt zusammen, danach wird die Aktion ausgeführt
+  function flyOut(li, main, dir, done) {
+    if (REDUCED.matches) { done(); return; }
+    main.style.transition = "transform .2s cubic-bezier(.32,.72,0,1)";
+    main.style.transform = `translateX(${dir * li.offsetWidth}px)`;
+    setTimeout(() => {
+      li.style.height = `${li.offsetHeight}px`;
+      li.getBoundingClientRect();
+      li.style.transition = "height .2s cubic-bezier(.32,.72,0,1)"; li.style.height = "0px";
+      setTimeout(done, 200);
+    }, 170);
+  }
+
   // Nach links wischen entfernt die Unterhaltung aus der Inbox (archiviert, mit Rückgängig; neue Nachricht holt sie zurück)
   // E-Mails: nach dem Rückgängig-Fenster wird endgültig gelöscht (Papierkorb des Postfachs). LinkedIn bleibt beim Archivieren.
+  const THRESHOLD = 96;
   const pendingTrash = new Map();
   async function archiveConv(id, archived) {
     const c = convs.find((x) => x.id === id);
@@ -330,30 +350,36 @@
   }
   function bindConvSwipe(li) {
     const main = li.querySelector(".m-main");
-    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false, swiped = false;
+    let x0 = 0, y0 = 0, dx = 0, base = 0, mode = null, armed = false, swiped = false, lastX = 0, lastT = 0, vx = 0;
     main.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "wait"; armed = false; swiped = false;
+      // Fängt eine noch zurückfedernde Zeile: Finger übernimmt an der aktuellen Stelle
+      base = Math.min(0, currentX(main));
+      if (base) { main.style.transition = "none"; main.style.transform = `translateX(${base}px)`; }
+      x0 = e.clientX - base; y0 = e.clientY; dx = base; mode = "wait"; armed = false; swiped = false; lastX = e.clientX; lastT = e.timeStamp; vx = 0;
     });
     main.addEventListener("pointermove", (e) => {
       if (!mode) return;
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (mode === "wait") {
-        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = null; return; }
-        if (Math.abs(mx) < 10) return;
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx - base)) { mode = null; main.style.transition = ""; if (!base) main.style.transform = ""; return; }
+        if (Math.abs(mx - base) < 10 && !base) return;
         mode = "drag"; li.classList.add("dragging"); main.setPointerCapture(e.pointerId);
       }
+      const dt = e.timeStamp - lastT;
+      if (dt > 0) vx = vx * 0.6 + ((e.clientX - lastX) / dt) * 0.4;
+      lastX = e.clientX; lastT = e.timeStamp;
       dx = Math.min(0, mx);
-      const damp = -dx > THRESHOLD ? THRESHOLD + (-dx - THRESHOLD) * 0.35 : -dx;
-      main.style.transform = `translateX(${-damp}px)`;
-      const now = -dx >= THRESHOLD;
+      main.style.transform = `translateX(${-rubber(-dx)}px)`;
+      const now = committed(dx, vx);
       if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
     });
     const end = (e) => {
-      if (mode !== "drag") { mode = null; return; }
+      if (mode !== "drag") { mode = null; main.style.transition = ""; if (!base) main.style.transform = ""; return; }
       mode = null; swiped = true; li.classList.remove("dragging", "armed");
-      main.style.transform = "";
-      if (e.type === "pointerup" && -dx >= THRESHOLD) archiveConv(+li.dataset.cid, true);
+      main.style.transition = "";
+      if (e.type === "pointerup" && committed(dx, vx)) flyOut(li, main, -1, () => archiveConv(+li.dataset.cid, true));
+      else main.style.transform = "";
     };
     main.addEventListener("pointerup", end);
     main.addEventListener("pointercancel", end);
@@ -407,39 +433,43 @@
   };
 
   // ---- Wischen pro Zeile ----
-  const THRESHOLD = 96;
   function bindRow(li) {
     const main = li.querySelector(".m-main");
     const r = data.replies.find((x) => x.id === +li.dataset.id);
-    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false, swiped = false;
+    let x0 = 0, y0 = 0, dx = 0, base = 0, mode = null, armed = false, swiped = false, lastX = 0, lastT = 0, vx = 0;
     main.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "wait"; armed = false; swiped = false;
+      base = currentX(main);
+      if (base) { main.style.transition = "none"; main.style.transform = `translateX(${base}px)`; }
+      x0 = e.clientX - base; y0 = e.clientY; dx = base; mode = "wait"; armed = false; swiped = false; lastX = e.clientX; lastT = e.timeStamp; vx = 0;
     });
     main.addEventListener("pointermove", (e) => {
       if (!mode) return;
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (mode === "wait") {
-        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = null; return; }
-        if (Math.abs(mx) < 10) return;
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx - base)) { mode = null; main.style.transition = ""; if (!base) main.style.transform = ""; return; }
+        if (Math.abs(mx - base) < 10 && !base) return;
         mode = "drag"; li.classList.add("dragging"); main.setPointerCapture(e.pointerId);
       }
-      // done-Zeilen lassen sich nur zum Antworten wischen
+      const dt = e.timeStamp - lastT;
+      if (dt > 0) vx = vx * 0.6 + ((e.clientX - lastX) / dt) * 0.4;
+      lastX = e.clientX; lastT = e.timeStamp;
+      // erledigte Zeilen lassen sich nur zum Antworten wischen
       dx = r.handled_at ? Math.max(0, mx) : mx;
-      const damp = Math.abs(dx) > THRESHOLD ? THRESHOLD + (Math.abs(dx) - THRESHOLD) * 0.35 : Math.abs(dx);
-      main.style.transform = `translateX(${Math.sign(dx) * damp}px)`;
+      main.style.transform = `translateX(${Math.sign(dx) * rubber(Math.abs(dx))}px)`;
       li.classList.toggle("dir-r", dx > 0); li.classList.toggle("dir-l", dx < 0);
-      const now = Math.abs(dx) >= THRESHOLD;
+      const now = committed(dx, vx);
       if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
     });
     const end = (e) => {
-      if (mode !== "drag") { mode = null; return; }
+      if (mode !== "drag") { mode = null; main.style.transition = ""; if (!base) main.style.transform = ""; return; }
       mode = null; swiped = true; li.classList.remove("dragging", "armed");
-      main.style.transform = "";
+      main.style.transition = "";
       // abgebrochene Gesten (z. B. Anruf, System-Wischgeste) lösen nichts aus
-      if (e.type === "pointerup" && Math.abs(dx) >= THRESHOLD) {
-        if (dx > 0) answer(r); else markDone(r, true);
-      }
+      if (e.type === "pointerup" && committed(dx, vx)) {
+        if (dx > 0) { main.style.transform = ""; answer(r); }
+        else flyOut(li, main, -1, () => markDone(r, true));
+      } else main.style.transform = "";
     };
     main.addEventListener("pointerup", end);
     main.addEventListener("pointercancel", end);
@@ -462,34 +492,50 @@
     const sh = openSheet;
     if (!sh) return;
     openSheet = null;
-    sh.classList.remove("on"); $("#scrim").classList.remove("on");
+    sh.classList.remove("on", "dragging"); sh.style.transform = ""; $("#scrim").style.opacity = ""; $("#scrim").classList.remove("on");
     document.body.style.overflow = "";
     const fin = () => { sh.hidden = true; sh.style.transform = ""; if (!openSheet) $("#scrim").hidden = true; };
-    if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches) fin(); else setTimeout(fin, 260);
+    if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches) fin(); else setTimeout(fin, 320);
     lastFocus?.focus?.({ preventScroll: true });
   }
   $("#scrim").onclick = () => hideSheet();
   document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => hideSheet());
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideSheet(); });
-  // Blatt nach unten ziehen zum Schließen
+  // Blatt nach unten ziehen zum Schließen: folgt dem Finger 1:1, Abdunkelung hängt am Zug,
+  // Schließen per Strecke (40 %) oder Schwung, sonst federt es schnell zurück
   document.querySelectorAll(".m-sheet").forEach((sh) => {
-    let y0 = null, dy = 0;
+    let y0 = null, dy = 0, lastY = 0, lastT = 0, vy = 0;
+    const scrollerOf = (el) => { for (; el && el !== sh; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el; return sh; };
     // Gespräch: nur am Griff oder an der Kopfzeile ziehen; im Verlauf darunter bleibt Scrollen Scrollen
     sh.addEventListener("touchstart", (e) => {
-      const inThread = !!e.target.closest(".m-thread, textarea");
+      const inThread = !!e.target.closest(".m-thread, textarea, input, [contenteditable]");
       const onHandle = !!e.target.closest(".m-grab, .m-sheet-head");
-      y0 = !inThread && (onHandle || sh.scrollTop <= 0) ? e.touches[0].clientY : null; dy = 0;
+      y0 = !inThread && (onHandle || scrollerOf(e.target).scrollTop <= 0) ? e.touches[0].clientY : null;
+      dy = 0; vy = 0; lastY = e.touches[0].clientY; lastT = e.timeStamp;
+      // Fängt ein gerade zurückfederndes Blatt
+      if (y0 !== null) { const m = getComputedStyle(sh).transform; const cur = m && m !== "none" ? new DOMMatrix(m).m42 : 0; if (cur > 0 && sh.classList.contains("on")) { sh.classList.add("dragging"); sh.style.transform = `translateY(${cur}px)`; y0 -= cur; } }
     }, { passive: true });
     sh.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
-      dy = Math.max(0, e.touches[0].clientY - y0);
-      if (dy > 0) { sh.classList.add("dragging"); sh.style.transform = `translateY(${dy}px)`; }
+      const t = e.touches[0];
+      dy = Math.max(0, t.clientY - y0);
+      const dt = e.timeStamp - lastT;
+      if (dt > 0) vy = vy * 0.6 + ((t.clientY - lastY) / dt) * 0.4;
+      lastY = t.clientY; lastT = e.timeStamp;
+      if (dy > 0) {
+        sh.classList.add("dragging"); sh.style.transform = `translateY(${dy}px)`;
+        $("#scrim").style.opacity = String(Math.max(0, 1 - dy / sh.offsetHeight));
+      }
     }, { passive: true });
-    sh.addEventListener("touchend", () => {
-      sh.classList.remove("dragging");
-      if (dy > 90) hideSheet(); else sh.style.transform = "";
+    const release = () => {
+      if (y0 === null) return;
       y0 = null;
-    });
+      sh.classList.remove("dragging");
+      if (dy > sh.offsetHeight * 0.4 || (dy > 24 && vy > 0.6)) hideSheet();
+      else { sh.style.transform = ""; $("#scrim").style.opacity = ""; }
+    };
+    sh.addEventListener("touchend", release);
+    sh.addEventListener("touchcancel", release);
   });
 
   $("#dockInfo").onclick = () => { if (!data) return; renderPlanner(); showSheet("#sheetPlanner"); };
@@ -668,27 +714,40 @@
 
   // ---- Ziehen zum Aktualisieren ----
   (() => {
-    let y0 = null, dy = 0;
-    const pull = $("#pull");
+    let y0 = null, x0 = 0, dy = 0, busy = false;
+    const pull = $("#pull"), spin = pull.querySelector("span");
+    const PULL_AT = 70; // gezogene Strecke (nach Widerstand), ab der es auslöst
+    // Widerstand wird mit der Strecke stärker, nie ein harter Anschlag
+    const resist = (d) => 90 * (1 - Math.exp(-d / 160));
+    const show = (h) => { pull.style.height = `${h}px`; spin.style.opacity = String(Math.min(1, h / 36)); spin.style.transform = `rotate(${h * 5}deg)`; };
     window.addEventListener("touchstart", (e) => {
-      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-tabs") ? e.touches[0].clientY : null; dy = 0;
+      y0 = !busy && window.scrollY <= 0 && !openSheet && !e.target.closest(".m-tabs, .m-sources") ? e.touches[0].clientY : null;
+      x0 = e.touches[0].clientX; dy = 0;
     }, { passive: true });
     window.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
-      dy = Math.max(0, e.touches[0].clientY - y0);
-      pull.style.height = `${Math.min(64, dy * 0.5)}px`;
-      pull.classList.toggle("armed", dy > 110);
+      const t = e.touches[0];
+      if (dy === 0 && Math.abs(t.clientX - x0) > Math.abs(t.clientY - y0)) { y0 = null; return; } // seitliches Wischen ist keine Zug-Geste
+      dy = Math.max(0, t.clientY - y0);
+      if (dy > 0) pull.classList.add("pulling");
+      const h = resist(dy);
+      show(h);
+      const now = h >= PULL_AT;
+      if (now !== pull.classList.contains("armed")) { pull.classList.toggle("armed", now); if (now) navigator.vibrate?.(8); }
     }, { passive: true });
-    window.addEventListener("touchend", async () => {
+    const end = async (e) => {
       if (y0 === null) return;
       y0 = null;
-      if (dy > 110) {
-        pull.classList.add("loading"); pull.style.height = "44px";
-        await load({ quiet: true });
-        pull.classList.remove("loading");
-      }
-      pull.classList.remove("armed"); pull.style.height = "0";
-    });
+      pull.classList.remove("pulling");
+      if (e.type === "touchend" && resist(dy) >= PULL_AT) {
+        busy = true; pull.classList.add("loading"); spin.style.transform = ""; pull.style.height = "44px";
+        try { await load({ quiet: true }); } finally {
+          busy = false; pull.classList.remove("loading", "armed"); pull.style.height = "0"; spin.style.opacity = "";
+        }
+      } else { pull.classList.remove("armed"); pull.style.height = "0"; spin.style.opacity = ""; spin.style.transform = ""; }
+    };
+    window.addEventListener("touchend", end);
+    window.addEventListener("touchcancel", end);
   })();
 
   window.addEventListener("scroll", () => $(".m-head").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
