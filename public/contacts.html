@@ -124,7 +124,7 @@
 </div>
 
 <div class="scrim" id="scrim" hidden></div>
-<aside class="panel" id="panel" aria-label="Kontakt" aria-hidden="true">
+<aside class="panel" id="panel" aria-label="Kontakt" inert>
   <div class="ph"><button class="btn ghost icon" id="pClose" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="x"></svg></button></div>
   <div class="pb" id="pBody"></div>
 </aside>
@@ -310,7 +310,7 @@ const openPanel = guard(async (id) => {
   });
 });
 function showPanel(on) {
-  $("#panel").classList.toggle("open", on); $("#panel").setAttribute("aria-hidden", String(!on)); $("#scrim").hidden = !on;
+  $("#panel").classList.toggle("open", on); $("#panel").inert = !on; $("#scrim").hidden = !on;
   if (on) $("#pClose").focus();
 }
 function closePanel() { openId = null; showPanel(false); draw(); }

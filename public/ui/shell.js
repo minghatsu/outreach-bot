@@ -272,6 +272,48 @@
     });
   }
 
+  /** Befehlsleiste (Strg+K / Cmd+K): "Gehe zu …" per Tastatur. Pfeile wählen, Enter öffnet, Esc schließt. */
+  function openPalette() {
+    if (document.querySelector("dialog.ob-pal")) return;
+    const cmds = [
+      ...NAV_FLAT.map((n) => ({ label: n.label, href: n.href, hint: "Gehe zu" })),
+      { label: "Neue Kampagne", href: "/campaigns.html#neu", hint: "Anlegen" },
+      { label: "Kontakte importieren", href: "/contacts.html", hint: "Anlegen" },
+      { label: "Postfach öffnen", href: "/mail.html", hint: "Gehe zu" },
+      { label: "Dunkles oder helles Design wechseln", run: () => document.querySelector(".ob-theme")?.click(), hint: "Ansicht" },
+    ];
+    const d = document.createElement("dialog");
+    d.className = "ob-pal"; d.setAttribute("aria-label", "Befehle");
+    d.innerHTML = `<input class="ob-pal-q" role="combobox" aria-expanded="true" aria-controls="ob-pal-l" aria-autocomplete="list" aria-label="Befehl suchen" placeholder="Wohin möchtest du? Tippen, dann Enter" autocomplete="off">
+      <ul class="ob-pal-l" id="ob-pal-l" role="listbox" aria-label="Treffer"></ul>
+      <p class="ob-pal-h muted">↑ ↓ wählen · Enter öffnen · Esc schließen</p>`;
+    const q = d.querySelector("input"), ul = d.querySelector("ul");
+    let shown = [], at = 0;
+    const draw = () => {
+      const t = q.value.trim().toLowerCase();
+      shown = cmds.filter((c) => !t || c.label.toLowerCase().includes(t));
+      at = Math.min(at, Math.max(0, shown.length - 1));
+      ul.innerHTML = shown.length
+        ? shown.map((c, i) => `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${esc(c.label)}</span><small>${esc(c.hint)}</small></li>`).join("")
+        : '<li class="ob-pal-none" role="presentation">Nichts gefunden</li>';
+      if (shown.length) q.setAttribute("aria-activedescendant", `ob-pal-${at}`); else q.removeAttribute("aria-activedescendant");
+      ul.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    };
+    const go = (c) => { d.close(); if (!c) return; if (c.run) c.run(); else location.href = c.href; };
+    q.oninput = () => { at = 0; draw(); };
+    q.onkeydown = (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (shown.length) { at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length; draw(); } }
+      else if (e.key === "Enter") { e.preventDefault(); go(shown[at]); }
+    };
+    ul.onclick = (e) => { const li = e.target.closest("li[data-i]"); if (li) go(shown[+li.dataset.i]); };
+    const back = document.activeElement;
+    d.onclose = () => { d.remove(); back?.focus?.(); };
+    document.body.append(d); draw(); d.showModal(); q.focus();
+  }
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && document.querySelector(".ob-app") && !document.querySelector("dialog[open]")) { e.preventDefault(); openPalette(); }
+  });
+
   /** Fehler einheitlich anzeigen. */
   const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, "err"); console.error(e); } };
 
@@ -576,8 +618,37 @@
     }
   }
 
+  /** Barrierefreiheit: Beschriftungen mit ihrem Feld verbinden, auch bei nachgeladenen Formularen.
+      Eine Beschriftung ohne "for" gehört zum nächsten Feld im selben Block; Felder ganz ohne Beschriftung
+      bekommen ihren Platzhalter oder Titel als Namen. */
+  let labelSeq = 0;
+  function labelControls(root = document) {
+    const CONTROL = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea";
+    for (const l of root.querySelectorAll("label:not([for])")) {
+      if (l.querySelector("input, select, textarea")) continue;
+      const box = l.parentElement;
+      const c = (l.nextElementSibling?.matches(CONTROL) ? l.nextElementSibling : null)
+        ?? (l.nextElementSibling?.querySelector(CONTROL) ?? null) ?? box?.querySelector(CONTROL);
+      if (!c || (c.labels && c.labels.length)) continue;
+      if (!c.id) c.id = `ob-f${++labelSeq}`;
+      l.htmlFor = c.id;
+    }
+    for (const c of root.querySelectorAll(CONTROL)) {
+      if ((c.labels && c.labels.length) || c.hasAttribute("aria-label") || c.hasAttribute("aria-labelledby")) continue;
+      const name = c.getAttribute("title") || c.getAttribute("placeholder");
+      if (name) c.setAttribute("aria-label", name);
+    }
+  }
+  function watchLabels() {
+    labelControls();
+    let t = 0;
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => labelControls(), 60); })
+      .observe(document.body, { childList: true, subtree: true });
+  }
+
   function build() {
     fillIcons();
+    watchLabels();
     // data-shell="off": Seite baut ihre eigene Oberfläche (Handy-Ansicht) und nutzt nur die Hilfsfunktionen
     if (document.querySelector(".ob-app") || document.body.dataset.shell === "off" || toMobile()) return;
     const page = document.body.dataset.page ?? "";
@@ -592,21 +663,22 @@
       : n.group !== undefined ? `<div class="ob-navgroup">${esc(n.group)}</div>` : link(n)).join("");
     if (MINI_PAGES.includes(page)) document.body.classList.add("ob-mini");
     app.innerHTML = `
-      <aside class="ob-side" aria-label="Navigation">
+      <aside class="ob-side" aria-label="Seitenleiste">
         <a class="ob-brand" href="/">
           <svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="#3f56e8"/><path d="M7 13.5h6.5M13.5 13.5l-3-3M13.5 13.5l-3 3M15 8.5h4v10h-4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Outreach-Bot</span>
         </a>
-        <nav class="ob-nav">${nav}</nav>
+        <nav class="ob-nav" aria-label="Hauptmenü">${nav}</nav>
         <div class="ob-side-foot">
           <button class="ob-theme" type="button"></button>
           <button class="ob-collapse" type="button" title="Leiste ein- oder ausklappen">${icon("left")}<span>Leiste einklappen</span></button>
           <div class="ob-ver" title="Installierte Version"></div>
         </div>
       </aside>
-      <main class="ob-main">
+      <main class="ob-main" id="inhalt" tabindex="-1">
         <div class="ob-bar">
           <a class="btn sec" href="/campaigns.html#neu" aria-label="Kampagne starten">${icon("rocket")}<span class="lbl">Kampagne starten</span></a>
+          <button class="btn sec ob-cmd" type="button" aria-keyshortcuts="Control+K Meta+K" aria-label="Befehle öffnen (Strg+K)">${icon("search")}<span class="lbl">Befehle</span><kbd>Strg K</kbd></button>
           <details class="ob-runner"><summary><span class="dot"></span>Lade Status …</summary></details>
           <span class="ob-who"></span>
         </div>
@@ -614,10 +686,12 @@
     const main = app.querySelector(".ob-main");
     while (document.body.firstChild) main.append(document.body.firstChild);
     document.body.append(app);
+    document.body.prepend(Object.assign(document.createElement("a"), { className: "ob-skip", href: "#inhalt", textContent: "Zum Inhalt springen" }));
     // Klick auf "Kampagnen" in der eingeklappten Leiste öffnet die Kampagnenliste
     app.querySelector(".ob-nav details summary").addEventListener("click", (e) => {
       if (document.body.classList.contains("ob-mini") && matchMedia("(min-width: 861px)").matches) { e.preventDefault(); location.href = "/campaigns.html"; }
     });
+    app.querySelector(".ob-cmd").onclick = openPalette;
     app.querySelector(".ob-collapse").onclick = () => document.body.classList.toggle("ob-mini");
     document.addEventListener("click", (e) => {
       const r = app.querySelector(".ob-runner");
@@ -640,6 +714,7 @@
       themeBtn.innerHTML = isDark()
         ? icon("sun") + "<span>Helles Design</span>"
         : icon("moon") + "<span>Dunkles Design</span>";
+      themeBtn.title = themeBtn.textContent;
     };
     themeBtn.onclick = () => {
       try { localStorage.setItem("ob-theme", isDark() ? "light" : "dark"); } catch {}

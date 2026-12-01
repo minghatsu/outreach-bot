@@ -18,7 +18,7 @@
   .inbox > .card + .card { border-left: 1px solid var(--line); }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .il-head { display: flex; justify-content: space-between; align-items: center; padding: 20px 18px 8px; }
-  .il-head h1 { font-size: 18px; font-weight: 600; padding: 0; margin: 0; }
+  .il-head h2 { font-size: 18px; font-weight: 600; padding: 0; margin: 0; }
   .il-new { font-size: 13px; font-weight: 650; color: var(--accent); text-decoration: none; }
   .cnt { background: var(--line); border-radius: 8px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
   .il-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; position: relative; }
@@ -170,6 +170,7 @@
 </style>
 </head>
 <body data-page="inbox" class="inboxpage">
+<h1 class="sr-only">Inbox</h1>
 <div class="ob-top" style="margin-bottom:8px">
   <span class="muted" id="sum"></span>
   <span class="spacer"></span>
@@ -180,7 +181,7 @@
 
 <div class="inbox">
   <div class="card inbox-list">
-    <div class="il-head"><h1>Diskussionen</h1><a class="il-new" href="/contacts.html">+ Neue Konversation</a></div>
+    <div class="il-head"><h2>Diskussionen</h2><a class="il-new" href="/contacts.html">+ Neue Konversation</a></div>
     <div class="inbox-tools">
       <div class="row" id="filter" role="group" aria-label="Filter">
         <button class="btn sm" data-f="all" type="button">Alle</button>
