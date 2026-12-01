@@ -174,7 +174,7 @@
     let left = 10;
     s.innerHTML = `<div><h2 id="msg">Wird in <span id="n">10</span> Sekunden gesendet</h2><button class="btn sec" id="cx">↶ Rückgängig</button> <button class="btn" id="now">Jetzt senden</button><div class="undo-bar" aria-hidden="true"><i></i></div></div>`;
     const tick = setInterval(() => { left--; const n = s.querySelector("#n"); if (n) n.textContent = left; if (left <= 0) { clearInterval(tick); confirmSent(r.id); } }, 1000);
-    s.querySelector("#now").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/now`); left = 1; };
+    s.querySelector("#now").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/now`); left = 1; s.querySelector(".undo-bar")?.remove(); };
     s.querySelector("#cx").onclick = async () => {
       clearInterval(tick);
       const c = await MB.post(`/api/mail/outbox/${r.id}/cancel`).catch(() => ({ canceled: 0 }));

@@ -155,11 +155,13 @@
    */
   async function renderMessage(ctx) {
     const box = ctx.container;
-    const sk = setTimeout(() => { box.innerHTML = skeleton("read"); }, 200);
+    const seq = box._seq = (box._seq ?? 0) + 1;
+    const sk = setTimeout(() => { if (box._seq === seq) box.innerHTML = skeleton("read"); }, 200);
     let m;
     try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
     catch (e) { clearTimeout(sk); box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
     clearTimeout(sk);
+    if (box._seq !== seq) return null; // inzwischen wurde eine andere Mail geöffnet
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
     const to = m.to.map(whoFull).join(", "), cc = m.cc.map(whoFull).join(", ");
