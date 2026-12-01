@@ -7,7 +7,7 @@
 (() => {
   const { api, post, esc, rel, icon, initials, isLinkedIn, num } = OB;
   const $ = (s) => document.querySelector(s);
-  const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"], follow: ["Folgen", "Folgen"], like: ["Like", "Likes"], endorse: ["Bestätigung", "Bestätigungen"] };
+  const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"], follow: ["Folgen", "Folgen"], like: ["Like", "Likes"], endorse: ["Bestätigung", "Bestätigungen"], react: ["Reaktion", "Reaktionen"] };
   // sun, monitor, chevron, logout liegen mit den übrigen Lucide-Icons in shell.js
   const micon = (n, cls = "") => OB.icon(n, cls);
   // Neu seit dem letzten Öffnen: Punkt an der Zeile
@@ -351,7 +351,7 @@
       return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span>${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
     }).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
-    if (canReact) wireReactions(conv, messages, c, k);
+    if (canReact) wireReactions(conv, messages, c, k); else if ($("#cvMsgs")._rx) $("#cvMsgs")._rx = null;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
@@ -389,9 +389,14 @@
   const REACTIONS = ["👍", "❤️", "😂", "👏", "😮", "😢"];
   function wireReactions(conv, messages, c, k) {
     const box = $("#cvMsgs");
+    // drawConv ruft das nach jeder Reaktion erneut auf: der Stand wird ersetzt, die Handler hängen nur einmal am Kasten
+    box._rx = { conv, messages, c, k };
+    if (box._rxWired) return;
+    box._rxWired = true;
     let timer = 0, sx = 0, sy = 0;
     const closeBar = () => document.querySelector(".m-reactbar")?.remove();
     const send = async (mid, emoji, on) => {
+      const { conv, c, k } = box._rx;
       closeBar();
       toast(on ? "Reaktion wird bei LinkedIn gesetzt …" : "Reaktion wird zurückgenommen …");
       try {
@@ -403,7 +408,7 @@
     };
     const open = (bub) => {
       closeBar();
-      const m = messages.find((x) => String(x.id) === bub.dataset.mid);
+      const m = box._rx.messages.find((x) => String(x.id) === bub.dataset.mid);
       if (!m) return;
       const mine = new Set(m.reactions?.me ?? []);
       navigator.vibrate?.(12);
@@ -422,7 +427,7 @@
     };
     box.addEventListener("pointerdown", (e) => {
       const bub = e.target.closest(".m-bubble[data-mid]");
-      if (!bub || e.target.closest(".m-chip")) return;
+      if (!bub || !box._rx || e.target.closest(".m-chip")) return;
       sx = e.clientX; sy = e.clientY;
       clearTimeout(timer);
       timer = setTimeout(() => open(bub), 500);
@@ -435,7 +440,7 @@
     box.addEventListener("click", (e) => {
       const chip = e.target.closest(".m-chip.me");
       const bub = chip?.closest(".m-bubble");
-      if (chip && bub) send(bub.dataset.mid, chip.textContent, false);
+      if (chip && bub && box._rx) send(bub.dataset.mid, chip.textContent, false);
     });
   }
 
