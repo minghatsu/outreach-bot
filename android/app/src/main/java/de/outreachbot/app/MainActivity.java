@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Message;
 import android.text.InputType;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -18,6 +19,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
@@ -50,14 +52,37 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        s.setSupportMultipleWindows(true);
         web.addJavascriptInterface(new Bridge(), "OutreachApp");
+        // Links mit target=_blank (z. B. in E-Mails) im Standard-Browser öffnen, nicht in der App
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView v, boolean dialog, boolean userGesture, Message resultMsg) {
+                WebView tmp = new WebView(MainActivity.this);
+                tmp.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
+                        openOutside(r.getUrl());
+                        w.destroy();
+                        return true;
+                    }
+                    @Override
+                    public void onPageStarted(WebView w, String url, Bitmap icon) {
+                        if (url != null && !url.equals("about:blank")) { openOutside(Uri.parse(url)); w.stopLoading(); w.destroy(); }
+                    }
+                });
+                ((WebView.WebViewTransport) resultMsg.obj).setWebView(tmp);
+                resultMsg.sendToTarget();
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (host.equalsIgnoreCase(u.getHost())) return false;
                 // LinkedIn, mailto:, tel: usw. in der passenden App öffnen
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                openOutside(u);
                 return true;
             }
 
@@ -130,6 +155,10 @@ public class MainActivity extends Activity {
             });
         if (change) b.setNegativeButton("Abbrechen", null);
         b.show();
+    }
+
+    private void openOutside(Uri u) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
     }
 
     private void showError(int code, String detail) {

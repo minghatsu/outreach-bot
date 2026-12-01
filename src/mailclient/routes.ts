@@ -1,6 +1,7 @@
 /** API des Mailprogramms (public/mail.html, mail-view.html, mail-compose.html). Alles live per IMAP/SMTP vom Postfach. */
 import express from "express";
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
 import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
@@ -26,6 +27,22 @@ function friendly(e: unknown): string {
   if (["ENOTFOUND", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN"].includes(err.code ?? "")) return "Keine Verbindung zum Mail-Server, bitte Internet prüfen";
   return err.responseText || err.message || "Unbekannter Fehler";
 }
+
+// Links aus Mails im Standard-Browser öffnen. Nur für das Programmfenster am eigenen Rechner
+// (nicht über den Handy-Zugang); dort würde ein Link sonst in einem zweiten Programmfenster landen.
+mailRouter.post("/open-link", (req, res) => {
+  let url: URL;
+  try { url = new URL(String(req.body?.url ?? "")); } catch { return res.status(400).json({ error: "Ungültiger Link" }); }
+  if (res.locals.remote || !["http:", "https:"].includes(url.protocol)) return res.status(404).json({ error: "Nicht gefunden" });
+  const cmd = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url.href]] as const
+    : process.platform === "darwin" ? ["open", [url.href]] as const : ["xdg-open", [url.href]] as const;
+  try {
+    const c = spawn(cmd[0], [...cmd[1]], { detached: true, stdio: "ignore" });
+    c.on("error", () => {});
+    c.unref();
+    res.json({ ok: true });
+  } catch { res.status(500).json({ error: "Browser konnte nicht geöffnet werden" }); }
+});
 
 const acc = (req: express.Request) => im.accountByUser(String(req.query.account ?? req.body?.account ?? ""));
 const uidOf = (v: unknown) => {
