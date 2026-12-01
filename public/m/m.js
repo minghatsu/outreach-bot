@@ -109,15 +109,17 @@
         k.failed ? `${num(k.failed)} Fehler` : "",
       ].filter(Boolean);
       return `<li class="m-camp ${k.active ? "" : "off"}">
-        <span class="m-txt">
+        <button type="button" class="m-camp-open" data-open="${k.id}" aria-label="${esc(k.name)}: Verlauf ansehen"><span class="m-txt">
           <b>${esc(k.name)}</b>
           <span class="m-meta">${total ? esc(parts.join(" · ") || `${num(total)} Kontakte`) : `${k.active ? "" : "Gestoppt · "}Noch keine Kontakte`}</span>
           ${total ? `<span class="m-bar" aria-hidden="true"><i class="b-prog" style="width:${pct((k.replied || 0) + (k.done || 0))}%"></i><i class="b-fail" style="width:${pct(k.failed)}%"></i></span>` : ""}
-        </span>
+        </span></button>
         <button class="m-switch" type="button" role="switch" aria-checked="${k.active ? "true" : "false"}" aria-label="${esc(k.name)} ${k.active ? "läuft" : "gestoppt"}" data-camp="${k.id}"></button>
       </li>`;
-    }).join("") : `<li class="m-empty">${icon("flag", "m-ico")}<b>Noch keine Kampagne</b>Lege am PC deine erste Kampagne an. Hier kannst du sie dann starten und stoppen.</li>`;
+    }).join("") : `<li class="m-empty">${icon("flag", "m-ico")}<b>Noch keine Kampagne</b>Kampagnen baust du in der PC-Ansicht. Danach startest und stoppst du sie hier und siehst den Verlauf.<a class="m-big" href="/campaigns.html#neu" data-desktop>${icon("monitor")}In der PC-Ansicht anlegen</a></li>`;
     document.querySelectorAll("[data-camp]").forEach((b) => b.onclick = () => toggleCampaign(+b.dataset.camp, b));
+    document.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => openCampaign(+b.dataset.open));
+    document.querySelectorAll("#campaigns [data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
   }
 
   // ---- Bericht: Woche und Kampagnenvergleich ----
@@ -296,6 +298,7 @@
     sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
     if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
     $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    OB.scrollFade($("#convSources"));
     bindSourceDrag();
     // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
     const li = convFilter === "linkedin";
@@ -757,15 +760,157 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : err ? 7000 : 3500);
   }
 
-  // ---- Termine (nur ansehen) ----
+  // ---- Termine: ansehen, eintragen, ändern, löschen ----
+  const canWrite = () => !restricted() && me?.canEdit !== false;
+  const apptTime = (a) => new Date(a.starts_at.replace(" ", "T") + "Z");
+  const toSql = (d) => d.toISOString().slice(0, 19).replace("T", " ");
+  let appts = [];
   async function loadAppts() {
     try {
       const r = await api("/api/calendar/upcoming");
-      const fmt = (a) => new Date(a.starts_at.replace(" ", "T") + "Z").toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      $("#appts").innerHTML = r.items.length ? r.items.map((a) => `<li class="m-appt"><div><b>${esc(a.title)}</b><span>${esc(fmt(a))} Uhr${a.contact_name ? " · " + esc(a.contact_name) : ""}</span>${a.link ? `<span><a href="${esc(a.link)}" target="_blank" rel="noopener">Videocall öffnen</a></span>` : ""}</div></li>`).join("")
-        : `<li class="m-empty">Keine anstehenden Termine.</li>`;
-      if (r.requests) $("#appts").insertAdjacentHTML("afterbegin", `<li class="m-empty">${r.requests} Terminanfrage${r.requests > 1 ? "n" : ""} wartet am PC auf eine Zeit.</li>`);
+      appts = r.items;
+      const fmt = (a) => apptTime(a).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const open = (a, inner) => canWrite() ? `<button type="button" class="m-appt-open" data-appt="${a.id}" aria-label="${esc(a.title)} bearbeiten">${inner}</button>` : inner;
+      $("#appts").innerHTML = (r.requests ? `<li class="m-empty"><b>${r.requests} Terminanfrage${r.requests > 1 ? "n" : ""}</b>warten auf eine Zeit.<a class="m-big" href="/calendar.html" data-desktop>${icon("monitor")}In der PC-Ansicht beantworten</a></li>` : "")
+        + (r.items.length ? r.items.map((a) => `<li class="m-appt">${open(a, `<b>${esc(a.title)}</b><span>${esc(fmt(a))} Uhr${a.contact_name ? " · " + esc(a.contact_name) : ""}</span>`)}${a.link && /^https:\/\//.test(a.link) ? `<span><a href="${esc(a.link)}" target="_blank" rel="noopener">Videolink öffnen</a></span>` : ""}</li>`).join("")
+        : `<li class="m-empty">${icon("calendar", "m-ico")}<b>Keine anstehenden Termine</b>Trag einen Termin ein oder warte auf Zusagen aus Nachrichten.</li>`);
+      document.querySelectorAll("#appts [data-appt]").forEach((b) => b.onclick = () => apptForm(appts.find((x) => x.id === +b.dataset.appt)));
+      document.querySelectorAll("#appts [data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
     } catch (e) { $("#appts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
+  }
+
+  /** Allgemeines Formular im Blatt. fields: [{k, label, type, required, value, rows, options, half}], onSubmit(werte) wirft bei Fehlern. */
+  function openForm({ title, fields, submit, onSubmit, remove }) {
+    $("#fmTitle").textContent = title;
+    const f = $("#fmForm");
+    const inp = (x) => x.type === "textarea" ? `<textarea name="${x.k}" rows="3" maxlength="${x.max ?? 500}">${esc(x.value ?? "")}</textarea>`
+      : x.type === "select" ? `<select name="${x.k}">${x.options.map(([v, l]) => `<option value="${esc(v)}" ${String(x.value) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+      : `<input name="${x.k}" type="${x.type ?? "text"}" value="${esc(x.value ?? "")}" ${x.required ? "required" : ""} ${x.inputmode ? `inputmode="${x.inputmode}"` : ""} ${x.auto ? `autocomplete="${x.auto}"` : 'autocomplete="off"'} maxlength="${x.max ?? 300}" ${x.placeholder ? `placeholder="${esc(x.placeholder)}"` : ""}>`;
+    let html = "", row = [];
+    const flush = () => { if (row.length) html += `<div class="m-field-row">${row.join("")}</div>`; row = []; };
+    for (const x of fields) {
+      const h = `<label class="m-field"><span>${esc(x.label)}${x.required ? "" : " (optional)"}</span>${inp(x)}</label>`;
+      if (x.half) { row.push(h); if (row.length === 2) flush(); } else { flush(); html += h; }
+    }
+    flush();
+    f.innerHTML = `${html}<p class="m-form-err" role="alert" hidden></p><div class="m-form-foot"><button type="submit" class="m-big primary">${esc(submit)}</button>${remove ? `<button type="button" class="m-big danger" id="fmRemove">${icon("trash")}${esc(remove.label)}</button>` : ""}</div>`;
+    const err = f.querySelector(".m-form-err"), btn = f.querySelector('[type="submit"]');
+    const fail = (m) => { err.textContent = m; err.hidden = false; };
+    f.onsubmit = async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const vals = Object.fromEntries(new FormData(f).entries());
+      for (const x of fields) if (x.required && !String(vals[x.k] ?? "").trim()) { fail(`Bitte „${x.label}“ ausfüllen.`); f.querySelector(`[name="${x.k}"]`)?.focus(); return; }
+      btn.disabled = true;
+      try { await onSubmit(vals); hideSheet(); } catch (x) { fail(x.message); } finally { btn.disabled = false; }
+    };
+    if (remove) f.querySelector("#fmRemove").onclick = async (e) => {
+      const b = e.currentTarget;
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.lastChild.textContent = "Wirklich? Nochmal tippen"; return; }
+      b.disabled = true;
+      try { await remove.fn(); hideSheet(); } catch (x) { fail(x.message); b.disabled = false; }
+    };
+    showSheet("#sheetForm");
+    f.querySelector("input, textarea, select")?.focus({ preventScroll: true });
+  }
+
+  function apptForm(a) {
+    const d = a ? apptTime(a) : new Date(Date.now() + 86400000);
+    const pad = (n) => String(n).padStart(2, "0");
+    const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time = a ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "10:00";
+    const durs = [15, 30, 45, 60, 90].map((n) => [n, `${n} Min.`]);
+    openForm({
+      title: a ? "Termin ändern" : "Termin eintragen", submit: a ? "Speichern" : "Termin eintragen",
+      fields: [
+        { k: "title", label: "Titel", required: true, value: a?.title ?? "", max: 120 },
+        { k: "date", label: "Datum", type: "date", required: true, value: date, half: true },
+        { k: "time", label: "Uhrzeit", type: "time", required: true, value: time, half: true },
+        { k: "dur", label: "Dauer", type: "select", required: true, options: durs, value: a?.duration_min ?? 30 },
+        { k: "contact_name", label: "Mit wem", value: a?.contact_name ?? "", max: 120 },
+        { k: "note", label: "Notiz", type: "textarea", value: a?.note ?? "", max: 1000 },
+      ],
+      onSubmit: async (v) => {
+        const start = new Date(`${v.date}T${v.time}`);
+        if (isNaN(start)) throw new Error("Datum oder Uhrzeit ist ungültig.");
+        const body = { title: v.title.trim(), starts_at: toSql(start), duration_min: Number(v.dur), contact_name: v.contact_name.trim(), note: v.note.trim() };
+        if (a) await api(`/api/calendar/${a.id}`, { method: "PUT", body: JSON.stringify(body) });
+        else await post("/api/calendar", body);
+        toast(a ? "Termin gespeichert" : "Termin eingetragen");
+        loadAppts();
+      },
+      remove: a ? { label: "Termin löschen", fn: async () => { await api(`/api/calendar/${a.id}`, { method: "DELETE" }); toast("Termin gelöscht"); loadAppts(); } } : null,
+    });
+  }
+
+  // ---- Kontakt hinzufügen ----
+  const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+  function contactForm() {
+    openForm({
+      title: "Kontakt hinzufügen", submit: "Kontakt speichern",
+      fields: [
+        { k: "first_name", label: "Vorname", value: "", half: true, auto: "off" },
+        { k: "last_name", label: "Nachname", value: "", half: true },
+        { k: "company", label: "Firma", value: "" },
+        { k: "position", label: "Position", value: "" },
+        { k: "linkedin_url", label: "LinkedIn-Adresse", type: "url", inputmode: "url", value: "", placeholder: "https://www.linkedin.com/in/…", max: 300 },
+        { k: "email", label: "E-Mail", type: "email", inputmode: "email", value: "", max: 200 },
+      ],
+      onSubmit: async (v) => {
+        if (!v.linkedin_url.trim() && !v.email.trim()) throw new Error("Trag mindestens eine LinkedIn-Adresse oder eine E-Mail ein.");
+        if (v.linkedin_url.trim() && !isLinkedIn(v.linkedin_url.trim())) throw new Error("Die LinkedIn-Adresse muss mit https://www.linkedin.com/ beginnen.");
+        const cols = ["first_name", "last_name", "company", "position", "linkedin_url", "email"];
+        const csv = `${cols.join(",")}\n${cols.map((c) => csvCell(String(v[c] ?? "").trim())).join(",")}\n`;
+        const res = await fetch("/api/contacts/import", { method: "POST", headers: { "Content-Type": "text/csv", "X-Outreach": "1" }, body: csv });
+        const r = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(r.error || "Kontakt konnte nicht gespeichert werden.");
+        if (r.otherAccount && !r.imported) throw new Error("Diese Person gehört schon zu einem anderen LinkedIn-Konto.");
+        toast("Kontakt gespeichert. In der Kampagne kannst du ihn jetzt starten.");
+        load({ quiet: true });
+      },
+    });
+  }
+
+  // ---- Kampagne ansehen: Ablauf mit Zahlen und Verlauf ----
+  const STEP_LABEL = { visit: "Profil besuchen", invite: "Einladung senden", wait_accept: "Warten bis angenommen", message: "LinkedIn-Nachricht", email: "E-Mail", wait: "Warten", follow: "Profil folgen", like: "Beitrag liken", endorse: "Fähigkeit bestätigen", if: "Wenn … dann", end: "Sequenz beendet" };
+  async function openCampaign(id) {
+    const k = data?.campaigns.find((c) => c.id === id); if (!k) return;
+    let steps = []; try { steps = JSON.parse(k.steps_json); } catch {}
+    $("#kaName").textContent = k.name;
+    $("#kaBody").innerHTML = `<p class="m-sheet-sub">${k.active ? "Läuft" : "Gestoppt"} · ${esc(OB.seqSummary(steps))}</p><p class="m-sheet-sub" id="kaLoad">Lade Verlauf …</p>`;
+    showSheet("#sheetCamp");
+    let en = [];
+    try { en = await api(`/api/campaigns/${id}/enrollments`); } catch (e) { $("#kaLoad").textContent = e.message; return; }
+    if (openSheet?.id !== "sheetCamp") return;
+    const at = (i) => en.filter((e) => e.state === "active" && e.step_index === i).length;
+    const stateTxt = (e) => e.state === "active" ? `Schritt ${Math.min(e.step_index + 1, steps.length)}: ${STEP_LABEL[steps[e.step_index]?.type] ?? ""}` : (OB.STATES[e.state]?.label ?? e.state);
+    const count = (st) => en.filter((e) => e.state === st).length;
+    const order = { replied: 0, failed: 1, active: 2, done: 3 };
+    const ppl = [...en].sort((a, b) => (order[a.state] ?? 4) - (order[b.state] ?? 4) || b.id - a.id).slice(0, 30);
+    $("#kaBody").innerHTML = `<p class="m-sheet-sub">${k.active ? "Läuft" : "Gestoppt"} · ${esc(OB.seqSummary(steps))}</p>
+      <div class="m-tiles"><div><b>${num(en.length)}</b><span>Kontakte</span></div><div><b>${num(count("replied"))}</b><span>Antworten</span></div><div><b>${num(count("active"))}</b><span>laufen</span></div></div>
+      <h3>Ablauf</h3>
+      <ol class="m-steps">${steps.map((s, i) => `<li><span class="t">${i + 1}</span>${esc(STEP_LABEL[s.type] ?? s.type)}${s.type === "wait" ? ` · ${esc(OB.days(s.days))}` : ""}<span class="n ${at(i) ? "" : "zero"}" title="Kontakte gerade in diesem Schritt">${at(i)}</span></li>`).join("")}</ol>
+      <h3>Verlauf</h3>
+      ${ppl.length ? `<ul class="m-ppl">${ppl.map((e) => `<li><b>${esc(`${e.first_name ?? ""} ${e.last_name ?? ""}`.trim() || "Ohne Namen")}</b><small>${esc(stateTxt(e))}</small></li>`).join("")}</ul>` : `<p class="m-sheet-sub">Noch niemand in dieser Kampagne.</p>`}
+      <div class="m-actions">
+        ${me?.canEdit !== false ? `<button type="button" class="m-big primary" id="kaAdd">${icon("userplus")}Neue Kontakte hinzufügen</button>
+        <button type="button" class="m-big" id="kaTog">${k.active ? "Kampagne stoppen" : "Kampagne starten"}</button>` : ""}
+      </div>`;
+    const add = $("#kaAdd");
+    if (add) add.onclick = async () => {
+      add.disabled = true;
+      try { const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" }); toast(r.enrolled ? `${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt. Sie starten gestreut in den nächsten zwei Stunden.` : "Keine neuen Kontakte vorhanden."); hideSheet(); load({ quiet: true }); }
+      catch (e) { toast(e.message, { err: true }); add.disabled = false; }
+    };
+    const tog = $("#kaTog");
+    if (tog) tog.onclick = () => { hideSheet(); toggleCampaign(id, document.querySelector(`[data-camp="${id}"]`) ?? tog); };
+  }
+
+  // Hauptaktion je Reiter, im Daumenbereich
+  function updateFab() {
+    const fab = $("#fab");
+    const act = view === "campaigns" && me?.canEdit !== false ? ["userplus", "Kontakt", contactForm] : view === "appts" && canWrite() ? ["plus", "Termin", () => apptForm(null)] : null;
+    fab.hidden = !act;
+    if (act) { fab.innerHTML = `${icon(act[0])}${act[1]}`; fab.setAttribute("aria-label", act[1] === "Kontakt" ? "Kontakt hinzufügen" : "Termin eintragen"); fab.onclick = act[2]; }
   }
 
   // ---- Ansicht wechseln ----
@@ -776,6 +921,7 @@
       $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
     }
     if (v === "appts") loadAppts();
+    updateFab();
     if (v === "campaigns" && !restricted()) loadReport();
     // Inbox und Termine gehören zum Hauptkonto, nur die Kampagnen folgen dem gewählten Konto
     $("#title").textContent = TITLES[v] + (v === "campaigns" && accountName() ? ` · ${accountName()}` : "");
