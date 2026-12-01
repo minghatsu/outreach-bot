@@ -383,22 +383,33 @@
       try {
         const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
         const t = $("#cvText"); t.value = r.text; t.focus();
-        t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px";
+        t.dispatchEvent(new Event("input"));
       } catch (err) { toast(err.message, { err: true }); }
       finally { ai.disabled = false; ai.lastChild.textContent = "KI-Vorschlag"; }
     };
+    const ta = $("#cvText");
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * 0.4)) + "px"; };
+    ta?.addEventListener("input", grow);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = $("#cvText")?.value.trim();
       if (!text) return;
-      $("#cvSend").disabled = true;
+      // Sofort anzeigen, LinkedIn bestätigt danach; bei einem Fehler kommt der Text zurück ins Feld
+      const mine = document.createElement("div");
+      mine.className = "m-bubble out pending";
+      mine.innerHTML = `<small>Du · wird gesendet …</small><span>${esc(text)}</span>`;
+      const list = $("#cvMsgs"); list.appendChild(mine); list.scrollTop = list.scrollHeight;
+      ta.value = ""; grow();
       try {
         const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
         toast("Gesendet");
         drawConv(conv, r.messages, c, k);
         const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
         loadConvs();
-      } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }
+      } catch (err) {
+        toast(err.message, { err: true }); mine.remove();
+        if (!ta.value) { ta.value = text; grow(); }
+      }
     };
   }
 

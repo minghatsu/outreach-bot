@@ -78,6 +78,7 @@
   .row-msg.out .msg { align-self: auto; }
   .m-state { font-size: 11px; opacity: .85; text-align: right; margin-top: 4px; }
   .m-state.seen { font-weight: 700; }
+  .msg.pending { opacity: .6; }
   .msg.out { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-color: transparent; }
   .msg.out .m-meta { color: inherit; opacity: .8; }
   .msg .m-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 8px; }
@@ -122,7 +123,7 @@
   .emo-name { font-size: 12px; color: var(--muted); height: 18px; overflow: hidden; }
   .cbar { flex-wrap: wrap; display: flex; align-items: flex-end; gap: 4px; border: 1.5px solid var(--line); border-radius: 16px; padding: 6px 8px; background: var(--surface); }
   .cbar:focus-within { border-color: var(--accent); }
-  .cbar textarea { flex: 1 1 200px; min-width: 0; min-height: 38px; max-height: 160px; border: 0; outline: 0; resize: none; background: none; padding: 8px 6px; font: inherit; color: var(--text); }
+  .cbar textarea { flex: 1 1 200px; min-width: 0; min-height: 38px; max-height: 40vh; border: 0; outline: 0; resize: none; background: none; padding: 8px 6px; font: inherit; color: var(--text); }
   .cbar .ib { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; border-radius: 10px; color: var(--muted); cursor: pointer; flex: none; }
   .cbar .ib:hover:not(:disabled) { background: var(--surface-2); color: var(--accent); }
   .cbar .ib:disabled { opacity: .45; cursor: not-allowed; }
@@ -402,18 +403,30 @@ function drawDetail(conv, messages, row) {
       MB.menu($("#tplBtn"), t.map((x) => ({ label: x.name, fn: () => ins(x.text) })));
     });
   }
+  // Eingabefeld wächst mit dem Text bis zur Grenze, danach scrollt es
+  const grow = (t) => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, MAXH) + "px"; };
+  const tx = $("#text");
+  if (tx) tx.addEventListener("input", () => grow(tx));
   form.onsubmit = guard(async (e) => {
     e.preventDefault();
     const text = $("#text")?.value.trim();
     if (!text) return;
-    $("#send").disabled = true;
+    // Sofort anzeigen, LinkedIn bestätigt danach; bei einem Fehler wird die Nachricht wieder zurückgegeben
+    const ta = $("#text");
+    const mine = document.createElement("div");
+    mine.className = "row-msg out";
+    mine.innerHTML = `<div class="msg out pending"><div class="m-meta"><span>Du</span><span>wird gesendet …</span></div><div class="m-text">${esc(text)}</div></div>`;
+    const list = $("#msgs"); list.appendChild(mine); list.scrollTop = list.scrollHeight;
+    ta.value = ""; grow(ta);
     try {
       const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
       toast("Gesendet");
-      drawDetail(conv, r.messages, row);
+      if (current === conv.id) drawDetail(conv, r.messages, row);
       loadList().catch(() => {});
-    } finally {
-      const b = $("#send"); if (b) b.disabled = false;
+    } catch (err) {
+      mine.remove();
+      if (current === conv.id && $("#text") && !$("#text").value) { $("#text").value = text; grow($("#text")); }
+      throw err;
     }
   });
   $("#text")?.addEventListener("keydown", (e) => {
@@ -424,6 +437,7 @@ function drawDetail(conv, messages, row) {
   });
 }
 
+const MAXH = Math.round(window.innerHeight * 0.4);
 // Emoji-Reaktionen: Knopf an der Blase öffnet die Auswahl, ein Klick auf das eigene Chip nimmt zurück
 const REACTIONS = ["👍", "❤️", "😂", "👏", "😮", "😢"];
 function wireReactions(conv, messages, row, box) {

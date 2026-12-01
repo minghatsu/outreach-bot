@@ -252,6 +252,7 @@ body.m {
 .m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
 .m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
 .m-bubble span { white-space: pre-wrap; }
+.m-bubble.pending { opacity: .6; }
 .m-bubble { position: relative; -webkit-touch-callout: none; }
 .m-bubble.has-react { margin-bottom: 12px; }
 .m-chips { position: absolute; bottom: -13px; display: flex; gap: 4px; }
@@ -272,7 +273,7 @@ body.m {
 .m .m-send { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text, #fff); display: grid; place-items: center; cursor: pointer; }
 .m-send svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .m-send:disabled { opacity: .5; }
-.m-compose textarea { width: 100%; min-height: 48px; max-height: 120px; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 24px; border: 1px solid var(--line); background: var(--surface); color: var(--text); resize: none; }
+.m-compose textarea { width: 100%; min-height: 48px; max-height: 40vh; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 24px; border: 1px solid var(--line); background: var(--surface); color: var(--text); resize: none; }
 
 /* Filter der Nachrichten */
 .m-filters { padding: 8px 16px 4px; display: grid; gap: 8px; }

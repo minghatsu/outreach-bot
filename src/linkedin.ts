@@ -36,10 +36,23 @@ function st(): AccountState {
 const accountDir = (id = currentAccountId()) => (id === MAIN_ACCOUNT ? DATA_DIR : path.join(DATA_DIR, "accounts", String(id)));
 
 /** Alle Browser-Aktionen laufen nacheinander, nie gleichzeitig auf derselben Seite. */
-let queue: Promise<unknown> = Promise.resolve();
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => {});
+// Direkte Antworten (urgent) überholen wartende Aktionen, damit sie nicht hinter Abrufen oder Kampagnen hängen.
+const waiting: { fn: () => Promise<unknown>; urgent: boolean; go: () => void }[] = [];
+let busy = false;
+function pump(): void {
+  if (busy) return;
+  const next = waiting.shift();
+  if (!next) return;
+  busy = true;
+  next.go();
+}
+function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+  const run = new Promise<T>((resolve, reject) => {
+    const go = () => { fn().then(resolve, reject).finally(() => { busy = false; pump(); }); };
+    const at = urgent ? waiting.findIndex((w) => !w.urgent) : -1;
+    if (at < 0) waiting.push({ fn, urgent, go }); else waiting.splice(at, 0, { fn, urgent, go });
+    pump();
+  });
   // nach jeder Aktion die Anmeldung sichern (höchstens einmal pro Minute)
   void run.then(() => saveSession(), () => saveSession()).catch(() => {});
   return run;
@@ -301,24 +314,36 @@ async function typeHuman(target: Locator, text: string): Promise<void> {
   }
 }
 
+/** Text auf einmal einfügen (Zeilenumbruch mit Umschalttaste), für direkte Antworten ohne Tipp-Verzögerung. */
+async function typeFast(target: Locator, text: string): Promise<void> {
+  await target.click();
+  const kb = target.page().keyboard;
+  const lines = text.replace(/\r/g, "").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) await kb.press("Shift+Enter");
+    if (lines[i]) await kb.insertText(lines[i]!);
+  }
+}
+
 /**
  * Schickt den getippten Text ab: erst über den Senden-Knopf, falls LinkedIn einen zeigt.
  * Bei der Einstellung „Mit Eingabetaste senden“ gibt es keinen solchen Knopf, dann wird Enter gedrückt.
  * Danach muss das Textfeld leer sein, sonst gilt die Nachricht als nicht gesendet.
  */
-export async function submitTypedMessage(scope: Locator, box: Locator): Promise<StepResult | null> {
+export async function submitTypedMessage(scope: Locator, box: Locator, fast = false): Promise<StepResult | null> {
+  const wait = (a: number, b: number) => (fast ? sleep(100 + Math.random() * 60) : human(a, b));
   const send = await firstVisible(
     scope.getByRole("button", { name: /^(senden|send)$/i }),
     scope.locator("button.msg-form__send-button"),
   );
   if (send) {
     // Knopf ist da, aber evtl. noch ausgegraut: kurz warten statt Enter zu drücken
-    for (let i = 0; i < 6 && !(await send.isEnabled().catch(() => false)); i++) await human(400, 600);
+    for (let i = 0; i < (fast ? 20 : 6) && !(await send.isEnabled().catch(() => false)); i++) await wait(400, 600);
     if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Senden-Knopf blieb ausgegraut, nichts gesendet" };
     await send.click();
   } else await box.press("Enter");
-  for (let i = 0; i < 16; i++) {
-    await human(400, 600);
+  for (let i = 0; i < (fast ? 60 : 16); i++) {
+    await wait(400, 600);
     // Lesefehler (Feld neu aufgebaut o. Ä.) zählt nicht als „gesendet“, es wird weiter geprüft
     const left = await box.innerText({ timeout: 1000 }).then((t) => t.trim(), () => null);
     if (left === "") return null;
@@ -995,27 +1020,31 @@ export function readThreadDom(page: Page): Promise<LiThread> {
   }
 }
 
-/** Antwortet direkt in einer bestehenden Unterhaltung. */
+/**
+ * Antwortet direkt in einer bestehenden Unterhaltung. Jemand wartet darauf: kein Tippen mit Pausen,
+ * keine festen Wartezeiten, kein erneutes Laden, wenn die Unterhaltung schon offen ist.
+ * Die Schutzpausen zwischen Kampagnen-Aktionen bleiben davon unberührt.
+ */
 export function replyInThread(url: string, text: string): Promise<StepResult> {
   return exclusive(async () => {
     if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Keine LinkedIn-Unterhaltung" };
     const page = await getPage();
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    await human(2000, 4000);
-    const danger = await detectDanger(page);
-    if (danger) return { kind: "pause", detail: danger };
+    const idOf = (u: string) => THREAD_URL.exec(u)?.[1];
+    if (idOf(page.url()) !== idOf(url)) await page.goto(url, { waitUntil: "domcontentloaded" });
     const form = page.locator("main form.msg-form, main .msg-form").first();
     const box = form.locator("div[role=textbox][contenteditable=true]").first();
+    // statt fester Wartezeit: sobald das Feld da ist, geht es los
+    await box.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger };
     if (!(await box.isVisible().catch(() => false))) return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
-    await typeHuman(box, text);
-    await human();
-    const failed = await submitTypedMessage(form, box);
+    await typeFast(box, text);
+    const failed = await submitTypedMessage(form, box, true);
     if (failed) return failed;
-    await human(1500, 3000);
     const after = await detectDanger(page);
     if (after) return { kind: "pause", detail: after };
     return { kind: "done" };
-  });
+  }, true);
 }
 
 /** Welche Nachricht in der Unterhaltung gemeint ist: Text, und wie viele gleiche Texte danach noch kommen (von unten gezählt). */
