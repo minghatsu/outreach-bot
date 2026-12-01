@@ -28,3 +28,14 @@ test("Kontakt exportieren und vollständig löschen", () => {
   // Sperrliste bleibt
   assert.ok(db.prepare("SELECT 1 FROM unsubscribes WHERE email = 'erika@example.org'").get());
 });
+
+test("geteilte Adresse: Protokolle anderer Konten bleiben unberührt", () => {
+  db.prepare("INSERT OR IGNORE INTO accounts (id, name) VALUES (2, 'Team B')").run();
+  const mk = (acc: number) => Number(db.prepare("INSERT INTO contacts (first_name, last_name, email, linkedin_url, account_id) VALUES ('Max', 'Geteilt', 'geteilt@example.org', ?, ?)").run(`https://www.linkedin.com/in/geteilt-${acc}`, acc).lastInsertRowid);
+  const a = mk(1); mk(2);
+  db.prepare("INSERT INTO email_inbound (key, account, from_email, kind) VALUES ('privacy-k1', 'x', 'geteilt@example.org', 'reply')").run();
+  db.prepare("INSERT INTO email_messages (account, to_email, message_id, subject, root_subject, unsub_token) VALUES ('x', 'geteilt@example.org', 'privacy-m1', 'Betreff B', 'Betreff B', 't')").run();
+  assert.deepEqual(exportContact(a, 1)!.gesendete_mails, [], "keine Mailprotokolle, die auch einem anderen Konto gehören könnten");
+  assert.equal(eraseContact(a, 1), true);
+  assert.ok(db.prepare("SELECT 1 FROM email_inbound WHERE key = 'privacy-k1'").get(), "Eingangsprotokoll bleibt");
+});
