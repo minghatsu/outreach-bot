@@ -132,7 +132,7 @@ for (const [name, w, h] of SIZES) {
     // Tippen: Zusammenfassung und Vorschau ziehen mit, Fokus bleibt im Feld
     const subj = p.locator('#steps .stp-body input[data-k="subject"]');
     await subj.fill("Neuer Betreff");
-    assert.match(await p.locator('#steps .stp[data-i="2"] .sum').innerText(), /^$|Neuer|Hallo|Re/);
+    assert.match(await p.locator('#steps .stp[data-i="2"] .sum').innerText(), /Neuer Betreff/);
     assert.match(await p.locator("#preview").innerText(), /Neuer Betreff/);
     assert.equal(await p.evaluate(() => document.activeElement?.getAttribute("data-k")), "subject");
     await p.locator("#cName").fill("Editor-Test");
@@ -165,6 +165,10 @@ for (const [name, w, h] of SIZES) {
     await p.goto(BASE + "/campaigns.html#neu", { waitUntil: "networkidle" });
     await p.reload({ waitUntil: "networkidle" });
     assert.match(await p.locator("#draftBar").innerText(), /Editor-Test/);
+    // Solange der gefundene Entwurf nicht entschieden ist, wird er nicht überschrieben
+    await p.locator("#cName").fill("Etwas anderes");
+    assert.match(await p.locator("#saveSt").innerText(), /Noch nicht gespeichert/);
+    assert.match(await p.evaluate(() => localStorage.getItem("ob-campaign-draft-v1") ?? ""), /Editor-Test/);
     await p.locator("#draftUse").click();
     assert.equal(await p.locator("#cName").inputValue(), "Editor-Test");
     assert.equal(await rows().count(), n0);

@@ -238,7 +238,7 @@ const NEW_STEP = {
   wait_accept: () => ({ type: "wait_accept", maxDays: 14 }), message: () => ({ type: "message", text: "" }),
   email: () => ({ type: "email", subject: "", text: "" }), wait: () => ({ type: "wait", days: 2 }),
   follow: () => ({ type: "follow" }), like: () => ({ type: "like" }), endorse: () => ({ type: "endorse" }),
-  if: () => ({ type: "if", cond: "accepted", then: "next", else: "end" }), end: () => ({ type: "end" }),
+  if: () => ({ type: "if", cond: "accepted", _then: "next", _else: "end" }), end: () => ({ type: "end" }),
 };
 const PRESETS = {
   li: { name: "LinkedIn klassisch", desc: "Besuch, Einladung, 2 Nachrichten", steps: [
@@ -293,10 +293,11 @@ function hydrate(steps) {
   });
   return steps;
 }
-function exportSteps(steps) {
+function exportSteps(steps, keepBack = false) {
   return steps.map((s, i) => {
     if (s.type !== "if") { const { _then, _else, ...rest } = s; return rest; }
-    const idx = (t) => typeof t === "object" ? (steps.indexOf(t) > i ? steps.indexOf(t) : "next") : t;
+    // Beim Speichern der Kampagne zeigen Sprünge nur nach vorn; der Entwurf behält auch ungültige Sprünge, damit die Prüfung sie später meldet
+    const idx = (t) => typeof t === "object" ? (keepBack || steps.indexOf(t) > i ? steps.indexOf(t) : "next") : t;
     const { _then, _else, then, else: els, ...rest } = s;
     return { ...rest, then: idx(_then), else: idx(_else) };
   });
@@ -461,7 +462,7 @@ async function showDetail(id) {
 }
 
 // ---- Editor ----
-let draft = null, sample = null, focusedField = null, selected = null, fromId = null;
+let draft = null, sample = null, focusedField = null, selected = null, dirty = false, pending = null;
 const DRAFT_KEY = "ob-campaign-draft-v1";
 const GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
 const store = {
@@ -470,8 +471,13 @@ const store = {
   del() { try { localStorage.removeItem(DRAFT_KEY); } catch { /* Speicher gesperrt */ } },
 };
 /** Gespeicherten Entwurf nur nehmen, wenn er wirklich wie eine Sequenz aussieht (alte oder kaputte Daten werden ignoriert). */
-const validDraft = (d) => d && typeof d === "object" && typeof d.name === "string" && Array.isArray(d.steps) && d.steps.length <= 60
-  && d.steps.every((s) => s && typeof s === "object" && STEP[s.type]);
+const STR = ["text", "subject", "note", "textB", "subjectB", "noteB"], NUM = ["days", "maxDays"];
+const validStep = (s) => s && typeof s === "object" && Object.hasOwn(STEP, s.type)
+  && STR.every((k) => s[k] === undefined || typeof s[k] === "string") && NUM.every((k) => s[k] === undefined || Number.isFinite(s[k]))
+  && (s.type !== "message" || typeof s.text === "string") && (s.type !== "email" || (typeof s.subject === "string" && typeof s.text === "string"))
+  && (s.type !== "wait" || Number.isFinite(s.days)) && (s.type !== "wait_accept" || Number.isFinite(s.maxDays))
+  && (s.type !== "if" || Object.hasOwn(COND, s.cond));
+const validDraft = (d) => d && typeof d === "object" && typeof d.name === "string" && Array.isArray(d.steps) && d.steps.length <= 60 && d.steps.every(validStep);
 
 let saveTimer = null;
 addEventListener("pagehide", () => { if (saveTimer && draft) { clearTimeout(saveTimer); persist(); } });
@@ -482,7 +488,8 @@ function setStatus(kind, text) {
 }
 /** Jede Änderung ruft das auf: Entwurf nach kurzer Pause im Browser sichern und den Stand anzeigen. */
 function changed() {
-  $("#draftBar")?.remove();
+  dirty = true;
+  if ($("#draftBar")) { clearTimeout(saveTimer); saveTimer = null; setStatus("err", "Noch nicht gespeichert: oben „Fortsetzen“ oder „Verwerfen“ wählen"); return; }
   setStatus("", "Wird gespeichert …");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persist, 500);
@@ -490,7 +497,7 @@ function changed() {
 function persist() {
   saveTimer = null;
   if (!draft) return;
-  const ok = store.set({ name: draft.name, steps: exportSteps(draft.steps), preset: draft.preset, at: Date.now() });
+  const ok = store.set({ name: draft.name, steps: exportSteps(draft.steps, true), preset: draft.preset, at: Date.now() });
   setStatus(ok ? "ok" : "err", ok ? "Entwurf gespeichert" : "Nicht gespeichert (Browser-Speicher gesperrt)");
 }
 
@@ -501,7 +508,7 @@ async function showEditor(fromCampaign, presetKey) {
   if (fromCampaign) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromCampaign); }
   const pk = PRESETS[presetKey] ? presetKey : "li";
   draft = src ? { name: `${src.name} (Kopie)`, steps: hydrate(stepsOf(src)), preset: null } : { name: "", steps: hydrate(structuredClone(PRESETS[pk].steps)), preset: pk };
-  fromId = fromCampaign;
+  dirty = false;
   clearTimeout(saveTimer);
   const old = store.get();
   const saved = validDraft(old) ? old : null;
@@ -528,14 +535,22 @@ async function showEditor(fromCampaign, presetKey) {
     <div class="editbar"><a class="btn sec" href="#">Abbrechen</a><button class="btn" id="saveM">${icon("check")}Kampagne anlegen</button></div>`;
   $("#cName").oninput = (e) => { draft.name = e.target.value; changed(); };
   document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
+    const mine = draft, before = { steps: draft.steps, preset: draft.preset, sel: selected };
+    if (dirty) toast("Vorlage gewechselt", "", { action: "Rückgängig", ms: 8000, fn: () => {
+      if (draft !== mine) return;
+      draft.steps = before.steps; draft.preset = before.preset; selected = before.sel;
+      document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x.dataset.p === draft.preset); x.setAttribute("aria-pressed", x.dataset.p === draft.preset); });
+      drawSteps(); changed();
+    } });
     draft.preset = b.dataset.p; draft.steps = hydrate(structuredClone(PRESETS[b.dataset.p].steps)); selected = null;
     document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); drawSteps(); changed();
   });
+  pending = saved;
   $("#draftUse")?.addEventListener("click", () => {
     draft = { name: saved.name, steps: hydrate(structuredClone(saved.steps)), preset: PRESETS[saved.preset] ? saved.preset : null }; selected = null;
-    showEditorWith(); toast("Entwurf geholt");
+    showEditorWith(); toast("Entwurf geholt"); persist();
   });
-  $("#draftDrop")?.addEventListener("click", () => { store.del(); $("#draftBar")?.remove(); });
+  $("#draftDrop")?.addEventListener("click", () => { store.del(); $("#draftBar")?.remove(); pending = null; if (dirty) { persist(); } else setStatus("", "Änderungen werden automatisch gespeichert"); });
   $("#save").onclick = $("#saveM").onclick = guard(saveDraft);
   OB.scrollFade?.($("#presets"));
   drawSteps();
@@ -627,7 +642,7 @@ function drawFlow(focus) {
     if (m.ch === "wait") {
       const k = s.type === "wait" ? "days" : "maxDays";
       return `<div class="stp conn" data-i="${i}"><div class="stp-head">${grip(i)}<div class="stp-conn">${icon("clock")}<span>${s.type === "wait" ? "Warten" : "Warten bis angenommen, max."}</span>
-        <input type="number" min="1" max="365" data-wi="${i}" data-wk="${k}" value="${s[k]}" aria-label="Tage"><span>${s[k] === 1 ? "Tag" : "Tage"}</span></div>${menu(i, s)}</div></div>`;
+        <input type="number" min="1" max="365" data-wi="${i}" data-wk="${k}" value="${s[k]}" aria-label="Tage"><span class="unit">${s[k] === 1 ? "Tag" : "Tage"}</span></div>${menu(i, s)}</div></div>`;
     }
     const open = s === selected, edit = EDITABLE.includes(s.type);
     return `<div class="stp ${m.ch} ${open ? "open" : ""}" data-i="${i}"><div class="stp-head">${grip(i)}
@@ -650,7 +665,11 @@ function drawFlow(focus) {
   q("[data-rm]", (b) => b.onclick = () => removeWithUndo(+b.dataset.rm));
   q("[data-up]", (b) => b.onclick = () => { if (!b.disabled) moveStep(+b.dataset.up, +b.dataset.up - 1); });
   q("[data-down]", (b) => b.onclick = () => { if (!b.disabled) moveStep(+b.dataset.down, +b.dataset.down + 1); });
-  q("[data-wi]", (el) => { el.oninput = () => { const v = Math.min(365, Math.max(1, Math.round(+el.value) || 1)); draft.steps[+el.dataset.wi][el.dataset.wk] = v; drawPreview(); changed(); }; });
+  q("[data-wi]", (el) => {
+    const unit = () => { const u = el.parentElement.querySelector(".unit"); if (u) u.textContent = +el.value === 1 ? "Tag" : "Tage"; };
+    el.oninput = () => { const v = Math.min(365, Math.max(1, Math.round(+el.value) || 1)); draft.steps[+el.dataset.wi][el.dataset.wk] = v; unit(); drawPreview(); changed(); };
+    el.onchange = () => { el.value = draft.steps[+el.dataset.wi][el.dataset.wk]; unit(); };
+  });
   q("[data-open]", (b) => b.onclick = () => { const s = draft.steps[+b.dataset.open]; selected = selected === s ? null : s; drawFlow(`.stp[data-i="${b.dataset.open}"] .stp-main`); });
   q("[data-grip]", (g) => { g.addEventListener("pointerdown", (e) => startDrag(e, +g.dataset.grip, g)); g.addEventListener("keydown", (e) => {
     const i = +g.dataset.grip;
@@ -677,11 +696,12 @@ function removeStep(i) {
   return { gone, refs };
 }
 function removeWithUndo(i) {
-  const was = draft.steps[i], wasSel = was === selected;
+  const mine = draft, was = draft.steps[i], wasSel = was === selected;
   const { gone, refs } = removeStep(i);
   if (wasSel) selected = null;
   drawSteps(); changed();
   toast("Schritt entfernt", "", { action: "Rückgängig", ms: 8000, fn: () => {
+    if (!draft || draft !== mine) return; // Editor wurde inzwischen verlassen oder neu geöffnet
     draft.steps.splice(Math.min(i, draft.steps.length), 0, gone);
     for (const [x, k] of refs) x[k] = gone;
     if (wasSel) selected = gone;
@@ -697,12 +717,12 @@ function startDrag(e, from, grip) {
   const rows = [...root.querySelectorAll(".stp")];
   const row = rows[from]; if (!row) return;
   grip.setPointerCapture(e.pointerId);
-  const y0 = e.clientY, base = rows.map((r) => r.getBoundingClientRect());
+  const y0 = e.clientY, sy0 = scrollY, base = rows.map((r) => r.getBoundingClientRect());
   let to = from;
   row.classList.add("dragging");
   const clear = () => rows.forEach((r) => r.classList.remove("drop-before", "drop-after"));
   const move = (ev) => {
-    const dy = ev.clientY - y0;
+    const dy = ev.clientY - y0 + (scrollY - sy0); // Seite darf beim Ziehen mitscrollen
     row.style.transform = `translateY(${dy}px)`;
     const mid = base[from].top + base[from].height / 2 + dy;
     to = from;

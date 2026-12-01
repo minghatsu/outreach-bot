@@ -253,7 +253,8 @@
     };
     el.classList.add("scroll-fade");
     el.addEventListener("scroll", upd, { passive: true });
-    addEventListener("resize", upd);
+    const onResize = () => { if (!el.isConnected) removeEventListener("resize", onResize); else upd(); };
+    addEventListener("resize", onResize);
     upd(); requestAnimationFrame(upd);
   }
 
