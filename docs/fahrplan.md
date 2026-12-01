@@ -58,11 +58,12 @@ Kreislauf je Schritt: Produkt → Design → Entwicklung → Qualität → Siche
 - [ ] Auswertung zeigt Gewinner-Variante
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität, Sicherheit (jede neue Aktion erhöht das Sperrrisiko)
 
-### 5. Mehr Import-Quellen
-**Auftrag:** Über die Chrome-Erweiterung auch Personen aus Beitrags-Reaktionen/Kommentaren, Events und Gruppen übernehmen. Sales Navigator-Listen nach Entscheidung (siehe Fragen).
+### 5. Mehr Import-Quellen (umgesetzt)
+**Auftrag:** Über die Chrome-Erweiterung auch Personen aus Beitrags-Reaktionen/Kommentaren, Events und Gruppen übernehmen. Sales Navigator-Listen sind vorbereitet (Entscheidung Sascha 1.12.: alles machen).
 **Abnahme:**
-- [ ] Je Quelle ein echter Import mit Tags
-- [ ] Dubletten werden erkannt
+- [x] Je Quelle ein Import mit Tags (Test mit nachgebauten Seiten, `src/extension/sources.test.ts`); gegen echtes LinkedIn und echten Sales Navigator noch nicht gelaufen
+- [x] Dubletten werden erkannt (Adresse, bei Sales-Navigator-Kennung zusätzlich Name und Firma)
+- [x] Tageslimit fürs Blättern/Scrollen (30 Seiten)
 **Abteilungen:** Entwicklung, Qualität, Design
 
 ### 6. Berichte und Analytik

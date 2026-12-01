@@ -86,6 +86,7 @@
       <select id="fStatus" style="width:auto" aria-label="Status filtern"><option value="">Alle Status</option><option value="interested">Interessiert</option><option value="later_interested">Später interessiert</option><option value="not_interested">Nicht interessiert</option><option value="replied">Geantwortet</option><option value="finalized">Abgeschlossen</option><option value="none">Ohne Status</option></select>
       <select id="fConn" style="width:auto" aria-label="Verbindung filtern"><option value="">Alle Verbindungen</option><option value="connected">Verbunden</option><option value="pending">Einladung offen</option><option value="not_connected">Nicht verbunden</option></select>
       <select id="fContacted" style="width:auto" aria-label="Kontakt filtern"><option value="">Alle</option><option value="yes">Schon angeschrieben</option><option value="no">Noch nicht angeschrieben</option><option value="dnc">Nicht kontaktieren</option></select>
+      <select id="fSource" style="width:auto" aria-label="Herkunft filtern"><option value="">Alle Quellen</option></select>
       <button class="btn" id="btnImport"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Importieren</button>
     </div>
     <div class="bulk" id="bulk">
@@ -158,8 +159,19 @@ const listFn = (key) => {
   return (c) => (member.get(c.id) ?? []).some((x) => x.id === id);
 };
 
+// Herkunftsfilter: Quellen der Chrome-Erweiterung mit Anzahl, dazu Waalaxy und "ohne Angabe"
+const SOURCE_NAMES = { waalaxy: "Waalaxy", search: "Suche", connections: "Kontakte", reactions: "Reaktionen", comments: "Kommentare", event: "Event", group: "Gruppe", company: "Firma", sales: "Sales Navigator", profile: "Profil" };
+function fillSources() {
+  const keep = $("#fSource").value, n = {};
+  for (const c of contacts) if (c.source) n[c.source] = (n[c.source] ?? 0) + 1;
+  $("#fSource").innerHTML = '<option value="">Alle Quellen</option>' + Object.entries(n).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<option value="${esc(k)}">${esc(SOURCE_NAMES[k] ?? k)} (${v})</option>`).join("") + '<option value="none">Ohne Angabe</option>';
+  $("#fSource").value = keep;
+}
+
 async function load() {
   [contacts, campaigns] = await Promise.all([api("/api/contacts"), api("/api/campaigns")]);
+  fillSources();
   member = new Map();
   const lists = await Promise.all(campaigns.map((c) => api(`/api/campaigns/${c.id}/enrollments`).then((r) => [c, r]).catch(() => [c, []])));
   for (const [c, rows] of lists) for (const e of rows) {
@@ -187,8 +199,8 @@ function drawLists() {
 
 function filtered() {
   const q = $("#q").value.trim().toLowerCase(), inList = listFn(listSel);
-  const fs = $("#fStatus").value, fc = $("#fConn").value, fk = $("#fContacted").value;
-  const okExtra = (c) => (!fs || (fs === "none" ? !c.status : c.status === fs)) && (!fc || c.connection === fc)
+  const fs = $("#fStatus").value, fc = $("#fConn").value, fk = $("#fContacted").value, fsrc = $("#fSource").value;
+  const okExtra = (c) => (!fsrc || (fsrc === "none" ? !c.source : c.source === fsrc)) && (!fs || (fs === "none" ? !c.status : c.status === fs)) && (!fc || c.connection === fc)
     && (!fk || (fk === "dnc" ? !!c.do_not_contact : fk === "yes" ? !!c.messaged_at : !c.messaged_at));
   return contacts.filter((c) => inList(c) && okExtra(c) && (!q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)));
 }
@@ -295,7 +307,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId !
 
 $("#q").oninput = () => { limit = PAGE; draw(); };
 $("#lq").oninput = drawLists;
-for (const id of ["#fStatus", "#fConn", "#fContacted"]) $(id).onchange = () => { limit = PAGE; draw(); };
+for (const id of ["#fStatus", "#fConn", "#fContacted", "#fSource"]) $(id).onchange = () => { limit = PAGE; draw(); };
 $("#more").onclick = () => { limit += PAGE; draw(); };
 $("#all").onchange = (e) => { for (const c of filtered().slice(0, limit)) e.target.checked ? selected.add(c.id) : selected.delete(c.id); draw(); };
 $("#btnClear").onclick = () => { selected.clear(); draw(); };
@@ -364,6 +376,7 @@ $("#btnImport").onclick = openImport;
 
 guard(load)();
 if (location.hash === "#import") { history.replaceState(null, "", location.pathname); openImport(); }
+
 </script>
 </body>
 </html>

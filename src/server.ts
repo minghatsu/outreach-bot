@@ -6,7 +6,7 @@ import express from "express";
 import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
 import { mergeDuplicates, startMerge } from "./merge.ts";
 import { localOnly } from "./security.ts";
-import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
+import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen, importStats } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { protectionRouter, guardStatus } from "./protection.ts";
 import { mobileRouter } from "./mobile/routes.ts";
@@ -126,6 +126,7 @@ app.post("/api/settings/warmup", wrap((req) => {
 }));
 
 // ---- Kontakte ----
+app.get("/api/import/sources", wrap(() => importStats()));
 app.get("/api/contacts", wrap(() =>
   db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
     FROM contacts k ORDER BY k.id DESC LIMIT 20000`).all()));

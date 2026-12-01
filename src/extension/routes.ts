@@ -8,6 +8,7 @@ import { isLocalHost, hostOf, remotePort } from "../remote.ts";
 import { parseProfileText } from "../inbox/profile.ts";
 import { APP_VERSION } from "../version.ts";
 import { parseCardText, splitName } from "./parse.ts";
+import { SOURCES, sourceKey, sourceTag, isMemberId, sameCompany } from "./sources.ts";
 
 /**
  * Schnittstelle für die Chrome-Erweiterung (Ordner extension/).
@@ -20,6 +21,32 @@ export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 export const EXTENSION_DIR = () => path.join(DATA_DIR, "chrome-extension");
 
 try { db.exec("ALTER TABLE contacts ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''"); } catch { /* Spalte gibt es schon */ }
+
+db.exec(`CREATE TABLE IF NOT EXISTS import_runs (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  source TEXT NOT NULL DEFAULT '',
+  paged INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL DEFAULT 0,
+  duplicates INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0
+)`);
+
+/** Kontoschutz: so viele Folgeseiten darf die Erweiterung pro Tag selbst durchblättern (je ca. 10 Profile). */
+export const IMPORT_PAGES_PER_DAY = 30;
+const pagesToday = () =>
+  Number((db.prepare("SELECT COALESCE(SUM(paged), 0) AS n FROM import_runs WHERE date(at, 'localtime') = date('now', 'localtime')").get() as { n: number }).n);
+
+/** Übersicht für PC und Handy: je Quelle Anzahl Kontakte und letzter Import. */
+export function importStats() {
+  const counts = new Map((db.prepare("SELECT source, COUNT(*) AS n FROM contacts WHERE source != '' GROUP BY source").all() as { source: string; n: number }[]).map((r) => [r.source, r.n]));
+  const last = new Map((db.prepare("SELECT source, MAX(at) AS at FROM import_runs GROUP BY source").all() as { source: string; at: string }[]).map((r) => [r.source, r.at]));
+  return {
+    sources: Object.entries(SOURCES).map(([key, label]) => ({ key, label, contacts: counts.get(key) ?? 0, lastImport: last.get(key) ?? "" })),
+    pagesToday: pagesToday(), pagesPerDay: IMPORT_PAGES_PER_DAY,
+  };
+}
 
 export function extensionToken(): string {
   let t = getSetting<string>("extToken", "");
@@ -147,15 +174,23 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   if (profiles.length > 200) throw new Error("Höchstens 200 Profile auf einmal");
   const campaignId = req.body?.campaignId == null ? null : Number(req.body.campaignId);
   if (campaignId != null && !db.prepare("SELECT 1 FROM campaigns WHERE id = ?").get(campaignId)) throw new Error("Kampagne nicht gefunden");
+  const source = sourceKey(req.body?.source);
+  // Wie viele Seiten die Erweiterung dafür selbst nachgeladen hat (Blättern oder Scrollen), zählt gegen das Tageslimit
+  const pages = Math.max(0, Math.min(15, Math.floor(Number(req.body?.pages) || 0)));
+  if (pages && pagesToday() + pages > IMPORT_PAGES_PER_DAY) {
+    throw new Error(`Tageslimit fürs automatische Blättern erreicht (${IMPORT_PAGES_PER_DAY} Seiten). Morgen geht es weiter, oder wähle Einträge einzeln aus.`);
+  }
   const tags = clip(req.body?.tags, 100).split(",").map((t) => t.trim()).filter(Boolean);
+  if (source && req.body?.sourceTag !== false) tags.push(sourceTag(source));
 
   const findOne = db.prepare("SELECT * FROM contacts WHERE linkedin_url = ?");
+  const byName = db.prepare("SELECT * FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? AND linkedin_url IS NOT NULL");
   const ins = db.prepare(
-    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const enrollStmt = db.prepare(
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at) VALUES (?, ?, datetime('now', ? || ' minutes'))`);
-  let created = 0, updated = 0, enrolled = 0, skipped = 0;
+  let created = 0, updated = 0, enrolled = 0, skipped = 0, duplicates = 0;
   const cards: unknown[] = [];
 
   db.exec("BEGIN");
@@ -175,10 +210,16 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
         company: clip(parsed.company, FIELD_MAX.company), position: clip(parsed.position, FIELD_MAX.position),
       };
       let c = findOne.get(url) as ContactRow | undefined;
+      // Dieselbe Person mit anderer Adresse (interne Kennung aus Sales Navigator statt Profilname): über Name und Firma erkennen
+      if (!c && full) {
+        const same = (byName.all(full.replace(/\s+/g, " ").toLowerCase()) as ContactRow[])
+          .filter((o) => (isMemberId(url) || isMemberId(o.linkedin_url ?? "")) && sameCompany(o.company, data.company));
+        if (same.length === 1) { c = same[0]; duplicates++; }
+      }
       if (!c) {
         if (!nm.first && !nm.last) { skipped++; continue; }
         ins.run(nm.first, nm.last, data.company, data.position, url, data.headline, data.region, avatar, tags.join(", "),
-          typeof p.text === "string" && p.text ? new Date().toISOString().replace("T", " ").slice(0, 19) : "");
+          typeof p.text === "string" && p.text ? new Date().toISOString().replace("T", " ").slice(0, 19) : "", source);
         created++;
         c = findOne.get(url) as ContactRow;
       } else {
@@ -192,10 +233,11 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
              company = CASE WHEN company = '' THEN ? ELSE company END,
              position = CASE WHEN position = '' THEN ? ELSE position END,
              avatar_url = CASE WHEN avatar_url = '' THEN ? ELSE avatar_url END,
+             source = CASE WHEN source = '' THEN ? ELSE source END,
              tags = ? WHERE id = ?`,
-        ).run(nm.first, nm.last, data.headline, data.region, data.company, data.position, avatar, mergedTags, c.id);
+        ).run(nm.first, nm.last, data.headline, data.region, data.company, data.position, avatar, source, mergedTags, c.id);
         updated++;
-        c = findOne.get(url) as ContactRow;
+        c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(c.id) as ContactRow;
       }
       if (campaignId != null) {
         enrolled += Number(enrollStmt.run(campaignId, c.id, String(Math.floor(Math.random() * 120))).changes);
@@ -207,5 +249,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
     db.exec("ROLLBACK");
     throw e;
   }
-  return { created, updated, enrolled, skipped, cards };
+  db.prepare("INSERT INTO import_runs (source, paged, created, updated, duplicates, skipped) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(source, pages, created, updated, duplicates, skipped);
+  return { created, updated, duplicates, enrolled, skipped, cards, pagesToday: pagesToday(), pagesPerDay: IMPORT_PAGES_PER_DAY };
 }));
