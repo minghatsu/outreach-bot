@@ -29,6 +29,13 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.116",
+    items: [
+      "Tägliche Datensicherung: Kontakte, Kampagnen, Nachrichten und LinkedIn-Anmeldung werden automatisch gesichert (Einstellungen → Datensicherung)",
+      "Wiederherstellen per Knopf, optional mit zweitem Speicherort, z. B. auf der Synology",
+    ],
+  },
+  {
     version: "0.4.115",
     items: [
       "Mails lassen sich per Drag & Drop in Ordner ziehen, Ordner lassen sich per Drag & Drop umsortieren",

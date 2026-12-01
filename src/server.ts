@@ -33,6 +33,8 @@ import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
 import { insightsRouter } from "./insights/routes.ts";
 import { sleep } from "./util.ts";
+import { backupRouter } from "./backup/routes.ts";
+import { startBackup } from "./backup/backup.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -72,6 +74,8 @@ const wrap =
 
 app.use("/api/integrations", integrationsRouter());
 app.use("/api/ai", aiRouter);
+// Tägliche Datensicherung und Wiederherstellen (nur am PC)
+app.use("/api/backup", backupRouter(() => void shutdown("Wiederherstellen aus Sicherung")));
 
 // ---- Status ----
 app.get("/api/status", wrap(() => {
@@ -306,6 +310,7 @@ app.listen(port, "127.0.0.1", () => {
   startOutbox();
   startMailWatch();
   startNotifications();
+  startBackup();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {
