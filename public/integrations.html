@@ -77,7 +77,7 @@
     <div id="boxWebhook">
       <label class="f">Webhook-URL</label><input id="hUrl" placeholder="https://hooks.zapier.com/hooks/catch/…">
       <label class="f">Geheimer Schlüssel (optional, für die Signatur)</label><input id="hSecret" type="password" autocomplete="off" placeholder="leer lassen = keine Signatur">
-      <details>
+      <details class="lite">
         <summary>So richtest du das in Zapier ein</summary>
         <ol class="muted">
           <li>In Zapier einen neuen Zap anlegen, Auslöser <b>Webhooks by Zapier</b> → <b>Catch Hook</b>.</li>
@@ -89,7 +89,7 @@
     </div>
     <div id="boxHubspot" style="display:none">
       <label class="f">HubSpot Private-App-Token</label><input id="hToken" type="password" autocomplete="off" placeholder="pat-eu1-…">
-      <details>
+      <details class="lite">
         <summary>So bekommst du das Token</summary>
         <ol class="muted">
           <li>In HubSpot: <b>Einstellungen → Integrationen → Private Apps</b> (je nach Version auch „Legacy Apps“) → <b>App erstellen</b>.</li>
