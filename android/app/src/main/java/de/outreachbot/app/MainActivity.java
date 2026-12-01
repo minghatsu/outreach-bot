@@ -1,11 +1,14 @@
 package de.outreachbot.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -63,7 +66,11 @@ public class MainActivity extends Activity {
                 if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode(), e.getErrorCode() + " " + e.getDescription()); }
             }
         });
-        if (host.isEmpty()) askHost(false); else load();
+        if (host.isEmpty()) askHost(false); else { load(); PollJob.schedule(this); }
+        // Android 13+: Erlaubnis für Meldungen einmal abfragen
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
+        }
     }
 
     private void load() { web.loadUrl("https://" + host + "/m/"); }
@@ -88,6 +95,7 @@ public class MainActivity extends Activity {
                 host = h;
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_HOST, host).apply();
                 load();
+                PollJob.schedule(this);
             });
         if (change) b.setNegativeButton("Abbrechen", null);
         b.show();
@@ -141,5 +149,5 @@ public class MainActivity extends Activity {
     protected void onResume() { super.onResume(); web.onResume(); }
 
     @Override
-    protected void onPause() { web.onPause(); super.onPause(); }
+    protected void onPause() { CookieManager.getInstance().flush(); web.onPause(); super.onPause(); }
 }

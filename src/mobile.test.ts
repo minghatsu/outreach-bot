@@ -31,3 +31,26 @@ test("Handy-Übersicht liefert Antworten und merkt sich 'erledigt'", async () =>
     assert.equal((await post(`/replies/999999/handled`, {})).status, 400);
   } finally { server.close(); }
 });
+
+test("Android-Meldungen: erst Nummer, dann nur neue eingegangene Nachrichten", async () => {
+  const conv = Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, subject, last_at) VALUES ('linkedin', 'li:notify-test', 'Eva Test', '', datetime('now'))").run().lastInsertRowid);
+  const add = (dir: string, body: string, ext: string) => Number(db.prepare("INSERT INTO inbox_messages (conversation_id, external_id, direction, body, at) VALUES (?, ?, ?, ?, datetime('now'))").run(conv, ext, dir, body).lastInsertRowid);
+  const app = express();
+  app.use("/api/m", mobileRouter);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/m`;
+  try {
+    const first = await (await fetch(`${base}/notify`)).json();
+    assert.deepEqual(first.items, []);
+    add("out", "eigene Nachricht", "n:out");
+    const id = add("in", "Hallo,\n  danke!", "n:in");
+    const r = await (await fetch(`${base}/notify?after=${first.latest}`)).json();
+    assert.equal(r.total, 1);
+    assert.equal(r.items[0].id, id);
+    assert.equal(r.items[0].name, "Eva Test");
+    assert.equal(r.items[0].text, "Hallo, danke!");
+    assert.equal(r.latest, id);
+    assert.equal((await (await fetch(`${base}/notify?after=${r.latest}`)).json()).total, 0);
+  } finally { server.close(); }
+});
