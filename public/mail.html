@@ -43,6 +43,7 @@
   <section class="mb-read" id="read"><div class="mb-empty">Wähle links eine Mail aus.<br><small>Doppelklick öffnet sie in einem eigenen Fenster.</small></div></section>
 </div>
 
+<script src="/mail/group.js"></script>
 <script src="/mail/mail.js"></script>
 <script>
 // Spaltenbreiten per Ziehen ändern und merken
@@ -208,8 +209,6 @@
     if (!state.items.length) { rows.innerHTML = `<div class="mb-empty">${state.q || state.unread || state.flagged ? "Nichts gefunden." : "Dieser Ordner ist leer."}</div>`; bulk(); return; }
     // Mails mit gleichem Betreff stapeln (wie Thunderbird): die neueste führt, der Rest klappt darunter auf
     const key = (m) => (m.subject || "").replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim().toLowerCase();
-    const groups = new Map();
-    for (const m of state.items) { const k = key(m); if (!k) { groups.set(Symbol(), [m]); continue; } (groups.get(k) ?? groups.set(k, []).get(k)).push(m); }
     const who = (m) => (isSent() ? m.to[0] : m.from);
     const rowHtml = (m, o = {}) => `<div class="mb-row ${m.seen ? "" : "unseen"} ${state.cur === m.uid ? "on" : ""} ${o.child ? "child" : ""}" draggable="true" data-uid="${m.uid}"${o.uids ? ` data-uids="${o.uids}"` : ""}>
       <input type="checkbox" ${(o.uids ? o.uids.split(",").map(Number).every((u) => state.sel.has(u)) : state.sel.has(m.uid)) ? "checked" : ""}>
@@ -226,13 +225,33 @@
       return d.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
     };
     const dayHead = (m) => { const l = dayLabel(m.date); if (l === lastDay) return ""; lastDay = l; return `<div class="mb-day">${MB.esc(l)}</div>`; };
-    rows.innerHTML = [...groups.entries()].map(([k, g]) => {
-      if (g.length === 1) return dayHead(g[0]) + rowHtml(g[0]);
-      const open = state.openThreads.has(k), unread = g.filter((x) => !x.seen).length;
-      return dayHead(g[0]) + rowHtml({ ...g[0], seen: g[0].seen && !unread }, { group: true, k, n: g.length, open, unread, uids: g.map((x) => x.uid).join(",") }) + (open ? g.slice(1).map((m) => rowHtml(m, { child: true })).join("") : "");
-    }).join("") +
+    const monthHtml = (items) => {
+      lastDay = "";
+      const groups = new Map();
+      for (const m of items) { const k = key(m); if (!k) { groups.set(Symbol(), [m]); continue; } (groups.get(k) ?? groups.set(k, []).get(k)).push(m); }
+      return [...groups.entries()].map(([k, g]) => {
+        if (g.length === 1) return dayHead(g[0]) + rowHtml(g[0]);
+        const open = state.openThreads.has(k), unread = g.filter((x) => !x.seen).length;
+        return dayHead(g[0]) + rowHtml({ ...g[0], seen: g[0].seen && !unread }, { group: true, k, n: g.length, open, unread, uids: g.map((x) => x.uid).join(",") }) + (open ? g.slice(1).map((m) => rowHtml(m, { child: true })).join("") : "");
+      }).join("");
+    };
+    // Jahr -> Monat -> Mails, auf- und zuklappbar; Zustand je Konto und Ordner gemerkt. Bei Suche alles offen.
+    const skey = `mb-open:${state.account}:${state.folder}`;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(skey) || "null"); } catch { /* ohne Speicher: Standard */ }
+    const searching = !!(state.q || state.unread || state.flagged);
+    const isOpen = (kind, key) => searching || (saved ? (saved[kind] ?? []).includes(key) : MBGroup.defaultOpen(kind, key));
+    rows.innerHTML = MBGroup.render(state.items, { isOpen, renderMonth: monthHtml }) +
       (state.items.length < state.total ? `<div class="mb-more"><button class="btn sm sec" id="more">Mehr laden (${state.total - state.items.length} weitere)</button></div>` : "");
     $("#more")?.addEventListener("click", () => { state.page++; loadList(true); });
+    if (!rows.dataset.grp) {
+      rows.dataset.grp = "1";
+      MBGroup.bind(rows, () => {
+        if (state.q || state.unread || state.flagged) return;
+        const pick = (kind) => [...rows.querySelectorAll(`.mb-gh[data-kind="${kind}"][aria-expanded="true"]`)].map((b) => b.dataset.key);
+        try { localStorage.setItem(`mb-open:${state.account}:${state.folder}`, JSON.stringify({ y: pick("y"), m: pick("m") })); } catch { /* egal */ }
+      });
+    }
     rows.querySelectorAll(".mb-row").forEach((r) => {
       const uid = Number(r.dataset.uid), m = state.items.find((x) => x.uid === uid);
       r.onclick = (e) => {
