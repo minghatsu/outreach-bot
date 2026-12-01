@@ -29,13 +29,13 @@ test("angehaltene Nachrichten werden nicht gesendet, Besuche laufen weiter, nach
   const a = mk("anna"), b = mk("bert");
   for (const [camp, c] of [[cid, a], [vid, b]]) db.prepare("INSERT INTO enrollments (campaign_id, contact_id, next_run_at) VALUES (?,?,datetime('now','-1 minutes'))").run(camp, c);
 
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "broken" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "broken" }]);
   while (await engine.tick()) { /* alles Fällige abarbeiten */ }
   assert.deepEqual(calls, ["visit https://www.linkedin.com/in/bert/"], "nur der Besuch lief");
   const row = db.prepare("SELECT state FROM enrollments WHERE contact_id=?").get(a) as { state: string };
   assert.equal(row.state, "active", "die Nachricht wartet, sie ist nicht fehlgeschlagen");
 
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "ok" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "ok" }]);
   while (await engine.tick()) { /* */ }
   assert.ok(calls.includes("message https://www.linkedin.com/in/anna/"));
 });

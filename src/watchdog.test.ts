@@ -26,7 +26,7 @@ const PAGES = {
   neu: {
     inbox: `<main><ul><li class="x1"><a href="/messaging/thread/2-abc/">Anna</a></li></ul></main>`,
     thread: `<main><div class="msg-s-message-list"><ul><li class="msg-s-message-list__event">Hallo</li></ul></div>
-      <form class="msg-form"><div role=textbox contenteditable=true></div><button class="neu-knopf">Los</button></form></main>`,
+      <form class="msg-form"><div class="neues-feld" contenteditable=true></div><button class="neu-knopf">Los</button></form></main>`,
     sent: `<main><ul><li><a href="/in/anna/">Anna</a><button aria-label="Entfernen">x</button></li></ul></main>`,
     profile: `<main><h1>Ich</h1><section><button>Mehr</button></section></main>`,
   },
@@ -46,7 +46,7 @@ test("unveränderte Seiten: alles in Ordnung, nichts angehalten", async (t) => {
   try {
     const page = await br.newPage();
     const r = await runChecks(fakeGo(page, PAGES.gut), 0);
-    assert.equal(r.length, 7);
+    assert.equal(r.length, 6);
     assert.ok(r.every((x) => x.status === "ok"), JSON.stringify(r));
     saveResults(r);
     assert.equal(blockReason("message"), null);
@@ -60,26 +60,25 @@ test("umgebaute Seiten: nur die betroffenen Aktionen stehen, Klartext, Push nur 
     const page = await br.newPage();
     const r = await runChecks(fakeGo(page, PAGES.neu), 0);
     assert.equal(status(r, "inbox-list"), "broken");
-    assert.equal(status(r, "message-send"), "broken");
+    assert.equal(status(r, "message-box"), "broken");
     assert.equal(status(r, "reaction"), "broken");
     assert.equal(status(r, "withdraw-button"), "broken");
-    assert.equal(status(r, "message-box"), "ok");
     assert.equal(status(r, "profile-card"), "ok");
     const first = saveResults(r);
     assert.equal(first.newlyBroken.length, 4);
     assert.equal(saveResults(r).newlyBroken.length, 0, "am nächsten Tag keine neue Meldung für denselben Ausfall");
-    assert.match(blockReason("message")!, /Senden-Knopf.*umgebaut.*LinkedIn-Nachrichten senden.*angehalten/);
+    assert.match(blockReason("message")!, /Nachrichtenfeld.*umgebaut.*LinkedIn-Nachrichten senden.*angehalten/);
     assert.ok(blockReason("withdraw"));
     assert.ok(blockReason("react"));
     assert.ok(blockReason("inbox"));
     assert.equal(blockReason("invite"), null, "Einladen bleibt unberührt");
     assert.equal(blockReason("visit"), null);
     // erscheint auf der Übersicht
-    assert.ok(guardStatus().notes.some((n) => /Senden-Knopf/.test(n)));
+    assert.ok(guardStatus().notes.some((n) => /Nachrichtenfeld/.test(n)));
     // Freigabe durch Sascha (falls der Wächter irrt), später wieder zurücknehmen
-    setAccountSetting("watchdog", { ...getAccountSetting<object>("watchdog", {}), ignore: ["message-send"] });
+    setAccountSetting("watchdog", { ...getAccountSetting<object>("watchdog", {}), ignore: ["message-box"] });
     assert.equal(blockReason("message"), null);
-    assert.ok(!brokenChecks().some((c) => c.id === "message-send"));
+    assert.ok(!brokenChecks().some((c) => c.id === "message-box"));
     // LinkedIn wird repariert: nächster Test hebt die Sperre auf
     const fixed = await runChecks(fakeGo(page, PAGES.gut), 0);
     saveResults(fixed);
@@ -95,7 +94,7 @@ test("leere Konten: nichts zum Prüfen heißt „unbekannt“, nie Fehler", asyn
     const r = await runChecks(fakeGo(page, leer), 0);
     assert.ok(r.every((x) => x.status === "unknown"), JSON.stringify(r));
     await page.setContent(PAGES.gut.thread);
-    assert.equal(status(await probePage(page, "thread"), "message-send"), "ok");
+    assert.equal(status(await probePage(page, "thread"), "message-box"), "ok");
   } finally { await br.close(); }
 });
 
@@ -117,7 +116,7 @@ test("Fehlalarm durch Ladezeit: nach kurzer Pause wird neu geprüft", async (t) 
 
 test("Anmeldung oder Warnung von LinkedIn: keine Funktionssperre, aber der Planer hält an wie überall", async () => {
   resume();
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "ok" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "ok" }]);
   const s = await runSelfTest(async () => ({ danger: "LinkedIn verlangt eine Prüfung" }));
   assert.match(s.note ?? "", /Nicht geprüft/);
   assert.equal(blockReason("message"), null);
@@ -128,10 +127,10 @@ test("Anmeldung oder Warnung von LinkedIn: keine Funktionssperre, aber der Plane
 
 test("eine Stelle, die gestern umgebaut war und heute nicht prüfbar ist, bleibt gesperrt", () => {
   setAccountSetting("watchdog", { ...getAccountSetting<object>("watchdog", {}), ignore: [] });
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "broken" }]);
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "unknown", detail: "Keine Unterhaltung zum Prüfen" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "broken" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "unknown", detail: "Keine Unterhaltung zum Prüfen" }]);
   assert.ok(blockReason("message"));
-  saveResults([{ id: "message-send", label: "Senden-Knopf", status: "ok" }]);
+  saveResults([{ id: "message-box", label: "Nachrichtenfeld", status: "ok" }]);
   assert.equal(blockReason("message"), null);
 });
 
@@ -151,4 +150,29 @@ test("Weboberfläche: Ergebnis lesen und Prüfstelle freigeben", async () => {
   assert.equal(blockReason("react"), null);
   assert.equal((await call("post", "/api/watchdog/ignore", { id: "reaction", on: false })).checks[0].ignored, false);
   assert.ok(blockReason("react"));
+});
+
+test("„Mit Eingabetaste senden“ (kein Senden-Knopf auf LinkedIn) ist kein Fehlalarm", async (t) => {
+  const br = await launch(t); if (!br) return;
+  try {
+    const page = await br.newPage();
+    const ohneKnopf = { ...PAGES.gut, thread: PAGES.gut.thread.replace(/<button class="msg-form__send-button">Senden<\/button>/, "") };
+    const r = await runChecks(fakeGo(page, ohneKnopf), 0);
+    assert.ok(r.every((x) => x.status === "ok"), JSON.stringify(r));
+    saveResults(r);
+    assert.equal(blockReason("message"), null);
+  } finally { await br.close(); }
+});
+
+test("alte Ergebnisse zu entfernten Prüfstellen sperren nichts und stören nicht", () => {
+  setAccountSetting("watchdog", { at: new Date().toISOString(), checks: [{ id: "message-send", label: "Senden-Knopf", status: "broken" }], ignore: ["message-send"] });
+  assert.equal(blockReason("message"), null);
+  assert.deepEqual(guardNotes(), []);
+});
+
+test("eine wartende direkte Antwort geht vor: der Test macht Platz, ohne Sperre und ohne Pause", async () => {
+  resume();
+  const s0 = await runSelfTest(async () => ({ danger: "__platz-machen" }));
+  assert.equal(s0.note ?? "", "");
+  assert.equal(isPaused().paused, false);
 });
