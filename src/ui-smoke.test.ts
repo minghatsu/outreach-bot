@@ -196,3 +196,71 @@ test("Neue Mail ohne Postfach: freundlicher Hinweis statt Konsolenfehler", async
   assert.deepEqual(errs, []);
   await p.context().close();
 });
+
+test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht abgeschnitten", async (t) => {
+  if (!br) return t.skip(reason);
+  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  const errs: string[] = [];
+  p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(BASE + "/m/#kampagnen", { waitUntil: "networkidle" });
+  // Hauptaktion im Daumenbereich
+  const fab = p.locator("#fab");
+  await fab.waitFor({ state: "visible" });
+  assert.ok((await fab.boundingBox())!.y > 844 - 160, "Schwebender Knopf liegt unten");
+  // Kampagne ansehen mit Ablauf und Verlauf
+  await p.locator("#campaigns .m-camp", { hasText: "Testkampagne" }).locator("[data-open]").click();
+  await p.waitForSelector("#kaBody .m-steps");
+  assert.match(await p.locator("#kaBody").innerText(), /Einladung senden/);
+  assert.match(await p.locator("#kaBody").innerText(), /Anna Weber/);
+  await p.locator("#sheetCamp [data-close]").click();
+  await p.waitForSelector("#sheetCamp", { state: "hidden" });
+  // Kontakt hinzufügen
+  await fab.click();
+  await p.locator('#fmForm [name="first_name"]').fill("Lena");
+  await p.locator('#fmForm [name="last_name"]').fill("Hartmann");
+  await p.locator('#fmForm [name="email"]').fill("lena@hartmann.example");
+  await p.locator('#fmForm [type="submit"]').click();
+  await p.waitForSelector("#sheetForm", { state: "hidden" });
+  assert.ok((await (await fetch(BASE + "/api/contacts")).json() as { email: string }[]).some((c) => c.email === "lena@hartmann.example"));
+  // Neue Kontakte in die Kampagne: erst nach Rückfrage
+  await p.locator("#campaigns .m-camp", { hasText: "Testkampagne" }).locator("[data-open]").click();
+  await p.locator("#kaAdd").click();
+  await p.locator("dialog button[value=yes]").click();
+  await p.waitForFunction(() => /1 Kontakt hinzugefügt/.test(document.querySelector("#toast")?.textContent ?? ""));
+  // Falsche LinkedIn-Adresse wird erklärt, nicht still verworfen
+  await fab.click();
+  await p.locator('#fmForm [name="linkedin_url"]').fill("https://www.linkedin.com/company/acme");
+  await p.locator('#fmForm [type="submit"]').click();
+  assert.match(await p.locator("#fmForm .m-form-err").innerText(), /Profil/);
+  await p.locator("#sheetForm [data-close]").click();
+  await p.waitForSelector("#sheetForm", { state: "hidden" });
+  // Formular ohne Pflichtangabe zeigt eine Meldung statt zu speichern
+  await fab.click();
+  await p.locator('#fmForm [type="submit"]').click();
+  assert.match(await p.locator("#fmForm .m-form-err").innerText(), /mindestens/);
+  await p.locator("#sheetForm [data-close]").click();
+  await p.waitForSelector("#sheetForm", { state: "hidden" });
+  // Termin eintragen, ändern, löschen
+  await p.locator("#tabAppts").click();
+  await p.locator("#fab").click();
+  await p.locator('#fmForm [name="title"]').fill("Kennenlernen Anna");
+  await p.locator('#fmForm [type="submit"]').click();
+  await p.waitForSelector("#appts .m-appt");
+  assert.match(await p.locator("#appts").innerText(), /Kennenlernen Anna/);
+  await p.locator("#appts [data-appt]").first().click();
+  await p.locator('#fmForm [name="title"]').fill("Kennenlernen Anna Weber");
+  await p.locator('#fmForm [type="submit"]').click();
+  await p.waitForFunction(() => /Anna Weber/.test(document.querySelector("#appts")?.textContent ?? ""));
+  await p.locator("#appts [data-appt]").first().click();
+  await p.locator("#fmRemove").click();
+  await p.locator("#fmRemove").click();
+  await p.waitForSelector("#appts .m-appt", { state: "detached" });
+  // Inbox: Quellen-Chips scrollen mit Hinweis am Rand, kein seitliches Scrollen der Seite
+  await p.locator("#tabMessages").click();
+  assert.ok(await p.locator("#convSources.scroll-fade").count() === 1);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});

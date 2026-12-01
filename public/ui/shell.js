@@ -247,11 +247,12 @@
   /** Waagerechte Reihe (Filterchips): blendet am Rand aus, wo noch mehr zum Scrollen ist. */
   function scrollFade(el) {
     if (!el) return;
+    if (el._fade) { el._fade(); return; }
     const upd = () => {
       const l = el.scrollLeft > 4, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
       el.dataset.fade = l && r ? "lr" : l ? "l" : r ? "r" : "";
     };
-    el.classList.add("scroll-fade");
+    el.classList.add("scroll-fade"); el._fade = upd;
     el.addEventListener("scroll", upd, { passive: true });
     const onResize = () => { if (!el.isConnected) removeEventListener("resize", onResize); else upd(); };
     addEventListener("resize", onResize);
