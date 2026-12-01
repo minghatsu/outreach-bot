@@ -5,6 +5,7 @@ import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { getTemplate, renderTemplate } from "../library.ts";
 import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
 import { replyByEmail, trashEmailConversation } from "./email-sync.ts";
@@ -155,6 +156,15 @@ inboxRouter.post("/conversations/:id/ai-reply", wrap(async (req) => {
   if (!history.length) throw new Error("In dieser Unterhaltung gibt es noch keine Nachrichten.");
   const text = await generateReply(store.cleanName(conv.counterpart_name ?? ""), history, getProfile());
   return { text };
+}));
+
+/** Vorlage aus der Bibliothek für diese Unterhaltung: Platzhalter mit den Angaben der Person gefüllt. */
+inboxRouter.post("/conversations/:id/template", wrap((req) => {
+  const conv = idOf(req);
+  const t = getTemplate(Number(req.body?.templateId));
+  if (!t) throw new Error("Vorlage nicht gefunden");
+  const k = store.contactDetail(conv.contact_id) as { first_name?: string; last_name?: string; company?: string; position?: string } | null;
+  return renderTemplate(t, { ...(k ?? {}), fullName: store.cleanName(conv.counterpart_name ?? "") });
 }));
 
 inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {

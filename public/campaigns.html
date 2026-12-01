@@ -6,6 +6,7 @@
 <title>Kampagnen · Outreach-Bot</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
+<script src="/ui/library.js"></script>
 <style>
   .camp-card { display: flex; flex-direction: column; gap: 12px; }
   .camp-card h3 { font-size: 15px; margin: 0; }
@@ -55,6 +56,7 @@
   .stp.open > .stp-head { background: var(--surface-2); border-radius: var(--radius) var(--radius) 0 0; }
   .stp-body { padding: 4px 16px 16px 48px; background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); animation: stpIn .18s var(--ease); }
   @keyframes stpIn { from { opacity: 0; transform: translateY(-4px); } }
+  .lib-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
   .stp-body textarea { min-height: 76px; resize: none; overflow: hidden; }
   .stp-body .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .grip { width: 28px; height: 36px; flex: none; display: grid; place-items: center; border: 0; background: none; border-radius: 6px; color: var(--muted); cursor: grab; touch-action: none; opacity: .55; }
@@ -623,7 +625,28 @@ function bindBody(s, i, root) {
     el.focus(); el.selectionStart = el.selectionEnd = a + ins.length;
     el.dispatchEvent(new Event("input"));
   });
+  root.querySelectorAll("[data-lib]").forEach((b) => b.onclick = () => libraryFor(s, root, b.dataset.lib));
   updateCounters();
+}
+/** Vorlagen-Bibliothek für den offenen Schritt: Text der Bibliothek an der Cursorposition einfügen oder das Feld als Vorlage speichern. */
+function libraryFor(s, root, mode) {
+  // Zielfeld: das zuletzt angeklickte Textfeld dieses Schritts, sonst der Haupttext
+  const areas = [...root.querySelectorAll("textarea[data-k]")];
+  const target = areas.includes(focusedField) ? focusedField : areas[0];
+  if (!target) return;
+  const subjEl = root.querySelector(`input[data-k="${target.dataset.k === "textB" ? "subjectB" : "subject"}"]`);
+  const draftOf = () => ({ body: target.value, subject: subjEl?.value ?? "" });
+  if (mode === "save" && !target.value.trim()) { toast("Schreibe zuerst einen Text, den du als Vorlage speichern möchtest."); return; }
+  OB.library.open({
+    draft: draftOf(),
+    startNew: mode === "save",
+    onPick: mode === "save" ? undefined : (t) => {
+      if (!target.isConnected) { toast("Der Schritt wurde inzwischen neu gezeichnet. Bitte „Vorlage einfügen“ noch einmal wählen.", "err"); return; }
+      if (subjEl && t.subject && !subjEl.value.trim()) { subjEl.value = t.subject; subjEl.dispatchEvent(new Event("input", { bubbles: true })); }
+      OB.library.insertAt(target, t.body);
+      if (s.type === "invite" && target.value.length > 300) toast("Die Einladungsnotiz ist jetzt länger als 300 Zeichen. LinkedIn erlaubt nicht mehr.", "err");
+    },
+  });
 }
 function updateSummary(i) {
   const el = document.querySelector(`#steps .stp[data-i="${i}"] .sum`);
@@ -654,7 +677,8 @@ function drawFlow(focus) {
       <button type="button" class="stp-main" data-open="${i}" aria-expanded="${open}" ${edit ? "" : "disabled style=\"cursor:default\""} aria-label="${m.label}${edit ? (open ? ", zuklappen" : ", aufklappen") : ""}">
         <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}${hasAB(s) || hasB(s) ? '<span class="ab-tag">A/B</span>' : ""}</b><span class="sum">${esc(rowSummary(s))}</span></span>
         ${edit ? `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` : ""}</button>${menu(i, s)}</div>
-      ${open && edit ? `<div class="stp-body" id="body${i}">${stepBody(s, i)}${s.type === "if" ? "" : `<div class="hint" style="margin:14px 0 6px">Platzhalter an der Cursorposition einfügen</div>
+      ${open && edit ? `<div class="stp-body" id="body${i}">${stepBody(s, i)}${s.type === "if" ? "" : `${["invite", "message", "email"].includes(s.type) ? `<div class="lib-row"><button type="button" class="btn sec sm" data-lib="insert">${icon("file")}Vorlage einfügen</button><button type="button" class="btn ghost sm" data-lib="save">Als Vorlage speichern</button></div>` : ""}
+        <div class="hint" style="margin:14px 0 6px">Platzhalter an der Cursorposition einfügen</div>
         <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`}</div>` : ""}</div>`;
   };
   const root = $("#steps");

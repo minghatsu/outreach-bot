@@ -9,10 +9,10 @@ Grundlage: die sechs Vergleichsbilder in `waalaxy-vergleich/` und eine Suche im 
 | 2 Kampagnen | Kampagnenliste, Duplizieren | vorhanden | erledigt |
 | 3 Detail | Schritte mit Zählern, Kontaktliste mit Status und nächster Aktion, Analytik | vorhanden | erledigt |
 | 4 Kontakte | Listen, Tags, Seitenpanel mit Infos und Verlauf, Status, „Nicht kontaktieren“, E-Mail finden, CRM | vorhanden (Finder, Webhooks, HubSpot/Pipedrive-Integration) | erledigt |
-| 4 Kontakte | **Notizen** je Kontakt (Reiter „Notes“) | **fehlt** | wichtig, klein |
+| 4 Kontakte | **Notizen** je Kontakt (Reiter „Notes“) | erledigt (Schritt 17) | wichtig, klein |
 | 5 Warteschlange | Geplante Aktionen nach Kampagne/Art, Limits ansehen | vorhanden | erledigt |
 | 6 Inbox | Verläufe LinkedIn und Mail, Antworten | vorhanden, besser (Mail-Ansicht) | erledigt |
-| allgemein | Nachrichtenvorlagen (speichern, wiederverwenden) | Vorlagen mit Platzhaltern und Varianten in Sequenzen; eigene Vorlagen-Bibliothek zum Wiederverwenden prüfen | nützlich, klein |
+| allgemein | Nachrichtenvorlagen (speichern, wiederverwenden) | Vorlagen mit Platzhaltern und Varianten in Sequenzen; eigene Vorlagen-Bibliothek mit Einfügen in Editor und Inbox (Schritt 17, erledigt) | nützlich, klein |
 | allgemein | Kontakte als CSV exportieren | vorhanden (Integrationen → Export) | erledigt |
 | allgemein | Geplantes Absenden von Chat-Antworten aus der Inbox | prüfen im Support-Test | nützlich |
 

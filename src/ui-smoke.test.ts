@@ -464,3 +464,114 @@ test("Notizen in der Inbox (PC) und in der Unterhaltung am Handy", async (t) => 
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+for (const [name, w, h] of SIZES) {
+  test(`Vorlagen-Bibliothek im Kampagnen-Editor: speichern, einfügen, umbenennen, löschen (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, hasTouch: name === "Handy" });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/campaigns.html#neu-mail", { waitUntil: "networkidle" });
+    await p.locator('#steps [data-open="0"]').click();
+    const text = p.locator('#steps .stp-body textarea[data-k="text"]');
+    await text.fill(`Hallo {{Vorname}}, kurze Frage zu {{Firma}} (${name})`);
+    await p.locator('#steps .stp-body input[data-k="subject"]').fill("Frage an {{Firma}}");
+    // Aktuellen Text als Vorlage speichern: Formular ist vorbefüllt
+    await p.locator('#steps [data-lib="save"]').click();
+    await p.waitForSelector("dialog.ob-lib #libName");
+    assert.match(await p.locator("#libBody").inputValue(), /kurze Frage zu \{\{Firma\}\}/);
+    assert.match(await p.locator("#libSubj").inputValue(), /Frage an/);
+    await p.locator("#libName").fill("");
+    await p.locator("dialog.ob-lib [data-save]").click();
+    await p.waitForSelector(".ob-lib-err:not([hidden])");
+    assert.match(await p.locator(".ob-lib-err").innerText(), /Namen/, "Name ist Pflicht, Meldung statt Absturz");
+    await p.locator("#libName").fill(`Kurze Frage ${name}`);
+    await p.locator("dialog.ob-lib [data-save]").click();
+    await p.waitForSelector(`dialog.ob-lib .ob-lib-item:has-text("Kurze Frage ${name}")`);
+    // doppelter Name wird erklärt
+    await p.locator("dialog.ob-lib [data-new]").click();
+    await p.locator("#libName").fill(`kurze frage ${name}`);
+    await p.locator("#libBody").fill("Anderer Text");
+    await p.locator("dialog.ob-lib [data-save]").click();
+    await p.waitForSelector(".ob-lib-err:not([hidden])");
+    assert.match(await p.locator(".ob-lib-err").innerText(), /schon/);
+    await p.locator("dialog.ob-lib [data-back]").click();
+    await p.waitForSelector("dialog.ob-lib .ob-lib-list");
+    assert.equal(await p.locator("dialog.ob-lib .ob-lib-item").count(), 1, "Zurück führt in die Liste");
+    // Enter im Namensfeld speichert wie ein Formular
+    await p.locator("dialog.ob-lib [data-new]").click();
+    await p.locator("#libName").fill(`Enter ${name}`);
+    await p.locator("#libBody").fill("Per Enter gespeichert");
+    await p.locator("#libName").press("Enter");
+    await p.waitForSelector(`dialog.ob-lib .ob-lib-item:has-text("Enter ${name}")`);
+    // Klick neben den Dialog im Formular verwirft nichts
+    await p.locator("dialog.ob-lib [data-new]").click();
+    await p.locator("#libName").fill("Ungespeichert");
+    await p.mouse.click(2, 2);
+    assert.equal(await p.locator("dialog.ob-lib #libName").inputValue(), "Ungespeichert");
+    await p.locator("dialog.ob-lib [data-back]").click();
+    // Umbenennen über das Stift-Symbol
+    await p.locator("dialog.ob-lib").evaluate((d) => (d as HTMLDialogElement).close());
+    await p.locator("#steps .stp-body textarea[data-k=text]").fill("");
+    await p.locator('#steps [data-lib="insert"]').click();
+    await p.locator("dialog.ob-lib .ob-lib-list li", { hasText: `Kurze Frage ${name}` }).locator("[data-edit]").click();
+    await p.locator("#libName").fill(`Frage kurz ${name}`);
+    await p.locator("dialog.ob-lib [data-save]").click();
+    await p.waitForSelector(`dialog.ob-lib .ob-lib-item:has-text("Frage kurz ${name}")`);
+    // Einfügen: Text und Betreff (Platzhalter bleiben stehen, die Vorschau füllt sie)
+    await p.locator("#steps .stp-body input[data-k=subject]").fill("");
+    await p.locator(`dialog.ob-lib .ob-lib-item:has-text("Frage kurz ${name}")`).click();
+    await p.waitForSelector("dialog.ob-lib", { state: "detached" });
+    assert.match(await text.inputValue(), /Hallo \{\{Vorname\}\}, kurze Frage/);
+    assert.equal(await p.locator('#steps .stp-body input[data-k="subject"]').inputValue(), "Frage an {{Firma}}");
+    assert.match(await p.locator("#preview").innerText(), /Hallo .*, kurze Frage zu/, "Vorschau zieht mit");
+    // Löschen mit Rückfrage
+    await p.locator('#steps [data-lib="insert"]').click();
+    await p.waitForSelector("dialog.ob-lib .ob-lib-item");
+    for (let n = await p.locator("dialog.ob-lib [data-edit]").count(); n > 0; n--) {
+      await p.locator("dialog.ob-lib [data-edit]").first().click();
+      await p.locator("dialog.ob-lib [data-del]").click();
+      await p.locator("dialog:not(.ob-lib) button[value=yes]").click();
+      await p.waitForSelector("dialog.ob-lib .ob-lib-item", { state: n > 1 ? "attached" : "detached" });
+    }
+    await p.waitForSelector("dialog.ob-lib .ob-lib-empty");
+    await p.locator("dialog.ob-lib [data-x]").click();
+    assert.match(await p.locator("dialog.ob-lib").innerText(), /Noch keine Vorlagen/);
+    // Absichtlich ausgelöste 400er (leerer Name, doppelter Name) sind keine Fehler der Seite
+    assert.deepEqual(errs.filter((e) => !/status of 400/.test(e)), []);
+    await ctx.close();
+  });
+}
+
+test("Vorlage beim Antworten: Inbox am PC und Unterhaltung am Handy füllen die Platzhalter", async (t) => {
+  if (!br) return t.skip(reason);
+  const H = { "content-type": "application/json", "x-outreach": "1" };
+  await fetch(`${BASE}/api/templates`, { method: "POST", headers: H, body: JSON.stringify({ name: "Danke", body: "Danke {{Vorname}}, ich melde mich bei {{Firma}}." }) });
+  const errs: string[] = [];
+  const pc = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  pc.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  pc.on("pageerror", (e) => errs.push(e.message));
+  await pc.goto(BASE + "/inbox.html", { waitUntil: "networkidle" });
+  await pc.locator("#list > *").first().click();
+  await pc.locator("#tplBtn").click();
+  await pc.locator("dialog.ob-lib .ob-lib-item", { hasText: "Danke" }).click();
+  await pc.waitForFunction(() => (document.querySelector("#text") as HTMLTextAreaElement | null)?.value.includes("Danke Anna, ich melde mich bei Nordlicht."));
+  assert.equal(await pc.evaluate(() => document.activeElement?.id), "text", "Fokus liegt wieder im Antwortfeld");
+  await pc.context().close();
+  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
+  await p.locator("[data-conv]").first().click();
+  await p.locator("#cvTpl").click();
+  await p.locator("dialog.ob-lib .ob-lib-item", { hasText: "Danke" }).click();
+  await p.waitForFunction(() => (document.querySelector("#cvText") as HTMLTextAreaElement | null)?.value.includes("Danke Anna, ich melde mich bei Nordlicht."));
+  assert.ok(await p.locator("#cvSend").isVisible());
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
 <script src="/ui/notes.js"></script>
+<script src="/ui/library.js"></script>
 <script src="/mail/mail.js"></script>
 <script src="/ui/tabs.js"></script>
 <style>
@@ -396,10 +397,12 @@ function drawDetail(conv, messages, row) {
   const ins = (t) => { const x = $("#text"); const a = x.selectionStart ?? x.value.length; x.value = x.value.slice(0, a) + t + x.value.slice(x.selectionEnd ?? a); x.focus(); x.selectionStart = x.selectionEnd = a + t.length; };
   if ($("#emoBtn")) {
     $("#emoBtn").onclick = () => MB.emojiPicker($("#emoBtn"), ins);
+    // Vorlagen-Bibliothek: Platzhalter füllt der Server mit den Angaben der Person
     $("#tplBtn").onclick = guard(async () => {
-      const t = (await api("/api/mail/prefs")).templates ?? [];
-      if (!t.length) return toast("Noch keine Vorlagen. Du legst sie im Mailprogramm an.");
-      MB.menu($("#tplBtn"), t.map((x) => ({ label: x.name, fn: () => ins(x.text) })));
+      await OB.library.open({
+        draft: { body: $("#text").value },
+        onPick: guard(async (t) => { const r = await post(`/api/inbox/conversations/${conv.id}/template`, { templateId: t.id }); ins(r.text); }),
+      });
     });
   }
   form.onsubmit = guard(async (e) => {

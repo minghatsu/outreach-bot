@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_enroll_due ON enrollments(state, next_run_at);
 CREATE INDEX IF NOT EXISTS idx_campaigns_account ON campaigns(account_id);
 `);
 
-// Notizen je Kontakt, je LinkedIn-Konto getrennt (account_id wie oben)
+// Notizen je Kontakt und eigene Nachrichtenvorlagen, je LinkedIn-Konto getrennt (account_id wie oben)
 db.exec(`
 CREATE TABLE IF NOT EXISTS contact_notes (
   id INTEGER PRIMARY KEY,
@@ -136,6 +136,16 @@ CREATE TABLE IF NOT EXISTS contact_notes (
 );
 CREATE INDEX IF NOT EXISTS idx_contact_notes_contact ON contact_notes(contact_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_contact_notes_account ON contact_notes(account_id);
+CREATE TABLE IF NOT EXISTS message_templates (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL DEFAULT 1,
+  name TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_message_templates_name ON message_templates(account_id, lower(name));
 `);
 
 /**
