@@ -105,6 +105,57 @@
     document.querySelectorAll("[data-camp]").forEach((b) => b.onclick = () => toggleCampaign(+b.dataset.camp, b));
   }
 
+  // ---- Bericht: Woche und Kampagnenvergleich ----
+  const rpPct = (x) => `${num(100 * x, 1)} %`;
+  const rpDay = (k) => { const [, m, d] = k.split("-"); return `${+d}.${+m}.`; };
+  let rpWeek = "cur", rpMonday = null, rpAt = 0;
+  function rpDelta(cur, prev, { rate = false, bad = false } = {}) {
+    const d = cur - prev;
+    if (Math.abs(d) < (rate ? 0.0005 : 0.5)) return `<small>wie Vorwoche</small>`;
+    const txt = rate ? `${num(Math.abs(100 * d), 1)} Pkt.` : num(Math.abs(d));
+    return `<small class="${d > 0 ? "up" : "down"} ${bad ? (d > 0 ? "bad" : "good") : ""}">${d > 0 ? "▲" : "▼"} ${txt} zur Vorwoche</small>`;
+  }
+  const mondayOf = (offset) => {
+    const t = new Date(); t.setHours(12, 0, 0, 0);
+    t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + 7 * offset);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  };
+  async function loadReport({ force = false } = {}) {
+    if (!force && Date.now() - rpAt < 60_000 && rpMonday === mondayOf(rpWeek === "cur" ? 0 : -1)) return;
+    const start = mondayOf(rpWeek === "cur" ? 0 : -1);
+    try {
+      const [r, cmp] = await Promise.all([api(`/api/reports/week?start=${start}`), api("/api/reports/compare?days=30")]);
+      rpAt = Date.now(); rpMonday = start;
+      const c = r.current, p = r.previous;
+      $("#rpRange").textContent = `${rpDay(r.from)} bis ${rpDay(r.to)}${r.partial ? " · läuft noch" : ""}`;
+      const tile = (l, big, sub) => `<div class="m-rp-tile"><span>${l}</span><b>${big}</b>${sub}</div>`;
+      $("#rpTiles").innerHTML =
+        tile("Antworten", num(c.replied), rpDelta(c.replied, p.replied)) +
+        tile("Annahmequote", c.invited ? rpPct(c.acceptRate) : "–", c.invited ? rpDelta(c.acceptRate, p.acceptRate, { rate: true }) : "<small>keine Einladungen</small>") +
+        tile("Termine", num(c.appointments), rpDelta(c.appointments, p.appointments)) +
+        tile("Fehler", num(c.errors), rpDelta(c.errors, p.errors, { bad: true }));
+      const best = cmp.campaigns.filter((k) => k.messaged >= 5).sort((a, b) => b.replyRate - a.replyRate)[0];
+      $("#rpCmp").innerHTML = cmp.campaigns.length ? cmp.campaigns.map((k) => `<li class="m-rp-row ${k.active ? "" : "off"}">
+        <b>${esc(k.name)}</b>
+        <span class="m-meta">${esc([
+          plural(k.replied, ["Antwort", "Antworten"]),
+          k.messaged ? `${rpPct(k.replyRate)} Antwortquote` : "",
+          k.invited ? `${rpPct(k.acceptRate)} angenommen` : "",
+          k.appointments ? plural(k.appointments, ["Termin", "Termine"]) : "",
+          k.errors ? plural(k.errors, ["Fehler", "Fehler"]) : "",
+          best && best.id === k.id ? "beste Quote" : "",
+        ].filter(Boolean).join(" · "))}</span>
+        <span class="m-bar" aria-hidden="true"><i class="b-prog" style="width:${100 * k.replyRate}%"></i></span></li>`).join("")
+        : `<li class="m-empty">Noch keine Kampagne.</li>`;
+    } catch (e) { $("#rpTiles").innerHTML = `<p class="m-foot-hint">${esc(e.message)}</p>`; }
+  }
+  $("#rpTog").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    rpWeek = b.dataset.w;
+    document.querySelectorAll("#rpTog button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    loadReport({ force: true });
+  });
+
   function quotaLine() {
     const u = data.usage;
     const pick = ["invite", "visit", "message", "email"].filter((t) => u[t].quota > 0).slice(0, 1);
@@ -698,6 +749,7 @@
       $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
     }
     if (v === "appts") loadAppts();
+    if (v === "campaigns") loadReport();
     $("#title").textContent = TITLES[v];
     if (v === "messages" && !convs) loadConvs();
     if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
@@ -757,7 +809,7 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" ? "campaigns" : "messages", { push: false });
+  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
   document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });

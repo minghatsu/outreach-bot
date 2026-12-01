@@ -145,6 +145,7 @@
     { label: "Kampagnen", icon: "rocket", sub: [
       { id: "campaigns", href: "/campaigns.html", label: "Alle Kampagnen" },
       { id: "queue", href: "/queue.html", label: "Warteschlange" },
+      { id: "reports", href: "/reports.html", label: "Berichte" },
     ] },
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
     { id: "calendar", href: "/calendar.html", label: "Kalender", icon: "calendar" },

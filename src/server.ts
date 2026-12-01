@@ -33,6 +33,8 @@ import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
 import { insightsRouter } from "./insights/routes.ts";
+import { reportsRouter } from "./reports/routes.ts";
+import { startReports } from "./reports/report.ts";
 import { sleep } from "./util.ts";
 import { backupRouter } from "./backup/routes.ts";
 import { startBackup } from "./backup/backup.ts";
@@ -62,6 +64,7 @@ app.use(designsRouter);
 // Auswertungen und Warteschlange (nur lesend)
 app.use(insightsRouter);
 app.use(protectionRouter);
+app.use(reportsRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
@@ -315,6 +318,7 @@ app.listen(port, "127.0.0.1", () => {
   startMailWatch();
   startNotifications();
   startBackup();
+  startReports();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {
