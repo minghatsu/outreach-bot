@@ -1,4 +1,5 @@
 import { db } from "./db.ts";
+import { currentAccountId } from "./scope.ts";
 import { normalizeLinkedInUrl } from "./csv.ts";
 
 /** Erkennt die Exportdatei von Waalaxy (Spalte "linkedinUrl" plus "profileStatus"). */
@@ -17,11 +18,11 @@ const UNKNOWN_DATE = "1970-01-01"; // "ja, aber Datum unbekannt"
  * Wer schon eingeladen, verbunden, angeschrieben oder geantwortet hat, wird von Kampagnen nicht noch einmal angesprochen (siehe engine.ts).
  */
 export function importWaalaxy(rows: Record<string, string>[]) {
-  const find = db.prepare("SELECT id, tags FROM contacts WHERE linkedin_url = ?");
+  const find = db.prepare("SELECT id, tags, account_id FROM contacts WHERE linkedin_url = ?");
   const insert = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email, phone, region, headline, gender,
-       avatar_url, tags, status, connection, invited_at, connected_at, messaged_at, replied_at, source, enriched_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waalaxy', ?)`);
+       avatar_url, tags, status, connection, invited_at, connected_at, messaged_at, replied_at, source, enriched_at, account_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waalaxy', ?, ?)`);
   const update = db.prepare(
     `UPDATE contacts SET
        first_name = CASE WHEN first_name = '' THEN ? ELSE first_name END,
@@ -64,7 +65,9 @@ export function importWaalaxy(rows: Record<string, string>[]) {
         region: clip(r.location ?? "", 200), headline: clip(r.job_title ?? "", 300),
       };
       const extra = clip(r.tags ?? "", 200).split(/[,;]/).map((t) => t.trim()).filter(Boolean);
-      const existing = find.get(url) as { id: number; tags: string } | undefined;
+      const existing = find.get(url) as { id: number; tags: string; account_id: number } | undefined;
+      // Gehört die Person schon zu einem anderen LinkedIn-Konto, bleibt sie dort (nie zwei Konten auf dieselbe Person)
+      if (existing && existing.account_id !== currentAccountId()) { skipped++; continue; }
       const tags = [...new Set([...(existing?.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean), ...(list ? [list] : []), ...extra])].join(", ");
       if (list) lists.set(list, (lists.get(list) ?? 0) + 1);
       if (existing) {
@@ -74,7 +77,7 @@ export function importWaalaxy(rows: Record<string, string>[]) {
       } else {
         insert.run(first, last, f.company, f.position, url, email || null, f.phone, f.region, f.headline, gender, avatar,
           tags, state, conn, date(r.connectionRequestDate ?? ""), date(r.connectedAt ?? ""), messaged, replied,
-          f.headline || f.region ? new Date().toISOString().replace("T", " ").slice(0, 19) : "");
+          f.headline || f.region ? new Date().toISOString().replace("T", " ").slice(0, 19) : "", currentAccountId());
         created++;
       }
     }

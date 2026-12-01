@@ -19,6 +19,10 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
+  // LinkedIn-Konto und Rolle (Team): Mitarbeiter und Leser sehen am Handy nur Kampagnen des zugewiesenen Kontos
+  let me = null;
+  const restricted = () => !!me && !me.canConfigure;
+  const accountName = () => (me && me.accounts.length > 1 ? me.accounts.find((a) => a.id === me.accountId)?.name ?? "" : "");
   let convs = null, convLoading = false, convFilter = "", liSub = "all", convQuery = "", qTimer = 0;
   const VIEWS = ["messages", "campaigns", "appts"];
   const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
@@ -31,12 +35,13 @@
     loading = true;
     if (!data && !quiet) skeleton();
     try {
+      if (!me) me = await OB.team; // Rolle zuerst klären, damit Mitarbeiter keine gesperrten Seiten anfragen
       data = await api("/api/m/overview");
       const ver = document.getElementById("mVer");
       if (ver && data.version) ver.textContent = `Version ${data.version}`;
       $("#banner").hidden = true;
       render();
-      loadConvs();
+      if (!restricted()) loadConvs();
     } catch (e) {
       const down = e instanceof TypeError || /^50[234]\b/.test(e.message);
       banner(down ? "Bot startet gerade neu …" : e.message);
@@ -698,9 +703,11 @@
 
   function renderMenu() {
     const items = [
+      me && me.accounts.length > 1 ? `<label class="m-acc">${micon("users")}<span>LinkedIn-Konto</span><select id="accSel" aria-label="LinkedIn-Konto">${me.accounts.map((a) => `<option value="${a.id}" ${a.id === me.accountId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : "",
+      me?.canManage ? `<a href="/team.html">${icon("users")}Team und Konten</a>` : "",
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
-      `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
+      restricted() ? "" : `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
@@ -709,6 +716,7 @@
       `<p class="m-foot-hint" id="mVer">${data?.version ? `Version ${esc(data.version)}` : ""}</p>`,
     ];
     $("#menu").innerHTML = items.join("");
+    $("#accSel")?.addEventListener("change", (e) => { try { localStorage.setItem(OB.ACCOUNT_KEY, e.target.value); } catch {} location.reload(); });
     $("#menu").querySelectorAll("[data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
     const themeNow = () => { let t = null; try { t = localStorage.getItem("ob-theme"); } catch {} return t === "dark" ? "Dunkel" : t === "light" ? "Hell" : "Wie das Handy"; };
     $("#themeNow").textContent = themeNow();
@@ -768,9 +776,9 @@
       $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
     }
     if (v === "appts") loadAppts();
-    if (v === "campaigns") loadReport();
-    $("#title").textContent = TITLES[v];
-    if (v === "messages" && !convs) loadConvs();
+    if (v === "campaigns" && !restricted()) loadReport();
+    $("#title").textContent = TITLES[v] + (accountName() ? ` · ${accountName()}` : "");
+    if (v === "messages" && !convs && !restricted()) loadConvs();
     if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
     window.scrollTo({ top: 0 });
   }
@@ -828,7 +836,19 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
+  OB.team.then((t) => {
+    me = t;
+    if (!me) { setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false }); return; }
+    // veraltete Kontowahl verwerfen, sonst lehnt der Server alles ab
+    try { if (localStorage.getItem(OB.ACCOUNT_KEY) && !me.accounts.some((a) => String(a.id) === localStorage.getItem(OB.ACCOUNT_KEY))) { localStorage.removeItem(OB.ACCOUNT_KEY); location.reload(); return; } } catch {}
+    if (restricted()) {
+      for (const id of ["#tabMessages", "#tabAppts", "#pMessages", "#pAppts", "#report"]) $(id)?.remove();
+      VIEWS.splice(0, VIEWS.length, "campaigns");
+      const tabs = $(".m-tabs"); if (tabs) tabs.hidden = true;
+      $(".m-foot-hint")?.remove();
+    }
+    setView(restricted() ? "campaigns" : location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
+  });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
   document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });

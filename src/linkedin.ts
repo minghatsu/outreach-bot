@@ -10,11 +10,30 @@ import { chromium, type BrowserContext, type Page, type Locator } from "playwrig
 import path from "node:path";
 import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
+import { MAIN_ACCOUNT, currentAccountId, withAccount } from "./scope.ts";
 import type { StepResult } from "./types.ts";
 import { sleep } from "./util.ts";
 
-let context: BrowserContext | null = null;
-let contextPromise: Promise<BrowserContext> | null = null;
+/**
+ * Jedes LinkedIn-Konto hat sein eigenes Browser-Profil und seine eigene gesicherte Anmeldung.
+ * Das Hauptkonto (Nr. 1) nutzt weiter data/browser-profile, weitere Konten data/accounts/<Nr>/.
+ * Welches Konto gemeint ist, steht in scope.ts (currentAccountId).
+ */
+interface AccountState {
+  context: BrowserContext | null;
+  contextPromise: Promise<BrowserContext> | null;
+  headedUntil: number;
+  contextHeadless: boolean;
+  lastSave: number;
+}
+const states = new Map<number, AccountState>();
+function st(): AccountState {
+  const id = currentAccountId();
+  let s = states.get(id);
+  if (!s) states.set(id, (s = { context: null, contextPromise: null, headedUntil: 0, contextHeadless: true, lastSave: 0 }));
+  return s;
+}
+const accountDir = (id = currentAccountId()) => (id === MAIN_ACCOUNT ? DATA_DIR : path.join(DATA_DIR, "accounts", String(id)));
 
 /** Alle Browser-Aktionen laufen nacheinander, nie gleichzeitig auf derselben Seite. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -31,9 +50,8 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 // herunter, Absturz, Update), fehlt die frische Anmeldung beim nächsten Start. Darum sichern wir die
 // LinkedIn-Cookies zusätzlich selbst im Datenordner und setzen sie beim Start wieder ein, falls Chrome
 // sie verloren hat. Die Datei bleibt bei Updates erhalten und liegt nur im Benutzerprofil.
-export const SESSION_FILE = () => path.join(DATA_DIR, "linkedin-session.json");
+export const SESSION_FILE = () => path.join(accountDir(), "linkedin-session.json");
 const SAVE_EVERY_MS = 60_000;
-let lastSave = 0;
 
 type Cookie = Awaited<ReturnType<BrowserContext["cookies"]>>[number];
 const isLinkedInCookie = (c: Cookie) => /(^|\.)linkedin\.com$/.test(c.domain.replace(/^\./, ""));
@@ -42,12 +60,14 @@ const hasAuth = (cs: Cookie[], now = Date.now() / 1000) =>
 
 /** Sichert die LinkedIn-Cookies, wenn eine Anmeldung da ist. */
 export async function saveSession(force = false): Promise<boolean> {
-  const ctx = context;
-  if (!ctx || (!force && Date.now() - lastSave < SAVE_EVERY_MS)) return false;
-  lastSave = Date.now();
+  const state = st();
+  const ctx = state.context;
+  if (!ctx || (!force && Date.now() - state.lastSave < SAVE_EVERY_MS)) return false;
+  state.lastSave = Date.now();
   const cookies = (await ctx.cookies()).filter(isLinkedInCookie);
   if (!hasAuth(cookies)) return false;
   const tmp = SESSION_FILE() + ".tmp";
+  mkdirSync(path.dirname(tmp), { recursive: true });
   writeFileSync(tmp, JSON.stringify({ savedAt: new Date().toISOString(), cookies }), { mode: 0o600 });
   renameSync(tmp, SESSION_FILE());
   return true;
@@ -75,22 +95,22 @@ const human = (min = 800, max = 2500) => sleep(min + Math.random() * (max - min)
  * Normalerweise läuft der Browser unsichtbar (headless: kein Fenster, kein Taskleisten-Eintrag).
  * Nur für die Anmeldung per Hand (openLogin) wird er sichtbar neu gestartet, danach wieder unsichtbar.
  */
-let headedUntil = 0;
-let contextHeadless = true;
 const HEADED_MS = 30 * 60_000;
 
 export async function getContext(opts: { visible?: boolean } = {}): Promise<BrowserContext> {
-  const wantHeadless = !opts.visible && Date.now() >= headedUntil;
-  if ((context || contextPromise) && contextHeadless !== wantHeadless) {
+  const state = st();
+  const accountId = currentAccountId();
+  const wantHeadless = !opts.visible && Date.now() >= state.headedUntil;
+  if ((state.context || state.contextPromise) && state.contextHeadless !== wantHeadless) {
     // Anmeldung ist beendet (oder startet): Browser im anderen Modus neu starten
     await closeBrowser().catch(() => {});
   }
-  if (context) return context;
-  if (!contextPromise) {
+  if (state.context) return state.context;
+  if (!state.contextPromise) {
     const channel = process.env.BROWSER_CHANNEL === "chromium" ? undefined : "chrome";
-    contextHeadless = wantHeadless;
-    contextPromise = chromium
-      .launchPersistentContext(path.join(DATA_DIR, "browser-profile"), {
+    state.contextHeadless = wantHeadless;
+    state.contextPromise = chromium
+      .launchPersistentContext(path.join(accountDir(), "browser-profile"), {
         headless: wantHeadless,
         channel,
         viewport: wantHeadless ? { width: 1366, height: 860 } : null,
@@ -99,23 +119,23 @@ export async function getContext(opts: { visible?: boolean } = {}): Promise<Brow
       })
       .then(async (ctx) => {
         if (await restoreSession(ctx).catch(() => false)) console.log("LinkedIn-Anmeldung aus der Sicherung wiederhergestellt");
-        context = ctx;
+        state.context = ctx;
         // auch ohne Aktionen regelmäßig sichern, z. B. direkt nach der Anmeldung von Hand
-        const timer = setInterval(() => void saveSession().catch(() => {}), 2 * 60_000);
+        const timer = setInterval(() => void withAccount(accountId, () => saveSession()).catch(() => {}), 2 * 60_000);
         timer.unref();
         ctx.on("close", () => {
           clearInterval(timer);
-          context = null;
-          contextPromise = null;
+          state.context = null;
+          state.contextPromise = null;
         });
         return ctx;
       })
       .catch((err) => {
-        contextPromise = null;
+        state.contextPromise = null;
         throw err;
       });
   }
-  return contextPromise;
+  return state.contextPromise;
 }
 
 async function getPage(opts: { visible?: boolean } = {}): Promise<Page> {
@@ -123,13 +143,20 @@ async function getPage(opts: { visible?: boolean } = {}): Promise<Page> {
   return ctx.pages().find((p) => !p.isClosed()) ?? (await ctx.newPage());
 }
 
+/** Schließt den Browser des aktuellen Kontos. */
 export async function closeBrowser(): Promise<void> {
+  const state = st();
   // Auch einen Browser schließen, der gerade erst startet, sonst bleibt das Profil gesperrt
-  const ctx = context ?? (contextPromise ? await contextPromise.catch(() => null) : null);
+  const ctx = state.context ?? (state.contextPromise ? await state.contextPromise.catch(() => null) : null);
   if (ctx) await saveSession(true).catch(() => {});
   await ctx?.close();
-  context = null;
-  contextPromise = null;
+  state.context = null;
+  state.contextPromise = null;
+}
+
+/** Schließt die Browser aller Konten (Beenden des Programms). */
+export async function closeAllBrowsers(): Promise<void> {
+  await Promise.all([...states.keys()].map((id) => withAccount(id, () => closeBrowser()).catch(() => {})));
 }
 
 /** Öffnet LinkedIn, damit du dich einmal selbst anmelden kannst. */
@@ -139,15 +166,17 @@ export async function closeBrowser(): Promise<void> {
  */
 export function openLogin(): Promise<void> {
   return exclusive(async () => {
-    headedUntil = Date.now() + HEADED_MS;
+    st().headedUntil = Date.now() + HEADED_MS;
+    const state = st();
+    const accountId = currentAccountId();
     const page = await getPage({ visible: true });
     if (!watched.has(page)) {
       watched.add(page);
       page.on("framenavigated", (f) => {
         if (f === page.mainFrame() && /linkedin\.com\/feed/.test(f.url())) {
           // angemeldet: Anmeldung sichern, ab dem nächsten Abruf läuft der Browser wieder unsichtbar
-          headedUntil = 0;
-          void saveSession(true).catch(() => {});
+          state.headedUntil = 0;
+          void withAccount(accountId, () => saveSession(true)).catch(() => {});
         }
       });
     }
@@ -161,6 +190,7 @@ const watched = new WeakSet<Page>();
  * true/false aus dem offenen Browser oder der Sicherung, null = unbekannt (noch keine Sicherung).
  */
 export async function sessionStatus(): Promise<{ loggedIn: boolean | null; browserOpen: boolean }> {
+  const context = st().context;
   if (context) return { loggedIn: hasAuth((await context.cookies()).filter(isLinkedInCookie)), browserOpen: true };
   try {
     const saved = (JSON.parse(readFileSync(SESSION_FILE(), "utf8")) as { cookies: Cookie[] }).cookies ?? [];

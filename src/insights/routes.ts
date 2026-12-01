@@ -1,5 +1,6 @@
 import express from "express";
 import { db } from "../db.ts";
+import { currentAccountId } from "../scope.ts";
 import type { Step } from "../types.ts";
 
 /**
@@ -25,7 +26,7 @@ const toInt = (v: unknown, def: number, min: number, max: number) => {
 
 /** Kennzahlen für einen Zeitraum, optional nur für eine Kampagne. */
 export function insights(days: number, campaignId?: number) {
-  const scope = campaignId ? "AND a.campaign_id = ?" : "";
+  const scope = (campaignId ? "AND a.campaign_id = ? " : "") + `AND a.account_id = ${currentAccountId()}`;
   const args = (...a: unknown[]) => (campaignId ? [...a, campaignId] : a) as (string | number)[];
   const since = `-${days - 1} days`;
 
@@ -85,8 +86,8 @@ export function queue(limit: number) {
     `SELECT e.id, e.campaign_id, e.step_index, e.next_run_at, e.attempts, e.last_error,
             c.id AS contact_id, c.first_name, c.last_name, c.company, k.name AS campaign_name, k.steps_json
      FROM enrollments e JOIN contacts c ON c.id = e.contact_id JOIN campaigns k ON k.id = e.campaign_id
-     WHERE e.state = 'active' AND k.active = 1
-     ORDER BY e.next_run_at, e.id`).all() as {
+     WHERE e.state = 'active' AND k.active = 1 AND k.account_id = ?
+     ORDER BY e.next_run_at, e.id`).all(currentAccountId()) as {
       id: number; campaign_id: number; step_index: number; next_run_at: string; attempts: number; last_error: string | null;
       contact_id: number; first_name: string; last_name: string; company: string; campaign_name: string; steps_json: string;
     }[];
@@ -121,7 +122,7 @@ export function contactHistory(contactId: number) {
   return db.prepare(
     `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
      FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
-     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId);
+     WHERE a.contact_id = ? AND a.account_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId, currentAccountId());
 }
 
 insightsRouter.get("/api/contacts/:id/history", wrap((req) =>

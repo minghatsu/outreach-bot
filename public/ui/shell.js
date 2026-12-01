@@ -10,6 +10,27 @@
  * Hilfsfunktionen stehen danach unter window.OB bereit.
  */
 (() => {
+  // Gewähltes LinkedIn-Konto (Menü oben rechts): jede Anfrage an /api/ trägt es im Kopf X-Account.
+  // Ohne Wahl arbeitet der Server mit dem Hauptkonto. Muss vor allen Seitenskripten gelten, darum ganz oben.
+  const ACCOUNT_KEY = "ob-account";
+  const savedAccount = () => { try { return localStorage.getItem(ACCOUNT_KEY) || ""; } catch { return ""; } };
+  if (!window.__obFetch) {
+    window.__obFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+      const acc = savedAccount();
+      if (acc) {
+        try {
+          const u = new URL(typeof input === "string" || input instanceof URL ? String(input) : input.url, location.href);
+          if (u.origin === location.origin && u.pathname.startsWith("/api/")) {
+            const h = new Headers(init.headers ?? (typeof input === "object" && "headers" in input ? input.headers : undefined));
+            if (!h.has("X-Account")) h.set("X-Account", acc);
+            init = { ...init, headers: h };
+          }
+        } catch { /* ungültige Adresse: unverändert senden */ }
+      }
+      return window.__obFetch(input, init);
+    };
+  }
   // Linien-Icons von Lucide (https://lucide.dev, ISC-Lizenz, siehe public/ui/LICENSES.md).
   // Neue Icons: Pfade aus lucide-static/icon-nodes.json übernehmen, Strich kommt aus app.css.
   const ICONS = {
@@ -461,6 +482,53 @@
     return false;
   }
 
+  // Seiten, die Mitarbeiter und Leser sehen dürfen (der Rest ist für Verwalter und Inhaber)
+  const TEAM_PAGES = ["contacts", "campaigns", "queue"];
+  let teamInfo = null;
+  const teamReady = (async () => {
+    try {
+      const res = await fetch("/api/team/me", { headers: { "X-Outreach": "1" } });
+      if (res.ok) teamInfo = await res.json();
+    } catch { /* nicht erreichbar: Oberfläche ohne Team-Teil */ }
+    return teamInfo;
+  })();
+
+  /** Kontowechsel, Rolle und eingeschränkte Menüs. Ein einziges Konto und der Inhaber sehen weiterhin alles wie bisher. */
+  async function setupTeam(app, page) {
+    const me = await teamReady;
+    if (!me) return;
+    // Auswahl merken (veraltete Auswahl wird durch das vom Server gewählte Konto ersetzt)
+    const known = me.accounts.some((a) => String(a.id) === savedAccount());
+    try { if (!known) localStorage.removeItem(ACCOUNT_KEY); } catch {}
+    const current = known ? savedAccount() : String(me.accountId);
+    const bar = app.querySelector(".ob-bar");
+    if (me.accounts.length > 1) {
+      const sel = document.createElement("select");
+      sel.className = "ob-account"; sel.setAttribute("aria-label", "LinkedIn-Konto");
+      sel.innerHTML = me.accounts.map((a) => `<option value="${a.id}" ${String(a.id) === current ? "selected" : ""}>${esc(a.name)}${a.active ? "" : " (aus)"}</option>`).join("");
+      sel.onchange = () => { try { localStorage.setItem(ACCOUNT_KEY, sel.value); } catch {} location.reload(); };
+      bar.insertBefore(sel, bar.querySelector(".ob-who"));
+    }
+    if (me.role !== "owner") {
+      const who = bar.querySelector(".ob-who");
+      const label = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" }[me.role] ?? me.role;
+      if (who) who.innerHTML = `<span class="badge">${esc(me.name)} · ${esc(label)}</span>`;
+    }
+    if (!me.canConfigure) {
+      // Mitarbeiter und Leser: nur Kontakte und Kampagnen
+      for (const a of app.querySelectorAll(".ob-nav a[data-id]")) if (!TEAM_PAGES.includes(a.dataset.id)) a.remove();
+      for (const d of app.querySelectorAll(".ob-nav details")) if (!d.querySelector("a")) d.remove();
+      for (const g of app.querySelectorAll(".ob-navgroup")) g.remove();
+      for (const el of app.querySelectorAll(".ob-bar > a.btn")) if (me.role === "viewer") el.remove();
+      if (!TEAM_PAGES.includes(page) && page !== "team") location.replace("/campaigns.html");
+    }
+    if (me.role === "viewer") document.body.classList.add("ob-readonly");
+    if (me.canManage) {
+      const set = app.querySelector('.ob-nav a[data-id="settings"]');
+      if (set) set.insertAdjacentHTML("beforebegin", `<a href="/team.html" data-id="team" class="${page === "team" ? "on" : ""}" ${page === "team" ? 'aria-current="page"' : ""}>${icon("users")}<span>Team und Konten</span></a>`);
+    } else if (page === "team") location.replace("/");
+  }
+
   async function setupRemote(app) {
     let s = null;
     try { s = await (await fetch("/api/auth/status")).json(); } catch { return; }
@@ -566,13 +634,14 @@
     }
 
     setupRemote(app);
+    setupTeam(app, page);
     drawCredit();
     refreshStatus();
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
   window.OB = { avImg, api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
-    isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
+    isLinkedIn, parseSteps, num, refreshStatus, team: teamReady, ACCOUNT_KEY, get status() { return lastStatus; } };
 
   loadOwn();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();

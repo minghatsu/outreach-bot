@@ -1,5 +1,6 @@
 import express from "express";
-import { db, getSetting } from "../db.ts";
+import { db, getAccountSetting } from "../db.ts";
+import { currentAccountId } from "../scope.ts";
 import { dailyQuota, getLimits, isWorkingTime, usage } from "../limits.ts";
 import { guardStatus } from "../protection.ts";
 import { abStats } from "../sequences.ts";
@@ -46,7 +47,7 @@ mobileRouter.get("/overview", wrap(() => {
     guard: guardStatus(),
     workingNow: isWorkingTime(cfg),
     workingHours: cfg.workingHours,
-    linkedinName: getSetting("linkedinName", ""),
+    linkedinName: getAccountSetting("linkedinName", ""),
     version: APP_VERSION,
     usage: Object.fromEntries(types.map((t) => [t, { today: usage(t).today, quota: dailyQuota(cfg, t) }])),
     replies: db.prepare(
@@ -57,8 +58,8 @@ mobileRouter.get("/overview", wrap(() => {
        JOIN contacts c ON c.id = e.contact_id
        JOIN campaigns k ON k.id = e.campaign_id
        LEFT JOIN reply_handled h ON h.enrollment_id = e.id
-       WHERE e.state = 'replied'
-       ORDER BY e.step_started_at DESC LIMIT 200`).all(),
+       WHERE e.state = 'replied' AND k.account_id = ?
+       ORDER BY e.step_started_at DESC LIMIT 200`).all(currentAccountId()),
     campaigns: (db.prepare(
       `SELECT k.id, k.name, k.active, k.steps_json,
               COUNT(e.id) AS enrolled,
@@ -67,10 +68,11 @@ mobileRouter.get("/overview", wrap(() => {
               SUM(e.state = 'done') AS done,
               SUM(e.state = 'failed') AS failed
        FROM campaigns k LEFT JOIN enrollments e ON e.campaign_id = k.id
-       GROUP BY k.id ORDER BY k.active DESC, k.id DESC`).all() as { id: number; steps_json: string }[]).map(withAb),
+       WHERE k.account_id = ?
+       GROUP BY k.id ORDER BY k.active DESC, k.id DESC`).all(currentAccountId()) as { id: number; steps_json: string }[]).map(withAb),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, c.first_name, c.last_name FROM actions a
-       LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.at DESC, a.id DESC LIMIT 12`).all(),
+       LEFT JOIN contacts c ON c.id = a.contact_id WHERE a.account_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 12`).all(currentAccountId()),
   };
 }));
 
@@ -79,9 +81,9 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) throw new Error("Ungültige ID");
   if (req.body?.done === false) {
-    db.prepare("DELETE FROM reply_handled WHERE enrollment_id = ?").run(id);
+    db.prepare("DELETE FROM reply_handled WHERE enrollment_id IN (SELECT e.id FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id WHERE e.id = ? AND k.account_id = ?)").run(id, currentAccountId());
   } else {
-    const ok = db.prepare("SELECT 1 FROM enrollments WHERE id = ? AND state = 'replied'").get(id);
+    const ok = db.prepare("SELECT 1 FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id WHERE e.id = ? AND e.state = 'replied' AND k.account_id = ?").get(id, currentAccountId());
     if (!ok) throw new Error("Antwort nicht gefunden");
     db.prepare("INSERT OR IGNORE INTO reply_handled (enrollment_id) VALUES (?)").run(id);
   }

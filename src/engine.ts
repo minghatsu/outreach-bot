@@ -2,7 +2,8 @@
  * Der Planer: eine einzige globale Warteschlange über alle Kampagnen (wie bei Waalaxy).
  * Pro Durchlauf wird höchstens EINE Aktion ausgeführt, danach folgt eine zufällige Pause.
  */
-import { db, getSetting, setSetting, logAction } from "./db.ts";
+import { db, getSetting, setSetting, getAccountSetting, setAccountSetting, logAction } from "./db.ts";
+import { currentAccountId, withAccount } from "./scope.ts";
 import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limits.ts";
 import { render } from "./templates.ts";
 import * as li from "./linkedin.ts";
@@ -17,15 +18,16 @@ import { sleep } from "./util.ts";
 const DAY = 24 * 3600 * 1000;
 const COND_TEXT = { accepted: "Einladung angenommen", has_email: "E-Mail vorhanden", has_linkedin: "LinkedIn-Profil vorhanden" };
 
+/** Pause gilt je LinkedIn-Konto: ein Captcha beim einen Konto hält das andere nicht an. */
 export function isPaused(): { paused: boolean; reason?: string } {
-  return getSetting("pause", { paused: false });
+  return getAccountSetting("pause", { paused: false });
 }
 export function pause(reason: string) {
-  setSetting("pause", { paused: true, reason, at: new Date().toISOString() });
-  console.warn(`[Planer] PAUSIERT: ${reason}`);
+  setAccountSetting("pause", { paused: true, reason, at: new Date().toISOString() });
+  console.warn(`[Planer] PAUSIERT (Konto ${currentAccountId()}): ${reason}`);
 }
 export function resume() {
-  setSetting("pause", { paused: false });
+  setAccountSetting("pause", { paused: false });
 }
 
 /** Welcher Aktionstyp (für Limits) gehört zu einem Schritt? */
@@ -196,7 +198,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
     case "message": {
       // Wurde schon eine Nachricht geschickt? Dann vorher prüfen, ob eine Antwort kam.
       const sentBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
-      if (sentBefore && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
+      if (sentBefore && (await li.hasReplied(fullName(c), getAccountSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
       const text = render(pick(variant, step.text, step.textB), c);
@@ -208,7 +210,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (!c.email) return { kind: "skip", detail: "Keine E-Mail-Adresse" };
       // Kam vorher schon eine LinkedIn-Nachricht? Dann erst prüfen, ob dort geantwortet wurde.
       const messagedBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
-      if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
+      if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getAccountSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
       const subject = render(pick(variant, step.subject, step.subjectB), c);
@@ -226,10 +228,10 @@ function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; camp
     .prepare(
       `SELECT e.*, k.steps_json FROM enrollments e
        JOIN campaigns k ON k.id = e.campaign_id
-       WHERE e.state = 'active' AND k.active = 1 AND e.next_run_at <= datetime('now')
+       WHERE e.state = 'active' AND k.active = 1 AND k.account_id = ? AND e.next_run_at <= datetime('now')
        ORDER BY e.next_run_at LIMIT 200`,
     )
-    .all() as unknown as (Enrollment & { steps_json: string })[];
+    .all(currentAccountId()) as unknown as (Enrollment & { steps_json: string })[];
   const cfg = getLimits();
   for (const row of rows) {
     const steps = JSON.parse(row.steps_json) as Step[];
@@ -381,6 +383,8 @@ export async function startLoop(): Promise<void> {
   running = true;
   beatAt = Date.now();
   let lastImap = 0;
+  // Jedes Konto hat seinen eigenen Takt (zufällige Pause nach jeder Aktion, nach den eigenen Limits)
+  const nextAt = new Map<number, number>();
   console.log("[Planer] gestartet");
   while (running) {
     beatAt = Date.now();
@@ -394,9 +398,24 @@ export async function startLoop(): Promise<void> {
         if (n) console.log(`[IMAP] ${n} Antwort(en) erkannt`);
       }
       if (!running) break;
-      const did = await track(tick());
-      // Bedingungen und Enden sind kostenlos: gleich den nächsten Kontakt prüfen, statt eine Minute zu warten
-      await sleep(did ? randomDelayMs(getLimits()) : freeStep ? 200 : 60_000);
+      const accounts = (db.prepare("SELECT id FROM accounts WHERE active = 1 ORDER BY id").all() as { id: number }[]).map((a) => a.id);
+      for (const id of accounts) {
+        if (!running) break;
+        if ((nextAt.get(id) ?? 0) > Date.now()) continue;
+        const out = await track(withAccount(id, async () => {
+          const did = await tick();
+          // Bedingungen und Enden sind kostenlos: gleich den nächsten Kontakt prüfen, statt eine Minute zu warten
+          return { wait: did ? randomDelayMs(getLimits()) : freeStep ? 200 : 60_000, did };
+        })).catch((err) => {
+          console.error(`[Planer] Konto ${id}:`, err);
+          return { wait: 60_000, did: false };
+        });
+        nextAt.set(id, Date.now() + out.wait);
+        // Eine Aktion nach der anderen, damit nie zwei Konten gleichzeitig im Browser arbeiten
+        if (out.did) break;
+      }
+      const soonest = Math.min(...accounts.map((id) => nextAt.get(id) ?? 0), Date.now() + 60_000);
+      await sleep(Math.min(60_000, Math.max(200, soonest - Date.now())));
     } catch (err) {
       console.error("[Planer]", err);
       await sleep(60_000);
