@@ -85,6 +85,17 @@ try { db.exec("ALTER TABLE contacts ADD COLUMN do_not_contact INTEGER NOT NULL D
 try { db.exec("ALTER TABLE enrollments ADD COLUMN variant TEXT NOT NULL DEFAULT ''"); } catch { /* Spalte gibt es schon */ }
 try { db.exec("ALTER TABLE contacts ADD COLUMN enrich_tries INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
+/**
+ * Korrektur (Echtlauf 1.12.): Früher galt „nicht in den ersten Treffern der Liste“ fälschlich als zurückgezogen.
+ * Solche Einladungen wieder als offen führen und die Fehlmeldung aus der Zählung nehmen.
+ */
+export function fixFalseWithdrawals(): number {
+  const bad = "FROM actions WHERE type = 'withdraw' AND ok = 1 AND detail = 'Einladung nicht mehr in der Liste'";
+  const r = db.prepare(`UPDATE contacts SET connection = 'pending' WHERE connection = 'withdrawn' AND id IN (SELECT contact_id ${bad})`).run();
+  db.exec("UPDATE actions SET type = 'withdraw_gone' WHERE type = 'withdraw' AND ok = 1 AND detail = 'Einladung nicht mehr in der Liste'");
+  return Number(r.changes);
+}
+try { fixFalseWithdrawals(); } catch { /* Tabelle gesperrt */ }
 
 export function getSetting<T>(key: string, fallback: T): T {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
