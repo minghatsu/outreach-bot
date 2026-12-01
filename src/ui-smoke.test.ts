@@ -89,3 +89,23 @@ test("Kampagnen-Detail zeigt die Kontakte (PC)", async (t) => {
   assert.ok(await p.getByText("Jonas Keller").first().isVisible());
   await p.context().close();
 });
+
+for (const [name, w, h] of SIZES) {
+  test(`Kontakte: Liste, Filter und Seitenpanel (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const p = await (await br.newContext({ viewport: { width: w, height: h } })).newPage();
+    await p.goto(BASE + "/contacts.html", { waitUntil: "networkidle" });
+    assert.equal(await p.locator("#rows tr[data-open]").count(), 2);
+    assert.equal(await p.locator("#filters").isHidden(), true);
+    await p.locator("#btnFilter").click();
+    assert.ok(await p.locator("#fStatus").isVisible());
+    await p.locator("#q").fill("anna");
+    assert.equal(await p.locator("#rows tr[data-open]").count(), 1);
+    await p.locator("#rows tr[data-open]").first().click();
+    await p.waitForSelector("#panel.open");
+    assert.match(await p.locator("#pBody").innerText(), /Anna Weber/);
+    await p.locator("#pClose").click();
+    await p.waitForSelector("#panel:not(.open)");
+    await p.context().close();
+  });
+}
