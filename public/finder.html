@@ -77,18 +77,25 @@ async function loadStatus() {
     <div class="meter"><i style="width:${100 * j.done / Math.max(1, j.total)}%"></i></div>` : "";
   return s;
 }
+let shownC = 300;
+const picked = new Set(); // Auswahl bleibt, auch wenn mehr Zeilen nachgeladen werden
 
 async function loadTables() {
-  const cs = await api("/api/finder/contacts");
+  const allRows = await api("/api/finder/contacts");
+  const cs = allRows.slice(0, shownC); // nur die ersten zeichnen, sonst wird die Seite bei vielen Kontakten träge
   $("#contacts").innerHTML = cs.length
     ? `<tr><th><input type="checkbox" id="all" aria-label="Alle auswählen"></th><th>Kontakt</th><th>Firma</th><th>Letzte Suche</th><th></th></tr>` +
-      cs.map((c) => `<tr><td><input type="checkbox" class="sel" value="${c.id}" aria-label="Auswählen"></td>
+      cs.map((c) => `<tr><td><input type="checkbox" class="sel" value="${c.id}" aria-label="Auswählen" ${picked.has(c.id) ? "checked" : ""}></td>
         <td>${isLinkedIn(c.linkedin_url) ? `<a href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${person(c, c.position)}</a>` : person(c, c.position)}</td>
         <td>${esc(c.company)}</td><td>${statusBadge(c.last_status)}</td>
-        <td style="text-align:right"><button class="btn sec sm one" data-id="${c.id}">Suchen</button></td></tr>`).join("")
+        <td style="text-align:right"><button class="btn sec sm one" data-id="${c.id}">Suchen</button></td></tr>`).join("") +
+      (allRows.length > shownC ? `<tr><td colspan="5"><button class="btn sec sm" id="moreC" type="button">Weitere ${allRows.length - shownC} anzeigen</button> <span class="muted">„Alle ohne Adresse suchen“ oben sucht trotzdem für alle.</span></td></tr>` : "")
     : `<tr><td><div class="empty">${OB.art("done")}<b>Alle Kontakte haben eine E-Mail-Adresse</b>Neue Kontakte importierst du unter Kontakte.</div></td></tr>`;
+  const more = $("#moreC");
+  if (more) more.onclick = () => { shownC += 300; loadTables(); };
   const all = $("#all");
-  if (all) all.onchange = (e) => document.querySelectorAll(".sel").forEach((x) => x.checked = e.target.checked);
+  if (all) all.onchange = (e) => document.querySelectorAll(".sel").forEach((x) => { x.checked = e.target.checked; x.onchange(); });
+  document.querySelectorAll(".sel").forEach((x) => x.onchange = () => (x.checked ? picked.add(Number(x.value)) : picked.delete(Number(x.value))));
   document.querySelectorAll(".one").forEach((b) => b.onclick = async () => {
     b.disabled = true; b.textContent = "Sucht …";
     try {
@@ -114,7 +121,7 @@ const bulk = guard(async (contactIds) => {
 });
 $("#btnBulk").onclick = () => bulk("missing");
 $("#btnSel").onclick = () => {
-  const ids = [...document.querySelectorAll(".sel:checked")].map((x) => Number(x.value));
+  const ids = [...picked];
   if (!ids.length) return toast("Bitte zuerst Kontakte auswählen", "err");
   bulk(ids);
 };

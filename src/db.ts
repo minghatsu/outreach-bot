@@ -116,6 +116,9 @@ for (const t of ["contacts", "campaigns", "actions"]) {
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_actions_account ON actions(account_id, type, at);
 CREATE INDEX IF NOT EXISTS idx_contacts_account ON contacts(account_id);
+CREATE INDEX IF NOT EXISTS idx_enroll_state ON enrollments(campaign_id, state);
+CREATE INDEX IF NOT EXISTS idx_enroll_contact ON enrollments(contact_id);
+CREATE INDEX IF NOT EXISTS idx_enroll_due ON enrollments(state, next_run_at);
 CREATE INDEX IF NOT EXISTS idx_campaigns_account ON campaigns(account_id);
 `);
 

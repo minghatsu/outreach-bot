@@ -65,7 +65,7 @@
 </div>
 <script>
 const KINDS = { invite: "Einladungsnotiz", message: "Erste Nachricht", followup: "Follow-up", email: "E-Mail" };
-let profile = null, contacts = [], current = null;
+let profile = null, contacts = [], current = null, shown = 200;
 const $ = (id) => document.getElementById(id);
 const esc = OB.esc;
 const api = (url, opts = {}) => OB.api(url, { ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -98,16 +98,18 @@ async function loadContacts() {
 }
 function renderContacts() {
   const q = $("filter").value.toLowerCase();
-  $("contacts").innerHTML = contacts
-    .filter((c) => !q || `${c.first_name} ${c.last_name} ${c.company}`.toLowerCase().includes(q))
+  const hits = contacts.filter((c) => !q || `${c.first_name} ${c.last_name} ${c.company}`.toLowerCase().includes(q));
+  // Nur die ersten Treffer zeichnen: 10.000 Zeilen würden die Seite lange blockieren
+  $("contacts").innerHTML = hits.slice(0, shown)
     .map((c) => `<tr data-id="${c.id}" class="${current === c.id ? "sel" : ""}">
       <td>${esc(c.first_name)} ${esc(c.last_name)}<div class="muted">${esc(c.position)}</div></td>
       <td>${esc(c.company)}</td>
       <td>${(c.chosen_kinds || "").split(",").filter(Boolean).map((k) => `<span class="badge ok">${KINDS[k]}</span>`).join("")}</td></tr>`)
     .join("") || `<tr><td colspan="3" class="muted">Noch keine Kontakte. Importiere sie unter „Kontakte“.</td></tr>`;
+  if (hits.length > shown) $("contacts").insertAdjacentHTML("beforeend", `<tr><td colspan="3"><button class="btn sec sm" id="moreC" type="button">Weitere ${hits.length - shown} anzeigen</button></td></tr>`);
 }
-$("filter").oninput = renderContacts;
-$("contacts").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openContact(Number(tr.dataset.id)); };
+$("filter").oninput = () => { shown = 200; renderContacts(); };
+$("contacts").onclick = (e) => { if (e.target.closest("#moreC")) { shown += 200; renderContacts(); return; } const tr = e.target.closest("tr[data-id]"); if (tr) openContact(Number(tr.dataset.id)); };
 
 async function openContact(id) {
   current = id; renderContacts();
