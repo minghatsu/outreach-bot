@@ -191,3 +191,45 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 **Stand 1.12. (Design Teil 2):** Umgesetzt in den Pull Requests #162 bis #165 (Basis, Übersicht, Kontakte, Mail nach Jahr/Monat, Kampagnen, Einstellungen) und #168 bis #171: Kampagnen-Editor mit zugeklappten Schritten, Ziehgriff und Autospeichern (#168), Fehler „Neue Mail ohne Postfach“ (#169), echte Handy-Ansichten statt „geht am PC“ für Kampagnen, Kontakte und Termine (#170), Warteschlange, Inbox, Kalender, KI, Integrationen, Berichte im neuen Stil (#171). Browser-Tests der Hauptwege (PC und Handy) stehen in `src/ui-smoke.test.ts`. Hinweis: Der Skill security-review prüft den Ordner der Sitzung, nicht den Branch; für Branches in eigenen Arbeitsordnern wurde der Diff von Hand geprüft. Offen: Wischaktionen und Kürzel in der Inbox, Befehlsleiste (Strg+K).
 
 Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
+
+# Runde 3 (Entwurf 1.12.2026, Produkt & Planung)
+
+Leitlinie von Sascha: gutes Design und fehlerfreier Code vor neuen Funktionen. Jeder Schritt wird von der zuständigen Rolle in ihrem eigenen Thread bearbeitet, die Leitung prüft dort. Reihenfolge = Priorität.
+
+### 20. Selektoren-Wächter für LinkedIn
+**Auftrag:** LinkedIn ändert seine Seiten. Ein Selbsttest prüft täglich (ohne Aktion an fremden Profilen, nur lesend am eigenen Konto), ob alle Selektoren noch greifen, und meldet Abweichungen als Push mit Klartext. Betroffene Aktion pausiert sauber, statt falsch zu klicken.
+**Abnahme:**
+- [ ] Selbsttest läuft täglich je Konto, Ergebnis sichtbar in Einstellungen
+- [ ] Bei Abweichung: Push, Aktion pausiert, Grund in Klartext auf der Übersicht
+- [ ] Tests mit nachgebauten, absichtlich veränderten Seiten
+**Abteilungen:** Entwicklung, Qualität, Sicherheit, Betrieb
+
+### 21. Erster Start und Hilfe in der App
+**Auftrag:** Geführte Einrichtung beim ersten Start (LinkedIn verbinden, Postfach, erste Kampagne) in einem ruhigen Ablauf, kurze Hilfetexte an schwierigen Stellen (Limits, Sicherheitsstopp), gute Leerzustände. Texte mit stop-slop geprüft.
+**Abnahme:**
+- [ ] Neue Installation führt ohne Handbuch zur ersten Kampagne
+- [ ] Jede Seite hat einen sinnvollen Leerzustand
+- [ ] Screenshots Handy und PC, Tests grün
+**Abteilungen:** Produkt (Texte), Design, Entwicklung, Qualität, Support
+
+### 22. Datenschutz-Funktionen
+**Auftrag:** Auskunft und Löschung je Kontakt (Export aller Daten einer Person, endgültig löschen inklusive Nachrichten und Notizen), Aufbewahrungsfristen einstellbar, Protokoll der Löschungen. Grundlage für die spätere Kommerzialisierung (Schritt 11).
+**Abnahme:**
+- [ ] Export und Löschung je Person funktionieren, alles Zugehörige verschwindet
+- [ ] Aufbewahrungsfrist löscht automatisch, Protokoll vorhanden
+- [ ] DSGVO- und Sicherheitsprüfung grün
+**Abteilungen:** Sicherheit & Datenschutz, Recht (Prüfung), Entwicklung, Qualität
+
+### 23. Update-Sicherheit
+**Auftrag:** Automatisches Update mit Rückfall: schlägt der Start nach einem Update fehl, kehrt die App selbst zur letzten funktionierenden Version zurück und meldet es. Datensicherung vor jedem Update.
+**Abnahme:**
+- [ ] Absichtlich kaputtes Update wird zurückgerollt, App läuft weiter
+- [ ] Vor jedem Update liegt eine Sicherung
+**Abteilungen:** Betrieb, Entwicklung, Qualität
+
+### 24. Teamansicht und Rechte feinschleifen
+**Auftrag:** Nutzerführung bei Team und Konten vereinfachen (Rollen in Klartext, Einladungslink statt Passwort-Weitergabe prüfen), Aktivitätsprotokoll je Nutzer.
+**Abnahme:**
+- [ ] Rolle wechseln, sperren und Konto zuweisen in höchstens drei Klicks
+- [ ] Aktivitätsprotokoll zeigt wer was wann getan hat
+**Abteilungen:** Produkt, Design, Entwicklung, Sicherheit
