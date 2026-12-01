@@ -118,7 +118,7 @@ Sales Navigator, Mehrkonto/Team sowie Marketing, Vertrieb und Recht: alles mache
 
 Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte. Reihenfolge = Priorität, höchstens zwei Schritte gleichzeitig. Jeder Schritt läuft über einen eigenen Pull Request (Branch `claude/...`), Auto-Merge bei Grün. Echte Aktionen an fremden LinkedIn-Profilen nur mit Saschas Freigabe.
 
-### 12. Lückenabgleich gegen Waalaxy Business
+### 12. Lückenabgleich gegen Waalaxy Business (erledigt, siehe docs/lueckenliste.md)
 **Auftrag:** Bilder in `waalaxy-vergleich/` Funktion für Funktion mit dem Stand im Repo vergleichen. Ergebnis: `docs/lueckenliste.md` mit Rang (wichtig / nützlich / egal), Aufwand und Risiko. Neue Lücken kommen als Schritt 17 ff. in diesen Fahrplan.
 **Abnahme:**
 - [ ] Jede Übersicht der sechs Bilder ist abgehakt (vorhanden, teilweise, fehlt)
@@ -154,5 +154,13 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] Vier Videos unter zwei Minuten liegen als Dateien vor
 - [ ] Handbuch verweist auf sie
 **Abteilungen:** Support, Design, Produkt (Texter)
+
+### 17. Notizen und Vorlagen-Bibliothek (aus Schritt 12)
+**Auftrag:** Notizen je Kontakt im Seitenpanel (Reiter, speichern, im Verlauf sichtbar). Bibliothek eigener Nachrichtenvorlagen: speichern, auswählen, in Sequenz oder Antwort einfügen.
+**Abnahme:**
+- [ ] Notiz am Kontakt anlegen, bearbeiten, löschen, auf Handy und PC
+- [ ] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
+- [ ] Tests, Code- und Sicherheitsprüfung grün
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität
 
 Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
