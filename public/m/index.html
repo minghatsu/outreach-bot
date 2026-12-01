@@ -99,6 +99,14 @@
   <form id="fmForm" novalidate></form>
 </div>
 
+<div class="m-sheet" id="sheetTpl" role="dialog" aria-modal="true" aria-labelledby="tpTitle" hidden>
+  <div class="m-grab" aria-hidden="true"></div>
+  <div class="m-sheet-head"><h2 id="tpTitle">Vorlagen</h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
+  <p class="m-sheet-sub">Texte, die du öfter brauchst. In einer Unterhaltung fügst du sie mit „Vorlage“ ein.</p>
+  <ul class="m-list" id="tplList"></ul>
+  <div class="m-form-foot"><button class="m-big primary" id="tplNew" type="button"></button></div>
+</div>
+
 <div class="m-sheet" id="sheetMore" role="dialog" aria-modal="true" aria-labelledby="moTitle" hidden>
   <div class="m-grab" aria-hidden="true"></div>
   <div class="m-sheet-head"><h2 id="moTitle">Mehr</h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>

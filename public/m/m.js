@@ -817,6 +817,7 @@
       me?.canManage ? `<a href="/team.html">${icon("users")}Team und Konten</a>` : "",
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
+      canWrite() ? `<button type="button" data-act="tpl">${micon("file")}Vorlagen verwalten</button>` : "",
       restricted() ? "" : `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
@@ -847,6 +848,7 @@
     }).catch(() => {});
     pushState().then((st) => { const el = $("#pushNow"); if (el) el.textContent = st; });
     $("#menu").querySelector('[data-act="push"]').onclick = togglePush;
+    $("#menu").querySelector('[data-act="tpl"]')?.addEventListener("click", tplList);
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}
       location.href = "/login.html?next=%2Fm%2F";
@@ -945,6 +947,39 @@
         loadAppts();
       },
       remove: a ? { label: "Termin löschen", fn: async () => { await api(`/api/calendar/${a.id}`, { method: "DELETE" }); toast("Termin gelöscht"); loadAppts(); } } : null,
+    });
+  }
+
+  // ---- Nachrichtenvorlagen verwalten ----
+  async function tplList() {
+    $("#tplNew").innerHTML = `${icon("plus")}Neue Vorlage`;
+    $("#tplNew").onclick = () => tplForm(null);
+    const ul = $("#tplList");
+    ul.innerHTML = `<li class="m-empty">Lade …</li>`;
+    showSheet("#sheetTpl");
+    try {
+      const { templates } = await api("/api/templates");
+      ul.innerHTML = templates.length
+        ? templates.map((t) => `<li class="m-appt"><button type="button" class="m-appt-open" data-tpl="${t.id}" aria-label="${esc(t.name)} bearbeiten"><b>${esc(t.name)}</b><span>${esc(String(t.body).replace(/\s+/g, " ").trim().slice(0, 90))}</span></button></li>`).join("")
+        : `<li class="m-empty">${icon("file", "m-ico")}<b>Noch keine Vorlagen</b>Leg eine an und füge sie in Antworten mit einem Tipp ein.</li>`;
+      ul.querySelectorAll("[data-tpl]").forEach((b) => b.onclick = () => tplForm(templates.find((x) => x.id === +b.dataset.tpl)));
+    } catch (e) { ul.innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
+  }
+  function tplForm(t) {
+    openForm({
+      title: t ? "Vorlage ändern" : "Neue Vorlage", submit: "Speichern",
+      fields: [
+        { k: "name", label: "Name", required: true, value: t?.name ?? "", max: 80, placeholder: "z. B. Erstkontakt freundlich" },
+        { k: "subject", label: "Betreff (nur für E-Mails)", value: t?.subject ?? "", max: 200 },
+        { k: "body", label: "Text", type: "textarea", required: true, value: t?.body ?? "", max: 8000 },
+      ],
+      onSubmit: async (v) => {
+        const body = JSON.stringify({ name: v.name, subject: v.subject, body: v.body });
+        await api(t ? `/api/templates/${t.id}` : "/api/templates", { method: t ? "PATCH" : "POST", body });
+        toast(t ? "Vorlage gespeichert" : "Vorlage angelegt");
+        setTimeout(tplList, 0);
+      },
+      remove: t ? { label: "Vorlage löschen", fn: async () => { await api(`/api/templates/${t.id}`, { method: "DELETE" }); toast("Vorlage gelöscht"); setTimeout(tplList, 0); } } : null,
     });
   }
 
