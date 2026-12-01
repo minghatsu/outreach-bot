@@ -9,6 +9,7 @@ import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
+import { getProtection, noteAllowed, openInviteCapReached, withdrawCandidates, withdrawnToday } from "./protection.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
 import { sleep } from "./util.ts";
 
@@ -74,6 +75,27 @@ function later(e: Enrollment, minutes: number, detail?: string) {
     toSqlUtc(new Date(Date.now() + minutes * 60_000)), detail ?? null, e.id);
 }
 
+/** Antwort erhalten: der Kontakt wird in ALLEN Kampagnen gestoppt, nie wieder angeschrieben. */
+function stopEverywhere(contactId: number, detail: string) {
+  db.prepare("UPDATE contacts SET replied_at = datetime('now') WHERE id = ? AND replied_at = ''").run(contactId);
+  db.prepare("UPDATE enrollments SET state = 'replied', last_error = ? WHERE contact_id = ? AND state = 'active'")
+    .run(detail, contactId);
+}
+
+/** Merkt sich am Kontakt, ob die Einladung offen ist oder angenommen wurde (Grundlage für Zähler und Rückzug). */
+function recordConnection(step: Step, c: Contact, r: StepResult) {
+  if (step.type === "invite") {
+    if (r.detail?.includes("vernetzt")) {
+      db.prepare("UPDATE contacts SET connection = 'connected' WHERE id = ?").run(c.id);
+    } else {
+      db.prepare("UPDATE contacts SET connection = 'pending', invited_at = CASE WHEN invited_at = '' THEN ? ELSE invited_at END WHERE id = ?")
+        .run(toSqlUtc(new Date()), c.id);
+    }
+  } else if (step.type === "wait_accept" && r.detail === "Einladung angenommen") {
+    db.prepare("UPDATE contacts SET connection = 'connected', connected_at = ? WHERE id = ?").run(toSqlUtc(new Date()), c.id);
+  }
+}
+
 function setState(e: Enrollment, state: string, detail?: string) {
   db.prepare("UPDATE enrollments SET state=?, last_error=? WHERE id=?").run(state, detail ?? null, e.id);
 }
@@ -85,6 +107,15 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
   if (c.replied_at && (step.type === "message" || step.type === "email")) return { kind: "replied", detail: "Hat früher schon geantwortet" };
   if (step.type === "invite" && (c.connection === "connected" || c.connection === "pending")) {
     return { kind: "done", detail: c.connection === "connected" ? "Schon verbunden" : "Einladung schon offen", counts: false };
+  }
+  if (step.type === "invite" && c.connection === "withdrawn") {
+    return { kind: "skip", detail: "Einladung wurde zurückgezogen, keine zweite Einladung" };
+  }
+  // Nie doppelt anschreiben: wurde der Kontakt über diesen Kanal schon in einer anderen Kampagne angeschrieben?
+  if ((step.type === "message" || step.type === "email") &&
+      db.prepare("SELECT 1 FROM actions WHERE contact_id = ? AND type = ? AND ok = 1 AND campaign_id IS NOT NULL AND campaign_id != ? LIMIT 1")
+        .get(c.id, step.type, e.campaign_id)) {
+    return { kind: "skip", detail: "Schon in einer anderen Kampagne angeschrieben" };
   }
   if (step.type === "message" && c.messaged_at) return { kind: "skip", detail: "Schon angeschrieben" };
   const needsLinkedIn = ["visit", "invite", "wait_accept", "message"].includes(step.type);
@@ -102,12 +133,22 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       return { kind: "done" };
     case "visit":
       return li.visitProfile(c.linkedin_url!);
-    case "invite":
-      return li.sendInvite(c.linkedin_url!, step.note ? render(step.note, c) : undefined);
+    case "invite": {
+      const withNote = !!step.note && noteAllowed();
+      const r = await li.sendInvite(c.linkedin_url!, withNote ? render(step.note!, c) : undefined);
+      // Für den Notiz-Zähler festhalten, ob wirklich eine Notiz mitging
+      if (r.kind === "done" && r.counts !== false && !r.detail) r.detail = withNote ? "mit Notiz" : "ohne Notiz";
+      return r;
+    }
     case "wait_accept": {
       const r = await li.isConnected(c.linkedin_url!);
       if (r.kind !== "done") return r;
       if (r.connected) return { kind: "done", detail: "Einladung angenommen" };
+      if (c.connection === "withdrawn") {
+        const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
+        if (emailIdx > 0 && c.email) return { kind: "jump", toIndex: emailIdx, detail: "Einladung zurückgezogen, weiter per E-Mail" };
+        return { kind: "skip", detail: "Einladung nach Frist zurückgezogen", counts: true };
+      }
       const maxDays = step.maxDays || 14;
       const started = new Date(e.step_started_at.replace(" ", "T") + "Z").getTime();
       if (Date.now() - started > maxDays * DAY) {
@@ -174,11 +215,39 @@ function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; camp
   return null;
 }
 
+/** Zieht höchstens eine alte, offene Einladung zurück. true, wenn etwas getan wurde. */
+async function withdrawOne(): Promise<boolean> {
+  if (withdrawnToday() >= getProtection().withdrawPerDay) return false;
+  const c = withdrawCandidates()[0];
+  if (!c) return false;
+  let r: StepResult;
+  try {
+    r = await li.withdrawInvite(c.linkedin_url!, fullName(c));
+  } catch (err) {
+    r = { kind: "fail", detail: (err as Error).message };
+  }
+  if (r.kind === "pause") {
+    pause(r.detail);
+    return true;
+  }
+  if (r.kind === "done") {
+    db.prepare("UPDATE contacts SET connection = 'withdrawn' WHERE id = ?").run(c.id);
+    logAction("withdraw", true, r.detail ?? "Einladung zurückgezogen", c.id);
+  } else {
+    logAction("withdraw", false, ("detail" in r && r.detail) || "Zurückziehen fehlgeschlagen", c.id);
+  }
+  return true;
+}
+
 /** Führt höchstens eine Aktion aus. Gibt true zurück, wenn etwas getan wurde. */
 export async function tick(): Promise<boolean> {
   if (isPaused().paused) return false;
   if (!isWorkingTime(getLimits())) return false;
   const job = nextDue();
+  // Alte Einladungen zurückziehen: wenn sonst nichts ansteht, oder sofort, wenn das Limit offener Einladungen erreicht ist
+  if (!job || openInviteCapReached()) {
+    if (await withdrawOne()) return true;
+  }
   if (!job) return false;
   const { e, step, steps, c, campaignId } = job;
   const t = actionTypeOf(step);
@@ -191,7 +260,7 @@ export async function tick(): Promise<boolean> {
   }
 
   if (r.kind === "replied") {
-    setState(e, "replied", r.detail);
+    stopEverywhere(c.id, r.detail);
     logAction("reply_detected", true, r.detail, c.id, campaignId);
     return true;
   }
@@ -201,6 +270,8 @@ export async function tick(): Promise<boolean> {
     const counted = r.counts ?? (r.kind === "done" || r.kind === "jump");
     logAction(t, counted, r.detail ?? step.type, c.id, campaignId);
   }
+
+  if (r.kind === "done") recordConnection(step, c, r);
 
   switch (r.kind) {
     case "done":
@@ -249,11 +320,17 @@ export async function checkEmailReplies(): Promise<number> {
       )
       .run(addr, addr);
     n += Number(res.changes);
+    db.prepare("UPDATE contacts SET replied_at = datetime('now') WHERE lower(email) = ? AND replied_at = ''").run(addr);
   }
   return n;
 }
 
 let running = false;
+let beatAt = 0;
+/** Lebenszeichen des Planers für den Wächter. */
+export function loopInfo() {
+  return { running, beatAt };
+}
 /** Die gerade laufende Arbeit (Aktion oder Postfach-Prüfung), damit Beenden darauf warten kann. */
 let current: Promise<unknown> | null = null;
 function track<T>(p: Promise<T>): Promise<T> {
@@ -266,9 +343,11 @@ function track<T>(p: Promise<T>): Promise<T> {
 export async function startLoop(): Promise<void> {
   if (running) return;
   running = true;
+  beatAt = Date.now();
   let lastImap = 0;
   console.log("[Planer] gestartet");
   while (running) {
+    beatAt = Date.now();
     try {
       if (Date.now() - lastImap > 15 * 60_000) {
         lastImap = Date.now();

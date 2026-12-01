@@ -72,6 +72,8 @@ function renderStatus(s) {
   $("#hello").textContent = name ? `Hallo ${name.split(/\s+/)[0]}` : "Hallo";
   $("#banner").innerHTML = p.paused
     ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> ${esc(p.reason ?? "")}<br><span class="small">Prüfe bei einem Sicherheitsstopp zuerst LinkedIn im geöffneten Browserfenster, bevor du fortsetzt.</span></div></div>`
+    : s.guard && s.guard.level === "stop" ? `<div class="banner warn"><div class="grow"><b>Der Planer steht.</b> ${esc(s.guard.reason)}</div></div>`
+    : s.guard && s.guard.notes.length ? `<div class="banner info"><div class="grow">${s.guard.notes.map(esc).join("<br>")}</div></div>`
     : !name ? `<div class="banner info"><div class="grow">Trag in den <a href="/settings.html">Einstellungen</a> deinen LinkedIn-Namen ein und melde dich im Browser an, damit Antworten erkannt werden.</div></div>` : "";
 
   const [a, b] = name.split(/\s+/);
@@ -91,6 +93,7 @@ function renderStatus(s) {
       <div class="stat"><span class="ico">${icon("rocket")}</span><div><b class="num">${campaigns.filter((c) => c.active).length}</b><span>aktive Kampagnen</span></div></div>
       <div class="stat"><span class="ico">${icon("queue")}</span><div><b class="num">${num(n)}</b><span>Aktionen in der Warteschlange</span></div></div>
     </div>
+    ${s.guard ? `<p class="small" style="margin:0 0 12px"><b>${s.guard.level === "ok" ? "Läuft:" : s.guard.level === "wait" ? "Wartet:" : "Steht:"}</b> ${esc(s.guard.reason)}</p>` : ""}
     <div class="row" style="flex-wrap:nowrap">
       <a class="btn sec" href="/queue.html">Warteschlange ansehen</a>
       <button class="btn" id="btnRun">${p.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`}</button>

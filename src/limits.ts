@@ -1,5 +1,6 @@
 import { db, getSetting } from "./db.ts";
 import type { ActionType } from "./types.ts";
+import { inviteFactor, openInviteCapReached } from "./protection.ts";
 
 export interface LimitConfig {
   /** Maximum pro Tag; die echte Tagesquote liegt zufällig bei 80–100 % davon. */
@@ -57,13 +58,16 @@ export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date())
   if (cfg.warmupUntil && key <= cfg.warmupUntil) max = Math.floor(max / 2);
   const factor = 0.8 + 0.2 * dailyJitter(key, type);
   // Bei kleinen Limits (z. B. 1 pro Tag) nie auf 0 abrunden
-  return max > 0 ? Math.max(1, Math.floor(max * factor)) : 0;
+  const base = max > 0 ? Math.max(1, Math.floor(max * factor)) : 0;
+  // Kontoschutz: bei schlechter Annahmequote weniger Einladungen
+  return type === "invite" && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
 }
 
 export function weeklyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {
   const key = localDateKey(now);
   const max = cfg.weekly[type];
-  return cfg.warmupUntil && key <= cfg.warmupUntil ? Math.floor(max / 2) : max;
+  const base = cfg.warmupUntil && key <= cfg.warmupUntil ? Math.floor(max / 2) : max;
+  return type === "invite" && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
 }
 
 export function isWorkingTime(cfg: LimitConfig, now = new Date()): boolean {
@@ -99,6 +103,7 @@ export function usage(type: ActionType, now = new Date()) {
 }
 
 export function canDo(type: ActionType, cfg = getLimits(), now = new Date()): boolean {
+  if (type === "invite" && openInviteCapReached()) return false;
   const u = usage(type, now);
   return u.today < dailyQuota(cfg, type, now) && u.week < weeklyQuota(cfg, type, now);
 }

@@ -240,7 +240,7 @@
   };
   const stateBadge = (s) => { const x = STATES[s] ?? { label: s, cls: "" }; return `<span class="badge ${x.cls}">${esc(x.label)}</span>`; };
   const ACTIONS = { visit: "Profilbesuche", invite: "Einladungen", message: "LinkedIn-Nachrichten", email: "E-Mails" };
-  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft" };
+  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft", withdraw: "Einladung zurückgezogen" };
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
@@ -380,7 +380,7 @@
     el.innerHTML = `<summary><span class="dot"></span>${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}${icon("down", "caret")}</summary>
       <div class="pop">${p.paused
         ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
-        : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${wh.start}–${wh.end} Uhr, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
+        : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${esc(lastStatus.guard?.reason ?? "")}${(lastStatus.guard?.notes ?? []).map((n) => `<br>${esc(n)}`).join("")}<br>${wh.start}–${wh.end} Uhr, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
     el.open = wasOpen;
     el.querySelector("button").onclick = guard(async (ev) => {
       const act = ev.currentTarget.dataset.act;

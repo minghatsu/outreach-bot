@@ -265,6 +265,7 @@ export async function connectionState(page: Page): Promise<ConnectionState> {
 export interface LinkedInDriver {
   visitProfile(url: string): Promise<StepResult>;
   sendInvite(url: string, note?: string): Promise<StepResult>;
+  withdrawInvite?(url: string, fullName: string): Promise<StepResult>;
   isConnected(url: string): Promise<StepResult & { connected?: boolean }>;
   sendMessage(url: string, text: string, fullName: string): Promise<StepResult>;
   hasReplied(fullName: string, myName: string): Promise<boolean>;
@@ -355,14 +356,19 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
   await human();
 
   const dialog = page.getByRole("dialog");
+  let noteUsed = false;
   if (note) {
     const addNote = await firstVisible(dialog.getByRole("button", { name: /notiz|add a note/i }));
     if (addNote) {
       await addNote.click();
       await human();
       const box = dialog.locator("textarea").first();
-      await typeHuman(box, note.slice(0, 300)); // LinkedIn erlaubt max. 300 Zeichen
-      await human();
+      // Gratis-Konten haben ein Notiz-Limit: dann fehlt das Textfeld, wir senden ohne Notiz weiter
+      if (await box.isVisible().catch(() => false)) {
+        await typeHuman(box, note.slice(0, 300)); // LinkedIn erlaubt max. 300 Zeichen
+        await human();
+        noteUsed = true;
+      }
     }
   }
   const send = await firstVisible(
@@ -375,7 +381,44 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
 
   const danger = await detectDanger(page);
   if (danger) return { kind: "pause", detail: danger };
-  return { kind: "done" };
+  if (!note) return { kind: "done" };
+  return { kind: "done", detail: noteUsed ? "mit Notiz" : "ohne Notiz (LinkedIn erlaubt gerade keine Notiz)" };
+}
+
+/** Zieht eine offene Einladung über die Liste „Gesendet“ zurück. */
+export function withdrawInvite(url: string, fullName: string): Promise<StepResult> {
+  if (driver?.withdrawInvite) return driver.withdrawInvite(url, fullName);
+  if (driver) return Promise.resolve({ kind: "skip", detail: "Zurückziehen im Testmodus nicht verfügbar" });
+  return exclusive(async () => {
+    const page = await getPage();
+    await page.goto("https://www.linkedin.com/mynetwork/invitation-manager/sent/", { waitUntil: "domcontentloaded" });
+    await human(2000, 4000);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause" as const, detail: danger };
+    const slug = url.match(/\/in\/([^/]+)\/?/)?.[1];
+    if (!slug || !/^[\w%.-]+$/.test(slug)) return { kind: "skip" as const, detail: "Keine gültige LinkedIn-Profil-URL" };
+    // Liste nachladen: bis zu 8 Mal nach unten scrollen, bis die Person auftaucht
+    let row = page.locator("li, [role=listitem]").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
+    for (let i = 0; i < 8 && !(await row.isVisible().catch(() => false)); i++) {
+      await page.mouse.wheel(0, 1200);
+      await human(800, 1600);
+      row = page.locator("li, [role=listitem]").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
+    }
+    // Nicht mehr in der Liste: wurde angenommen oder ist schon zurückgezogen. Nichts zu tun.
+    if (!(await row.isVisible().catch(() => false))) return { kind: "done" as const, detail: "Einladung nicht mehr in der Liste" };
+    const btn = await firstVisible(row.getByRole("button", { name: /zurückziehen|withdraw/i }));
+    if (!btn) return { kind: "fail" as const, detail: "Zurückziehen-Knopf nicht gefunden" };
+    await btn.click();
+    await human();
+    const confirm = await firstVisible(
+      page.getByRole("dialog").getByRole("button", { name: /^(zurückziehen|withdraw)$/i }),
+      page.getByRole("alertdialog").getByRole("button", { name: /^(zurückziehen|withdraw)$/i }),
+    );
+    if (confirm) { await confirm.click(); await human(1500, 3000); }
+    const d2 = await detectDanger(page);
+    if (d2) return { kind: "pause" as const, detail: d2 };
+    return { kind: "done" as const, detail: `Einladung an ${fullName} zurückgezogen` };
+  });
 }
 
 export function isConnected(url: string): Promise<StepResult & { connected?: boolean }> {

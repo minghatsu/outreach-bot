@@ -71,6 +71,21 @@
     <div class="hint">Damit erkennt das Tool, welche Nachrichten im Verlauf von dir sind und welche Antworten.</div>
   </div>
 
+  <div class="card" id="protect">
+    <h2>Kontoschutz</h2>
+    <p class="muted" style="margin-top:-6px">Der Planer bremst Einladungen selbst, wenn zu wenige angenommen werden, und zieht alte Einladungen zurück. Das schützt dein LinkedIn-Konto.</p>
+    <div id="protState" class="small" style="margin-bottom:10px"></div>
+    <div class="grid g2" style="gap:12px;max-width:560px">
+      <div><label class="f" for="pRate">Bremsen, wenn weniger angenommen werden als (%)</label><input id="pRate" type="number" min="0" max="100"></div>
+      <div><label class="f" for="pSample">… ab so vielen ausgewerteten Einladungen</label><input id="pSample" type="number" min="5" max="500"></div>
+      <div><label class="f" for="pDays">Einladungen zurückziehen nach (Tagen)</label><input id="pDays" type="number" min="3" max="60"></div>
+      <div><label class="f" for="pOpen">Höchstens so viele offene Einladungen</label><input id="pOpen" type="number" min="20" max="500"></div>
+      <div><label class="f" for="pNotes">Notizen pro Monat (0 = unbegrenzt)</label><input id="pNotes" type="number" min="0" max="1000"></div>
+      <div><label class="f" for="pWd">Rückzüge pro Tag höchstens</label><input id="pWd" type="number" min="1" max="30"></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="btnProt">Speichern</button></div>
+  </div>
+
   <div class="card" id="keys">
     <h2>Zugänge für KI und E-Mail-Suche</h2>
     <p class="muted" style="margin-top:-6px">Hier trägst du die Schlüssel ein, die du bei Anthropic (KI-Assistent) oder bei Hunter bzw. Dropcontact (Lead-Finder) bekommst. Sie wirken sofort, ein Neustart ist nicht nötig.</p>
@@ -220,6 +235,22 @@ $("#btnReset").onclick = guard(async () => {
 });
 $("#btnWarmup").onclick = guard(async () => { const r = await post("/api/settings/warmup", { days: 7 }); toast(`Aufwärmphase bis ${deDate(r.warmupUntil)}`); drawWarmup(r.warmupUntil); OB.refreshStatus(); });
 // Anmeldestatus sofort zeigen (ohne den Browser zu öffnen)
+async function loadProtect() {
+  try {
+    const p = await api("/api/protection"), c = p.config;
+    $("#pRate").value = Math.round(c.minAcceptRate * 100); $("#pSample").value = c.minSample; $("#pDays").value = c.withdrawAfterDays;
+    $("#pOpen").value = c.maxOpenInvites; $("#pNotes").value = c.noteMonthlyLimit; $("#pWd").value = c.withdrawPerDay;
+    const rate = p.acceptRate === null ? "noch zu wenig Daten" : `${Math.round(p.acceptRate * 100)} % (${p.accepted} von ${p.sample})`;
+    $("#protState").innerHTML = `Annahmequote: <b>${esc(rate)}</b> · ${p.factor < 1 ? `<span class="badge warn">Einladungen gebremst auf ${Math.round(p.factor * 100)} %</span>` : '<span class="badge ok">normal</span>'}<br>
+      Offene Einladungen: <b>${p.openInvites}</b> von ${c.maxOpenInvites} · Notizen diesen Monat: <b>${p.notesThisMonth}</b>${c.noteMonthlyLimit ? ` von ${c.noteMonthlyLimit}` : ""} · heute zurückgezogen: <b>${p.withdrawnToday}</b>`;
+  } catch (e) { toast(e.message, "err"); }
+}
+$("#btnProt").onclick = guard(async () => {
+  await post("/api/protection", { minAcceptRate: +$("#pRate").value / 100, minSample: +$("#pSample").value, withdrawAfterDays: +$("#pDays").value,
+    maxOpenInvites: +$("#pOpen").value, noteMonthlyLimit: +$("#pNotes").value, withdrawPerDay: +$("#pWd").value });
+  toast("Kontoschutz gespeichert"); OB.refreshStatus(); loadProtect();
+});
+loadProtect();
 async function loadNotify() {
   try {
     const [n, acc] = await Promise.all([OB.api("/api/notify/settings"), OB.api("/api/mail/accounts")]);
