@@ -82,6 +82,9 @@ const picked = new Set(); // Auswahl bleibt, auch wenn mehr Zeilen nachgeladen w
 
 async function loadTables() {
   const allRows = await api("/api/finder/contacts");
+  // Kontakte, die inzwischen eine Adresse haben, fliegen aus der Auswahl (sonst würden sie noch einmal bezahlt gesucht)
+  const still = new Set(allRows.map((c) => c.id));
+  for (const id of [...picked]) if (!still.has(id)) picked.delete(id);
   const cs = allRows.slice(0, shownC); // nur die ersten zeichnen, sonst wird die Seite bei vielen Kontakten träge
   $("#contacts").innerHTML = cs.length
     ? `<tr><th><input type="checkbox" id="all" aria-label="Alle auswählen"></th><th>Kontakt</th><th>Firma</th><th>Letzte Suche</th><th></th></tr>` +
@@ -123,6 +126,7 @@ $("#btnBulk").onclick = () => bulk("missing");
 $("#btnSel").onclick = () => {
   const ids = [...picked];
   if (!ids.length) return toast("Bitte zuerst Kontakte auswählen", "err");
+  picked.clear();
   bulk(ids);
 };
 $("#btnCancel").onclick = guard(async () => { await post("/api/finder/bulk/cancel"); loadStatus(); });
