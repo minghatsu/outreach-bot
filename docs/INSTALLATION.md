@@ -65,8 +65,23 @@ Getrennt vom Programm in `%LOCALAPPDATA%\OutreachBot` (in die Adresszeile des Ex
 | LinkedIn-Anmeldung | `data\browser-profile` und eine Sicherung in `data\linkedin-session.json` (nicht weitergeben, enthält deine Anmeldung) |
 | Protokoll | `logs\outreach-bot.log` |
 
-Updates und Deinstallation lassen diesen Ordner unberührt. Für eine Sicherung kopierst du ihn
-einfach weg, während der Bot beendet ist.
+Updates und Deinstallation lassen diesen Ordner unberührt.
+
+### Datensicherung
+
+Der Bot sichert sich einmal am Tag selbst (Kontakte, Kampagnen, Nachrichten, LinkedIn-Anmeldung,
+eigene Designs, Postausgang) in `data\Sicherungen`; die letzten 14 Stände bleiben erhalten.
+Unter **Einstellungen → Datensicherung** kannst du:
+
+- **Jetzt sichern** drücken,
+- einen **zweiten Speicherort** eintragen, am besten die Synology (`\\DS218\backup`, vorher im
+  Explorer einmal öffnen und anmelden) oder ein Laufwerk wie `D:\Sicherung`,
+- einen Stand mit **Wiederherstellen** zurückholen. Der aktuelle Stand wird vorher gesichert, der
+  Bot startet danach kurz neu.
+
+Nicht gesichert wird die Datei `.env` (steht nur dort etwas, das nicht unter Einstellungen →
+Zugänge eingetragen ist, bitte selbst aufheben). Die Sicherung enthält Zugangsdaten, also nur in
+einen privaten Ordner legen.
 
 **Bisher mit `npm start` gearbeitet?** Bot beenden, dann den Ordner `data` und die Datei `.env` aus
 deinem alten Projektordner nach `%LOCALAPPDATA%\OutreachBot` kopieren und vorhandene Dateien

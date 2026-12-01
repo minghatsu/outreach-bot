@@ -1,9 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { applyPendingRestore } from "./backup/restore-pending.ts";
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR ?? "data");
 mkdirSync(DATA_DIR, { recursive: true });
+// Vorbereitete Wiederherstellung aus der Sicherung einspielen, bevor die Datenbank geöffnet wird
+applyPendingRestore(DATA_DIR);
 
 export const db = new DatabaseSync(path.join(DATA_DIR, "outreach.db"));
 

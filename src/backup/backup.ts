@@ -1,0 +1,179 @@
+// Tägliche Sicherung der Bot-Daten (Datenbank, LinkedIn-Sitzung, eigene Designs, Postausgang).
+// Ziel 1: Ordner "Sicherungen" im Datenordner. Ziel 2 (optional): beliebiger Ordner, z. B. NAS-Freigabe.
+import { DatabaseSync } from "node:sqlite";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { DATA_DIR, db, getSetting, setSetting } from "../db.ts";
+import { EXTRA_DIRS, PENDING } from "./restore-pending.ts";
+
+export type TargetId = "lokal" | "extra";
+export interface BackupSettings { extraDir: string; keep: number; enabled: boolean }
+export interface BackupInfo { target: TargetId; name: string; at: string; bytes: number; contacts: number }
+interface State { lastOk?: string; lastError?: string; lastRun?: string }
+
+const NAME_RE = /^sicherung-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-vorher)?$/;
+export const LOCAL_DIR = () => path.join(DATA_DIR, "Sicherungen");
+
+export const backupSettings = (): BackupSettings => ({ extraDir: "", keep: 14, enabled: true, ...getSetting<Partial<BackupSettings>>("backup", {}) });
+const state = (): State => getSetting<State>("backupState", {});
+const patchState = (p: State) => setSetting("backupState", { ...state(), ...p });
+
+export function saveBackupSettings(p: Partial<BackupSettings>): BackupSettings {
+  const cur = backupSettings();
+  const next = { ...cur };
+  if (typeof p.enabled === "boolean") next.enabled = p.enabled;
+  if (p.keep !== undefined) next.keep = Math.min(60, Math.max(3, Math.round(Number(p.keep)) || 14));
+  if (typeof p.extraDir === "string") {
+    const d = p.extraDir.trim().replace(/^"|"$/g, "");
+    if (d && !path.isAbsolute(d)) throw new Error("Bitte einen vollständigen Pfad angeben, z. B. \\\\DS218\\backup oder D:\\Sicherung");
+    if (d) {
+      const probe = path.join(d, `.test-${process.pid}`);
+      try { mkdirSync(d, { recursive: true }); writeFileSync(probe, "ok"); rmSync(probe, { force: true }); }
+      catch { throw new Error("In diesen Ordner kann nicht geschrieben werden. Ist das Netzlaufwerk erreichbar?"); }
+    }
+    next.extraDir = d;
+  }
+  setSetting("backup", next);
+  return next;
+}
+
+function targetDir(t: TargetId): string | null {
+  if (t === "lokal") return LOCAL_DIR();
+  const d = backupSettings().extraDir;
+  return d || null;
+}
+const targets = (): TargetId[] => (backupSettings().extraDir ? ["lokal", "extra"] : ["lokal"]);
+
+function stamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+function checkDb(file: string): number {
+  const c = new DatabaseSync(file, { readOnly: true });
+  try {
+    const r = c.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
+    if (r.integrity_check !== "ok") throw new Error("Datenbank in der Sicherung ist beschädigt");
+    return (c.prepare("SELECT COUNT(*) AS n FROM contacts").get() as { n: number }).n;
+  } finally { c.close(); }
+}
+
+function dirBytes(dir: string): number {
+  let n = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    n += e.isDirectory() ? dirBytes(p) : statSync(p).size;
+  }
+  return n;
+}
+
+/** Baut die Sicherung in einem Zwischenordner und gibt ihn zurück. */
+function build(tmp: string): { contacts: number } {
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(path.join(tmp, "dateien"), { recursive: true });
+  // Konsistenter Schnappschuss, auch während der Bot arbeitet
+  db.prepare("VACUUM INTO ?").run(path.join(tmp, "outreach.db"));
+  const contacts = checkDb(path.join(tmp, "outreach.db"));
+  for (const e of readdirSync(DATA_DIR, { withFileTypes: true })) {
+    if (e.isFile() && !e.name.startsWith("outreach.db")) cpSync(path.join(DATA_DIR, e.name), path.join(tmp, "dateien", e.name));
+    else if (e.isDirectory() && EXTRA_DIRS.includes(e.name)) cpSync(path.join(DATA_DIR, e.name), path.join(tmp, "dateien", e.name), { recursive: true });
+  }
+  writeFileSync(path.join(tmp, "info.json"), JSON.stringify({ at: new Date().toISOString(), contacts, bytes: dirBytes(tmp) }));
+  return { contacts };
+}
+
+function prune(dir: string, keep: number): void {
+  const names = readdirSync(dir).filter((n) => NAME_RE.test(n) && !n.endsWith("-vorher")).sort();
+  for (const n of names.slice(0, Math.max(0, names.length - keep))) rmSync(path.join(dir, n), { recursive: true, force: true });
+  // Aufräumen von Resten abgebrochener Läufe
+  for (const n of readdirSync(dir)) if (n.startsWith(".tmp-")) rmSync(path.join(dir, n), { recursive: true, force: true });
+  const old = readdirSync(dir).filter((n) => n.endsWith("-vorher")).sort();
+  for (const n of old.slice(0, Math.max(0, old.length - 3))) rmSync(path.join(dir, n), { recursive: true, force: true });
+}
+
+let running = false;
+export async function runBackup(suffix = ""): Promise<{ name: string; errors: string[] }> {
+  if (running) throw new Error("Eine Sicherung läuft gerade schon");
+  running = true;
+  const name = `sicherung-${stamp()}${suffix}`;
+  const errors: string[] = [];
+  try {
+    const ld = LOCAL_DIR();
+    mkdirSync(ld, { recursive: true });
+    const tmp = path.join(ld, `.tmp-${name}`);
+    build(tmp);
+    renameSync(tmp, path.join(ld, name));
+    prune(ld, backupSettings().keep);
+    const extra = targetDir("extra");
+    if (extra) {
+      try {
+        mkdirSync(extra, { recursive: true });
+        const t2 = path.join(extra, `.tmp-${name}`);
+        rmSync(t2, { recursive: true, force: true });
+        cpSync(path.join(ld, name), t2, { recursive: true });
+        renameSync(t2, path.join(extra, name));
+        prune(extra, backupSettings().keep);
+      } catch (e) { errors.push(`Zweiter Ordner: ${(e as Error).message}`); }
+    }
+    // Der lokale Teil hat geklappt; ein Fehler im zweiten Ordner wird extra gemeldet
+    patchState({ lastRun: new Date().toISOString(), lastOk: new Date().toISOString(), lastError: errors.join(" ") || undefined });
+    return { name, errors };
+  } catch (e) {
+    patchState({ lastRun: new Date().toISOString(), lastError: (e as Error).message });
+    throw e;
+  } finally { running = false; }
+}
+
+export function listBackups(): BackupInfo[] {
+  const out: BackupInfo[] = [];
+  for (const t of targets()) {
+    const dir = targetDir(t);
+    if (!dir || !existsSync(dir)) continue;
+    let names: string[] = [];
+    try { names = readdirSync(dir).filter((n) => NAME_RE.test(n)); } catch { continue; }
+    for (const name of names) {
+      try {
+        const i = JSON.parse(readFileSync(path.join(dir, name, "info.json"), "utf8")) as { at: string; bytes: number; contacts: number };
+        out.push({ target: t, name, at: i.at, bytes: i.bytes, contacts: i.contacts });
+      } catch { /* unvollständig, überspringen */ }
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export function backupStatus() {
+  const s = state();
+  const extra = backupSettings().extraDir;
+  return { settings: backupSettings(), localDir: LOCAL_DIR(), extraReachable: extra ? existsSync(extra) : null, lastOk: s.lastOk ?? null, lastError: s.lastError ?? null, backups: listBackups() };
+}
+
+/** Bereitet die Wiederherstellung vor. Eingespielt wird sie beim nächsten Start (restore-pending.ts). */
+export async function prepareRestore(target: TargetId, name: string): Promise<void> {
+  if (!NAME_RE.test(name) || (target !== "lokal" && target !== "extra")) throw new Error("Unbekannte Sicherung");
+  const dir = targetDir(target);
+  if (!dir) throw new Error("Unbekannte Sicherung");
+  const src = path.join(dir, name);
+  if (!existsSync(path.join(src, "outreach.db"))) throw new Error("Sicherung nicht gefunden");
+  checkDb(path.join(src, "outreach.db"));
+  // Sicherheitsnetz: aktuellen Stand vorher sichern
+  await runBackup("-vorher");
+  const pend = path.join(DATA_DIR, PENDING);
+  rmSync(pend, { recursive: true, force: true });
+  mkdirSync(pend, { recursive: true });
+  if (existsSync(path.join(src, "dateien"))) cpSync(path.join(src, "dateien"), path.join(pend, "dateien"), { recursive: true });
+  cpSync(path.join(src, "outreach.db"), path.join(pend, "outreach.db.tmp"));
+  renameSync(path.join(pend, "outreach.db.tmp"), path.join(pend, "outreach.db"));
+}
+
+const DAY = 24 * 3600_000;
+export function startBackup(): void {
+  const tick = () => {
+    const s = backupSettings();
+    if (!s.enabled) return;
+    const last = state().lastOk ? Date.parse(state().lastOk!) : 0;
+    if (Date.now() - last < DAY) return;
+    runBackup().catch((e) => console.error("[Sicherung]", (e as Error).message));
+  };
+  setTimeout(tick, 2 * 60_000).unref();
+  setInterval(tick, 30 * 60_000).unref();
+}

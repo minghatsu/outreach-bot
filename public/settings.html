@@ -77,6 +77,18 @@
     <div id="keyRows" style="display:grid;gap:12px;max-width:560px"></div>
   </div>
 
+  <div class="card" id="backup">
+    <h2>Datensicherung</h2>
+    <p class="muted" style="margin-top:-6px">Der Bot sichert Kontakte, Kampagnen, Nachrichten und LinkedIn-Anmeldung automatisch einmal am Tag. Du musst nichts tun.</p>
+    <div id="bkState" class="small"></div>
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="bkRun">Jetzt sichern</button></div>
+    <h3 style="margin-top:16px">Zweiter Speicherort (empfohlen)</h3>
+    <div class="hint">Zum Beispiel der Ordner auf deiner Synology: <code>\\DS218\backup</code> oder ein Laufwerk wie <code>D:\Sicherung</code>. Leer lassen, dann wird nur auf diesem Laptop gesichert. Die Sicherung enthält deine Zugänge, bitte nur einen privaten Ordner wählen.</div>
+    <div style="display:flex;gap:6px;max-width:560px;margin-top:6px"><input id="bkExtra" placeholder="Ordnerpfad" spellcheck="false" style="flex:1"><button class="btn sec" id="bkSave" type="button">Speichern</button></div>
+    <h3 style="margin-top:16px">Vorhandene Sicherungen</h3>
+    <div id="bkList" class="small"></div>
+  </div>
+
   <div class="card" id="notify">
     <h2>Benachrichtigungen</h2>
     <p class="muted" style="margin-top:-6px">Windows meldet neue Nachrichten rechts unten. Ein Klick darauf öffnet sie im Outreach-Bot.</p>
@@ -258,6 +270,30 @@ async function loadKeys() {
   } catch (e) { $("#keyRows").textContent = e.message; }
 }
 loadKeys();
+
+// ---- Datensicherung ----
+const fmtBytes = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+async function loadBackup() {
+  try {
+    const b = await api("/api/backup/status");
+    const last = b.lastOk ? new Date(b.lastOk).toLocaleString("de-DE") : null;
+    $("#bkState").innerHTML = (last ? `<span class="badge ok">Letzte Sicherung: ${esc(last)}</span>` : '<span class="badge warn">Noch keine Sicherung</span>')
+      + (b.lastError ? ` <span class="badge err">${esc(b.lastError)}</span>` : "")
+      + (b.extraReachable === false ? ' <span class="badge err">Zweiter Ordner nicht erreichbar</span>' : "");
+    if (document.activeElement !== $("#bkExtra")) $("#bkExtra").value = b.settings.extraDir;
+    $("#bkList").innerHTML = b.backups.length ? `<table><tbody>${b.backups.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString("de-DE"))}${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}</td><td>${x.contacts} Kontakte</td><td>${fmtBytes(x.bytes)}</td><td>${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</td>
+      <td><button class="btn ghost" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></td></tr>`).join("")}</tbody></table>` : "Noch keine Sicherung vorhanden.";
+    $("#bkList").querySelectorAll("[data-n]").forEach((btn) => btn.onclick = guard(async () => {
+      if (!(await OB.confirm("Stand vom " + btn.dataset.at + " wiederherstellen?", "Der aktuelle Stand wird vorher selbst gesichert. Danach startet der Bot kurz neu.", { ok: "Wiederherstellen", danger: true }))) return;
+      await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n });
+      toast("Wiederherstellung läuft, der Bot startet neu …");
+      setTimeout(() => location.reload(), 8000);
+    }));
+  } catch (e) { $("#bkState").textContent = e.message; }
+}
+$("#bkRun").onclick = guard(async () => { await post("/api/backup/run", {}); toast("Gesichert"); loadBackup(); });
+$("#bkSave").onclick = guard(async () => { await post("/api/backup/settings", { extraDir: $("#bkExtra").value }); toast("Gespeichert"); loadBackup(); });
+loadBackup();
 
 // ---- E-Mail-Postfächer ----
 let mailProviders = [];
