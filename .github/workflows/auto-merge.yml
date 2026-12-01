@@ -1,0 +1,49 @@
+# Vollautomatischer Kreislauf: Pull Requests der Threads (Branch claude/...) werden nach grünen Prüfungen
+# automatisch per Squash gemerged; danach startet das Release (Auto-Update) von selbst.
+# Sicherheitsgrenzen: nur Branches claude/ aus diesem Repo, nur wenn minghatsu zugewiesen ist,
+# nur wenn alle Prüfungen grün sind, nie bei Änderungen unter .github/workflows (die bestätigt Sascha weiter selbst).
+name: Auto-Merge
+
+on:
+  workflow_run:
+    workflows: ["Windows-Installer"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  merge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull Request prüfen und mergen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" == claude/* ]] || { echo "Kein claude/-Branch, übersprungen"; exit 0; }
+          [ "$HEAD_REPO" = "$REPO" ] || { echo "Fremdes Repo, übersprungen"; exit 0; }
+          N=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$BRANCH" --jq '.[0].number // empty')
+          [ -n "$N" ] || { echo "Kein offener PR"; exit 0; }
+          PR=$(gh api "repos/$REPO/pulls/$N")
+          [ "$(jq -r .head.sha <<<"$PR")" = "$SHA" ] || { echo "PR hat neuere Commits, wartet auf deren Prüfung"; exit 0; }
+          [ "$(jq -r .draft <<<"$PR")" = "false" ] || { echo "Entwurf, übersprungen"; exit 0; }
+          jq -e '[.assignees[].login] | index("minghatsu")' <<<"$PR" >/dev/null || { echo "Nicht minghatsu zugewiesen, übersprungen"; exit 0; }
+          [ "$(jq -r .mergeable_state <<<"$PR")" != "dirty" ] || { echo "Merge-Konflikt, übersprungen"; exit 0; }
+          if gh api "repos/$REPO/pulls/$N/files?per_page=100" --paginate --jq '.[].filename' | grep -q '^\.github/workflows/'; then
+            echo "Workflow-Änderung: braucht Saschas Bestätigung"; exit 0
+          fi
+          # alle Prüfungen am Commit müssen grün sein (außer dieser Lauf selbst)
+          BAD=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "merge") | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral"))] | length')
+          [ "$BAD" = "0" ] || { echo "$BAD Prüfungen nicht grün"; exit 0; }
+          gh api -X PUT "repos/$REPO/pulls/$N/merge" -f merge_method=squash -f sha="$SHA"
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" || true
+          # Merges durch den Workflow lösen keinen Push-Lauf aus, daher Release selbst starten
+          gh workflow run windows-installer.yml --repo "$REPO" --ref main -f auto=true
