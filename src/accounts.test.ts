@@ -243,6 +243,8 @@ test("Rechteprüfung sieht denselben Pfad wie Express (Groß-/Kleinschreibung, K
   assert.equal(c("/API/Keys/"), "/api/keys");
   assert.equal(c("/api/%6Beys"), "/api/keys");
   assert.ok(!team.allowed("admin", "GET", c("/API/KEYS")));
+  assert.ok(team.allowed("admin", "GET", c("/api/contacts/5/export")) && team.allowed("owner", "GET", c("/api/contacts/5/export")));
+  assert.ok(!team.allowed("member", "GET", c("/api/contacts/5/export")) && !team.allowed("viewer", "GET", c("/api/contacts/5/EXPORT")));
   assert.ok(!team.allowed("admin", "GET", c("/api/%4Beys")));
   assert.ok(!team.allowed("admin", "GET", c("/api/team/USERS")));
   assert.ok(!team.allowed("member", "GET", c("/api/contacts/../keys")));

@@ -18,12 +18,23 @@ function ownContact(id: number, accountId: number): Row | undefined {
   return db.prepare("SELECT * FROM contacts WHERE id = ? AND account_id = ?").get(id, accountId) as Row | undefined;
 }
 
+/**
+ * Versand- und Eingangsprotokoll der Mail-Postfächer sind nicht nach Team-Konto getrennt, sondern nur nach Adresse.
+ * Hat ein anderes Konto einen Kontakt mit derselben Adresse, gehören diese Zeilen nicht allein diesem Kontakt:
+ * dann werden sie weder exportiert noch gelöscht (sonst würden Daten eines anderen Teams offengelegt oder gelöscht).
+ */
+function emailIsShared(email: string, id: number, accountId: number): boolean {
+  if (!email) return false;
+  return db.prepare("SELECT 1 FROM contacts WHERE lower(email) = ? AND account_id != ? AND id != ?").get(email, accountId, id) !== undefined;
+}
+
 /** Alle Daten zu einem Kontakt als Objekt (für den Download). Gibt null zurück, wenn es ihn nicht gibt. */
 export function exportContact(id: number, accountId: number): Row | null {
   const contact = ownContact(id, accountId);
   if (!contact) return null;
   const convs = all("SELECT * FROM inbox_conversations WHERE contact_id = ? AND account_id = ?", id, accountId);
   const email = typeof contact.email === "string" ? contact.email.toLowerCase() : "";
+  const mailLogs = email && !emailIsShared(email, id, accountId);
   return {
     exportiert_am: new Date().toISOString(),
     kontakt: contact,
@@ -37,7 +48,7 @@ export function exportContact(id: number, accountId: number): Row | null {
     termine: all("SELECT * FROM appointments WHERE contact_id = ? AND account_id = ?", id, accountId),
     ki_notizen: all("SELECT notes FROM ai_contact_context WHERE contact_id = ?", id),
     ki_vorschlaege: all("SELECT kind, text, chosen FROM ai_suggestions WHERE contact_id = ?", id),
-    gesendete_mails: email ? all("SELECT account, subject, at FROM email_messages WHERE lower(to_email) = ? ORDER BY id", email) : [],
+    gesendete_mails: mailLogs ? all("SELECT account, subject, at FROM email_messages WHERE lower(to_email) = ? ORDER BY id", email) : [],
     auf_sperrliste: email ? db.prepare("SELECT 1 FROM unsubscribes WHERE lower(email) = ?").get(email) !== undefined : false,
   };
 }
@@ -53,7 +64,7 @@ export function eraseContact(id: number, accountId: number): boolean {
     db.prepare("DELETE FROM inbox_conversations WHERE contact_id = ? AND account_id = ?").run(id, accountId);
     db.prepare("DELETE FROM appointments WHERE contact_id = ? AND account_id = ?").run(id, accountId);
     db.prepare("DELETE FROM actions WHERE contact_id = ?").run(id);
-    if (email) db.prepare("DELETE FROM email_inbound WHERE lower(from_email) = ?").run(email);
+    if (email && !emailIsShared(email, id, accountId)) db.prepare("DELETE FROM email_inbound WHERE lower(from_email) = ?").run(email);
     // enrollments, KI-Daten und Finder-Treffer fallen über ON DELETE CASCADE weg
     db.prepare("DELETE FROM contacts WHERE id = ? AND account_id = ?").run(id, accountId);
     db.exec("COMMIT");

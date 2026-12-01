@@ -41,6 +41,8 @@ export function allowed(role: Who["role"], method: string, p: string): boolean {
   if (OWNER_ONLY.some((x) => under(p, x))) return false;
   if (role === "admin") return true;
   if (p === "/api/team/me") return method === "GET";
+  // Der Datenexport enthält auch Nachrichten, die Mitarbeiter und Leser sonst nicht sehen: nur Inhaber und Verwalter
+  if (/^\/api\/contacts\/[^/]+\/export$/.test(p)) return false;
   const read = method === "GET" || method === "HEAD";
   if (read) return TEAM_READ.some((x) => under(p, x));
   if (role === "viewer") return false;
