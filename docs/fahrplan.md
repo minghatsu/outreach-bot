@@ -116,7 +116,7 @@ Sales Navigator, Mehrkonto/Team sowie Marketing, Vertrieb und Recht: alles mache
 
 # Runde 2 (1.12.2026)
 
-Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte. Reihenfolge = Priorität, höchstens zwei Schritte gleichzeitig. Jeder Schritt läuft über einen eigenen Pull Request (Branch `claude/...`), Auto-Merge bei Grün. Echte Aktionen an fremden LinkedIn-Profilen nur mit Saschas Freigabe.
+Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte. **Saschas Priorität (1.12.): gutes Design und fehlerfreier Code vor neuen Funktionen.** Darum gilt für jeden Schritt: echte Läufe der Skills code-review und security-review am Diff (nicht nur Durchsicht), Design-Abnahme mit impeccable und emil-design-eng samt Screenshots für Handy und PC. Die Qualitätsoffensive (Schritt 18) rückt direkt hinter Schritt 13 vor Schritt 14 bis 17. Reihenfolge = Priorität, höchstens zwei Schritte gleichzeitig. Jeder Schritt läuft über einen eigenen Pull Request (Branch `claude/...`), Auto-Merge bei Grün. Echte Aktionen an fremden LinkedIn-Profilen nur mit Saschas Freigabe.
 
 ### 12. Lückenabgleich gegen Waalaxy Business (erledigt, siehe docs/lueckenliste.md)
 **Auftrag:** Bilder in `waalaxy-vergleich/` Funktion für Funktion mit dem Stand im Repo vergleichen. Ergebnis: `docs/lueckenliste.md` mit Rang (wichtig / nützlich / egal), Aufwand und Risiko. Neue Lücken kommen als Schritt 17 ff. in diesen Fahrplan.
@@ -162,5 +162,14 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
 - [ ] Tests, Code- und Sicherheitsprüfung grün
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität
+
+### 18. Qualitätsoffensive (vorgezogen, nach Schritt 13)
+**Auftrag:** (1) Testabdeckung erhöhen (webapp-testing, run): Lücken in Planer, Inbox, Kampagnen-Editor, Konten, Mail; Browser-Tests der Hauptwege auf Handy- und PC-Größe. (2) Fehlersuche (diagnosing-bugs) über alle Seiten: Konsolenfehler, tote Knöpfe, Leerzustände, Fehlermeldungen, Ladezustände. (3) Design-Audit (impeccable, emil-design-eng) aller Seiten auf Handy und PC mit Umsetzung der Funde: Abstände, Typografie, Kontrast, Animationen, einheitliche Bausteine.
+**Abnahme:**
+- [ ] Testabdeckung der Kernmodule messbar höher (Zahl vorher/nachher im Bericht)
+- [ ] Keine Konsolenfehler und keine toten Knöpfe auf allen Seiten
+- [ ] Screenshots vorher/nachher aller Seiten, Handy und PC, Funde abgearbeitet
+- [ ] code-review und security-review gelaufen, Funde behoben
+**Abteilungen:** Qualität (Leitung code-review), Design (Leitung impeccable + emil-design-eng), Entwicklung, Sicherheit
 
 Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
