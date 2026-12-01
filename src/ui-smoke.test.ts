@@ -276,7 +276,7 @@ for (const [name, w, h] of SIZES) {
     p.on("pageerror", (e) => errs.push(e.message));
     // Warteschlange: geplante Aktionen der Testkampagne erscheinen
     await p.goto(BASE + "/queue.html", { waitUntil: "networkidle" });
-    await p.waitForSelector("table.q tbody tr");
+    await p.waitForSelector("table.q tbody tr .q-type");
     assert.match(await p.locator("table.q").innerText(), /Profilbesuch/);
     // Kalender: Einstellungen sind eingeklappt, Termin anlegen, ansehen, löschen
     await p.goto(BASE + "/calendar.html", { waitUntil: "networkidle" });

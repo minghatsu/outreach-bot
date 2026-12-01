@@ -53,7 +53,7 @@
   <button class="btn" id="btnNew"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Termin eintragen</button>
 </div>
 <details class="lite cal-set">
-  <summary>Einstellungen für Termine</summary>
+  <summary>Einstellungen für Termine<span class="muted" id="autoSt" style="font-weight:400;margin-left:6px"></span></summary>
   <div class="cal-set-body">
     <label class="muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Mein Meeting-Link <input id="myLink" style="flex:1;min-width:220px" placeholder="leer = neuer Jitsi-Raum je Termin"></label>
     <label class="muted" style="display:flex;gap:8px;align-items:center" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
@@ -225,12 +225,13 @@ $("#btnCopyInv").onclick = async () => {
 };
 $("#fStatus").onchange = () => { if ($("#fStatus").value === "request") $("#fStart").value = ""; };
 $("#myLink").onchange = () => post("/api/calendar/settings", { meetingLink: $("#myLink").value }).then((r) => { $("#myLink").value = myLink = r.meetingLink; toast("Meeting-Link gespeichert"); }).catch((e) => toast(e.message));
-$("#auto").onchange = () => post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message));
+const autoSt = () => { $("#autoSt").textContent = `· Automatisch erkennen: ${$("#auto").checked ? "an" : "aus"}`; };
+$("#auto").onchange = () => { autoSt(); post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message)); };
 
 (async () => {
   try {
     const st = await api("/api/calendar/settings");
-    $("#auto").checked = st.auto; $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
+    $("#auto").checked = st.auto; autoSt(); $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
     contacts = await api("/api/contacts");
     $("#contactList").innerHTML = contacts.map((c) => `<option value="${esc(`${c.first_name} ${c.last_name}`.trim())}">${esc(c.company)}</option>`).join("");
     await load();

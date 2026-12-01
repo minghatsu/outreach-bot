@@ -21,7 +21,7 @@
   table.q th { padding: 10px 16px; }
   table.q td { padding: 10px 16px; }
   table.q tbody tr:hover td { background: var(--surface-2); }
-  @media (max-width: 700px) { table.q th:nth-child(3), table.q td:nth-child(3), table.q th:nth-child(5), table.q td:nth-child(5) { display: none; } }
+  table.q { min-width: 640px; }
 </style>
 </head>
 <body data-page="queue">
@@ -41,10 +41,10 @@
   <select id="fType" aria-label="Art der Aktion"><option value="">Alle Aktionen</option></select>
   <span class="muted" id="shown"></span>
 </div>
-<div class="table-wrap" style="margin:0;padding:0 2px 8px"><table class="q">
+<div class="q-wrap"><div class="table-wrap" style="margin:0"><table class="q">
   <thead><tr><th>Aktion</th><th>Kontakt</th><th>Kampagne</th><th>Geplant</th><th>Hinweis</th></tr></thead>
   <tbody id="rows"><tr><td colspan="5"><span class="skel" style="width:60%"></span></td></tr></tbody>
-</table></div>
+</table></div></div>
 
 <script>
 const { api, esc, fmtDate, rel, person, icon, guard } = OB;
