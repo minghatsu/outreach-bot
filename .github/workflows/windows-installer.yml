@@ -19,7 +19,7 @@ on:
     tags: ["v*.*.*"]
     branches: [main]
     # reine Doku-Änderungen brauchen kein Update
-    paths-ignore: ["**/*.md", "docs/**"]
+    paths-ignore: ["**/*.md", "docs/**", "android/**", ".github/workflows/android-apk.yml"]
 
 permissions:
   contents: read

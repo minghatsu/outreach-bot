@@ -2,8 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { AiKind, Contact } from "../types.ts";
 import {
-  buildSystemPrompt, buildUserPrompt, OUTPUT_SCHEMA, parseVariants,
-  type AiProfile, type Variant,
+  buildReplyPrompt, buildSystemPrompt, buildUserPrompt, OUTPUT_SCHEMA, parseVariants, REPLY_MAX_CHARS,
+  type AiProfile, type ReplyTurn, type Variant,
 } from "./prompt.ts";
 
 /** Modell aus .env (AI_MODEL). Standard: das kleine, günstige Haiku. Für bessere Texte z. B. claude-sonnet-5-5 eintragen. */
@@ -80,6 +80,59 @@ export async function generateVariants(
     if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");
     if (e instanceof Anthropic.APIConnectionError) throw new Error("Keine Verbindung zur Claude-API");
     if (e instanceof Anthropic.APIError) throw new Error(`Claude-API Fehler ${e.status}: ${e.message}`);
+    throw e;
+  }
+}
+
+/** Entwurf für eine Antwort in einer LinkedIn-Unterhaltung (ein Aufruf, kleines Modell, kurzer Text). */
+export async function generateReply(name: string, history: ReplyTurn[], profile: AiProfile): Promise<string> {
+  const key = keyOf("reply", AI_MODEL, name, history, profile);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.variants[0].text;
+  try {
+    const response = await getClient().beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 600,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: EFFORT },
+      system: buildSystemPrompt(profile),
+      messages: [{ role: "user", content: buildReplyPrompt(name, history) }],
+    });
+    if (response.stop_reason === "refusal") throw new Error("Die KI hat diese Anfrage abgelehnt.");
+    let text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim().replace(/^["„“]|["“”]$/g, "").trim();
+    if (!text) throw new Error("Die KI hat keinen Text geliefert. Bitte erneut versuchen.");
+    if (text.length > REPLY_MAX_CHARS + 200) text = text.slice(0, REPLY_MAX_CHARS + 200).replace(/\s+\S*$/, "…");
+    cache.set(key, { at: Date.now(), variants: [{ subject: "", text }] });
+    return text;
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (unter Einstellungen, Zugänge prüfen)");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
+    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("Keine Verbindung zur Claude-API");
+    if (e instanceof Anthropic.APIError) throw new Error(`Claude-API Fehler ${e.status}: ${e.message}`);
+    throw e;
+  }
+}
+
+/** Kurze strukturierte Anfrage (z. B. Termin erkennen): kleines Modell, wenig Text, JSON nach Schema. */
+export async function askJson(system: string, user: string, schema: Record<string, unknown>, maxTokens = 400): Promise<unknown> {
+  try {
+    const response = await getClient().beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: maxTokens,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: EFFORT, format: { type: "json_schema", schema } },
+      system,
+      messages: [{ role: "user", content: user }],
+    });
+    if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") throw new Error("Keine brauchbare Antwort der KI");
+    return JSON.parse(response.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig");
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI");
     throw e;
   }
 }

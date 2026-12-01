@@ -116,3 +116,8 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 .mb-acts { flex-wrap: wrap; align-items: center; }
 .mb-acts .sp { flex: 1; }
 .mb-acts .btn.ico { padding: 5px 9px; }
+.mb-row.child { padding-left: 34px; background: var(--surface-2); }
+.mb-row.child .subj { color: var(--muted); }
+.mb-row .thr { border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 8px; font: inherit; font-size: 11.5px; font-weight: 700; padding: 1px 7px; margin-right: 6px; cursor: pointer; }
+.mb-row .thr:hover { filter: brightness(.95); }
+.mb-row .thr-un { color: var(--accent); font-weight: 700; }

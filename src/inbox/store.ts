@@ -46,6 +46,32 @@ try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN avatar_url TEXT"); } c
 // 1 = der andere hat meine letzte Nachricht gesehen (LinkedIn "Gesehen"), 0 = noch nicht bekannt
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN reminder_at TEXT"); } catch { /* Spalte gibt es schon */ }
+
+/** Tags eines Kontakts: kommagetrennt gespeichert, hier als Liste. */
+export const parseTags = (t: unknown): string[] => String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+export function allTags(): string[] {
+  const set = new Set<string>();
+  for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != ''").all() as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
+  return [...set].sort((a, b) => a.localeCompare(b, "de"));
+}
+/** Unterhaltung samt Nachrichten aus der lokalen Inbox löschen. */
+export function deleteConversation(convId: number): void {
+  db.prepare("DELETE FROM inbox_conversations WHERE id = ?").run(convId);
+}
+
+export function setArchived(convId: number, archived: boolean): void {
+  db.prepare("UPDATE inbox_conversations SET archived = ? WHERE id = ?").run(archived ? 1 : 0, convId);
+}
+/** Erinnerung in n Tagen (null = löschen). Fällige Erinnerungen setzen die Unterhaltung wieder auf ungelesen. */
+export function setReminder(convId: number, days: number | null): void {
+  db.prepare("UPDATE inbox_conversations SET reminder_at = CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', '+' || ? || ' days') END WHERE id = ?").run(days, days, convId);
+}
+function fireReminders(): void {
+  db.prepare("UPDATE inbox_conversations SET unread = 1, archived = 0, reminder_at = NULL WHERE reminder_at IS NOT NULL AND reminder_at <= datetime('now')").run();
+}
+
 /** LinkedIn hängt dem Namen unsichtbar „Status: online/offline …“ an. */
 export function cleanName(n: string): string {
   return (n ?? "").replace(/\s*(Online-)?Status\s*:.*$/i, "").trim();
@@ -136,10 +162,16 @@ export function contactByEmail(email: string): number | null {
 
 export function contactByLinkedIn(profileUrl: string | null, fullName: string): number | null {
   if (profileUrl) {
-    const r = db.prepare("SELECT id FROM contacts WHERE linkedin_url = ? LIMIT 1").get(profileUrl) as
-      | { id: number }
+    const r = db.prepare("SELECT id, linkedin_url FROM contacts WHERE lower(linkedin_url) = lower(?) LIMIT 1").get(profileUrl) as
+      | { id: number; linkedin_url: string }
       | undefined;
-    if (r) return r.id;
+    if (r) {
+      // früher kleingeschriebene interne Kennungen (ACoAA…) durch die richtige Schreibweise ersetzen
+      if (r.linkedin_url !== profileUrl && /\/in\/ACo/.test(profileUrl)) {
+        try { db.prepare("UPDATE contacts SET linkedin_url = ? WHERE id = ?").run(profileUrl, r.id); } catch { /* Adresse schon vergeben */ }
+      }
+      return r.id;
+    }
   }
   const name = fullName.trim().toLowerCase();
   if (!name) return null;
@@ -147,6 +179,30 @@ export function contactByLinkedIn(profileUrl: string | null, fullName: string): 
     .prepare("SELECT id FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? LIMIT 2")
     .all(name) as { id: number }[];
   return rows.length === 1 ? rows[0].id : null; // nur eindeutige Namen zuordnen
+}
+
+/** Legt zu einem Gesprächspartner automatisch einen Kontakt an (nur mit LinkedIn-Profil und echtem Namen). */
+export function ensureContact(profileUrl: string | null, fullName: string): number | null {
+  const name = fullName.trim();
+  if (!profileUrl || !name || /^linkedin[\s-]*mitglied$|^linkedin member$/i.test(name)) return null;
+  const known = contactByLinkedIn(profileUrl, "");
+  if (known) return known;
+  const [first, ...rest] = name.split(/\s+/);
+  try {
+    const r = db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES (?, ?, ?)").run(first, rest.join(" "), profileUrl);
+    return Number(r.lastInsertRowid);
+  } catch { return null; }
+}
+
+/** Einmaliger Nachtrag: bestehende LinkedIn-Unterhaltungen ohne Kontakt bekommen einen. */
+export function backfillContacts(): number {
+  const rows = db.prepare("SELECT id, counterpart_name, counterpart_address FROM inbox_conversations WHERE channel = 'linkedin' AND contact_id IS NULL AND counterpart_address LIKE 'https://%linkedin.com/%'").all() as { id: number; counterpart_name: string; counterpart_address: string }[];
+  let n = 0;
+  for (const r of rows) {
+    const id = ensureContact(r.counterpart_address, cleanName(r.counterpart_name));
+    if (id) { db.prepare("UPDATE inbox_conversations SET contact_id = ? WHERE id = ?").run(id, r.id); n++; }
+  }
+  return n;
 }
 
 export function createConversation(c: {
@@ -178,7 +234,33 @@ export function createConversation(c: {
   return conversationByKey(c.threadKey)!;
 }
 
+/**
+ * Ein Profilbild, das bei zwei verschiedenen Unterhaltungen auftaucht, gehört meist niemandem davon
+ * (eigenes Bild, Platzhalter, Bild der falschen Zeile). Es wird gesperrt und überall entfernt.
+ */
+function vetAvatar(id: number, url: string | null): string | null {
+  if (!url) return null;
+  const bad = getSetting<string[]>("badAvatars", []);
+  if (bad.includes(url)) return null;
+  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' LIMIT 1").get(url, id);
+  if (!other) return url;
+  setSetting("badAvatars", [...bad, url].slice(-200));
+  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(url);
+  return null;
+}
+
+/** Beim Start: schon gespeicherte Bilder, die bei mehreren Unterhaltungen vorkommen, sperren und entfernen. */
+export function purgeSharedAvatars(): number {
+  const dup = db.prepare("SELECT avatar_url AS u FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url HAVING COUNT(*) > 1").all() as { u: string }[];
+  if (!dup.length) return 0;
+  const bad = getSetting<string[]>("badAvatars", []);
+  setSetting("badAvatars", [...new Set([...bad, ...dup.map((d) => d.u)])].slice(-200));
+  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(d.u);
+  return dup.length;
+}
+
 export function updateConversation(id: number, fields: Partial<Omit<Conversation, "id">>): void {
+  if ("avatar_url" in fields) fields = { ...fields, avatar_url: vetAvatar(id, fields.avatar_url ?? null) };
   const keys = Object.keys(fields).filter((k) => /^[a-z_]+$/.test(k));
   if (!keys.length) return;
   db.prepare(`UPDATE inbox_conversations SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(
@@ -235,7 +317,8 @@ export function addMessage(convId: number, m: {
   if (m.direction === "in") {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
     if (!m.historic && (!lastOut || at > lastOut)) {
-      db.prepare("UPDATE inbox_conversations SET unread = unread + 1 WHERE id = ?").run(convId);
+      // eine neue Antwort holt die Unterhaltung aus dem Archiv
+      db.prepare("UPDATE inbox_conversations SET unread = unread + 1, archived = 0 WHERE id = ?").run(convId);
       emitNewInbound({
         channel: conv.channel,
         conversationId: convId,
@@ -259,6 +342,16 @@ export interface ListFilter {
   bulk?: boolean;
   q?: string;
   contactId?: number;
+  planned?: boolean;
+  reminder?: boolean;
+  tagsIn?: string[];
+  tagsOut?: string[];
+  archived?: boolean;
+  /** interne Aufrufer: archivierte Unterhaltungen mitnehmen */
+  anyArchive?: boolean;
+  last?: "in" | "out";
+  from?: string;
+  to?: string;
   limit?: number;
   before?: string;
 }
@@ -278,12 +371,23 @@ export function listConversations(f: ListFilter = {}) {
       OR lower(c.subject) LIKE ? OR lower(c.last_snippet) LIKE ?)`);
     args.push(like, like, like, like);
   }
+  if (!f.anyArchive) where.push(f.archived ? "c.archived = 1" : "c.archived = 0");
+  if (f.planned) where.push("EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.contact_id AND e.state = 'active')");
+  if (f.reminder) where.push("c.reminder_at IS NOT NULL");
+  if (f.last) { where.push("c.last_direction = ?"); args.push(f.last); }
+  if (f.from) { where.push("c.last_at >= ?"); args.push(`${f.from} 00:00:00`); }
+  if (f.to) { where.push("c.last_at <= ?"); args.push(`${f.to} 23:59:59`); }
+  // Tags: kommagetrennt gespeichert, daher mit Kommas umrahmt vergleichen
+  for (const t of f.tagsIn ?? []) { where.push("(',' || replace(coalesce(k.tags,''), ', ', ',') || ',') LIKE ?"); args.push(`%,${t.replace(/[%_]/g, "")},%`); }
+  for (const t of f.tagsOut ?? []) { where.push("(',' || replace(coalesce(k.tags,''), ', ', ',') || ',') NOT LIKE ?"); args.push(`%,${t.replace(/[%_]/g, "")},%`); }
+  fireReminders();
   const limit = Math.min(Math.max(Number(f.limit) || 50, 1), 200);
   return db
     .prepare(
       `SELECT c.id, c.channel, c.contact_id, c.account, c.counterpart_name, c.counterpart_address, c.thread_url,
-              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen,
+              c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen, c.archived, c.reminder_at,
               k.first_name, k.last_name, k.company, k.position, k.linkedin_url, k.email,
+              EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in') AS replied,
               (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
        FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
        WHERE ${where.join(" AND ")}
@@ -298,14 +402,30 @@ export function messagesOf(convId: number): Message[] {
     .all(convId) as unknown as Message[];
 }
 
+/** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
+export function contactDetail(contactId: number | null) {
+  if (!contactId) return null;
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ?").get(contactId);
+  if (!contact) return null;
+  const campaigns = db.prepare(
+    `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id
+     WHERE e.contact_id = ? ORDER BY e.id DESC LIMIT 10`).all(contactId);
+  const history = db.prepare(
+    `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
+     FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
+     WHERE a.contact_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 30`).all(contactId);
+  return { ...contact, campaigns, history };
+}
+
 export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }
 
-export function unreadCount(): number {
+export function unreadCount(channel?: Channel): number {
+  fireReminders();
   const r = db
-    .prepare("SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND (bulk = 0 OR contact_id IS NOT NULL)")
-    .get() as { n: number };
+    .prepare(`SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)${channel ? " AND channel = ?" : ""}`)
+    .get(...(channel ? [channel] : [])) as { n: number };
   return Number(r.n);
 }
 

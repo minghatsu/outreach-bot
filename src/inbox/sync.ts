@@ -1,19 +1,20 @@
 /**
  * Zeitplan für den automatischen Import:
  * - E-Mail alle 10 Minuten (alle Postfächer, Posteingang und Gesendet)
- * - LinkedIn kurz nach dem Start, danach alle 90–150 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
+ * - LinkedIn kurz nach dem Start, danach alle 30–50 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
-import { getSetting } from "../db.ts";
+import { db, getSetting, setSetting } from "../db.ts";
 import { isPaused, pause } from "../engine.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { syncEmail } from "./email-sync.ts";
 import { syncLinkedIn } from "./linkedin-sync.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { enrichOne, nextEnrichDelayMs } from "./profile.ts";
 
 const EMAIL_EVERY_MS = 5 * 60_000;
-const LI_MIN_MS = 90 * 60_000;
-const LI_MAX_MS = 150 * 60_000;
+const LI_MIN_MS = 30 * 60_000;
+const LI_MAX_MS = 50 * 60_000;
 /** Manuell angestoßener LinkedIn-Abruf frühestens 15 Minuten nach dem letzten. */
 export const LI_MANUAL_GAP_MS = 15 * 60_000;
 
@@ -115,6 +116,17 @@ let timer: NodeJS.Timeout | null = null;
 export function startInboxSync(): void {
   if (started) return;
   started = true;
+  try {
+    // einmalig: erfolglose Profilabrufe (kleingeschriebene Kennungen) zurücksetzen
+    if (!getSetting<boolean>("enrichReset2", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0 WHERE headline = ''").run(); setSetting("enrichReset2", true); }
+    // einmalig: ohne Scrollen gelesene Profile (falsche Position, keine Firma) noch einmal abrufen
+    if (!getSetting<boolean>("enrichReset3", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '' WHERE headline != ''").run(); setSetting("enrichReset3", true); }
+    if (!getSetting<boolean>("enrichReset4", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', region = '' WHERE headline != ''").run(); setSetting("enrichReset4", true); }
+    if (!getSetting<boolean>("enrichReset5", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', region = '' WHERE headline != ''").run(); setSetting("enrichReset5", true); }
+    if (!getSetting<boolean>("enrichReset6", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', company = '' WHERE headline != '' AND (company = '' OR company LIKE 'Vollzeit%' OR company LIKE 'Teilzeit%' OR company LIKE 'Selbst%')").run(); setSetting("enrichReset6", true); }
+    if (!getSetting<boolean>("enrichReset7", false)) { db.prepare("UPDATE contacts SET enriched_at = '', enrich_tries = 0, headline = '', position = '', company = '' WHERE headline != ''").run(); setSetting("enrichReset7", true); }
+    store.backfillContacts(); store.purgeSharedAvatars();
+  } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;
   // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
   // nichts passiert. War der letzte Abruf vor weniger als 30 Minuten (z. B. mehrere Neustarts hintereinander),
@@ -132,6 +144,7 @@ export function startInboxSync(): void {
       ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
       : Date.now() + 45_000 + Math.random() * 45_000;
   store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
+  let nextEnrich = Date.now() + 20 * 60_000;
   const tick = async () => {
     try {
       const now = Date.now();
@@ -140,6 +153,11 @@ export function startInboxSync(): void {
         if (inboxSettings().email && loadAccounts().length) {
           await runEmailSync().catch((e) => console.error("[Inbox/E-Mail]", (e as Error).message));
         }
+      }
+      // Profildaten der Gesprächspartner nachholen: ein Profil alle 5–10 Minuten, nie während eines Abrufs
+      if (now >= nextEnrich && !liRunning && !linkedInBlocker()) {
+        nextEnrich = now + nextEnrichDelayMs();
+        await enrichOne().catch((e) => console.error("[Inbox/Profil]", (e as Error).message));
       }
       // ein manueller Abruf verschiebt den nächsten geplanten
       const planned = store.syncStatus().linkedin.nextRun;

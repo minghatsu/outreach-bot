@@ -1,11 +1,15 @@
 import express from "express";
-import { setSetting, logAction } from "../db.ts";
+import { setSetting, getSetting, logAction } from "../db.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
-import { replyByEmail } from "./email-sync.ts";
+import { generateReply, isConfigured } from "../ai/claude.ts";
+import { getProfile } from "../ai/store.ts";
+import { replyByEmail, trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
+import { PROVIDERS } from "../email/providers.ts";
+import { inboxUnseen } from "../mailclient/imap.ts";
 import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
 
 /** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
@@ -33,8 +37,14 @@ inboxRouter.get("/status", wrap(() => ({
   sync: store.syncStatus(),
   settings: inboxSettings(),
   unread: store.unreadCount(),
+  unreadLinkedin: store.unreadCount("linkedin"),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
+  // Kurzname je Postfach für die Reiter der Handy-Inbox (IONOS, GMX, Gmail …)
+  mailboxes: loadAccounts().map((a) => ({
+    user: a.user,
+    label: (PROVIDERS.find((p) => p.imapHost && p.imapHost === a.imapHost)?.label ?? a.user).split(/[ /]/)[0],
+  })),
 })));
 
 inboxRouter.post("/settings", wrap((req) => {
@@ -56,6 +66,14 @@ inboxRouter.get("/conversations", wrap((req) => {
     replied: q.replied === "none" || q.replied === "yes" ? q.replied : undefined,
     bulk: q.bulk === "1",
     q: typeof q.q === "string" ? q.q.slice(0, 100) : undefined,
+    planned: q.planned === "1",
+    reminder: q.reminder === "1",
+    archived: q.archived === "1",
+    last: q.last === "in" || q.last === "out" ? q.last : undefined,
+    from: typeof q.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.from) ? q.from : undefined,
+    to: typeof q.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.to) ? q.to : undefined,
+    tagsIn: typeof q.tagsIn === "string" ? q.tagsIn.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
+    tagsOut: typeof q.tagsOut === "string" ? q.tagsOut.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
     contactId: q.contact ? Number(q.contact) || undefined : undefined,
     before: typeof q.before === "string" ? q.before.slice(0, 19) : undefined,
     limit: Number(q.limit) || 50,
@@ -65,12 +83,71 @@ inboxRouter.get("/conversations", wrap((req) => {
 inboxRouter.get("/conversations/:id", wrap((req) => {
   const conv = idOf(req);
   if (req.query.keepUnread !== "1") store.markRead(conv.id, true);
-  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id) };
+  return { conversation: { ...conv, unread: req.query.keepUnread === "1" ? conv.unread : 0 }, messages: store.messagesOf(conv.id), contact: store.contactDetail(conv.contact_id) };
+}));
+
+/** Reiter der Inbox: LinkedIn und jedes Postfach, mit Zahl der Ungelesenen, in der gespeicherten Reihenfolge. */
+const unseenCache = new Map<string, { at: number; n: number | null }>();
+async function mailUnseen(a: ReturnType<typeof loadAccounts>[number]): Promise<number | null> {
+  const c = unseenCache.get(a.user);
+  if (c && Date.now() - c.at < 10_000) return c.n;
+  let n: number | null = c?.n ?? null; // bei einem Fehler bleibt die letzte bekannte Zahl
+  try { n = await Promise.race([inboxUnseen(a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung")), 8000).unref())]); } catch { /* Postfach gerade nicht erreichbar */ }
+  unseenCache.set(a.user, { at: Date.now(), n });
+  return n;
+}
+inboxRouter.get("/tabs", wrap(async () => {
+  const tabs: { id: string; kind: "linkedin" | "mail"; label: string; sub?: string; unread: number | null }[] = [
+    { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
+  ];
+  const accounts = loadAccounts();
+  const counts = await Promise.all(accounts.map((a) => mailUnseen(a)));
+  accounts.forEach((a, i) => {
+    const prov = PROVIDERS.find((p) => p.imapHost === a.imapHost) ?? PROVIDERS.find((p) => p.domains.includes(a.user.split("@")[1] ?? ""));
+    tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: counts[i] });
+  });
+  const order = getSetting<string[]>("inboxTabOrder", []);
+  const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? 1e6 : i; };
+  return tabs.map((t, i) => ({ t, i })).sort((x, y) => rank(x.t.id) - rank(y.t.id) || x.i - y.i).map((x) => x.t);
+}));
+
+inboxRouter.post("/tabs/order", wrap((req) => {
+  const o = req.body?.order;
+  if (!Array.isArray(o) || o.length > 20 || o.some((x) => typeof x !== "string" || x.length > 200)) throw new Error("Ungültige Reihenfolge");
+  setSetting("inboxTabOrder", o);
+}));
+
+inboxRouter.get("/tags", wrap(() => store.allTags()));
+
+/** E-Mail endgültig löschen (Papierkorb des Postfachs). LinkedIn kennt nur Archivieren. */
+inboxRouter.post("/conversations/:id/trash", wrap(async (req) => {
+  const conv = idOf(req);
+  if (conv.channel !== "email") throw new Error("LinkedIn-Gespräche lassen sich nur archivieren");
+  return { ok: true, ...(await trashEmailConversation(conv)) };
+}));
+
+inboxRouter.post("/conversations/:id/archive", wrap((req) => {
+  store.setArchived(idOf(req).id, req.body?.archived !== false);
+}));
+
+inboxRouter.post("/conversations/:id/reminder", wrap((req) => {
+  const d = req.body?.days;
+  if (d !== null && !(Number.isInteger(d) && d >= 1 && d <= 365)) throw new Error("Erinnerung: 1 bis 365 Tage");
+  store.setReminder(idOf(req).id, d);
 }));
 
 inboxRouter.post("/conversations/:id/read", wrap((req) => {
   const conv = idOf(req);
   store.markRead(conv.id, req.body?.read !== false);
+}));
+
+inboxRouter.post("/conversations/:id/ai-reply", wrap(async (req) => {
+  const conv = idOf(req);
+  if (!isConfigured()) throw new Error("Für die KI-Antwort fehlt der API-Schlüssel. Bitte unter Einstellungen → Zugänge eintragen.");
+  const history = store.messagesOf(conv.id).map((m) => ({ who: m.direction === "out" ? "me" as const : "them" as const, text: m.body }));
+  if (!history.length) throw new Error("In dieser Unterhaltung gibt es noch keine Nachrichten.");
+  const text = await generateReply(store.cleanName(conv.counterpart_name ?? ""), history, getProfile());
+  return { text };
 }));
 
 inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {

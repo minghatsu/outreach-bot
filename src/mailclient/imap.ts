@@ -74,6 +74,11 @@ const addrs = (a: AddressObject | AddressObject[] | undefined): Addr[] =>
 const envAddrs = (l: { name?: string; address?: string }[] | undefined): Addr[] =>
   (l ?? []).filter((x) => x.address).map((x) => ({ name: x.name ?? "", address: x.address! }));
 
+/** Ungelesene Mails im Posteingang (für die Reiter-Anzeige). */
+export async function inboxUnseen(a: MailAccount): Promise<number> {
+  return session(a).run(async (c) => Number((await c.status("INBOX", { unseen: true })).unseen ?? 0));
+}
+
 export async function listFolders(a: MailAccount): Promise<FolderInfo[]> {
   return session(a).run(async (c) => {
     const raw = await c.list();

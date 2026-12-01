@@ -3,11 +3,15 @@ import { applyStoredKeys, keyStatus, saveKeys } from "./keys.ts";
 // früh laden: merkt sich, ob schon Daten da waren, bevor andere Module etwas schreiben
 import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
+import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
+import { mergeDuplicates, startMerge } from "./merge.ts";
 import { localOnly } from "./security.ts";
+import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
+import { calendarRouter, startCalendar } from "./calendar/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
@@ -28,19 +32,24 @@ import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
 import { insightsRouter } from "./insights/routes.ts";
+import { sleep } from "./util.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
+// Chrome-Erweiterung: eigene, strengere Prüfung (Token + fester Origin), deshalb vor localOnly
+app.use(extensionRouter);
 app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 // Login für den Zugriff vom Handy (docs/HANDY.md)
 app.use("/api/auth", authRouter);
+app.get("/api/extension/status", (_req, res) => res.json({ folder: EXTENSION_DIR(), lastSeen: extensionLastSeen() }));
 // Daten für die Handy-Oberfläche (public/m/)
 app.use("/api/m", mobileRouter);
 app.use("/api/push", pushRouter);
 startPush();
 app.use("/api/inbox", inboxRouter);
+app.use("/api/calendar", calendarRouter);
 app.use(express.static(path.resolve("public")));
 app.use(emailRouter);
 app.use(mailRouter);
@@ -85,6 +94,7 @@ app.get("/api/status", wrap(() => {
   };
 }));
 
+app.post("/api/contacts/merge-duplicates", wrap((req) => mergeDuplicates(req.body?.dryRun === true)));
 app.post("/api/pause", wrap(() => pause("Manuell pausiert")));
 app.post("/api/app/seen-version", wrap(() => markVersionSeen()));
 app.post("/api/resume", wrap(() => resume()));
@@ -105,10 +115,12 @@ app.post("/api/settings/warmup", wrap((req) => {
 
 // ---- Kontakte ----
 app.get("/api/contacts", wrap(() =>
-  db.prepare("SELECT * FROM contacts ORDER BY id DESC LIMIT 2000").all()));
+  db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
+    FROM contacts k ORDER BY k.id DESC LIMIT 20000`).all()));
 
 app.post("/api/contacts/import", wrap((req) => {
   const rows = parseCsv(String(req.body ?? ""));
+  if (isWaalaxyExport(rows)) return importWaalaxy(rows);
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -138,6 +150,40 @@ app.post("/api/contacts/import", wrap((req) => {
   return { imported: n, total: rows.length };
 }));
 
+/** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */
+const EDITABLE: Record<string, number> = { first_name: 100, last_name: 100, company: 200, position: 200, email: 200, phone: 50, region: 200, headline: 300, birthday: 40, gender: 20, tags: 300 };
+app.patch("/api/contacts/:id", wrap((req) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(id)) throw new Error("Kontakt nicht gefunden");
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const sets: string[] = [], args: (string | null)[] = [];
+  for (const [k, max] of Object.entries(EDITABLE)) {
+    if (!(k in b)) continue;
+    const v = String(b[k] ?? "").trim();
+    if (v.length > max) throw new Error(`${k}: höchstens ${max} Zeichen`);
+    if (k === "email" && v) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
+      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt");
+    }
+    // Tags einheitlich speichern: "a, b" ohne Leerstellen vor dem Komma und ohne Doppelte
+    const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
+    sets.push(`${k} = ?`); args.push(k === "email" && !v ? null : val);
+  }
+  if ("status" in b) {
+    const st = String(b.status ?? "");
+    if (!["", "interested", "later_interested", "not_interested", "replied", "finalized"].includes(st)) throw new Error("Unbekannter Status");
+    sets.push("status = ?"); args.push(st);
+  }
+  if ("do_not_contact" in b) { sets.push("do_not_contact = ?"); args.push(b.do_not_contact ? "1" : "0"); }
+  if ("custom" in b) {
+    if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Höchstens 20 eigene Felder");
+    const list = b.custom.map((x) => ({ name: String((x as { name?: unknown })?.name ?? "").trim().slice(0, 60), value: String((x as { value?: unknown })?.value ?? "").trim().slice(0, 500) })).filter((x) => x.name);
+    sets.push("custom_json = ?"); args.push(JSON.stringify(list));
+  }
+  if (sets.length) db.prepare(`UPDATE contacts SET ${sets.join(", ")} WHERE id = ?`).run(...args, id);
+  return db.prepare("SELECT * FROM contacts WHERE id = ?").get(id);
+}));
+
 app.delete("/api/contacts/:id", wrap((req) => {
   db.prepare("DELETE FROM contacts WHERE id = ?").run(Number(req.params.id));
 }));
@@ -157,7 +203,9 @@ function validateSteps(steps: unknown): Step[] {
 app.get("/api/campaigns", wrap(() =>
   db.prepare(
     `SELECT k.*, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id) AS enrolled,
-            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='active') AS active_n,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state != 'active') AS finished_n
      FROM campaigns k ORDER BY id DESC`).all()));
 
 app.post("/api/campaigns", wrap((req) => {
@@ -212,7 +260,7 @@ async function shutdown(why: string) {
   // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
   await stopLoop(60_000);
   // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
-  await Promise.race([li.closeBrowser().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
+  await Promise.race([li.closeBrowser().catch(() => {}), sleep(10_000)]);
   process.exit(0);
 }
 process.on("SIGINT", () => void shutdown("Strg+C"));
@@ -250,8 +298,11 @@ applyStoredKeys();
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
+  try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
   void startLoop();
   startInboxSync();
+  startMerge();
+  startCalendar();
   startOutbox();
   startMailWatch();
   startNotifications();

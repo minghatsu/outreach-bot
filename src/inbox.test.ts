@@ -164,3 +164,88 @@ test("Filter: geantwortet und ohne Antwort", () => {
   assert.ok(ids("none").includes(a) && !ids("none").includes(b));
   assert.ok(ids("yes").includes(b) && !ids("yes").includes(a));
 });
+
+import { buildReplyPrompt } from "./ai/prompt.ts";
+test("buildReplyPrompt nimmt nur die letzten 12 Nachrichten", () => {
+  const h = Array.from({ length: 20 }, (_, i) => ({ who: (i % 2 ? "me" : "them") as "me" | "them", text: `msg${i}` }));
+  const p = buildReplyPrompt("Anna", h);
+  assert.ok(p.includes("msg19") && !p.includes("msg0\n") && !p.includes("msg7\n"));
+});
+
+test("Kontaktkarte liefert Zusatzfelder und Kampagnen", () => {
+  const c = addContact("Karla", "Karte", "karla@karte.de", null);
+  db.prepare("UPDATE contacts SET phone = '123', region = 'Bayern', custom_json = ? WHERE id = ?").run(JSON.stringify([{ name: "Quelle", value: "Messe" }]), c.id);
+  const d = store.contactDetail(c.id) as unknown as { phone: string; region: string; custom_json: string; campaigns: unknown[] };
+  assert.equal(d.phone, "123");
+  assert.equal(d.region, "Bayern");
+  assert.equal(JSON.parse(d.custom_json)[0].value, "Messe");
+  assert.deepEqual(d.campaigns, []);
+  assert.equal(store.contactDetail(null), null);
+});
+
+test("Filter: Tags, Archiv, letzte Nachricht", () => {
+  const c = addContact("Tina", "Tag", "tina@tag.de", null);
+  db.prepare("UPDATE contacts SET tags = 'Heiß, Messe' WHERE id = ?").run(c.id);
+  const r = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, contact_id, counterpart_name, last_direction) VALUES ('linkedin', 'tk-filter', ?, 'Tina Tag', 'out')").run(c.id);
+  const id = Number(r.lastInsertRowid);
+  const ids = (f: store.ListFilter) => (store.listConversations({ channel: "linkedin", ...f }) as { id: number }[]).map((x) => x.id);
+  assert.ok(ids({ tagsIn: ["Messe"] }).includes(id));
+  assert.ok(!ids({ tagsIn: ["Heiß"], tagsOut: ["Messe"] }).includes(id));
+  assert.ok(ids({ last: "out" }).includes(id));
+  assert.ok(!ids({ last: "in" }).includes(id));
+  store.setArchived(id, true);
+  assert.ok(!ids({}).includes(id));
+  assert.ok(ids({ archived: true }).includes(id));
+  store.setArchived(id, false);
+  store.setReminder(id, 1);
+  assert.ok(ids({ reminder: true }).includes(id));
+  db.prepare("UPDATE inbox_conversations SET reminder_at = datetime('now', '-1 hours') WHERE id = ?").run(id);
+  assert.equal((store.listConversations({ channel: "linkedin" }) as { id: number; unread: number }[]).find((x) => x.id === id)?.unread, 1);
+});
+
+test("Gesprächspartner werden automatisch Kontakt (nicht 'LinkedIn Mitglied')", () => {
+  const url = "https://www.linkedin.com/in/auto-person";
+  const id = store.ensureContact(url, "Anna Beispiel Müller");
+  assert.ok(id);
+  const row = db.prepare("SELECT first_name, last_name FROM contacts WHERE id = ?").get(id) as { first_name: string; last_name: string };
+  assert.deepEqual({ ...row }, { first_name: "Anna", last_name: "Beispiel Müller" });
+  assert.equal(store.ensureContact(url, "Anna Beispiel Müller"), id); // kein Duplikat
+  assert.equal(store.ensureContact("https://www.linkedin.com/in/x", "LinkedIn Mitglied"), null);
+  assert.equal(store.ensureContact(null, "Ohne Profil"), null);
+  const r = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, counterpart_address) VALUES ('linkedin', 'tk-bf', 'Bernd Neu', 'https://www.linkedin.com/in/bernd-neu')").run();
+  assert.ok(store.backfillContacts() >= 1);
+  assert.ok((db.prepare("SELECT contact_id FROM inbox_conversations WHERE id = ?").get(r.lastInsertRowid) as { contact_id: number | null }).contact_id);
+});
+
+test("Ein Profilbild bei zwei Unterhaltungen wird gesperrt", () => {
+  const mk = (k: string) => Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name) VALUES ('linkedin', ?, ?)").run(k, k).lastInsertRowid);
+  const a = mk("av-a"), b = mk("av-b"), c = mk("av-c");
+  const get = (id: number) => (db.prepare("SELECT avatar_url FROM inbox_conversations WHERE id = ?").get(id) as { avatar_url: string | null }).avatar_url;
+  store.updateConversation(a, { avatar_url: "https://media.licdn.com/x1" });
+  assert.equal(get(a), "https://media.licdn.com/x1");
+  store.updateConversation(b, { avatar_url: "https://media.licdn.com/x1" });
+  assert.equal(get(a), null);
+  assert.equal(get(b), null);
+  store.updateConversation(a, { avatar_url: "https://media.licdn.com/x1" }); // bleibt gesperrt
+  assert.equal(get(a), null);
+  store.updateConversation(c, { avatar_url: "https://media.licdn.com/own-c" });
+  assert.equal(get(c), "https://media.licdn.com/own-c");
+});
+
+test("Beim Start werden schon gespeicherte Doppel-Bilder entfernt", () => {
+  const mk = (k: string, u: string) => Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, avatar_url) VALUES ('linkedin', ?, ?, ?)").run(k, k, u).lastInsertRowid);
+  const a = mk("pv-a", "https://media.licdn.com/dup"), b = mk("pv-b", "https://media.licdn.com/dup"), c = mk("pv-c", "https://media.licdn.com/solo");
+  assert.ok(store.purgeSharedAvatars() >= 1);
+  const get = (id: number) => (db.prepare("SELECT avatar_url FROM inbox_conversations WHERE id = ?").get(id) as { avatar_url: string | null }).avatar_url;
+  assert.equal(get(a), null); assert.equal(get(b), null);
+  assert.equal(get(c), "https://media.licdn.com/solo");
+});
+
+test("E-Mail endgültig löschen: nur E-Mail, unbekanntes Postfach lässt alles unverändert", async () => {
+  const { trashEmailConversation } = await import("./inbox/email-sync.ts");
+  const li = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, subject, last_at) VALUES ('linkedin', 'li:trash-test', 'X', '', datetime('now'))").run();
+  await assert.rejects(trashEmailConversation(store.getConversation(Number(li.lastInsertRowid))!), /Nur für E-Mail/);
+  const em = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, account, counterpart_name, subject, last_at) VALUES ('email', 'email:trash-test', 'weg@nirgends.de', 'Y', '', datetime('now'))").run();
+  await assert.rejects(trashEmailConversation(store.getConversation(Number(em.lastInsertRowid))!), /nicht mehr eingerichtet/);
+  assert.ok(store.getConversation(Number(em.lastInsertRowid)));
+});

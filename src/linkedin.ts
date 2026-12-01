@@ -11,6 +11,7 @@ import path from "node:path";
 import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import type { StepResult } from "./types.ts";
+import { sleep } from "./util.ts";
 
 let context: BrowserContext | null = null;
 let contextPromise: Promise<BrowserContext> | null = null;
@@ -68,7 +69,6 @@ export async function restoreSession(ctx: BrowserContext): Promise<boolean> {
   return true;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const human = (min = 800, max = 2500) => sleep(min + Math.random() * (max - min));
 
 /**
@@ -258,7 +258,26 @@ export async function connectionState(page: Page): Promise<ConnectionState> {
   return "unknown";
 }
 
+/**
+ * Testmodus ("Trockenlauf"): ersetzt die echten LinkedIn-Aktionen durch eine Attrappe.
+ * Wird nur von Tests gesetzt; echte Aktionen laufen sonst nie über diesen Weg.
+ */
+export interface LinkedInDriver {
+  visitProfile(url: string): Promise<StepResult>;
+  sendInvite(url: string, note?: string): Promise<StepResult>;
+  isConnected(url: string): Promise<StepResult & { connected?: boolean }>;
+  sendMessage(url: string, text: string, fullName: string): Promise<StepResult>;
+  hasReplied(fullName: string, myName: string): Promise<boolean>;
+}
+let driver: LinkedInDriver | null = null;
+export function __setLinkedInDriver(d: LinkedInDriver | null): void {
+  driver = d;
+}
+
+export const hasDriver = (): boolean => driver !== null;
+
 export function visitProfile(url: string): Promise<StepResult> {
+  if (driver) return driver.visitProfile(url);
   return exclusive(async () => {
     const page = await getPage();
     const r = await openProfile(page, url);
@@ -266,7 +285,45 @@ export function visitProfile(url: string): Promise<StepResult> {
   });
 }
 
+/** Rohdaten einer Profilseite (Text der Hauptspalte); die Auswertung steht in inbox/profile.ts. */
+export interface LiProfileRaw {
+  name: string;
+  text: string;
+  avatarUrl?: string;
+}
+
+/** Liest ein Profil wie ein Mensch (sichtbarer Browser, kleine Pausen). Nur zum Anreichern von Kontakten. */
+export function readProfile(url: string): Promise<LiProfileRaw | { skip: string } | { danger: string }> {
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    if (r) return r.kind === "pause" ? { danger: r.detail ?? "LinkedIn-Warnung" } : { skip: r.detail ?? "Profil nicht lesbar" };
+    // Berufserfahrung lädt erst beim Scrollen nach (und LinkedIn entlädt Abschnitte wieder): nach jedem Schritt Text sammeln
+    const grab = () => page.evaluate(() => {
+      const main = (document.querySelector("main") as HTMLElement | null) ?? document.body;
+      const h1 = main.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      const pic = [...main.querySelectorAll<HTMLImageElement>("img")]
+        .filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src) && (i.naturalWidth || 0) >= 80)
+        .map((i) => i.currentSrc || i.src)[0];
+      return { name: h1, text: (main.innerText ?? "").slice(0, 20000), avatarUrl: pic };
+    });
+    const first = await grab();
+    const parts = [first.text];
+    try {
+      for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(0, 900); await human(600, 1200);
+        const ls = (await grab()).text.split("\n");
+        const hi = ls.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l.trim()));
+        if (hi >= 0) { parts.push(ls.slice(hi, hi + 16).join("\n")); break; }
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } catch { /* gesammelten Text trotzdem verwenden */ }
+    return { name: first.name, text: parts.join("\n").slice(0, 60000), avatarUrl: first.avatarUrl };
+  });
+}
+
 export function sendInvite(url: string, note?: string): Promise<StepResult> {
+  if (driver) return driver.sendInvite(url, note);
   return exclusive(() => sendInviteInner(url, note));
 }
 
@@ -322,6 +379,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
 }
 
 export function isConnected(url: string): Promise<StepResult & { connected?: boolean }> {
+  if (driver) return driver.isConnected(url);
   return exclusive(async () => {
     const page = await getPage();
     const r = await openProfile(page, url);
@@ -346,6 +404,7 @@ async function closeAllChats(page: Page): Promise<void> {
 }
 
 export function sendMessage(url: string, text: string, fullName: string): Promise<StepResult> {
+  if (driver) return driver.sendMessage(url, text, fullName);
   return exclusive(() => sendMessageInner(url, text, fullName));
 }
 
@@ -390,6 +449,7 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
  * Einfache Variante über das Messaging-Postfach: sucht nach dem Namen und liest die Vorschau.
  */
 export function hasReplied(fullName: string, myName: string): Promise<boolean> {
+  if (driver) return driver.hasReplied(fullName, myName);
   return exclusive(() => hasRepliedInner(fullName, myName));
 }
 
@@ -411,7 +471,7 @@ async function hasRepliedInner(fullName: string, myName: string): Promise<boolea
   return !mine;
 }
 
-// ---------- Inbox: Unterhaltungen lesen und beantworten ----------
+// ---- Inbox: Unterhaltungen lesen und beantworten ----
 
 export interface LiThreadSummary {
   threadId: string;
@@ -442,26 +502,48 @@ export interface LiThread {
 
 const THREAD_URL = /^https:\/\/www\.linkedin\.com\/messaging\/thread\/([^/?#]+)\/?/;
 
-/** Scrollt die Unterhaltungsliste bis ganz nach unten, bis keine neuen Einträge mehr nachgeladen werden. */
-async function scrollListToEnd(page: Page, max: number): Promise<void> {
-  let last = -1, same = 0;
-  for (let i = 0; i < 60 && same < 3; i++) {
+/**
+ * Scrollt die Unterhaltungsliste bis ganz nach unten, bis mehrere Runden lang nichts Neues nachgeladen wird.
+ * Gezählt werden Links auf Unterhaltungen, ersatzweise die sichtbaren Zeilen (erkannt an ihrer Uhrzeit).
+ * Gibt für die Fehlersuche zurück, wie viele Einträge es am Ende waren.
+ */
+async function scrollListToEnd(page: Page, max: number): Promise<{ rows: number; rounds: number; info: string }> {
+  let last = -1, same = 0, i = 0, info = "";
+  for (; i < 120 && same < 5; i++) {
     const n = await page
-      .evaluate(() => {
-        const count = () => document.querySelectorAll('a[href*="/messaging/thread/"]').length;
-        const first = document.querySelector('a[href*="/messaging/thread/"]') ?? document.querySelector("main li, main [role=listitem]");
-        let el: Element | null = first;
-        while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-        if (el) el.scrollTop = el.scrollHeight;
-        // Ersatz ohne Links: Zeilen an ihrer Höhe zählen
-        return count() || (el ? el.scrollHeight : 0);
+      .evaluate((timeSrc) => {
+        const timeRe = new RegExp(timeSrc, "i");
+        const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 3 && r.height > 3 && r.left < window.innerWidth * 0.45; };
+        const links = document.querySelectorAll('a[href*="/messaging/thread/"]').length;
+        const leaves = [...document.querySelectorAll("main *")].filter((e) => e.children.length === 0 && timeRe.test((e.textContent ?? "").replace(/\s+/g, " ").trim()) && vis(e));
+        const count = links || leaves.length;
+        // Scroll-Container der Liste: das scrollbare Element, das die meisten Zeilen (Uhrzeiten) enthält
+        let box: Element | null = null, best = 0;
+        for (const c of document.querySelectorAll("main *, main")) {
+          if (!(c.scrollHeight > c.clientHeight + 20) || !/(auto|scroll)/.test(getComputedStyle(c).overflowY)) continue;
+          const n = leaves.filter((l) => c.contains(l)).length;
+          if (n > best || (n === best && n > 0 && box && box.contains(c))) { best = n; box = c; }
+        }
+        if (box) box.scrollTop = box.scrollHeight;
+        const r = (box ?? leaves[leaves.length - 1])?.getBoundingClientRect();
+        return { count, info: box ? `Container ${box.tagName} h=${box.clientHeight} gesamt=${box.scrollHeight} oben=${Math.round(box.scrollTop)}` : "kein Scroll-Container gefunden", x: r ? Math.round(r.left + r.width / 2) : 0, y: r ? Math.round(Math.min(Math.max(r.top + r.height / 2, 50), window.innerHeight - 50)) : 0 };
+      }, TIME_LIKE.source)
+      .then(async (r) => {
+        // echtes Mausrad über der Liste: so lädt LinkedIn zuverlässig nach (reines Setzen von scrollTop reicht oft nicht)
+        if (r.x && r.y) {
+          await page.mouse.move(r.x, r.y).catch(() => {});
+          for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, 1200).catch(() => {}); await human(250, 500); }
+        }
+        info = r.info;
+        return r.count;
       })
       .catch(() => 0);
-    if (n >= max) break;
+    if (n >= max) { last = n; break; }
     same = n === last ? same + 1 : 0;
     last = n;
-    await human(900, 1800);
+    await human(1200, 2200);
   }
+  return { rows: last, rounds: i, info };
 }
 
 const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|\d{1,2}\.\s?[a-zäöü]{3,}\.?|[a-z]{3,4}\.? \d{1,2})$/i;
@@ -470,6 +552,14 @@ const TIME_LIKE = /^(\d{1,2}:\d{2}(\s?[AP]M)?|heute|gestern|today|yesterday|mo|d
  * Ersatzweg: LinkedIn zeigt die Unterhaltungen als anklickbare Zeilen ohne Link. Die Zeilen werden an ihrer
  * Uhrzeit erkannt (linke Spalte), nacheinander angeklickt, und die Unterhaltungs-ID kommt aus der Adresse.
  */
+/** Für die Diagnose: die zuletzt auf der Seite erkannten Zeilen (vor dem Übernehmen) */
+let lastListRows: string[] = [];
+/** Unbekannte Zeilen, die in diesem Durchgang wegen der Klick-Obergrenze noch nicht angeklickt wurden */
+let listBacklog = 0;
+export const listLeftover = () => listBacklog;
+/** Pro Durchgang höchstens so viele Unterhaltungen anklicken, mit menschlichen Pausen dazwischen */
+const MAX_CLICKS_PER_RUN = 100;
+
 export async function readListByClicking(page: Page, max: number, known?: Map<string, string>): Promise<LiThreadSummary[]> {
   const rows = await page.evaluate((timeSrc) => {
     const timeRe = new RegExp(timeSrc, "i");
@@ -502,6 +592,8 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
   }, TIME_LIKE.source);
   const out: LiThreadSummary[] = [];
   let clicks = 0;
+  listBacklog = 0;
+  lastListRows = rows.map((r) => `${r.name || "(ohne Namen)"} | ${r.timeLabel}`);
   for (const r of rows.slice(0, max)) {
     if (!r.name) continue;
     const knownId = known?.get(r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim().toLowerCase());
@@ -510,7 +602,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
       out.push({ threadId: knownId, url: `https://www.linkedin.com/messaging/thread/${knownId}/`, name: r.name, preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
       continue;
     }
-    if (clicks >= 150) break;
+    if (clicks >= MAX_CLICKS_PER_RUN) { listBacklog++; continue; }
     clicks++;
     const before = page.url();
     try {
@@ -522,7 +614,7 @@ export async function readListByClicking(page: Page, max: number, known?: Map<st
     const m = page.url().match(THREAD_URL);
     if (!m || out.some((o) => o.threadId === m[1])) continue;
     out.push({ threadId: m[1], url: `https://www.linkedin.com/messaging/thread/${m[1]}/`, name: r.name.replace(/\s*(Online-)?Status\s*:.*$/i, "").trim(), preview: r.preview, timeLabel: r.timeLabel, unread: r.unread, avatarUrl: r.avatarUrl || undefined });
-    await human(900, 2000);
+    await human(3000, 7000);
   }
   return out;
 }
@@ -549,7 +641,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
     // Warten, bis LinkedIn die Liste wirklich geladen hat (die Seite baut sich nach dem Laden erst auf)
     const threadLink = page.locator('a[href*="/messaging/thread/"]').first();
     await threadLink.waitFor({ state: "attached", timeout: 20_000 }).catch(() => {});
-    await scrollListToEnd(page, max);
+    const scrolled = await scrollListToEnd(page, max);
     // Unabhängig von LinkedIns CSS-Klassen: jeder Link auf eine Unterhaltung samt seinem Listeneintrag
     const rows = await page.evaluate(() => {
       const seen = new Set<string>();
@@ -583,6 +675,13 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
       if (out.length >= max) break;
     }
     if (!out.length) out.push(...(await readListByClicking(page, max, known)));
+    // Fehlersuche: wie viele Einträge hat LinkedIn selbst gezeigt, wie viele wurden übernommen (immer ablegen, überschreibt)
+    try {
+      const dir = path.join(DATA_DIR, "diagnose");
+      mkdirSync(dir, { recursive: true });
+      await page.screenshot({ path: path.join(dir, "linkedin-liste.png") }).catch(() => {});
+      writeFileSync(path.join(dir, "linkedin-liste.txt"), `${new Date().toISOString()}\nEinträge nach dem Scrollen: ${scrolled.rows} (Runden: ${scrolled.rounds}) ${scrolled.info}\nübernommen: ${out.length}\nerkannte Zeilen (${lastListRows.length}):\n${lastListRows.join("\n")}\nübernommen:\n${out.map((o) => `${o.name} | ${o.timeLabel}`).join("\n")}\n`);
+    } catch { /* nur Diagnose */ }
     if (!out.length) {
       // Nichts gefunden: Bild und Seitenaufbau für die Fehlersuche sichern und laut scheitern
       const dir = path.join(DATA_DIR, "diagnose");
@@ -640,9 +739,9 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
           if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text });
         }
       }
-      const head = document.querySelector("main") ?? document.body;
-      const pics = [...head.querySelectorAll<HTMLImageElement>("img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
-      const avatarUrl = pics.find((i) => i.closest(".msg-entity-lockup, .msg-thread__link-to-profile, [class*=message-group]"))?.src ?? pics[0]?.src;
+      // nur Bilder aus dem Kopf der offenen Unterhaltung; ohne Treffer kein Bild (sonst käme das der ersten Listenzeile)
+      const pics = [...document.querySelectorAll<HTMLImageElement>(".msg-entity-lockup img, .msg-thread__link-to-profile img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
+      const avatarUrl = pics[0]?.currentSrc || pics[0]?.src;
       // „Gesehen“: kleines Profilbild/Hinweis unter der letzten Nachricht
       const seen = !!document.querySelector('[class*="seen-receipt"], [class*="read-receipt"]') ||
         /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");

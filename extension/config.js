@@ -1,0 +1,1 @@
+self.BOT_CONFIG = {};

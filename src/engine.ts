@@ -10,8 +10,8 @@ import * as mail from "./email.ts";
 import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
+import { sleep } from "./util.ts";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DAY = 24 * 3600 * 1000;
 
 export function isPaused(): { paused: boolean; reason?: string } {
@@ -79,6 +79,14 @@ function setState(e: Enrollment, state: string, detail?: string) {
 }
 
 async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Promise<StepResult> {
+  // Vorgeschichte (z. B. aus Waalaxy): nie doppelt ansprechen
+  if (c.do_not_contact) return { kind: "skip", detail: "Nicht kontaktieren" };
+  if (c.status === "not_interested") return { kind: "skip", detail: "Hat kein Interesse (Status)" };
+  if (c.replied_at && (step.type === "message" || step.type === "email")) return { kind: "replied", detail: "Hat früher schon geantwortet" };
+  if (step.type === "invite" && (c.connection === "connected" || c.connection === "pending")) {
+    return { kind: "done", detail: c.connection === "connected" ? "Schon verbunden" : "Einladung schon offen", counts: false };
+  }
+  if (step.type === "message" && c.messaged_at) return { kind: "skip", detail: "Schon angeschrieben" };
   const needsLinkedIn = ["visit", "invite", "wait_accept", "message"].includes(step.type);
   if (needsLinkedIn && !c.linkedin_url) {
     // Multichannel: ohne LinkedIn-Profil direkt zum nächsten E-Mail-Schritt

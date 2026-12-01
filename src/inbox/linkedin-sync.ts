@@ -8,11 +8,12 @@ import { db, getSetting, logAction } from "../db.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
+import { sleep } from "../util.ts";
 
-export const LI_MAX_OPENS_PER_RUN = 10;
+export const LI_MAX_OPENS_PER_RUN = 60;
 /** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
-export const LI_MAX_NEW_PER_RUN = 40;
-export const LI_MAX_OPENS_PER_DAY = 150;
+export const LI_MAX_NEW_PER_RUN = 100;
+export const LI_MAX_OPENS_PER_DAY = 500;
 
 const MONTHS: Record<string, number> = {
   jan: 0, januar: 0, january: 0, feb: 1, februar: 1, february: 1, mär: 2, märz: 2, mar: 2, march: 2, maerz: 2,
@@ -96,7 +97,7 @@ export function importThread(
 ): number {
   const name = store.cleanName(thread.name || summary.name);
   const profileUrl = thread.profileUrl ? normalizeLinkedInUrl(thread.profileUrl) || null : null;
-  const contactId = store.contactByLinkedIn(profileUrl, name);
+  const contactId = store.contactByLinkedIn(profileUrl, name) ?? store.ensureContact(profileUrl, name);
   const key = `li:${summary.threadId}`;
   let conv = store.conversationByKey(key);
   if (!conv && contactId) {
@@ -112,10 +113,11 @@ export function importThread(
   conv ??= store.createConversation({ channel: "linkedin", threadKey: key, contactId, name, address: profileUrl, threadUrl: summary.url });
   store.updateConversation(conv.id, {
     remote_preview: `${summary.preview}|${summary.timeLabel}`,
-    ...(thread.avatarUrl || summary.avatarUrl ? { avatar_url: thread.avatarUrl || summary.avatarUrl } : {}),
+    // Bild aus der Listenzeile zuerst: die Gesprächsseite zeigt daneben die ganze Liste, ihr erstes Bild gehört oft zu einer anderen Person
+    ...(summary.avatarUrl || thread.avatarUrl ? { avatar_url: summary.avatarUrl || thread.avatarUrl } : {}),
     out_seen: thread.seen ? 1 : 0,
     counterpart_name: name || conv.counterpart_name,
-    ...(profileUrl && !conv.counterpart_address ? { counterpart_address: profileUrl } : {}),
+    ...(profileUrl && (!conv.counterpart_address || (conv.counterpart_address !== profileUrl && conv.counterpart_address.toLowerCase() === profileUrl.toLowerCase())) ? { counterpart_address: profileUrl } : {}),
     ...(contactId && !conv.contact_id ? { contact_id: contactId } : {}),
     ...(!conv.thread_url ? { thread_url: summary.url } : {}),
   });
@@ -160,7 +162,6 @@ function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Ein Abruf. Öffnet nur geänderte Unterhaltungen. `onDanger` pausiert den Planer bei Warnzeichen.
@@ -179,7 +180,7 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     known.set(k, known.has(k) ? "" : c.thread_key.slice(3)); // doppelte Namen: nicht eindeutig, dann klicken
   }
   for (const [k, v] of known) if (!v) known.delete(k);
-  const list = await li.readConversationList(300, known);
+  const list = await li.readConversationList(1000, known);
   if ("danger" in list) {
     opts.onDanger(list.danger);
     throw new Error(list.danger);
@@ -197,7 +198,7 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
   const todo = [...fresh.slice(0, LI_MAX_NEW_PER_RUN), ...changedKnown.slice(0, LI_MAX_OPENS_PER_RUN)].slice(0, Math.max(0, LI_MAX_OPENS_PER_DAY - opensToday));
 
   let imported = 0, opened = 0;
-  const [dmin, dmax] = opts.delayMs ?? [8_000, 20_000];
+  const [dmin, dmax] = opts.delayMs ?? [3_000, 7_000];
   for (const s of todo) {
     if (opened) await sleep(dmin + Math.random() * (dmax - dmin));
     const t = await li.readThread(s.url);
@@ -211,5 +212,5 @@ export async function syncLinkedIn(opts: { onDanger: (reason: string) => void; d
     imported += importThread(s, t, myName, new Date(), firstRun);
   }
   // so viele neue Unterhaltungen stehen noch zum Erstimport aus (dann zeitnah weitermachen)
-  return { imported, opened, backlog: Math.max(0, fresh.length - LI_MAX_NEW_PER_RUN) };
+  return { imported, opened, backlog: Math.max(0, fresh.length - LI_MAX_NEW_PER_RUN) + li.listLeftover() };
 }

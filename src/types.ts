@@ -18,6 +18,11 @@ export interface Contact {
   position: string;
   linkedin_url: string | null;
   email: string | null;
+  status?: string;
+  connection?: string;
+  messaged_at?: string;
+  replied_at?: string;
+  do_not_contact?: number;
 }
 
 export interface Enrollment {

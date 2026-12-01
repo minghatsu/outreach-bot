@@ -19,11 +19,13 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
-  let convs = null, convLoading = false, convFilter = "all", convQuery = "", qTimer = 0;
-  const VIEWS = ["replies", "messages", "campaigns"];
-  const TITLES = { replies: "Antworten", messages: "Nachrichten", campaigns: "Kampagnen" };
+  let convs = null, convLoading = false, convFilter = "", liSub = "all", convQuery = "", qTimer = 0;
+  const VIEWS = ["messages", "campaigns", "appts"];
+  const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
+  const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
+  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
 
-  // ---------- Laden ----------
+  // ---- Laden ----
   async function load({ quiet = false } = {}) {
     if (loading) return;
     loading = true;
@@ -37,7 +39,7 @@
       loadConvs();
     } catch (e) {
       banner(e.message === "Failed to fetch" || e instanceof TypeError ? "Keine Verbindung zum PC." : e.message);
-      if (!data) { $("#replies").innerHTML = ""; $("#campaigns").innerHTML = ""; }
+      if (!data) $("#campaigns").innerHTML = "";
     } finally { loading = false; }
   }
   function banner(text) {
@@ -48,13 +50,12 @@
   }
   function skeleton() {
     const row = `<li class="m-skel" aria-hidden="true"><span class="skel"></span><div><span class="skel" style="width:55%"></span><span class="skel" style="width:80%"></span></div></li>`;
-    $("#replies").innerHTML = row.repeat(5);
+    $("#convs").innerHTML = row.repeat(5);
     $("#campaigns").innerHTML = row.repeat(3);
   }
 
-  // ---------- Darstellung ----------
+  // ---- Darstellung ----
   function render() {
-    renderReplies();
     renderCampaigns();
     renderDock();
     if (!$("#sheetPlanner").hidden) renderPlanner();
@@ -76,18 +77,6 @@
           <span class="m-meta">${esc(r.campaign)}</span>
         </span>
       </button></li>`;
-  }
-
-  function renderReplies() {
-    const o = open(), d = done();
-    $("#replies").innerHTML = o.length ? o.map(replyRow).join("") : `<li class="m-empty">${icon("inbox", "m-ico")}
-      <b>${d.length ? "Alles beantwortet" : "Noch keine Antworten"}</b>
-      ${d.length ? "Neue Antworten erscheinen hier, sobald jemand schreibt." : "Sobald jemand auf eine Einladung oder Nachricht antwortet, erscheint die Person hier."}</li>`;
-    $("#doneBox").hidden = !d.length;
-    $("#doneLabel").textContent = `Erledigt (${num(d.length)})`;
-    $("#repliesDone").innerHTML = d.map(replyRow).join("");
-    $("#tabReplies").innerHTML = `Antworten${o.length ? `<span class="n">${num(o.length)}</span>` : ""}`;
-    document.querySelectorAll(".m-row").forEach(bindRow);
   }
 
   function renderCampaigns() {
@@ -139,11 +128,11 @@
   function renderDock() {
     const s = plannerState();
     $("#dockDot").className = `m-dot ${s.cls}`;
-    $("#dockTitle").textContent = s.title;
+    $("#dockTitle").textContent = data.pause.paused ? "Pausiert" : data.workingNow ? "Läuft" : "Wartet";
     $("#dockSub").textContent = s.sub;
     const btn = $("#dockBtn");
     btn.hidden = false;
-    btn.className = `m-dock-btn ${data.pause.paused ? "resume" : ""}`;
+    btn.className = `m-big ${data.pause.paused ? "primary" : ""}`;
     btn.innerHTML = data.pause.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`;
   }
 
@@ -162,7 +151,9 @@
       <span class="m-time">${esc(rel(a.at))}</span></li>`).join("") : `<li class="m-meta">Heute ist noch nichts passiert.</li>`;
   }
 
-  // ---------- Nachrichten (gemeinsame Inbox) ----------
+  // ---- Nachrichten (gemeinsame Inbox) ----
+  // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
+  const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
   async function loadConvs() {
     if (convLoading) return;
@@ -175,6 +166,47 @@
     finally { convLoading = false; }
   }
   let lastConvStatus = null;
+  /** Tippen wählt den Reiter, langes Drücken und Ziehen ordnet um. */
+  function bindSourceDrag() {
+    const box = $("#convSources");
+    box.querySelectorAll("button").forEach((btn) => {
+      let timer = 0, drag = false, sx = 0, grab = 0, moved = false;
+      const end = () => {
+        clearTimeout(timer);
+        if (drag) {
+          drag = false; btn.classList.remove("drag"); btn.style.transform = ""; box.classList.remove("dragging");
+          try { localStorage.setItem("ob-m-order", JSON.stringify([...box.querySelectorAll("button")].map((x) => x.dataset.f))); } catch {}
+          if (navigator.vibrate) navigator.vibrate(8);
+        }
+      };
+      btn.addEventListener("pointerdown", (e) => {
+        sx = e.clientX; moved = false;
+        const r0 = btn.getBoundingClientRect(); grab = e.clientX - (r0.left + r0.width / 2);
+        timer = setTimeout(() => {
+          drag = true; btn.classList.add("drag"); box.classList.add("dragging");
+          try { btn.setPointerCapture(e.pointerId); } catch {}
+          if (navigator.vibrate) navigator.vibrate(15);
+        }, 350);
+      });
+      btn.addEventListener("pointermove", (e) => {
+        if (!drag) { if (Math.abs(e.clientX - sx) > 8) clearTimeout(timer); return; }
+        moved = true;
+        const kids = [...box.querySelectorAll("button")];
+        for (const o of kids) {
+          if (o === btn) continue;
+          const r = o.getBoundingClientRect();
+          if (e.clientX > r.left && e.clientX < r.right) { box.insertBefore(btn, kids.indexOf(o) > kids.indexOf(btn) ? o.nextSibling : o); break; }
+        }
+        btn.style.transform = "";
+        const nat = btn.getBoundingClientRect();
+        btn.style.transform = `translateX(${e.clientX - grab - (nat.left + nat.width / 2)}px) scale(1.05)`;
+      });
+      btn.addEventListener("pointerup", end);
+      btn.addEventListener("pointercancel", end);
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("click", () => { if (moved) { moved = false; return; } convFilter = btn.dataset.f; renderConvs(); });
+    });
+  }
   $("#convQ").addEventListener("input", (e) => {
     clearTimeout(qTimer);
     qTimer = setTimeout(() => { convQuery = e.target.value.trim(); loadConvs(); }, 300);
@@ -183,48 +215,82 @@
     lastConvStatus = st;
     const unread = convs.filter((c) => c.unread).length;
     const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
-    if (convFilter.startsWith("box:") && !boxes.includes(convFilter.slice(4))) convFilter = "all";
-    const chips = [["all", "Alle"], ["unread", `Ungelesen${unread ? ` ${num(unread)}` : ""}`], ["linkedin", "LinkedIn"],
-      ...(boxes.length > 1 ? boxes.map((b) => [`box:${b}`, b]) : [["email", "E-Mail"]])];
-    $("#convChips").innerHTML = chips.map(([k, l]) => `<button type="button" class="m-chip" data-f="${esc(k)}" aria-pressed="${convFilter === k}">${esc(l)}</button>`).join("");
-    document.querySelectorAll("#convChips [data-f]").forEach((b) => b.onclick = () => { convFilter = b.dataset.f; renderConvs(); });
-    const shown = convs.filter((c) => convFilter === "all" || (convFilter === "unread" ? c.unread : convFilter === "linkedin" ? c.channel === "linkedin" : convFilter === "email" ? c.channel === "email" : c.account === convFilter.slice(4)));
-    $("#tabMessages").innerHTML = `Nachrichten${unread ? `<span class="n">${num(unread)}</span>` : ""}`;
-    $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}">
+    // Große Reiter: Alle, LinkedIn und je Postfach, jeweils mit Zahl der ungelesenen oben am Rand
+    const boxList = st?.mailboxes?.length ? st.mailboxes : boxes.map((x) => ({ user: x, label: x }));
+    const cnt = (f) => convs.filter((c) => c.unread && f(c)).length;
+    let sources = [["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
+      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), cnt((c) => c.account === m.user)])];
+    // eigene Reihenfolge (lange drücken und ziehen), pro Gerät gespeichert
+    let saved = []; try { saved = JSON.parse(localStorage.getItem("ob-m-order") || "[]"); } catch {}
+    const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
+    sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
+    if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
+    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    bindSourceDrag();
+    // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
+    const li = convFilter === "linkedin";
+    const nLi = (f) => convs.filter((c) => c.channel === "linkedin" && f(c)).length;
+    $("#liSub").hidden = !li;
+    $("#liSub").innerHTML = [["all", "Alle", nLi(() => true)], ["sent", "Gesendet", nLi((c) => !c.replied)], ["replied", "Antworten", nLi((c) => c.replied)]]
+      .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
+    document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
+    const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
+    $("#tabMessages").innerHTML = tabHtml("messages", unread);
+    $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
+      <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
-        <span class="avatar">${esc(initials(c.first_name || c.counterpart_name, c.last_name || ""))}</span>
+        ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
           <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
-          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span>
+          <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}<span>${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span></span>
         </span>
       </button></li>`).join("")
       : convs.length || convQuery ? `<li class="m-empty">${icon("inbox", "m-ico")}<b>Nichts gefunden</b>Anderen Filter oder Suchbegriff probieren.</li>` : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
     const s = st?.sync;
     $("#convHint").textContent = s ? `E-Mail ${s.email.lastOk ? `zuletzt ${rel(s.email.lastOk)}` : "noch nicht abgerufen"} · LinkedIn ${s.linkedin.lastOk ? `zuletzt ${rel(s.linkedin.lastOk)}` : "noch nicht abgerufen"}` : "";
     document.querySelectorAll("[data-conv]").forEach((b) => b.onclick = () => openConv(+b.dataset.conv));
+    document.querySelectorAll(".m-crow").forEach(bindConvSwipe);
   }
   async function openConv(id) {
     const c = convs?.find((x) => x.id === id);
     let d;
     try { d = await api(`/api/inbox/conversations/${id}`); } catch (e) { toast(e.message, { err: true }); return; }
     if (c && c.unread) { c.unread = 0; renderConvs(); }
-    drawConv(d.conversation, d.messages, c);
+    drawConv(d.conversation, d.messages, c, d.contact);
     showSheet("#sheetConv");
     const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
   }
-  function drawConv(conv, messages, c) {
+  function drawConv(conv, messages, c, k) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
     $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}${conv.account ? ` · über ${conv.account}` : ""}`;
+    // aufklappbare Kontaktkarte unter dem Namen
+    const row = (l, v) => `<dt>${l}</dt><dd>${v ? esc(v) : "–"}</dd>`;
+    const li = k?.linkedin_url || (conv.channel === "linkedin" && isLinkedIn(conv.counterpart_address) ? conv.counterpart_address : "");
+    $("#cvInfo").innerHTML = `<details class="m-cinfo"><summary>Kontakt</summary><dl>
+      ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("Headline", k?.headline)}${row("Region", k?.region)}${row("Telefon", k?.phone)}${row("Geburtstag", k?.birthday)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
+      ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
+    </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>`;
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => `<div class="m-bubble ${m.direction}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span></div>`).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `<textarea id="cvText" placeholder="Antworten …" aria-label="Antwort"></textarea>
-         <button class="m-big primary" type="submit" id="cvSend">${icon("check")}Senden</button>
+      ? `${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}
+         <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
+         <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
          ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
+    const ai = $("#cvAi");
+    if (ai) ai.onclick = async () => {
+      ai.disabled = true; ai.lastChild.textContent = "KI schreibt …";
+      try {
+        const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
+        const t = $("#cvText"); t.value = r.text; t.focus();
+        t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px";
+      } catch (err) { toast(err.message, { err: true }); }
+      finally { ai.disabled = false; ai.lastChild.textContent = "KI-Vorschlag"; }
+    };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = $("#cvText")?.value.trim();
@@ -233,14 +299,66 @@
       try {
         const r = await post(`/api/inbox/conversations/${conv.id}/reply`, { text });
         toast("Gesendet");
-        drawConv(conv, r.messages, c);
+        drawConv(conv, r.messages, c, k);
         const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
         loadConvs();
       } catch (err) { toast(err.message, { err: true }); const b = $("#cvSend"); if (b) b.disabled = false; }
     };
   }
 
-  // ---------- Aktionen ----------
+  // Nach links wischen entfernt die Unterhaltung aus der Inbox (archiviert, mit Rückgängig; neue Nachricht holt sie zurück)
+  // E-Mails: nach dem Rückgängig-Fenster wird endgültig gelöscht (Papierkorb des Postfachs). LinkedIn bleibt beim Archivieren.
+  const pendingTrash = new Map();
+  async function archiveConv(id, archived) {
+    const c = convs.find((x) => x.id === id);
+    try {
+      if (!archived) { clearTimeout(pendingTrash.get(id)); pendingTrash.delete(id); }
+      await post(`/api/inbox/conversations/${id}/archive`, { archived });
+      if (archived) {
+        convs = convs.filter((x) => x.id !== id); renderConvs();
+        const mail = c?.channel === "email";
+        toast(`${c ? convName(c) : "Unterhaltung"} ${mail ? "gelöscht" : "entfernt"}`, { action: "Rückgängig", onAction: () => archiveConv(id, false) });
+        if (mail) pendingTrash.set(id, setTimeout(async () => {
+          pendingTrash.delete(id);
+          try { await post(`/api/inbox/conversations/${id}/trash`); }
+          catch (e) { toast(`Im Postfach nicht gelöscht: ${e.message}`, { err: true }); }
+        }, 6500));
+      } else loadConvs();
+    } catch (e) { toast(e.message, { err: true }); renderConvs(); }
+  }
+  function bindConvSwipe(li) {
+    const main = li.querySelector(".m-main");
+    let x0 = 0, y0 = 0, dx = 0, mode = null, armed = false, swiped = false;
+    main.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "wait"; armed = false; swiped = false;
+    });
+    main.addEventListener("pointermove", (e) => {
+      if (!mode) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (mode === "wait") {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = null; return; }
+        if (Math.abs(mx) < 10) return;
+        mode = "drag"; li.classList.add("dragging"); main.setPointerCapture(e.pointerId);
+      }
+      dx = Math.min(0, mx);
+      const damp = -dx > THRESHOLD ? THRESHOLD + (-dx - THRESHOLD) * 0.35 : -dx;
+      main.style.transform = `translateX(${-damp}px)`;
+      const now = -dx >= THRESHOLD;
+      if (now !== armed) { armed = now; li.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(8); }
+    });
+    const end = (e) => {
+      if (mode !== "drag") { mode = null; return; }
+      mode = null; swiped = true; li.classList.remove("dragging", "armed");
+      main.style.transform = "";
+      if (e.type === "pointerup" && -dx >= THRESHOLD) archiveConv(+li.dataset.cid, true);
+    };
+    main.addEventListener("pointerup", end);
+    main.addEventListener("pointercancel", end);
+    main.addEventListener("click", (e) => { if (swiped) { e.preventDefault(); e.stopImmediatePropagation(); swiped = false; } }, true);
+  }
+
+  // ---- Aktionen ----
   function answerUrl(r) {
     if (isLinkedIn(r.linkedin_url)) return r.linkedin_url;
     if (r.email) return `mailto:${encodeURIComponent(r.email)}`;
@@ -261,7 +379,7 @@
       await post(`/api/m/replies/${r.id}/handled`, { done });
       if (done) toast(`${r.first_name || "Antwort"} erledigt`, { action: "Rückgängig", onAction: () => markDone(r, false) });
     } catch (e) {
-      r.handled_at = prev; renderReplies(); toast(e.message, { err: true });
+      r.handled_at = prev; toast(e.message, { err: true });
     }
   }
   async function toggleCampaign(id, btn) {
@@ -286,7 +404,7 @@
     finally { $("#dockBtn").disabled = false; }
   };
 
-  // ---------- Wischen pro Zeile ----------
+  // ---- Wischen pro Zeile ----
   const THRESHOLD = 96;
   function bindRow(li) {
     const main = li.querySelector(".m-main");
@@ -326,7 +444,7 @@
     main.addEventListener("click", (e) => { if (swiped) { e.preventDefault(); swiped = false; return; } openReply(r); });
   }
 
-  // ---------- Blätter ----------
+  // ---- Blätter ----
   let openSheet = null, lastFocus = null;
   function showSheet(id) {
     const sh = $(id);
@@ -354,7 +472,12 @@
   // Blatt nach unten ziehen zum Schließen
   document.querySelectorAll(".m-sheet").forEach((sh) => {
     let y0 = null, dy = 0;
-    sh.addEventListener("touchstart", (e) => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    // Gespräch: nur am Griff oder an der Kopfzeile ziehen; im Verlauf darunter bleibt Scrollen Scrollen
+    sh.addEventListener("touchstart", (e) => {
+      const inThread = !!e.target.closest(".m-thread, textarea");
+      const onHandle = !!e.target.closest(".m-grab, .m-sheet-head");
+      y0 = !inThread && (onHandle || sh.scrollTop <= 0) ? e.touches[0].clientY : null; dy = 0;
+    }, { passive: true });
     sh.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
       dy = Math.max(0, e.touches[0].clientY - y0);
@@ -390,7 +513,7 @@
     showSheet("#sheetReply");
   }
 
-  // ---------- Benachrichtigungen (Web Push, src/push.ts) ----------
+  // ---- Benachrichtigungen (Web Push, src/push.ts) ----
   const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -474,7 +597,7 @@
   $("#btnMore").innerHTML = icon("menu");
   $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
 
-  // ---------- Rückmeldung ----------
+  // ---- Rückmeldung ----
   let toastTimer = 0;
   function toast(text, { action, onAction, err = false } = {}) {
     const t = $("#toast");
@@ -486,34 +609,47 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : err ? 7000 : 3500);
   }
 
-  // ---------- Ansicht wechseln ----------
+  // ---- Termine (nur ansehen) ----
+  async function loadAppts() {
+    try {
+      const r = await api("/api/calendar/upcoming");
+      const fmt = (a) => new Date(a.starts_at.replace(" ", "T") + "Z").toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      $("#appts").innerHTML = r.items.length ? r.items.map((a) => `<li class="m-appt"><div><b>${esc(a.title)}</b><span>${esc(fmt(a))} Uhr${a.contact_name ? " · " + esc(a.contact_name) : ""}</span>${a.link ? `<span><a href="${esc(a.link)}" target="_blank" rel="noopener">Videocall öffnen</a></span>` : ""}</div></li>`).join("")
+        : `<li class="m-empty">Keine anstehenden Termine.</li>`;
+      if (r.requests) $("#appts").insertAdjacentHTML("afterbegin", `<li class="m-empty">${r.requests} Terminanfrage${r.requests > 1 ? "n" : ""} wartet am PC auf eine Zeit.</li>`);
+    } catch (e) { $("#appts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
+  }
+
+  // ---- Ansicht wechseln ----
   function setView(v, { push = true } = {}) {
     view = v;
-    $("#tabReplies").setAttribute("aria-selected", String(v === "replies"));
-    $("#tabMessages").setAttribute("aria-selected", String(v === "messages"));
-    $("#tabCampaigns").setAttribute("aria-selected", String(v === "campaigns"));
-    $("#pReplies").hidden = v !== "replies";
-    $("#pMessages").hidden = v !== "messages";
-    $("#pCampaigns").hidden = v !== "campaigns";
+    for (const k of VIEWS) {
+      $("#" + { messages: "tabMessages", campaigns: "tabCampaigns", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
+      $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
+    }
+    if (v === "appts") loadAppts();
     $("#title").textContent = TITLES[v];
     if (v === "messages" && !convs) loadConvs();
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "messages" ? "#nachrichten" : location.pathname);
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
     window.scrollTo({ top: 0 });
   }
-  document.querySelectorAll(".m-seg button").forEach((b) => b.onclick = () => setView(b.dataset.view));
-  $(".m-seg").addEventListener("keydown", (e) => {
+  $("#tabCampaigns").innerHTML = tabHtml("campaigns");
+  $("#tabAppts").innerHTML = tabHtml("appts");
+  $("#tabMessages").innerHTML = tabHtml("messages");
+  document.querySelectorAll(".m-tabs button").forEach((b) => b.onclick = () => setView(b.dataset.view));
+  $(".m-tabs").addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
     const v = VIEWS[(i + VIEWS.length) % VIEWS.length];
-    setView(v); $({ replies: "#tabReplies", messages: "#tabMessages", campaigns: "#tabCampaigns" }[v]).focus();
+    setView(v); $({ messages: "#tabMessages", campaigns: "#tabCampaigns", appts: "#tabAppts" }[v]).focus();
   });
 
-  // ---------- Ziehen zum Aktualisieren ----------
+  // ---- Ziehen zum Aktualisieren ----
   (() => {
     let y0 = null, dy = 0;
     const pull = $("#pull");
     window.addEventListener("touchstart", (e) => {
-      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-dock") ? e.touches[0].clientY : null; dy = 0;
+      y0 = window.scrollY <= 0 && !openSheet && !e.target.closest(".m-tabs") ? e.touches[0].clientY : null; dy = 0;
     }, { passive: true });
     window.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
@@ -538,9 +674,7 @@
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
-  setView(location.hash === "#kampagnen" ? "campaigns" : location.hash === "#nachrichten" ? "messages" : "replies", { push: false });
-  // "Erledigt"-Aufklapper mit dem SVG-Pfeil
-  $("#doneBox summary").insertAdjacentHTML("beforeend", micon("chevron", "m-chev"));
+  setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" ? "campaigns" : "messages", { push: false });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };
   document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); });

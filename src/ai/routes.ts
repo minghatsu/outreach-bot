@@ -3,6 +3,7 @@ import type { AiKind } from "../types.ts";
 import { AI_MODEL, AiFatalError, AiRateLimitError, generateVariants, isConfigured } from "./claude.ts";
 import { maxChars } from "./prompt.ts";
 import * as store from "./store.ts";
+import { sleep } from "../util.ts";
 
 export const aiRouter = express.Router();
 
@@ -108,7 +109,7 @@ aiRouter.post("/batch", wrap((req) => {
           break;
         } catch (e) {
           if (e instanceof AiRateLimitError && attempt < 3) {
-            await new Promise((r) => setTimeout(r, 30_000 * (attempt + 1)));
+            await sleep(30_000 * (attempt + 1));
             continue;
           }
           fail(id, e);

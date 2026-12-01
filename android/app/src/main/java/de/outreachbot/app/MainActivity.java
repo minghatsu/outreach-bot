@@ -1,0 +1,134 @@
+package de.outreachbot.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+
+/**
+ * Schlanke Hülle um die Handy-Oberfläche des Outreach-Bots (https://DEIN-PC.tailnet.ts.net/m/).
+ * Die ganze App liegt auf dem PC; hier läuft nur ein WebView, unabhängig vom Chrome-Browser.
+ * Die Adresse wird beim ersten Start einmal abgefragt.
+ */
+public class MainActivity extends Activity {
+    private static final String PREFS = "outreach";
+    private static final String KEY_HOST = "host";
+
+    private WebView web;
+    private String host;
+    private boolean failed;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        host = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_HOST, "");
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (host.equalsIgnoreCase(u.getHost())) return false;
+                // LinkedIn, mailto:, tel: usw. in der passenden App öffnen
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode() + " " + e.getDescription()); }
+            }
+        });
+        if (host.isEmpty()) askHost(false); else load();
+    }
+
+    private void load() { web.loadUrl("https://" + host + "/m/"); }
+
+    private void askHost(boolean change) {
+        final EditText in = new EditText(this);
+        in.setHint("mein-pc.tail1234.ts.net");
+        in.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        in.setSingleLine(true);
+        in.setText(host);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(48, 16, 48, 0);
+        box.addView(in, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+            .setTitle("Adresse deines PCs")
+            .setMessage("Die Adresse steht in der Tailscale-App beim PC, zum Beispiel mein-pc.tail1234.ts.net.")
+            .setView(box)
+            .setCancelable(change)
+            .setPositiveButton("Verbinden", (d, w) -> {
+                String h = in.getText().toString().trim().replaceFirst("^https?://", "").replaceAll("/.*$", "");
+                if (h.isEmpty()) { askHost(change); return; }
+                host = h;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_HOST, host).apply();
+                load();
+            });
+        if (change) b.setNegativeButton("Abbrechen", null);
+        b.show();
+    }
+
+    private void showError(String detail) {
+        String html = "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            + "<body style='font-family:sans-serif;margin:0;padding:32px;background:#f1f2fb;color:#1b1e3c'>"
+            + "<h2>Dein PC ist gerade nicht erreichbar</h2>"
+            + "<p style='color:#555'>Adresse: <b>" + esc(host) + "</b><br>Fehler: " + esc(detail) + "</p>"
+            + "<p>Bitte prüfen:</p><ul><li>Tailscale auf dem Handy ist verbunden</li>"
+            + "<li>Der PC ist an und der Outreach-Bot läuft</li></ul>"
+            + "<p><a href='app://retry' style='font-size:18px'>Erneut versuchen</a></p>"
+            + "<p><a href='app://host' style='font-size:18px'>Adresse ändern</a></p></body>";
+        web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
+        web.setWebViewClient(new ErrorClient());
+    }
+
+    private static String esc(String t) {
+        return t == null ? "" : t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** Links der Fehlerseite; danach wieder der normale Client. */
+    private class ErrorClient extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            String u = r.getUrl().toString();
+            if (u.startsWith("app://retry")) { recreate(); return true; }
+            if (u.startsWith("app://host")) { askHost(true); return true; }
+            return false;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack() && !failed) web.goBack(); else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() { super.onResume(); web.onResume(); }
+
+    @Override
+    protected void onPause() { web.onPause(); super.onPause(); }
+}

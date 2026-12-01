@@ -6,15 +6,35 @@
 <title>Inbox · Outreach-Bot</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
+<script src="/mail/mail.js"></script>
+<script src="/ui/tabs.js"></script>
 <style>
   /* Aufbau wie bei Waalaxy: zwei getrennte Karten, links Unterhaltungen, rechts der Verlauf */
   body.inboxpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body.inboxpage .ob-bar { margin-bottom: 8px; }
   body.inboxpage .ob-top { margin-bottom: 4px; }
-  .inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; }
+  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr) 300px; gap: 14px; flex: 1; min-height: 0; }
   .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
-  .inbox-list h1 { font-size: 24px; font-weight: 800; padding: 20px 18px 4px; }
+  .il-head { display: flex; justify-content: space-between; align-items: center; padding: 20px 18px 8px; }
+  .il-head h1 { font-size: 24px; font-weight: 800; padding: 0; margin: 0; }
+  .il-new { font-size: 13px; font-weight: 650; color: var(--accent); text-decoration: none; }
+  .cnt { background: var(--line); border-radius: 8px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+  .il-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; position: relative; }
+  .il-search svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .fdlg { border: 0; border-radius: 20px; padding: 24px; width: min(480px, 94vw); max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); color: var(--text); background: var(--surface); }
+  .fdlg::backdrop { background: rgba(60,70,140,.35); }
+  .fd-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .fd-x { background: none; border: 0; font-size: 28px; cursor: pointer; color: var(--text); line-height: 1; }
+  .fdlg h3 { font-size: 15px; font-weight: 800; text-transform: uppercase; margin: 18px 0 8px; }
+  .fdlg label { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+  .fd-cap { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
+  .fd-tags { display: flex; flex-wrap: wrap; gap: 6px; } .fd-tags label { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .fd-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 14px; }
+  .il-menu { position: absolute; top: 100%; right: 0; margin-top: 6px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; min-width: 220px; }
+  .il-menu button, .il-menu label { background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 8px; font: inherit; color: var(--text); cursor: pointer; }
+  .il-menu button:hover { background: var(--surface-2); }
+  .il-menu button.on { color: var(--accent); font-weight: 700; }
   .inbox-tools { padding: 8px 16px 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
   #filter { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 2px; }
   #filter .btn { background: none; color: var(--muted); border: 0; box-shadow: none; font-weight: 650; padding: 6px 8px; }
@@ -37,12 +57,12 @@
   .li-ch svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); flex: none; align-self: center; }
   .inbox-detail { display: flex; flex-direction: column; min-height: 0; }
-  .d-head { padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .d-head .row { flex-wrap: wrap; } .d-head { padding: 14px 20px; border-bottom: 1px solid var(--line); }
   .d-head .avatar { width: 40px; height: 40px; }
   #msgs { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
   .msg { max-width: 76%; padding: 11px 15px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; line-height: 1.45; }
   .msg .m-text { white-space: pre-wrap; }
-  #list .avatar, .d-head .avatar, .row-msg .avatar { position: relative; overflow: hidden; }
+  #list .avatar, .d-head .avatar, .row-msg .avatar, .cp-who .avatar { position: relative; overflow: hidden; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
   @keyframes pop { from { transform: scale(0); opacity: 0 } 70% { transform: scale(1.25) } to { transform: scale(1); opacity: 1 } }
   .m-state.seen .avatar { animation: pop .35s ease-out; }
@@ -69,9 +89,58 @@
   .day { align-self: center; font-size: 12px; color: var(--muted); padding: 2px 10px; }
   .composer { border-top: 1px solid var(--line); padding: 12px 20px; display: grid; gap: 8px; }
   .composer textarea { width: 100%; min-height: 80px; resize: vertical; }
+  .pop { position: absolute; z-index: 50; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 8px; }
+  .menu { display: grid; min-width: 180px; } .menu button { background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 8px; font: inherit; color: var(--text); cursor: pointer; } .menu button:hover { background: var(--surface-2); }
+  .emo { width: 360px; max-width: 92vw; }
+  .emo-tabs { display: flex; gap: 2px; margin: 6px 0; flex-wrap: wrap; }
+  .emo-tabs button { border: 0; background: none; font-size: 18px; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+  .emo-tabs button.on { background: var(--accent-soft); }
+  .emo-grid { height: 240px; overflow: auto; display: grid; grid-template-columns: repeat(8, 1fr); align-content: start; }
+  .emo-grid button { border: 0; background: none; font-size: 22px; padding: 3px; border-radius: 6px; cursor: pointer; line-height: 1.2; }
+  .emo-grid button:hover { background: var(--accent-soft); }
+  .emo-name { font-size: 12px; color: var(--muted); height: 18px; overflow: hidden; }
+  .cbar { flex-wrap: wrap; display: flex; align-items: flex-end; gap: 4px; border: 1.5px solid var(--line); border-radius: 16px; padding: 6px 8px; background: var(--surface); }
+  .cbar:focus-within { border-color: var(--accent); }
+  .cbar textarea { flex: 1 1 200px; min-width: 0; min-height: 38px; max-height: 160px; border: 0; outline: 0; resize: none; background: none; padding: 8px 6px; font: inherit; color: var(--text); }
+  .cbar .ib { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; border-radius: 10px; color: var(--muted); cursor: pointer; flex: none; }
+  .cbar .ib:hover:not(:disabled) { background: var(--surface-2); color: var(--accent); }
+  .cbar .ib:disabled { opacity: .45; cursor: not-allowed; }
+  .cbar .ib svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .cbar .gif { font-size: 10px; font-weight: 800; background: var(--muted); color: var(--surface); border-radius: 4px; padding: 2px 4px; }
+  .cbar .send { background: var(--accent); color: var(--accent-text); border-radius: 12px; } .cbar .send:disabled { opacity: .5; }
   .sync { font-size: 12px; color: var(--muted); }
+  .inbox.nopanel { grid-template-columns: 380px minmax(0, 1fr); }
+  .inbox.nopanel #cpanel { display: none; }
+  #cpanel { overflow-y: auto; padding: 18px; }
+  .cp-who { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .cp-who .avatar { width: 64px; height: 64px; font-size: 20px; }
+  .cp-who b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+  .cp-who span.s { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .cp-acts { display: grid; gap: 8px; margin: 14px 0; }
+  .cp-acts .btn { justify-content: center; }
+  .cp-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .cp-box .cap { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .cp-box .r { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+  .cp-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 14px 0 8px; }
+  .cp-tabs button { background: none; border: 0; padding: 8px 0; font: inherit; font-weight: 650; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .cp-tabs button.on { color: var(--accent); border-color: var(--accent); }
+  #cpanel dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 8px; font-size: 14px; margin: 0; }
+  #cpanel dt { color: var(--muted); } #cpanel dd { margin: 0; overflow-wrap: anywhere; }
+  .cp-nd { background: var(--surface-2); color: var(--muted); border-radius: 8px; padding: 1px 8px; font-size: 12px; }
+  .cp-hist .it { display: grid; gap: 1px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .cp-hist .it span { color: var(--muted); font-size: 12px; }
+  #cpToggle { display: none; }
+  #fbtn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  @media (max-width: 1280px) {
+    .inbox { grid-template-columns: 340px minmax(0, 1fr); }
+    .inbox:not(.nopanel) { grid-template-columns: minmax(0, 1fr); }
+    .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: none; }
+    #cpToggle { display: inline-flex; }
+  }
   @media (max-width: 900px) {
     .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: flex; }
+    .inbox:not(.nopanel) #cpanel { order: 3; }
     .inbox-list { max-height: 60vh; }
     .inbox-detail { min-height: 60vh; }
     .msg { max-width: 92%; }
@@ -89,29 +158,58 @@
 
 <div class="inbox">
   <div class="card inbox-list">
-    <h1>LinkedIn-Nachrichten</h1>
+    <div class="il-head"><h1>Diskussionen</h1><a class="il-new" href="/contacts.html">+ Neue Konversation</a></div>
     <div class="inbox-tools">
-      <input type="search" id="q" placeholder="Name, Adresse oder Text suchen" aria-label="Unterhaltungen durchsuchen">
       <div class="row" id="filter" role="group" aria-label="Filter">
         <button class="btn sm" data-f="all" type="button">Alle</button>
-        <button class="btn sec sm" data-f="unread" type="button">Ungelesen</button>
-        <button class="btn sec sm" data-f="replied" type="button">Geantwortet</button>
-        <button class="btn sec sm" data-f="none" type="button">Ohne Antwort</button>
+        <button class="btn sec sm" data-f="unread" type="button">Ungelesen <span class="cnt" id="unreadN" hidden></span></button>
       </div>
-      <label class="muted" hidden><input type="checkbox" id="bulk"></label>
+      <div class="il-search">
+        <input type="search" id="q" placeholder="Suche nach einem Kontakt..." aria-label="Unterhaltungen durchsuchen">
+        <button class="btn sec" type="button" id="fbtn" aria-label="Filter" aria-expanded="false"><span id="fico"></span></button>
+      </div>
     </div>
     <div id="list" aria-label="Unterhaltungen"></div>
   </div>
   <div class="card inbox-detail" id="detail"></div>
+  <aside class="card" id="cpanel" aria-label="Kontaktdetails"></aside>
 </div>
+
+<dialog id="fdlg" class="fdlg">
+  <form method="dialog" id="fform">
+    <div class="fd-head"><b>Filter</b><button type="button" class="fd-x" id="fClose" aria-label="Schließen">×</button></div>
+    <h3>Typ</h3>
+    <label><input type="checkbox" name="planned"> Nachrichten geplant</label>
+    <label><input type="checkbox" name="reminder"> Erinnerung eingestellt</label>
+    <h3>Tags</h3>
+    <div class="fd-cap">Einschließen</div><div class="fd-tags" id="tIn"></div>
+    <div class="fd-cap">Ausschließen</div><div class="fd-tags" id="tOut"></div>
+    <h3>Archiviert</h3>
+    <label><input type="checkbox" name="archived"> Unterhaltung archiviert</label>
+    <h3>Letzte Nachricht</h3>
+    <label><input type="checkbox" name="lastIn"> Kontakt</label>
+    <label><input type="checkbox" name="lastOut"> Ich</label>
+    <h3>Datum der letzten Nachricht</h3>
+    <div class="row" style="gap:8px"><input type="date" name="from" aria-label="Von"><input type="date" name="to" aria-label="Bis"></div>
+    <h3>Sonstiges</h3>
+    <label><input type="checkbox" name="never"> Nie geantwortet</label>
+    <label><input type="checkbox" name="bulk" id="bulk"> Auch Sammel-Nachrichten</label>
+    <div class="fd-foot"><button type="button" class="btn sec" id="fReset">Zurücksetzen</button><button type="submit" class="btn" id="fApply">Anwenden</button></div>
+  </form>
+</dialog>
 
 <script>
 const { api, post, esc, fmtDate, rel, icon, guard, toast, initials, stateBadge, isLinkedIn } = OB;
 const $ = (s) => document.querySelector(s);
-let convs = [], filter = "all", current = null, status = null, loadingDetail = 0;
+let F = {}, convs = [], filter = "all", current = null, status = null, loadingDetail = 0, cpTab = "info";
+// Detailspalte: auf großen Bildschirmen offen, auf kleinen zugeklappt (Knopf „Kontakt“)
+const wide = () => matchMedia("(min-width: 1281px)").matches;
+let panelOpen = wide();
+function applyPanel() { document.querySelector(".inbox").classList.toggle("nopanel", !panelOpen); const t = $("#cpToggle"); if (t) t.textContent = panelOpen ? (wide() ? "Kontakt ausblenden" : "Zurück zur Unterhaltung") : "Kontakt anzeigen"; }
+matchMedia("(min-width: 1281px)").addEventListener("change", (e) => { panelOpen = e.matches; applyPanel(); });
 
 const cleanName = (n) => (n ?? "").replace(/\s*(Status|Online-Status)\s*:.*$/i, "").trim();
-const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || cleanName(c.counterpart_name) || c.counterpart_address || "Unbekannt";
+const nameOf = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || cleanName(c.counterpart_name) || (/^https?:/i.test(c.counterpart_address ?? "") ? "" : c.counterpart_address) || "Unbekannt";
 // Adressen, auf die man nicht antworten kann (Systemmails, Newsletter)
 const NO_REPLY = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|mailings?|mailer-daemon|postmaster|newsletter|notifications?|bounce[sd]?|automated|system|alerts?)([-_.+@]|$)/i;
 const noReply = (addr) => NO_REPLY.test(String(addr ?? "").trim());
@@ -128,7 +226,8 @@ async function loadStatus() {
   };
   const liExtra = status.linkedinBlocked ? ` (gerade nicht: ${esc(status.linkedinBlocked)})` : s.linkedin.nextRun ? `, nächster Abruf ${esc(rel(s.linkedin.nextRun))}` : "";
   $("#syncInfo").innerHTML = `${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
-  $("#sum").textContent = status.unread ? `${status.unread} ungelesen` : "";
+  $("#sum").textContent = "";
+  const un = $("#unreadN"); un.hidden = !status.unreadLinkedin; un.textContent = status.unreadLinkedin;
 }
 
 // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
@@ -142,8 +241,17 @@ async function loadList() {
   p.set("channel", "linkedin"); // E-Mails haben ihr eigenes Postfach (mail.html)
   if (filter === "unread") p.set("unread", "1");
   if (filter === "replied") p.set("replied", "yes");
-  if (filter === "none") p.set("replied", "none");
+  if (filter === "none" || F.never) p.set("replied", "none");
   if ($("#bulk").checked) p.set("bulk", "1");
+  if (F.planned) p.set("planned", "1");
+  if (F.reminder) p.set("reminder", "1");
+  if (F.archived) p.set("archived", "1");
+  if (F.lastIn && !F.lastOut) p.set("last", "in");
+  if (F.lastOut && !F.lastIn) p.set("last", "out");
+  if (F.from) p.set("from", F.from);
+  if (F.to) p.set("to", F.to);
+  if (F.tagsIn?.length) p.set("tagsIn", F.tagsIn.join(","));
+  if (F.tagsOut?.length) p.set("tagsOut", F.tagsOut.join(","));
   const q = $("#q").value.trim();
   if (q) p.set("q", q);
   convs = await api(`/api/inbox/conversations?${p}`);
@@ -174,10 +282,12 @@ async function openConv(id) {
   const c = convs.find((x) => x.id === id);
   if (c && c.unread) { c.unread = 0; drawList(); loadStatus().catch(() => {}); }
   drawDetail(d.conversation, d.messages, c);
+  drawPanel(d.conversation, d.contact, c);
 }
 
 function drawDetail(conv, messages, row) {
   if (!conv) {
+    $("#cpanel").innerHTML = "";
     $("#detail").innerHTML = `<div class="empty" style="margin:auto">${OB.art("inbox")}<b style="font-size:18px">Wähle links eine Unterhaltung aus</b>Dann siehst du hier den ganzen Verlauf und kannst direkt antworten.</div>`;
     return;
   }
@@ -204,28 +314,61 @@ function drawDetail(conv, messages, row) {
   $("#detail").innerHTML = `
     <div class="d-head row between">
       <div class="person">${avatar(conv.avatar_url || row?.avatar_url, initials(row?.first_name || conv.counterpart_name, row?.last_name || ""))}
-        <div class="who"><b>${esc(name)}</b><span>${esc([row?.position, row?.company].filter(Boolean).join(" bei ") || conv.counterpart_address || "")}</span></div></div>
+        <div class="who"><b>${esc(name)}</b><span>${esc([row?.position, row?.company].filter(Boolean).join(" bei ") || (conv.channel === "email" ? conv.counterpart_address : "") || "")}</span></div></div>
       <div class="row">
         ${row?.sequence_state ? stateBadge(row.sequence_state) : ""}
         ${isLinkedIn(profile) ? `<a class="btn sec sm" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Profil</a>` : ""}
         ${conv.thread_url ? `<a class="btn sec sm" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}In LinkedIn öffnen</a>` : ""}
+        <button class="btn sec sm" type="button" id="cpToggle"></button>
+        <button class="btn sec sm" type="button" id="archBtn">${conv.archived ? "Aus Archiv holen" : "Archivieren"}</button>
+        <select class="sm" id="remSel" style="width:auto" aria-label="Erinnerung"><option value="">${conv.reminder_at ? "Erinnerung ändern" : "Erinnerung"}</option><option value="1">In 1 Tag</option><option value="3">In 3 Tagen</option><option value="7">In 7 Tagen</option><option value="30">In 30 Tagen</option>${conv.reminder_at ? '<option value="0">Entfernen</option>' : ""}</select>
         <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
       </div>
     </div>
     <div id="msgs" aria-live="polite" ${conv.channel === "email" ? 'style="background:var(--surface-2)"' : ""}>${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
     <form class="composer" id="composer">
-      ${canReply ? `<textarea id="text" placeholder="${conv.channel === "email" ? `Antwort an ${esc(conv.counterpart_address)}` : "Antwort auf LinkedIn"}" aria-label="Antwort"></textarea>
-      <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet.</span>
-      <button class="btn" type="submit" id="send">${icon("check")}Senden</button></div>`
+      ${canReply ? `<div class="cbar">
+        <button class="ib" type="button" id="tplBtn" title="Vorlage einfügen" aria-label="Vorlage">${icon("file")}</button>
+        <button class="ib" type="button" disabled title="Bilder kann der LinkedIn-Versand noch nicht senden" aria-label="Bild">${icon("image")}</button>
+        <button class="ib" type="button" disabled title="Sprachnachrichten kann der LinkedIn-Versand noch nicht senden" aria-label="Sprachnachricht">${icon("mic")}</button>
+        <button class="ib" type="button" disabled title="Anhänge kann der LinkedIn-Versand noch nicht senden" aria-label="Anhang">${icon("paperclip")}</button>
+        <button class="ib" type="button" disabled title="GIFs kann der LinkedIn-Versand noch nicht senden" aria-label="GIF"><span class="gif">GIF</span></button>
+        <textarea id="text" rows="1" placeholder="Nachricht eingeben" aria-label="Antwort"></textarea>
+        <button class="ib" type="button" id="emoBtn" title="Emoji" aria-label="Emoji">${icon("smile")}</button>
+        <button class="ib send" type="submit" id="send" title="Senden (Strg+Enter)" aria-label="Senden">${icon("send")}</button>
+      </div>
+      <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet, Umschalt+Strg+Enter schreibt eine KI-Antwort.</span>
+      ${conv.channel === "linkedin" ? `<button class="btn sec sm" type="button" id="aiReply" title="KI-Antwort schreiben (Umschalt+Strg+Enter)">KI-Antwort</button>` : ""}</div>`
       : `<span class="hint">${replyHint}</span>`}
     </form>`;
   const box = $("#msgs");
   box.scrollTop = box.scrollHeight;
+  $("#archBtn").onclick = guard(async () => { await post(`/api/inbox/conversations/${conv.id}/archive`, { archived: !conv.archived }); toast(conv.archived ? "Zurückgeholt" : "Archiviert"); current = null; await loadList(); if (convs[0]) await openConv(convs[0].id); else drawDetail(null); });
+  $("#remSel").onchange = guard(async (e) => { const d = e.target.value === "" ? undefined : Number(e.target.value); if (d === undefined) return; await post(`/api/inbox/conversations/${conv.id}/reminder`, { days: d || null }); toast(d ? `Erinnerung in ${d} Tag${d === 1 ? "" : "en"}` : "Erinnerung entfernt"); loadList().catch(() => {}); });
+  $("#cpToggle").onclick = () => { panelOpen = !panelOpen; applyPanel(); };
+  applyPanel();
   $("#markUnread").onclick = guard(async () => {
     await post(`/api/inbox/conversations/${conv.id}/read`, { read: false });
     await Promise.all([loadList(), loadStatus()]);
   });
+  const aiBtn = $("#aiReply");
+  if (aiBtn) aiBtn.onclick = guard(async () => {
+    aiBtn.disabled = true; const old = aiBtn.textContent; aiBtn.textContent = "KI schreibt …";
+    try {
+      const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
+      const t = $("#text"); t.value = r.text; t.focus();
+    } finally { aiBtn.disabled = false; aiBtn.textContent = old; }
+  });
   const form = $("#composer");
+  const ins = (t) => { const x = $("#text"); const a = x.selectionStart ?? x.value.length; x.value = x.value.slice(0, a) + t + x.value.slice(x.selectionEnd ?? a); x.focus(); x.selectionStart = x.selectionEnd = a + t.length; };
+  if ($("#emoBtn")) {
+    $("#emoBtn").onclick = () => MB.emojiPicker($("#emoBtn"), ins);
+    $("#tplBtn").onclick = guard(async () => {
+      const t = (await api("/api/mail/prefs")).templates ?? [];
+      if (!t.length) return toast("Noch keine Vorlagen. Du legst sie im Mailprogramm an.");
+      MB.menu($("#tplBtn"), t.map((x) => ({ label: x.name, fn: () => ins(x.text) })));
+    });
+  }
   form.onsubmit = guard(async (e) => {
     e.preventDefault();
     const text = $("#text")?.value.trim();
@@ -240,7 +383,78 @@ function drawDetail(conv, messages, row) {
       const b = $("#send"); if (b) b.disabled = false;
     }
   });
-  $("#text")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
+  $("#text")?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    if (e.shiftKey) $("#aiReply")?.click(); // Umschalt+Strg+Enter = KI-Antwort
+    else form.requestSubmit();
+  });
+}
+
+// Kontaktkarte rechts: Stammdaten aus dem Kontakt, Kampagnen mit Status, Verlauf
+function drawPanel(conv, k, row) {
+  const nd = '<span class="cp-nd">Keine Daten</span>';
+  const name = k ? `${k.first_name} ${k.last_name}`.trim() || nameOf(row ?? conv) : row ? nameOf(row) : cleanName(conv.counterpart_name) || conv.counterpart_address || "Unbekannt";
+  const profile = k?.linkedin_url || row?.linkedin_url || (conv.channel === "linkedin" ? conv.counterpart_address : null);
+  const email = k?.email || (conv.channel === "email" ? conv.counterpart_address : null);
+  const pic = conv.avatar_url || row?.avatar_url;
+  const camps = k?.campaigns ?? [];
+  const tagList = String(k?.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  const hist = k?.history ?? [];
+  const custom = (() => { try { return JSON.parse(k?.custom_json || "[]"); } catch { return []; } })();
+  const v = (x) => (x ? esc(x) : nd);
+  const infos = `<dl>
+    <dt>E-Mail</dt><dd>${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : `${nd} <a href="/finder.html">E-Mail finden</a>`}</dd>
+    <dt>Unternehmen</dt><dd>${v(k?.company)}</dd>
+    <dt>Position</dt><dd>${v(k?.position)}</dd>
+    <dt>Headline</dt><dd>${v(k?.headline)}</dd>
+    <dt>Region</dt><dd>${v(k?.region)}</dd>
+    <dt>LinkedIn</dt><dd>${isLinkedIn(profile) ? `<a href="${esc(profile)}" target="_blank" rel="noopener">Profil öffnen</a>` : nd}</dd>
+    <dt>Telefon</dt><dd>${v(k?.phone)}</dd>
+    <dt>Geburtstag</dt><dd>${v(k?.birthday)}</dd>
+    <dt>Geschlecht</dt><dd>${v(k?.gender)}</dd>
+    <dt>Kanal</dt><dd>${chLabel(conv.channel)}</dd>
+    <dt>Hinzugefügt</dt><dd>${k ? esc(fmtDate(k.created_at, false)) : nd}</dd>
+  </dl>
+  ${custom.length ? `<h4 style="margin:14px 0 6px;font-size:13px">Eigene Felder</h4><dl>${custom.map((x) => `<dt>${esc(x.name)}</dt><dd>${v(x.value)}</dd>`).join("")}</dl>` : ""}
+  ${k ? `<button class="btn sec sm" type="button" id="cpEdit" style="margin-top:14px">${icon("pencil")}Bearbeiten</button>` : `<p class="hint" style="margin-top:12px">Diese Person ist noch kein Kontakt. Sobald sie in deiner Kontaktliste steht, erscheinen hier alle Angaben.</p>`}`;
+  const FIELDS = [["tags", "Tags (mit Komma getrennt)"], ["email", "E-Mail"], ["company", "Unternehmen"], ["position", "Position"], ["headline", "Headline"], ["region", "Region"], ["phone", "Telefon"], ["birthday", "Geburtstag"], ["gender", "Geschlecht"]];
+  const form = k ? `<form id="cpForm" style="display:grid;gap:8px">
+    ${FIELDS.map(([f, l]) => `<label style="display:grid;gap:2px;font-size:12px;color:var(--muted)">${l}<input name="${f}" value="${esc(k[f] ?? "")}" maxlength="300"></label>`).join("")}
+    <div style="font-size:12px;color:var(--muted)">Eigene Felder</div><div id="cpCustom" style="display:grid;gap:6px">${custom.map((x) => `<div class="row" style="gap:6px"><input data-n placeholder="Name" value="${esc(x.name)}" maxlength="60"><input data-v placeholder="Wert" value="${esc(x.value)}" maxlength="500"></div>`).join("")}</div>
+    <button class="btn ghost sm" type="button" id="cpAdd">+ Eigenschaft hinzufügen</button>
+    <div class="row" style="gap:8px"><button class="btn" type="submit">Speichern</button><button class="btn sec" type="button" id="cpCancel">Abbrechen</button></div></form>` : "";
+  const histHtml = hist.length ? hist.map((h) => `<div class="it"><b>${esc(OB.ACTION[h.type] ?? h.type)}${h.ok ? "" : " (Fehler)"}</b><span title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span>${esc(h.detail)}</span>` : ""}</div>`).join("") : `<p class="hint">Noch nichts passiert.</p>`;
+  $("#cpanel").innerHTML = `
+    <div class="cp-who">${avatar(pic, initials(k?.first_name || row?.first_name || conv.counterpart_name, k?.last_name || row?.last_name || ""))}
+      <div><b>${esc(name)}</b><span class="s">${esc(k?.position ?? "")}</span><span class="s">${esc(k?.company ?? "")}</span></div></div>
+    ${k && !k.enriched_at && !k.headline && k.enrich_tries < 2 && /linkedin\.com\/in\//.test(k.linkedin_url ?? "") ? `<p class="hint" style="margin:10px 0 0">Die LinkedIn-Angaben dieser Person werden nach und nach im Hintergrund geholt.</p>` : ""}
+    <div class="cp-acts">
+      ${isLinkedIn(profile) ? `<a class="btn sec" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
+      ${conv.thread_url ? `<a class="btn sec" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}Unterhaltung in LinkedIn</a>` : ""}
+      ${k ? `<a class="btn sec" href="/calendar.html#neu=${k.id}">${icon("calendar")}Termin eintragen</a>` : ""}
+    </div>
+    <div class="cp-box"><div class="cap">Tags</div>${tagList.length ? tagList.map((t) => `<span class="badge">${esc(t)}</span>`).join(" ") : `<span class="muted">Kein Tag</span>`}</div>
+    <div class="cp-box"><div class="cap">Kampagnen</div>${camps.length ? camps.map((x) => `<div class="r"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<span class="muted">In keiner Kampagne</span>`}</div>
+    <div class="cp-tabs" id="cpTabs"><button data-t="info" type="button">Infos</button><button data-t="hist" type="button">Verlauf</button></div>
+    <div id="cpInfo">${infos}</div><div id="cpEditBox" hidden>${form}</div><div id="cpHist" class="cp-hist">${histHtml}</div>`;
+  const tab = (t) => { cpTab = t; $("#cpInfo").hidden = t !== "info"; $("#cpHist").hidden = t !== "hist"; document.querySelectorAll("#cpTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); };
+  document.querySelectorAll("#cpTabs button").forEach((b) => (b.onclick = () => tab(b.dataset.t)));
+  tab(cpTab);
+  if (!k) return;
+  const showEdit = (on) => { $("#cpInfo").hidden = on; $("#cpEditBox").hidden = !on; };
+  $("#cpEdit").onclick = () => showEdit(true);
+  $("#cpCancel").onclick = () => showEdit(false);
+  $("#cpAdd").onclick = () => $("#cpCustom").insertAdjacentHTML("beforeend", `<div class="row" style="gap:6px"><input data-n placeholder="Name" maxlength="60"><input data-v placeholder="Wert" maxlength="500"></div>`);
+  $("#cpForm").onsubmit = guard(async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    body.custom = [...document.querySelectorAll("#cpCustom .row")].map((r) => ({ name: r.querySelector("[data-n]").value, value: r.querySelector("[data-v]").value }));
+    await api(`/api/contacts/${k.id}`, { method: "PATCH", body: JSON.stringify(body) });
+    toast("Gespeichert");
+    await openConv(current);
+    loadList().catch(() => {});
+  });
 }
 
 function syncButton(sel, channel, label) {
@@ -259,7 +473,27 @@ function syncButton(sel, channel, label) {
 syncButton("#syncLi", "linkedin", "LinkedIn jetzt abrufen");
 
 document.querySelectorAll("#filter button").forEach((b) => (b.onclick = guard(async () => { filter = b.dataset.f; await loadList(); })));
-$("#bulk").onchange = guard(loadList);
+$("#fico").innerHTML = icon("filter");
+const fform = $("#fform");
+const tagBoxes = (el, name, tags, sel) => (el.innerHTML = tags.length ? tags.map((t) => `<label><input type="checkbox" name="${name}" value="${esc(t)}" ${sel?.includes(t) ? "checked" : ""}>${esc(t)}</label>`).join("") : `<span class="muted">Noch keine Tags. Tags vergibst du in der Kontaktkarte.</span>`);
+$("#fbtn").onclick = guard(async () => {
+  const tags = await api("/api/inbox/tags");
+  tagBoxes($("#tIn"), "tagIn", tags, F.tagsIn); tagBoxes($("#tOut"), "tagOut", tags, F.tagsOut);
+  for (const n of ["planned", "reminder", "archived", "lastIn", "lastOut", "never"]) fform.elements[n].checked = !!F[n];
+  fform.elements.from.value = F.from ?? ""; fform.elements.to.value = F.to ?? "";
+  $("#fdlg").showModal();
+});
+$("#fClose").onclick = () => $("#fdlg").close();
+$("#fReset").onclick = guard(async () => { F = {}; $("#bulk").checked = false; $("#fdlg").close(); markFilter(); await loadList(); });
+fform.onsubmit = guard(async () => {
+  const g = (n) => [...fform.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
+  F = { planned: fform.elements.planned.checked, reminder: fform.elements.reminder.checked, archived: fform.elements.archived.checked,
+    lastIn: fform.elements.lastIn.checked, lastOut: fform.elements.lastOut.checked, never: fform.elements.never.checked,
+    from: fform.elements.from.value, to: fform.elements.to.value, tagsIn: g("tagIn"), tagsOut: g("tagOut") };
+  markFilter(); await loadList();
+});
+const markFilter = () => $("#fbtn").classList.toggle("on", Object.values(F).some((v) => (Array.isArray(v) ? v.length : v)) || $("#bulk").checked);
+
 let qTimer = 0;
 $("#q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(guard(loadList), 250); };
 
@@ -270,6 +504,10 @@ guard(async () => {
   else if (convs[0]) await openConv(convs[0].id);
   else drawDetail(null);
 })();
+// Umschalt+Strg+Enter erstellt die KI-Antwort, auch wenn der Cursor nicht im Textfeld steht
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && e.target.id !== "text") { e.preventDefault(); document.querySelector("#aiReply")?.click(); }
+});
 setInterval(() => { if (!document.hidden) { loadList().catch(() => {}); loadStatus().catch(() => {}); } }, 60000);
 </script>
 </body>

@@ -35,7 +35,7 @@ export function recordCampaignEmail(c: Contact, subject: string, text: string): 
 }
 
 export function recordCampaignLinkedIn(c: Contact, text: string): void {
-  const existing = store.listConversations({ channel: "linkedin", contactId: c.id, limit: 1, bulk: true })[0] as
+  const existing = store.listConversations({ channel: "linkedin", contactId: c.id, limit: 1, bulk: true, anyArchive: true })[0] as
     | { id: number }
     | undefined;
   const conv =

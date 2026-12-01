@@ -8,6 +8,7 @@ import { db } from "../db.ts";
 import { collectEvents, EVENT_LABELS } from "./events.ts";
 import { isoToSql, type WebhookRow } from "./store.ts";
 import type { Contact, IntegrationEvent, IntegrationEventType } from "../types.ts";
+import { escapeHtml } from "../util.ts";
 
 export interface EventPayload {
   source: "outreach-bot";
@@ -168,10 +169,6 @@ async function sendHubspot(h: WebhookRow, p: EventPayload): Promise<SendResult> 
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 }
 
 /** Prüft ein HubSpot-Token, ohne etwas anzulegen. */

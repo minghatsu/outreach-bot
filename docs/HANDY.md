@@ -82,6 +82,18 @@ Am PC http://localhost:3000/settings.html öffnen, Karte **Zugriff vom Handy**, 
 Die App öffnet sich dann im Vollbild mit eigenem Symbol und einer Leiste unten
 (Übersicht, Kampagnen, Inbox, Kontakte, Mehr).
 
+## Android-App ohne Chrome (optional)
+
+Wer die Web-App nicht über Chrome nutzen will, installiert die eigene Android-App:
+
+1. Am Handy diesen Link öffnen: https://github.com/minghatsu/outreach-bot/releases/download/android-app/Outreach-Bot.apk
+2. Die Datei öffnen und die Installation erlauben („Aus dieser Quelle installieren“, einmalig).
+3. Beim ersten Start die Adresse des PCs eintragen (die aus Schritt 3, z. B. `mein-pc.tail1234.ts.net`) und mit dem Passwort anmelden.
+
+Die App ist nur eine Hülle um die Handy-Oberfläche. Alles Weitere kommt vom PC und aktualisiert sich dort.
+Tailscale muss weiter auf dem Handy laufen. Handy-Mitteilungen gibt es in dieser App noch nicht.
+Eine neue APK lässt sich über die alte installieren; nur wenn Android das ablehnt, die alte App zuerst entfernen.
+
 ## So bedienst du die Handy-App
 
 Die Handy-App (`/m/`) ist eine eigene Oberfläche, keine verkleinerte PC-Ansicht. Handys landen
@@ -100,6 +112,13 @@ automatisch dort. Über „Mehr“ kommst du jederzeit zur PC-Ansicht zurück.
   letzten Aktionen.
 - **Aktualisieren:** Zum Neuladen ziehst du die Liste nach unten. Sonst lädt die App jede Minute
   von selbst neu.
+
+## Erstes Passwort vom Handy festlegen
+
+Normalerweise legst du das Passwort am PC fest. Ist in der `.env` `REMOTE_TAILSCALE_USER=<deine Tailscale-E-Mail>`
+eingetragen, kannst du das **erste** Passwort auch am Handy auf der Anmeldeseite festlegen, solange noch keins existiert.
+Tailscale meldet dem Bot dabei, wer anfragt; nur dein eigenes Konto wird akzeptiert, öffentliche Anfragen (Funnel) nie.
+Ändern oder ersetzen lässt sich ein vorhandenes Passwort weiterhin nur am PC.
 
 ## Benachrichtigungen
 

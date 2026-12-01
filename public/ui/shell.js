@@ -13,6 +13,13 @@
   // Linien-Icons von Lucide (https://lucide.dev, ISC-Lizenz, siehe public/ui/LICENSES.md).
   // Neue Icons: Pfade aus lucide-static/icon-nodes.json übernehmen, Strich kommt aus app.css.
   const ICONS = {
+    sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+    paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
     home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -23,6 +30,7 @@
     spark: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
     gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     link: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
@@ -139,8 +147,8 @@
       { id: "queue", href: "/queue.html", label: "Warteschlange" },
     ] },
     { id: "inbox", href: "/inbox.html", label: "Inbox", icon: "inbox" },
+    { id: "calendar", href: "/calendar.html", label: "Kalender", icon: "calendar" },
     { group: "Werkzeuge" },
-    { id: "email", href: "/mail.html", label: "E-Mail", icon: "mail", module: true },
     { id: "finder", href: "/finder.html", label: "Lead-Finder", icon: "search", module: true },
     { id: "ai", href: "/ai.html", label: "KI-Assistent", icon: "spark", module: true },
     { id: "integrations", href: "/integrations.html", label: "Integrationen", icon: "plug", module: true },
@@ -151,7 +159,7 @@
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
   const MINI_PAGES = [];
 
-  // ---------- Hilfsfunktionen ----------
+  // ---- Hilfsfunktionen ----
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   async function api(path, opts = {}) {
@@ -194,7 +202,8 @@
   /** Zahl im deutschen Format, z. B. 16,7 */
   const num = (n, digits = 0) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits });
   const initials = (a, b) => ((a?.[0] ?? "") + (b?.[0] ?? "")).toUpperCase() || "?";
-  const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}</span>
+  const avImg = (c) => /^https:\/\//.test(c.avatar_url || "") ? `<img src="${esc(c.avatar_url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : "";
+  const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}${avImg(c)}</span>
     <div class="who"><b>${esc(`${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
 
   function toast(text, kind = "") {
@@ -235,7 +244,7 @@
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
-  // ---------- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----------
+  // ---- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----
   const QUICK = [
     ["li", "LinkedIn klassisch", "Besuch, Einladung, 2 Nachrichten"],
     ["invite", "Nur vernetzen", "Besuch und Einladung"],
@@ -265,7 +274,7 @@
     return order.map((t) => (n[t] === 1 ? SEQ_WORD[t][0] : `${n[t]} ${SEQ_WORD[t][1]}`)).join(" + ") || "Keine Aktionen";
   }
 
-  // ---------- Auswertung (Übersicht und Kampagnen-Detail), Daten aus /api/insights ----------
+  // ---- Auswertung (Übersicht und Kampagnen-Detail), Daten aus /api/insights ----
   const SENT = [["visit", "Besuche", "eye"], ["invite", "Einladungen", "link"], ["message", "Nachrichten", "msg"], ["email", "E-Mails", "mail"]];
   const pct = (x) => `${num(100 * x, 1)} %`;
   const shortDay = (key) => { const [, m, d] = key.split("-"); return `${+d}.${+m}.`; };
@@ -326,7 +335,7 @@
     draw();
   }
 
-  // ---------- Status (gemeinsam für alle Seiten) ----------
+  // ---- Status (gemeinsam für alle Seiten) ----
   let lastStatus = null;
   async function refreshStatus() {
     try {
@@ -401,7 +410,7 @@
     return s.map((d) => DAYS[d]).join(", ") || "keine Tage";
   }
 
-  // ---------- Hülle aufbauen ----------
+  // ---- Hülle aufbauen ----
   async function moduleExists(href) {
     const key = `ob-mod:${href}`;
     // nur Treffer merken, damit eine neu hinzugekommene Seite beim nächsten Laden erscheint
@@ -412,7 +421,7 @@
     return ok;
   }
 
-  // ---------- Installierbare App (PWA) ----------
+  // ---- Installierbare App (PWA) ----
   function addHead(tag, attrs) {
     const sel = `${tag}${Object.entries(attrs).filter(([k]) => k === "rel" || k === "name").map(([k, v]) => `[${k}="${v}"]`).join("")}`;
     if (document.head.querySelector(sel)) return;
@@ -439,7 +448,7 @@
   setupPwa();
 
   // Am Handy startet die eigene Handy-Ansicht (public/m/). "Desktop-Ansicht" dort schaltet das ab.
-  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/#nachrichten", campaigns: "/m/#kampagnen" };
+  const MOBILE_TARGET = { dashboard: "/m/", inbox: "/m/#nachrichten", campaigns: "/m/#kampagnen", calendar: "/m/#termine" };
   function toMobile() {
     let desktop = false;
     try { desktop = localStorage.getItem("ob-desktop") === "1"; } catch {}
@@ -480,7 +489,9 @@
     const page = document.body.dataset.page ?? "";
     const app = document.createElement("div");
     app.className = "ob-app";
-    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${n.id === page ? "on" : ""}" ${n.id === page ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    // E-Mail gehört zur Inbox (ein gemeinsamer Menüpunkt, die Postfächer wählt man über die Reiter)
+    const isOn = (id) => id === page || (id === "inbox" && page === "email");
+    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
     const nav = NAV.map((n) => n.sub
       ? `<details class="${n.sub.some((x) => x.id === page) ? "on" : ""}" ${n.sub.some((x) => x.id === page) ? "open" : ""}><summary title="${esc(n.label)}">${icon(n.icon)}<span>${esc(n.label)}</span>${icon("down", "caret")}</summary>
           <div class="sub">${n.sub.map((x) => link(x, true)).join("")}</div></details>`
@@ -557,7 +568,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { avImg, api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, get status() { return lastStatus; } };
 
   loadOwn();

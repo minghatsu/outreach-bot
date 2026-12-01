@@ -504,3 +504,15 @@ details.menu[open] > summary .caret { transform: rotate(180deg); }
 .flow-step .n { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
 .flow-step .n.zero { color: var(--muted); font-weight: 500; }
 .flow-link { width: 2px; height: 10px; margin-left: 24px; background: var(--line); }
+
+/* Reiter für LinkedIn und Postfächer: schlicht, Name und Zahl */
+.otabs { display: flex; gap: 8px; flex-wrap: wrap; flex: none; margin: 6px 0 10px; }
+.otab { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-weight: 650; cursor: grab; }
+.otab:hover { background: var(--surface-2); }
+.otab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.otab.drag { opacity: .4; }
+.otab.over { outline: 2px dashed var(--accent); }
+.ot-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--err); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; background: var(--card, #fff); }

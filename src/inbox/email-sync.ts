@@ -265,3 +265,46 @@ export async function replyByEmail(conv: store.Conversation, text: string): Prom
     at: new Date(),
   });
 }
+
+
+/**
+ * E-Mail-Unterhaltung endgültig entfernen: alle zugehörigen Mails im Postfach in den Papierkorb
+ * des Postfachs verschieben (dort noch wiederherstellbar) und die Unterhaltung hier löschen.
+ * Schlägt das Verschieben fehl, bleibt hier alles unverändert.
+ */
+export async function trashEmailConversation(conv: store.Conversation): Promise<{ moved: number }> {
+  if (conv.channel !== "email") throw new Error("Nur für E-Mail-Unterhaltungen");
+  const a = loadAccounts().find((x) => x.user === (conv.account ?? "").toLowerCase());
+  if (!a) throw new Error("Das Postfach dieser Unterhaltung ist nicht mehr eingerichtet");
+  const ids = [...new Set(store.messagesOf(conv.id).map((m) => m.message_id).filter((x): x is string => !!x))];
+  let moved = 0;
+  if (ids.length) {
+    const client = imap(a);
+    await client.connect();
+    try {
+      const list = await client.list();
+      const trash =
+        list.find((m) => m.specialUse === "\\Trash")?.path ??
+        list.find((m) => ["Papierkorb", "Gelöschte Objekte", "Gelöschte Elemente", "Trash", "Deleted Items", "INBOX.Trash"].some((n) => n.toLowerCase() === m.path.toLowerCase() || n.toLowerCase() === m.name.toLowerCase()))?.path;
+      if (!trash) throw new Error("Papierkorb des Postfachs nicht gefunden");
+      for (const folder of await foldersOf(client)) {
+        const lock = await client.getMailboxLock(folder);
+        try {
+          for (const id of ids) {
+            const uids = (await client.search({ header: { "message-id": id } }, { uid: true })) || [];
+            if (uids.length) {
+              await client.messageMove(uids, trash, { uid: true });
+              moved += uids.length;
+            }
+          }
+        } finally {
+          lock.release();
+        }
+      }
+    } finally {
+      await client.logout().catch(() => {});
+    }
+  }
+  store.deleteConversation(conv.id);
+  return { moved };
+}
