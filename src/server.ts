@@ -10,6 +10,7 @@ import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSee
 import { compress } from "./compress.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { protectionRouter, guardStatus } from "./protection.ts";
+import { mountWatchdog, startWatchdog } from "./watchdog.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
@@ -82,6 +83,7 @@ app.use(insightsRouter);
 // Notizen je Kontakt (je LinkedIn-Konto getrennt)
 app.use(notesRouter);
 app.use(protectionRouter);
+mountWatchdog(app, li.withSelfTestPages);
 app.use(reportsRouter);
 
 const wrap =
@@ -373,6 +375,7 @@ app.listen(port, "127.0.0.1", () => {
   startOutbox();
   startMailWatch();
   startNotifications();
+  startWatchdog(li.withSelfTestPages, async () => (await li.sessionStatus()).loggedIn);
   startBackup();
   startReports();
 });

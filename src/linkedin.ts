@@ -222,6 +222,27 @@ async function isLoggedInInner(): Promise<boolean> {
   return ok;
 }
 
+/**
+ * Für den Selektoren-Wächter (watchdog.ts): öffnet eigene LinkedIn-Seiten nur zum Lesen.
+ * Bei Anmeldung, Prüfung oder Warnung von LinkedIn bricht es ab und meldet den Grund.
+ */
+export function withSelfTestPages<T>(fn: (go: (url: string) => Promise<Page>) => Promise<T>): Promise<T | { danger: string }> {
+  if (driver) return Promise.resolve({ danger: "Testmodus" });
+  return exclusive(async () => {
+    const page = await getPage();
+    const go = async (url: string) => {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await human(2500, 5000);
+      const danger = await detectDanger(page);
+      if (danger) throw new SelfTestStop(danger);
+      return page;
+    };
+    try { return await fn(go); }
+    catch (e) { if (e instanceof SelfTestStop) return { danger: e.message }; throw e; }
+  });
+}
+class SelfTestStop extends Error {}
+
 /** Erkennt Warnzeichen von LinkedIn. Dann soll der ganze Planer pausieren. */
 async function detectDanger(page: Page): Promise<string | null> {
   const url = page.url();

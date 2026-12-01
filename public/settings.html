@@ -40,7 +40,7 @@
 <div class="ob-top"><h1>Einstellungen</h1></div>
 
 <nav class="set-nav" aria-label="Bereiche">
-  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
+  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#watchdog">Selbsttest</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
 </nav>
 
 <div class="stack">
@@ -77,6 +77,14 @@
     <label class="f" for="liName">Dein Name auf LinkedIn, genau wie im Profil</label>
     <input id="liName" placeholder="Vorname Nachname" style="max-width:360px">
     <div class="hint">Damit erkennt das Tool, welche Nachrichten im Verlauf von dir sind und welche Antworten.</div>
+  </div>
+
+  <div class="card" id="watchdog">
+    <h2>LinkedIn-Selbsttest</h2>
+    <p class="muted" style="margin-top:-6px">Einmal am Tag schaut der Bot nur lesend in dein eigenes Konto, ob Senden, Einladen, Zurückziehen, Reaktionen und der Posteingang auf LinkedIn noch so aussehen wie erwartet. Hat LinkedIn etwas umgebaut, hält der Bot genau diese Aktion an und sagt dir Bescheid.</p>
+    <div id="wdState" class="small" style="margin-bottom:10px"></div>
+    <div id="wdList" class="small"></div>
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="wdRun" type="button">Jetzt prüfen</button></div>
   </div>
 
   <div class="card" id="protect">
@@ -289,6 +297,23 @@ $("#btnCheck").onclick = guard(async () => {
   $("#liState").innerHTML = '<span class="muted">Prüfe …</span>';
   const r = await api("/api/linkedin/check");
   $("#liState").innerHTML = r.loggedIn ? '<span class="badge ok">Angemeldet</span>' : '<span class="badge err">Nicht angemeldet</span>';
+});
+// ---- LinkedIn-Selbsttest ----
+const WD = { ok: ["ok", "In Ordnung"], broken: ["err", "Umgebaut"], unknown: ["", "Nicht prüfbar"] };
+function drawWatchdog(r) {
+  $("#wdState").innerHTML = r.note ? `<span class="muted">${esc(r.note)}</span>` : r.at ? `Zuletzt geprüft: ${esc(OB.fmtDate(r.at))}` : '<span class="muted">Noch nicht geprüft. Der erste Test läuft von selbst zur Arbeitszeit.</span>';
+  $("#wdList").innerHTML = r.checks.map((c) => {
+    const [cls, txt] = WD[c.status] ?? WD.unknown;
+    const held = c.status === "broken" && !c.ignored ? `<div class="muted">Angehalten: ${c.actions.map(esc).join(", ")}</div>` : "";
+    const btn = c.status === "broken" ? `<button class="btn sm sec" data-wd="${esc(c.id)}" data-on="${c.ignored ? "0" : "1"}" type="button">${c.ignored ? "Wieder anhalten" : "Trotzdem weitermachen"}</button>` : "";
+    return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line,#e5e7eb)"><div style="flex:1;min-width:0"><b>${esc(c.label)}</b> <span class="badge ${cls}">${txt}</span>${c.ignored ? ' <span class="badge">freigegeben</span>' : ""}${held}${c.status === "unknown" && c.detail ? `<div class="muted">${esc(c.detail)}</div>` : ""}</div>${btn}</div>`;
+  }).join("");
+  document.querySelectorAll("[data-wd]").forEach((b) => (b.onclick = guard(async () => drawWatchdog(await post("/api/watchdog/ignore", { id: b.dataset.wd, on: b.dataset.on === "1" })))));
+}
+api("/api/watchdog").then(drawWatchdog).catch(() => {});
+$("#wdRun").onclick = guard(async () => {
+  $("#wdState").innerHTML = '<span class="muted">Prüfe … das dauert etwa eine Minute.</span>';
+  drawWatchdog(await post("/api/watchdog/run"));
 });
 // ---- Zugangsschlüssel (KI, Lead-Finder) ----
 const KEY_LABELS = [["ANTHROPIC_API_KEY", "KI-Assistent (Anthropic)"], ["HUNTER_API_KEY", "Lead-Finder: Hunter"], ["DROPCONTACT_API_KEY", "Lead-Finder: Dropcontact"]];

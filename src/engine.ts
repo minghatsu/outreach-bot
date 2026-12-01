@@ -10,6 +10,7 @@ import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
+import { blockReason } from "./watchdog.ts";
 import { getProtection, noteAllowed, openInviteCapReached, withdrawCandidates, withdrawnToday } from "./protection.ts";
 import { assignVariant, evalCondition, hasVariants, pick, targetIndex } from "./sequences.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
@@ -233,6 +234,8 @@ function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; camp
     )
     .all(currentAccountId()) as unknown as (Enrollment & { steps_json: string })[];
   const cfg = getLimits();
+  const blockedCache = new Map<ActionType, string | null>();
+  const blocked = (t: ActionType) => (blockedCache.has(t) ? blockedCache.get(t)! : (blockedCache.set(t, blockReason(t)), blockedCache.get(t)!));
   for (const row of rows) {
     const steps = JSON.parse(row.steps_json) as Step[];
     const step = steps[row.step_index];
@@ -242,6 +245,8 @@ function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; camp
     }
     const t = actionTypeOf(step);
     if (t && !canDo(t, cfg)) continue;
+    // LinkedIn hat diese Stelle umgebaut: der Schritt wartet, bis der Bot angepasst ist (Grund steht auf der Übersicht)
+    if (t && blocked(t)) continue;
     const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(row.contact_id) as unknown as Contact;
     return { e: row, step, steps, c, campaignId: row.campaign_id };
   }
@@ -256,6 +261,7 @@ export function resetWithdrawSkips(): void { withdrawSkipped.clear(); }
 
 /** Zieht höchstens eine alte, offene Einladung zurück. true, wenn etwas getan wurde. */
 async function withdrawOne(): Promise<boolean> {
+  if (blockReason("withdraw")) return false;
   if (withdrawnToday() >= getProtection().withdrawPerDay) return false;
   const now = Date.now();
   const c = withdrawCandidates().find((k) => (withdrawSkipped.get(k.id) ?? 0) <= now);

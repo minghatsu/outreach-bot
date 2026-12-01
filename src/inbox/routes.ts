@@ -4,6 +4,7 @@ import { MAIN_ACCOUNT, currentAccountId } from "../scope.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
+import { blockReason } from "../watchdog.ts";
 import * as store from "./store.ts";
 import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
@@ -170,6 +171,8 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
   if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
   const p = isPaused();
   if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`);
+  const wdMsg = blockReason("message");
+  if (wdMsg) throw new Error(wdMsg);
   if (!canDo("message")) throw new Error("Tageslimit für LinkedIn-Nachrichten erreicht. Bitte direkt in LinkedIn antworten.");
   const r = await li.replyInThread(conv.thread_url, text);
   logAction("message", r.kind === "done", r.kind === "done" ? "Antwort aus der Inbox" : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
@@ -202,6 +205,9 @@ inboxRouter.post("/conversations/:id/messages/:mid/react", wrap(async (req) => {
   const p = isPaused();
   if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn reagieren.`);
   // Zurücknehmen zählt nicht mit; Setzen braucht ein freies Tageslimit
+  // Zurücknehmen bleibt immer möglich
+  const wdReact = on ? blockReason("react") : null;
+  if (wdReact) throw new Error(wdReact);
   if (on && !canDo("react")) throw new Error("Tageslimit für Reaktionen erreicht. Bitte später noch einmal versuchen.");
   const r = await li.reactToMessage(conv.thread_url, { text: msg.body, fromEnd: store.laterSameText(msg) }, emoji, on);
   if (on || r.kind !== "done") logAction("react", r.kind === "done", r.kind === "done" ? `Reaktion ${emoji}` : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
