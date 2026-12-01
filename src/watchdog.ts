@@ -42,9 +42,7 @@ export const PROBES: Probe[] = [
   { id: "message-box", label: "Nachrichtenfeld", page: "thread", actions: ["message"],
     when: ".msg-s-message-list, .msg-s-message-list-container",
     need: ["main form.msg-form div[role=textbox][contenteditable=true]", "main .msg-form div[role=textbox][contenteditable=true]"] },
-  { id: "message-send", label: "Senden-Knopf", page: "thread", actions: ["message"],
-    when: "main .msg-form div[role=textbox][contenteditable=true]",
-    need: ["button.msg-form__send-button", "role=button[name=/^(senden|send)$/i]", "button.msg-form__send-toggle", "role=button[name=/sendeoptionen|send options/i]"] },
+  // Bewusst keine Prüfung des Senden-Knopfs: Wer „Mit Eingabetaste senden“ nutzt, hat auf LinkedIn gar keinen. Das Senden selbst erkennt beides (submitTypedMessage).
   { id: "reaction", label: "Reaktionen auf Nachrichten", page: "thread", actions: ["react"],
     when: "li.msg-s-message-list__event, .msg-s-message-list li",
     hover: "li.msg-s-message-list__event, .msg-s-message-list li",
@@ -67,7 +65,12 @@ export type CheckStatus = "ok" | "broken" | "unknown";
 export interface CheckResult { id: string; label: string; status: CheckStatus; detail?: string }
 interface Stored { at: string; /** letzter Versuch, auch wenn er scheiterte (damit nicht alle 30 Minuten neu geladen wird) */ tried?: string; checks: CheckResult[]; note?: string; ignore: string[] }
 
-const stored = (): Stored => ({ at: "", checks: [], ignore: [], ...getAccountSetting<Partial<Stored>>("watchdog", {}) });
+const known = (id: string) => PROBES.some((p) => p.id === id);
+// Alte Ergebnisse zu Prüfstellen, die es nicht mehr gibt (z. B. der frühere Senden-Knopf-Test), halten nichts mehr an
+const stored = (): Stored => {
+  const s = { at: "", checks: [], ignore: [], ...getAccountSetting<Partial<Stored>>("watchdog", {}) } as Stored;
+  return { ...s, checks: s.checks.filter((c) => known(c.id)), ignore: s.ignore.filter(known) };
+};
 
 /** Prüft die Stellen einer geladenen Seite. Zählt nur, öffnet und klickt nichts. */
 export async function probePage(page: Page, kind: PageKind): Promise<CheckResult[]> {
@@ -89,15 +92,19 @@ export async function probePage(page: Page, kind: PageKind): Promise<CheckResult
 }
 
 /** Wie eine Seite geöffnet wird: Anmeldeprüfung und Warnungen von LinkedIn sind Sache des Aufrufers (wirft dann). */
+/** Meldung, mit der ein Selbsttest abbricht, weil eine direkte Antwort wartet (kein Fehler, keine Pause). */
+export const YIELD = "__platz-machen";
+
 export type Go = (url: string) => Promise<Page>;
 
-/** Läuft alle Seiten durch. Ein Fehlalarm wird durch eine zweite Prüfung nach kurzer Pause abgefangen. */
+/** Läuft alle Seiten durch. Ein Fehlalarm wird durch Wiederholungen nach kurzer Pause abgefangen. */
 export async function runChecks(go: Go, settleMs = 3000): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const visit = async (kind: PageKind, url: string) => {
     const page = await go(url);
     let r = await probePage(page, kind);
-    if (r.some((x) => x.status === "broken")) {
+    // LinkedIn baut Seiten oft langsam auf: bis zu zweimal mit Pause nachsehen, bevor etwas als umgebaut gilt
+    for (let i = 0; i < 2 && r.some((x) => x.status === "broken"); i++) {
       await page.waitForTimeout(settleMs);
       r = await probePage(page, kind);
     }
@@ -161,7 +168,13 @@ function announce(list: CheckResult[]) {
 /** Selbsttest für das aktuelle Konto mit einer Funktion, die LinkedIn-Seiten öffnet (siehe linkedin.ts: withSelfTestPages). */
 export async function runSelfTest(withPages: (fn: (go: Go) => Promise<CheckResult[]>) => Promise<CheckResult[] | { danger: string }>): Promise<Stored> {
   setAccountSetting("watchdog", { ...stored(), tried: new Date().toISOString() });
+  const before = stored().tried;
   const r = await withPages((go) => runChecks(go));
+  if ("danger" in r && r.danger === YIELD) {
+    // Eine Antwort von dir wartet: der Test macht Platz und kommt beim nächsten Mal wieder (kein neuer Tag, keine Sperre)
+    setAccountSetting("watchdog", { ...stored(), tried: before });
+    return stored();
+  }
   if ("danger" in r) {
     // Anmeldung oder Warnung von LinkedIn: das ist kein Umbau, also keine Sperre. Wie überall sonst hält der Planer aber an.
     setAccountSetting("watchdog", { ...stored(), note: `Nicht geprüft: ${r.danger}` });

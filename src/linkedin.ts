@@ -244,6 +244,8 @@ export function withSelfTestPages<T>(fn: (go: (url: string) => Promise<Page>) =>
   return exclusive(async () => {
     const page = await getPage();
     const go = async (url: string) => {
+      // Direkte Antworten gehen vor: der Test macht Platz und läuft später neu
+      if (waiting.some((w) => w.urgent)) throw new SelfTestStop(SELF_TEST_YIELD);
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await human(2500, 5000);
       const danger = await detectDanger(page);
@@ -255,6 +257,7 @@ export function withSelfTestPages<T>(fn: (go: (url: string) => Promise<Page>) =>
   });
 }
 class SelfTestStop extends Error {}
+const SELF_TEST_YIELD = "__platz-machen"; // gleich wie YIELD in watchdog.ts
 
 /** Erkennt Warnzeichen von LinkedIn. Dann soll der ganze Planer pausieren. */
 async function detectDanger(page: Page): Promise<string | null> {
