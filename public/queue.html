@@ -12,17 +12,16 @@
   .q-type.email .ico { background: var(--accent-soft); color: var(--accent); }
   .q-type .ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .q-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-  .q-filters select { width: auto; min-width: 190px; background: var(--surface); border-color: transparent; box-shadow: var(--shadow); font-weight: 600; }
+  .q-filters select { width: auto; min-width: 190px; background: var(--surface); font-weight: 500; }
   .q-sub { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -6px 0 18px; }
-  .q-sub h2 { font-size: 21px; font-weight: 800; margin: 0; }
-  /* jede geplante Aktion als eigene Zeile-Karte, wie bei Waalaxy */
-  table.q { border-collapse: separate; border-spacing: 0 10px; margin-top: -10px; }
-  table.q th { padding: 6px 20px; }
-  table.q td { background: var(--surface); border: 0; padding: 14px 20px; }
-  table.q tbody tr td:first-child { border-radius: 14px 0 0 14px; }
-  table.q tbody tr td:last-child { border-radius: 0 14px 14px 0; }
-  table.q tbody tr { box-shadow: var(--shadow); border-radius: 14px; }
+  .q-sub h2 { font-size: 18px; font-weight: 600; margin: 0; }
+  /* ruhige Tabelle: Linien statt Karten */
+  .q-wrap { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .q-wrap .table-wrap { margin: 0; }
+  table.q th { padding: 10px 16px; }
+  table.q td { padding: 10px 16px; }
   table.q tbody tr:hover td { background: var(--surface-2); }
+  table.q { min-width: 640px; }
 </style>
 </head>
 <body data-page="queue">
@@ -42,10 +41,10 @@
   <select id="fType" aria-label="Art der Aktion"><option value="">Alle Aktionen</option></select>
   <span class="muted" id="shown"></span>
 </div>
-<div class="table-wrap" style="margin:0;padding:0 2px 8px"><table class="q">
+<div class="q-wrap"><div class="table-wrap" style="margin:0"><table class="q">
   <thead><tr><th>Aktion</th><th>Kontakt</th><th>Kampagne</th><th>Geplant</th><th>Hinweis</th></tr></thead>
   <tbody id="rows"><tr><td colspan="5"><span class="skel" style="width:60%"></span></td></tr></tbody>
-</table></div>
+</table></div></div>
 
 <script>
 const { api, esc, fmtDate, rel, person, icon, guard } = OB;

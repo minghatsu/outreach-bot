@@ -264,3 +264,40 @@ test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+for (const [name, w, h] of SIZES) {
+  test(`Warteschlange, Kalender und Inbox: Hauptwege (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h } });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    p.on("pageerror", (e) => errs.push(e.message));
+    // Warteschlange: geplante Aktionen der Testkampagne erscheinen
+    await p.goto(BASE + "/queue.html", { waitUntil: "networkidle" });
+    await p.waitForSelector("table.q tbody tr .q-type");
+    assert.match(await p.locator("table.q").innerText(), /Profilbesuch/);
+    // Kalender: Einstellungen sind eingeklappt, Termin anlegen, ansehen, löschen
+    await p.goto(BASE + "/calendar.html", { waitUntil: "networkidle" });
+    assert.equal(await p.locator("#myLink").isVisible(), false);
+    await p.locator(".cal-set summary").click();
+    assert.equal(await p.locator("#myLink").isVisible(), true);
+    await p.locator("#btnNew").click();
+    await p.locator("#fTitle").fill("Kennenlernen Mara");
+    const soon = new Date(Date.now() + 86400000 + 3600000);
+    await p.locator("#fStart").fill(`${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}T10:00`);
+    await p.locator("#btnSave").click();
+    await p.waitForFunction(() => !document.querySelector("dialog[open]"));
+    const items = await (await fetch(BASE + "/api/calendar/upcoming")).json() as { items: { id: number; title: string }[] };
+    const mine = items.items.find((a) => a.title === "Kennenlernen Mara");
+    assert.ok(mine, "Termin ist gespeichert");
+    await fetch(`${BASE}/api/calendar/${mine.id}`, { method: "DELETE", headers: { "x-outreach": "1", "content-type": "application/json" } });
+    // Inbox: Seite baut den Rahmen mit drei Bereichen und den Leerzustand
+    await p.goto(BASE + "/inbox.html", { waitUntil: "networkidle" });
+    assert.ok(await p.locator(".inbox").isVisible());
+    assert.ok(await p.locator("#list").count() > 0);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+}

@@ -8,11 +8,12 @@
 <script src="/ui/shell.js"></script>
 <style>
   .cal-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-  .cal-bar h2 { font-size: 22px; font-weight: 800; margin: 0 8px; min-width: 190px; }
+  .cal-bar h2 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin: 0 8px; min-width: 170px; }
+  .cal-set { margin: 0 0 16px; } .cal-set-body { display: grid; gap: 10px; padding: 4px 0 6px; max-width: 560px; }
   .cal-bar .nav { display: flex; gap: 6px; }
   .cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-  .cal-month .dow { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 2px; }
-  .day { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); min-height: 112px; padding: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
+  .cal-month .dow { font-size: 12px; font-weight: 500; color: var(--muted); padding: 0 6px 2px; }
+  .day { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-height: 112px; padding: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
   .day.out { opacity: .5; }
   .day.today { outline: 2px solid var(--accent); }
   .day .n { font-size: 13px; font-weight: 700; color: var(--muted); }
@@ -24,7 +25,7 @@
   .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
   .cal-week .day { min-height: 300px; }
   .cal-list { display: grid; gap: 10px; }
-  .item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; }
+  .item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
   .item .when { font-weight: 800; font-size: 15px; }
   .item .when small { display: block; color: var(--muted); font-weight: 600; font-size: 12.5px; }
   .item .what b { display: block; }
@@ -49,10 +50,15 @@
 <div class="ob-top">
   <h1>Kalender</h1>
   <span class="spacer"></span>
-  <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13.5px">Mein Meeting-Link <input id="myLink" style="width:230px" placeholder="leer = neuer Jitsi-Raum je Termin"></label>
-  <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13.5px" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
   <button class="btn" id="btnNew"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Termin eintragen</button>
 </div>
+<details class="lite cal-set">
+  <summary>Einstellungen für Termine<span class="muted" id="autoSt" style="font-weight:400;margin-left:6px"></span></summary>
+  <div class="cal-set-body">
+    <label class="muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Mein Meeting-Link <input id="myLink" style="flex:1;min-width:220px" placeholder="leer = neuer Jitsi-Raum je Termin"></label>
+    <label class="muted" style="display:flex;gap:8px;align-items:center" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
+  </div>
+</details>
 
 <div id="reqs"></div>
 <div class="cal-bar">
@@ -219,12 +225,13 @@ $("#btnCopyInv").onclick = async () => {
 };
 $("#fStatus").onchange = () => { if ($("#fStatus").value === "request") $("#fStart").value = ""; };
 $("#myLink").onchange = () => post("/api/calendar/settings", { meetingLink: $("#myLink").value }).then((r) => { $("#myLink").value = myLink = r.meetingLink; toast("Meeting-Link gespeichert"); }).catch((e) => toast(e.message));
-$("#auto").onchange = () => post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message));
+const autoSt = () => { $("#autoSt").textContent = `· Automatisch erkennen: ${$("#auto").checked ? "an" : "aus"}`; };
+$("#auto").onchange = () => { autoSt(); post("/api/calendar/settings", { auto: $("#auto").checked }).catch((e) => toast(e.message)); };
 
 (async () => {
   try {
     const st = await api("/api/calendar/settings");
-    $("#auto").checked = st.auto; $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
+    $("#auto").checked = st.auto; autoSt(); $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
     contacts = await api("/api/contacts");
     $("#contactList").innerHTML = contacts.map((c) => `<option value="${esc(`${c.first_name} ${c.last_name}`.trim())}">${esc(c.company)}</option>`).join("");
     await load();

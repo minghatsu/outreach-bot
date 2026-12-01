@@ -13,20 +13,21 @@
   body.inboxpage .ob-main { max-width: none; padding: 0 12px 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body.inboxpage .ob-bar { margin-bottom: 8px; }
   body.inboxpage .ob-top { margin-bottom: 4px; }
-  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr) 300px; gap: 14px; flex: 1; min-height: 0; }
-  .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; }
+  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr) 300px; gap: 0; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .inbox > .card { padding: 0; overflow: hidden; margin-top: 0; border: 0; border-radius: 0; background: none; }
+  .inbox > .card + .card { border-left: 1px solid var(--line); }
   .inbox-list { display: flex; flex-direction: column; min-height: 0; }
   .il-head { display: flex; justify-content: space-between; align-items: center; padding: 20px 18px 8px; }
-  .il-head h1 { font-size: 24px; font-weight: 800; padding: 0; margin: 0; }
+  .il-head h1 { font-size: 18px; font-weight: 600; padding: 0; margin: 0; }
   .il-new { font-size: 13px; font-weight: 650; color: var(--accent); text-decoration: none; }
   .cnt { background: var(--line); border-radius: 8px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
   .il-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; position: relative; }
   .il-search svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
-  .fdlg { border: 0; border-radius: 20px; padding: 24px; width: min(480px, 94vw); max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); color: var(--text); background: var(--surface); }
+  .fdlg { border: 0; border-radius: 14px; padding: 24px; width: min(480px, 94vw); max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); color: var(--text); background: var(--surface); }
   .fdlg::backdrop { background: rgba(60,70,140,.35); }
   .fd-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
   .fd-x { background: none; border: 0; font-size: 28px; cursor: pointer; color: var(--text); line-height: 1; }
-  .fdlg h3 { font-size: 15px; font-weight: 800; text-transform: uppercase; margin: 18px 0 8px; }
+  .fdlg h3 { font-size: 14px; font-weight: 600; margin: 18px 0 8px; }
   .fdlg label { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
   .fd-cap { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
   .fd-tags { display: flex; flex-wrap: wrap; gap: 6px; } .fd-tags label { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
@@ -135,12 +136,14 @@
     .inbox { grid-template-columns: 340px minmax(0, 1fr); }
     .inbox:not(.nopanel) { grid-template-columns: minmax(0, 1fr); }
     .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: none; }
+    .inbox:not(.nopanel) #cpanel { border-left: 0; }
     #cpToggle { display: inline-flex; }
   }
   @media (max-width: 900px) {
     .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
     .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: flex; }
     .inbox:not(.nopanel) #cpanel { order: 3; }
+    .inbox > .card + .card, .inbox:not(.nopanel) #cpanel { border-left: 0; border-top: 1px solid var(--line); }
     .inbox-list { max-height: 60vh; }
     .inbox-detail { min-height: 60vh; }
     .msg { max-width: 92%; }
