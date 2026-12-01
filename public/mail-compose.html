@@ -126,6 +126,7 @@
     try {
       if (!$("#subject").value.trim() && !(await ask("Kein Betreff. Trotzdem senden?"))) { $("#bSend").disabled = false; return; }
       const r = await MB.post(bulk ? "/api/mail/bulk" : "/api/mail/send", body(extra));
+      await fly();
       showDone(r, label);
     } catch (e) { $("#bSend").disabled = false; MB.fail(e); }
   }
@@ -146,16 +147,22 @@
     s_().innerHTML = `<div><h2>Wird gesendet …</h2></div>`;
     for (let i = 0; i < 20; i++) {
       const it = (await MB.get("/api/mail/outbox").catch(() => ({ items: [] }))).items.find((x) => x.id === id);
-      if (it?.status === "sent") { s_().innerHTML = `<div><h2>Gesendet ✓</h2>${it.error ? `<p class="muted">${esc(it.error)}</p>` : ""}</div>`; return void setTimeout(leave, it.error ? 4000 : 1200); }
+      if (it?.status === "sent") { ping(); s_().innerHTML = `<div><h2>Gesendet <span class="tick">✓</span></h2>${it.error ? `<p class="muted">${esc(it.error)}</p>` : ""}</div>`; return void setTimeout(leave, it.error ? 4000 : 1200); }
       if (it?.status === "failed") { s_().innerHTML = `<div><h2 style="color:var(--err)">Senden fehlgeschlagen</h2><p>${esc(it.error ?? "")}</p><p class="muted">Die Mail liegt im Postausgang, dort kannst du sie erneut senden.</p><button class="btn" id="ok">Schließen</button></div>`; s_().querySelector("#ok").onclick = leave; return; }
       await new Promise((r) => setTimeout(r, 1500));
     }
     s_().innerHTML = `<div><h2>Noch nicht gesendet</h2><p class="muted">Schau im Postausgang nach.</p><button class="btn" id="ok">Schließen</button></div>`; s_().querySelector("#ok").onclick = leave;
   }
   const s_ = () => $("#sending");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Das Schreibfenster fliegt Richtung Postausgang weg (Handy: das Blatt fährt nach unten)
+  const fly = () => new Promise((ok) => { if (reduced) return ok(); $("#cmp").classList.add("fly"); setTimeout(ok, 260); });
+  // Postausgang-Zähler im Mailfenster mitziehen
+  let bc = null; try { bc = new BroadcastChannel("mb-outbox"); } catch { /* ohne Zähler-Meldung */ }
+  const ping = () => { try { bc?.postMessage(1); } catch { /* egal */ } };
   function showDone(r, label) {
     $("#cmp").style.display = "none";
-    const s = $("#sending"); s.hidden = false; s.style.display = "grid";
+    const s = $("#sending"); s.hidden = false; s.style.display = "grid"; ping();
     if (r.batch) {
       s.innerHTML = `<div><h2>${r.queued} Mails eingeplant</h2><p class="muted">${r.skipped ? `${r.skipped} abgemeldete Adressen übersprungen. ` : ""}Sie gehen nacheinander raus. Den Fortschritt siehst du unter „Postausgang“.</p><button class="btn" id="ok">Fertig</button> <button class="btn sec" id="cx">Alle abbrechen</button></div>`;
       s.querySelector("#ok").onclick = leave;
@@ -165,13 +172,13 @@
     if (label) { s.innerHTML = `<div><h2>Geplant für ${esc(label)}</h2><p class="muted">Die Mail liegt im Postausgang und geht von selbst raus, auch wenn du das Fenster schließt (das Programm muss laufen).</p><button class="btn" id="ok">Fertig</button> <button class="btn sec" id="cx">Doch nicht senden</button></div>`;
       s.querySelector("#ok").onclick = leave; s.querySelector("#cx").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/cancel`); MB.toast("Abgebrochen"); setTimeout(leave, 700); }; return; }
     let left = 10;
-    s.innerHTML = `<div><h2 id="msg">Wird in <span id="n">10</span> Sekunden gesendet</h2><button class="btn sec" id="cx">↶ Rückgängig</button> <button class="btn" id="now">Jetzt senden</button></div>`;
+    s.innerHTML = `<div><h2 id="msg">Wird in <span id="n">10</span> Sekunden gesendet</h2><button class="btn sec" id="cx">↶ Rückgängig</button> <button class="btn" id="now">Jetzt senden</button><div class="undo-bar" aria-hidden="true"><i></i></div></div>`;
     const tick = setInterval(() => { left--; const n = s.querySelector("#n"); if (n) n.textContent = left; if (left <= 0) { clearInterval(tick); confirmSent(r.id); } }, 1000);
     s.querySelector("#now").onclick = async () => { await MB.post(`/api/mail/outbox/${r.id}/now`); left = 1; };
     s.querySelector("#cx").onclick = async () => {
       clearInterval(tick);
       const c = await MB.post(`/api/mail/outbox/${r.id}/cancel`).catch(() => ({ canceled: 0 }));
-      if (c.canceled) { $("#cmp").style.display = "flex"; s.style.display = "none"; $("#bSend").disabled = false; MB.toast("Nicht gesendet, du kannst weiterschreiben"); }
+      if (c.canceled) { ping(); $("#cmp").classList.remove("fly"); $("#cmp").style.display = "flex"; s.style.display = "none"; $("#bSend").disabled = false; MB.toast("Nicht gesendet, du kannst weiterschreiben"); }
       else s.innerHTML = `<div><h2>Zu spät, die Mail ist schon raus.</h2></div>`;
     };
   }

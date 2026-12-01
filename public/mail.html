@@ -24,7 +24,7 @@
       <input type="search" id="q" placeholder="Suchen …" title="Suche in Absender, Betreff und Text">
       <button class="btn sm sec" id="fUnread" title="Nur ungelesene">Ungelesen</button>
       <button class="btn sm sec" id="fFlag" title="Nur markierte">★</button>
-      <button class="btn sm sec" id="reload" title="Neu laden">↻</button>
+      <button class="btn sm sec" id="reload" title="Neu laden" aria-label="Neu laden"><span class="rl" aria-hidden="true">↻</span></button>
     </div>
     <div class="mb-tools" id="bulkbar" hidden>
       <span id="selN"></span>
@@ -91,6 +91,14 @@
     return groups.map((g, i) => ({ g, i })).sort((x, y) => rank(x.g) - rank(y.g) || x.i - y.i).flatMap((x) => x.g);
   }
   const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return ""; } };
+  let nPrev = null, nPrevUser = null, outCount = -1;
+  function setOut(n) {
+    const el = $("#outN"); if (!el) return;
+    el.textContent = n || "";
+    if (outCount >= 0 && n !== outCount && n) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+    outCount = n;
+  }
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   function drawFolders() {
     window.OBTabs?.reload();
     setTimeout(() => document.querySelector(".mb-f.on")?.scrollIntoView({ block: "nearest" }), 0);
@@ -103,6 +111,11 @@
       `<div class="mb-more-nav"><div class="mb-f ${state.outbox ? "on" : ""}" data-out="1"><span class="ic">⏱</span><span class="lb">Postausgang &amp; geplant</span><span class="n" id="outN"></span></div>
       <div class="mb-f" id="bulkMail"><span class="ic">✉</span><span class="lb">Serienmail</span></div>
       <div class="mb-f" id="prefs"><span class="ic">⚙</span><span class="lb">Signatur &amp; Vorlagen</span></div></div>`;
+    // Ändert sich ein Ungelesen-Zähler, blendet die Zahl kurz neu ein
+    const nNow = new Map();
+    el.querySelectorAll(".mb-f[data-f] .n").forEach((n) => { const d = n.parentElement, k = `${d.dataset.a}|${d.dataset.f}`; nNow.set(k, n.textContent); if (nPrev && nPrevUser === d.dataset.a && nPrev.get(k) !== n.textContent) n.classList.add("bump"); });
+    nPrev = nNow; nPrevUser = el.querySelector(".mb-f[data-a]")?.dataset.a ?? null;
+    if (outCount > 0) $("#outN").textContent = outCount;
     $("#newMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user });
     $("#bulkMail").onclick = () => MB.openCompose({ account: state.account ?? accounts[0]?.user, mode: "bulk" });
     $("#prefs").onclick = () => MB.openCompose({ mode: "prefs", account: state.account ?? accounts[0]?.user });
@@ -137,22 +150,63 @@
   async function open(account, folder, keep) {
     state.outbox = false; state.account = account; state.folder = folder;
     window.OBTabs?.active("mail:" + account);
-    if (!keep) { state.page = 0; state.sel.clear(); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Wähle links eine Mail aus.</div>`; }
+    if (!keep) { hidePill(); state.page = 0; state.sel.clear(); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Wähle links eine Mail aus.</div>`; }
     mb.classList.remove("s-folders");
     drawFolders();
     await loadList(keep);
   }
-  async function loadList(keep) {
+  async function loadList(keep, live) {
     if (state.outbox) return;
     const rows = $("#rows");
-    if (!keep && !state.page) rows.innerHTML = `<div class="mb-empty">Lade …</div>`;
+    const key = [state.account, state.folder, state.q, state.unread, state.flagged].join("|");
+    // Platzhalter nur, wenn das Laden länger als 200 ms dauert (sonst flackert es)
+    const first = !keep && !state.page;
+    let sk = 0, skShown = false;
+    if (first) { rows.classList.add("loading"); sk = setTimeout(() => { skShown = true; rows.innerHTML = MB.skeleton("list"); }, 200); }
     try {
       const r = await MB.get("/api/mail/messages", { account: state.account, folder: state.folder, q: state.q, unread: state.unread ? 1 : undefined, flagged: state.flagged ? 1 : undefined, page: state.page });
+      clearTimeout(sk);
+      if (key !== [state.account, state.folder, state.q, state.unread, state.flagged].join("|") && first) return true; // inzwischen woanders: das neuere Laden zeichnet
+      rows.classList.remove("loading");
+      // Neue Mails erkennen (nur bei Hintergrund-Abruf derselben Liste)
+      const known = new Set(state.items.map((x) => x.uid));
+      const fresh = live && keep && !state.page && state.listKey === key && state.items.length ? new Set(r.items.slice(0, 10).filter((x) => !known.has(x.uid)).map((x) => x.uid)) : new Set();
+      state.listKey = key;
       state.total = r.total;
       state.items = state.page ? [...state.items, ...r.items] : r.items;
+      const away = rows.scrollTop > 48;
       drawRows();
-    } catch (e) { rows.innerHTML = `<div class="mb-empty">${MB.esc(e.message)}</div>`; }
+      const els = [...rows.querySelectorAll(".mb-row:not(.child)")].filter((e) => fresh.has(+e.dataset.uid));
+      if (els.length && away) { rows.scrollTop += els.reduce((h, e) => h + e.offsetHeight, 0); showNew(els.length); } // wer weiter unten liest, wird nicht verschoben
+      else if (els.length) growIn(els);
+      if (skShown) { rows.classList.remove("arrive"); void rows.offsetWidth; rows.classList.add("arrive"); }
+      return true;
+    } catch (e) { clearTimeout(sk); rows.classList.remove("loading"); rows.innerHTML = `<div class="mb-empty">${MB.esc(e.message)}</div>`; return false; }
   }
+  // Neue Mail schiebt sich oben ein, die anderen rücken weich nach
+  function growIn(els) {
+    if (reduced()) return;
+    els.forEach((el) => { const h = el.offsetHeight; el.classList.add("fresh", "pre"); el.style.height = h + "px"; });
+    void els[0].offsetWidth;
+    els.forEach((el) => el.classList.remove("pre"));
+    setTimeout(() => els.forEach((el) => { el.classList.remove("fresh"); el.style.height = ""; }), 300);
+  }
+  // Kleiner Hinweis „neue Mail“, wenn man gerade weiter unten liest
+  let pill = null, pillN = 0;
+  function showNew(n) {
+    pillN += n;
+    if (!pill) {
+      pill = document.createElement("button"); pill.className = "mb-newpill"; pill.type = "button";
+      pill.onclick = () => { $("#rows").scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" }); hidePill(); };
+      mb.querySelector(".mb-list").append(pill);
+    }
+    pill.textContent = pillN === 1 ? "1 neue Mail" : `${pillN} neue Mails`;
+  }
+  function hidePill() {
+    if (!pill) return;
+    const p = pill; pill = null; pillN = 0; p.classList.add("out"); setTimeout(() => p.remove(), 180);
+  }
+  $("#rows").addEventListener("scroll", () => { if (pill && $("#rows").scrollTop < 48) hidePill(); }, { passive: true });
   const isSent = () => ["sent", "drafts"].includes((state.folders[state.account] ?? []).find((f) => f.path === state.folder)?.role);
   function drawRows() {
     const rows = $("#rows");
@@ -257,12 +311,14 @@
     if (kind === "moved") drawRows(); else await loadList(true);
     if (kind === "flags" && state.cur) { const m = state.items.find((x) => x.uid === state.cur); if (m) MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed }); }
   }
-  // Verschobene Zeilen gleiten kurz zur Seite, bevor die Liste neu gezeichnet wird
+  // Verschobene Zeilen gleiten zur Seite und klappen zu, die Zeilen darunter rutschen weich nach
   const leave = (uids) => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+    if (reduced()) return Promise.resolve();
     const els = [...document.querySelectorAll("#rows .mb-row")].filter((r) => uids.includes(+r.dataset.uid) || (r.dataset.uids ?? "").split(",").some((u) => uids.includes(+u)));
+    els.forEach((r) => { r.style.height = r.offsetHeight + "px"; });
+    void document.body.offsetWidth;
     els.forEach((r) => r.classList.add("leaving"));
-    return els.length ? new Promise((ok) => setTimeout(ok, 170)) : Promise.resolve();
+    return els.length ? new Promise((ok) => setTimeout(ok, 260)) : Promise.resolve();
   };
   async function moveTo(uids, to) {
     const r = await MB.post("/api/mail/move", { account: state.account, folder: state.folder, uids, to });
@@ -314,7 +370,7 @@
       const all = b.dataset.batch && confirm("Zu dieser Serienmail gehören mehrere Mails. Alle noch nicht gesendeten abbrechen?\n(Abbrechen = nur diese eine)");
       await MB.post(`/api/mail/outbox/${b.dataset.cx}/cancel`, { batch: !!all }).catch(MB.fail); showOutbox();
     });
-    $("#outN").textContent = r.items.filter((i) => i.status === "queued").length || "";
+    setOut(r.items.filter((i) => i.status === "queued").length);
   }
 
   // ---- Bedienung ----
@@ -322,7 +378,46 @@
   $("#q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; state.page = 0; if (!state.outbox) loadList(); }, 350); };
   $("#fUnread").onclick = (e) => { state.unread = !state.unread; e.target.classList.toggle("on", state.unread); state.page = 0; loadList(); };
   $("#fFlag").onclick = (e) => { state.flagged = !state.flagged; e.target.classList.toggle("on", state.flagged); state.page = 0; loadList(); };
-  $("#reload").onclick = async () => { if (state.outbox) return showOutbox(); state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); };
+  const refresh = async () => { state.page = 0; await loadFolders(state.account); drawFolders(); return loadList(true, true); };
+  // Aktualisieren-Symbol: dreht sich beim Abruf, danach kurz ein Häkchen
+  let syncBusy = false;
+  async function syncing(fn) {
+    if (syncBusy) return;
+    syncBusy = true;
+    const b = $("#reload"), rl = b.querySelector(".rl"), t0 = Date.now();
+    b.classList.remove("ok"); b.classList.add("spin");
+    let ok = true;
+    try { ok = (await fn()) !== false; } catch { ok = false; }
+    await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
+    b.classList.remove("spin"); syncBusy = false;
+    if (ok) { b.classList.add("ok"); rl.textContent = "✓"; setTimeout(() => { b.classList.remove("ok"); rl.textContent = "↻"; }, 1000); }
+  }
+  $("#reload").onclick = () => state.outbox ? showOutbox() : syncing(refresh);
+  // Handy: Liste nach unten ziehen zum Aktualisieren
+  (() => {
+    const rows = $("#rows"), ptr = document.createElement("div");
+    ptr.className = "mb-ptr"; ptr.innerHTML = "<span aria-hidden=\"true\">↻</span>"; rows.before(ptr);
+    const sp = ptr.firstChild, PULL = 64, resist = (d) => 80 * (1 - Math.exp(-d / 140));
+    let y0 = null, x0 = 0, dy = 0, busy = false;
+    const show = (h) => { ptr.style.height = h + "px"; sp.style.opacity = String(Math.min(1, h / 32)); sp.style.transform = `rotate(${h * 5}deg)`; };
+    const reset = () => { ptr.classList.remove("armed"); ptr.style.height = "0"; sp.style.opacity = ""; sp.style.transform = ""; };
+    rows.addEventListener("touchstart", (e) => { y0 = !busy && !state.outbox && rows.scrollTop <= 0 && matchMedia("(max-width: 860px)").matches ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; dy = 0; }, { passive: true });
+    rows.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      const t = e.touches[0];
+      if (dy === 0 && Math.abs(t.clientX - x0) > Math.abs(t.clientY - y0)) { y0 = null; return; }
+      dy = Math.max(0, t.clientY - y0); ptr.classList.add("pulling");
+      const h = resist(dy); show(h); ptr.classList.toggle("armed", h >= PULL);
+    }, { passive: true });
+    const end = async (e) => {
+      if (y0 === null) return; y0 = null; ptr.classList.remove("pulling");
+      if (e.type === "touchend" && resist(dy) >= PULL) {
+        busy = true; ptr.classList.add("loading"); sp.style.transform = ""; ptr.style.height = "40px";
+        try { await syncing(refresh); } finally { busy = false; ptr.classList.remove("loading"); reset(); }
+      } else reset();
+    };
+    rows.addEventListener("touchend", end); rows.addEventListener("touchcancel", end);
+  })();
   // Handy: Mail vom linken Rand zurückziehen (folgt dem Finger 1:1, übernimmt die Wischgeschwindigkeit)
   (() => {
     const edge = document.createElement("div"); edge.className = "mb-edge"; mb.append(edge);
@@ -357,11 +452,11 @@
     let t2;
     new EventSource("/api/mail/events").onmessage = () => {
       clearTimeout(t2);
-      t2 = setTimeout(async () => { if (!state.account || state.outbox) return; state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); }, 3000);
+      t2 = setTimeout(() => { if (!state.account || state.outbox) return; refresh(); }, 3000);
     };
   } catch { /* ohne Live-Meldungen */ }
   window.addEventListener("focus", () => { if (state.account && !state.outbox) $("#reload").click(); });
-  setInterval(() => { if (document.visibilityState === "visible" && state.account && !state.outbox && !state.sel.size) { state.page = 0; loadFolders(state.account).then(() => { drawFolders(); loadList(true); }); } }, 300_000);
+  setInterval(() => { if (document.visibilityState === "visible" && state.account && !state.outbox && !state.sel.size) refresh(); }, 300_000);
 
   try { accounts = (await MB.get("/api/mail/accounts")).accounts; } catch (e) { MB.fail(e); }
   if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }
@@ -376,7 +471,10 @@
     const f = state.folders[w]?.find((x) => x.role === "inbox");
     if (f && w !== state.account) open(w, f.path);
   });
-  MB.get("/api/mail/outbox").then((r) => { $("#outN") && ($("#outN").textContent = r.items.filter((i) => i.status === "queued").length || ""); }).catch(() => {});
+  const refreshOut = () => MB.get("/api/mail/outbox").then((r) => setOut(r.items.filter((i) => i.status === "queued").length)).catch(() => {});
+  refreshOut();
+  // Das Schreibfenster meldet, wenn eine Mail im Postausgang landet oder rausgeht
+  try { new BroadcastChannel("mb-outbox").onmessage = () => setTimeout(refreshOut, 600); } catch { /* ohne Zähler-Meldung */ }
 })();
 </script>
 </body>
