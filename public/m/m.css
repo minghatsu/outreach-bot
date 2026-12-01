@@ -274,3 +274,6 @@ body.m {
 .m-crow.dragging .m-main { transition: none; }
 .m-crow .m-acts .del { background: var(--err); color: #fff; justify-content: flex-end; }
 .m-crow.armed .m-acts .m-ico { opacity: 1; transform: scale(1.15); }
+
+/* Scrollen im Verlauf schließt das Fenster nicht */
+.m-thread { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }

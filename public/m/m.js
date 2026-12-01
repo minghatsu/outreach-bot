@@ -454,7 +454,12 @@
   // Blatt nach unten ziehen zum Schließen
   document.querySelectorAll(".m-sheet").forEach((sh) => {
     let y0 = null, dy = 0;
-    sh.addEventListener("touchstart", (e) => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    // Gespräch: nur am Griff oder an der Kopfzeile ziehen; im Verlauf darunter bleibt Scrollen Scrollen
+    sh.addEventListener("touchstart", (e) => {
+      const inThread = !!e.target.closest(".m-thread, textarea");
+      const onHandle = !!e.target.closest(".m-grab, .m-sheet-head");
+      y0 = !inThread && (onHandle || sh.scrollTop <= 0) ? e.touches[0].clientY : null; dy = 0;
+    }, { passive: true });
     sh.addEventListener("touchmove", (e) => {
       if (y0 === null) return;
       dy = Math.max(0, e.touches[0].clientY - y0);
