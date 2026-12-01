@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() { super.onResume(); web.onResume(); }
+    protected void onResume() { super.onResume(); web.onResume(); Updater.checkAndInstall(this); }
 
     @Override
     protected void onPause() { CookieManager.getInstance().flush(); web.onPause(); super.onPause(); }

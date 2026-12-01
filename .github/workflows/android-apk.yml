@@ -12,6 +12,9 @@ on:
         description: "Als Release veröffentlichen (nur auf main)"
         type: boolean
         default: false
+  # Hält den Signaturschlüssel im Zwischenspeicher am Leben (GitHub löscht Einträge nach 7 Tagen ohne Zugriff)
+  schedule:
+    - cron: "17 4 */4 * *"
   pull_request:
     branches: [main]
     paths: ["android/**", ".github/workflows/android-apk.yml"]
@@ -65,15 +68,19 @@ jobs:
       - name: APK bauen
         working-directory: android
         run: gradle --no-daemon assembleRelease
-      - run: cp android/app/build/outputs/apk/release/app-release.apk Outreach-Bot.apk
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Outreach-Bot.apk
+          echo "$APP_VERSION_CODE" > version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Outreach-Bot-apk
-          path: Outreach-Bot.apk
+          path: |
+            Outreach-Bot.apk
+            version.txt
       - name: Release "android-app" aktualisieren
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view android-app >/dev/null 2>&1 || gh release create android-app --title "Outreach-Bot für Android" --notes "Android-App: APK herunterladen und installieren. Die Oberfläche aktualisiert sich über deinen PC, diese Datei ändert sich nur selten."
-          gh release upload android-app Outreach-Bot.apk --clobber
+          gh release upload android-app Outreach-Bot.apk version.txt --clobber
