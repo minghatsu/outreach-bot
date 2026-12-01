@@ -1,4 +1,4 @@
-export type ActionType = "visit" | "invite" | "message" | "email" | "follow" | "like" | "endorse";
+export type ActionType = "visit" | "invite" | "message" | "email" | "follow" | "like" | "endorse" | "react";
 
 /** Ein Schritt einer Kampagne. Die Schritte laufen nacheinander ab. */
 export type Step =

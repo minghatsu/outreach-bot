@@ -149,6 +149,11 @@ export function importThread(
       at,
       historic: historic || (firstImport && now.getTime() - at.getTime() > 2 * 86400_000),
     });
+    // Reaktionen laut LinkedIn übernehmen (nur wenn das Lesen sie geliefert hat)
+    if (m.reactions) {
+      const id = store.messageIdByExternal(`li:${summary.threadId}${store.acctSuffix()}:${store.sha(`${base}|${n}`)}`);
+      if (id) store.replaceReactions(id, { me: m.reactions.filter((r) => r.mine).map((r) => r.emoji), them: m.reactions.filter((r) => !r.mine).map((r) => r.emoji) });
+    }
     if (isNew && !mine) {
       newIn++;
       lastNewIn = at;

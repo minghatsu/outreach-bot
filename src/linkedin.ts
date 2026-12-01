@@ -351,6 +351,7 @@ export interface LinkedInDriver {
   likeLatestPost?(url: string): Promise<StepResult>;
   endorseSkill?(url: string): Promise<StepResult>;
   hasReplied(fullName: string, myName: string): Promise<boolean>;
+  reactToMessage?(url: string, target: ReactTarget, emoji: string, on: boolean): Promise<StepResult>;
 }
 let driver: LinkedInDriver | null = null;
 export function __setLinkedInDriver(d: LinkedInDriver | null): void {
@@ -711,6 +712,8 @@ export interface LiMessage {
   dayLabel: string;
   timeLabel: string;
   text: string;
+  /** Emoji-Reaktionen unter der Nachricht (mine = von mir). Fehlt das Feld, wurde nichts gelesen. */
+  reactions?: { emoji: string; mine: boolean }[];
 }
 
 export interface LiThread {
@@ -934,11 +937,30 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
     await box.hover().catch(() => {});
     await page.mouse.wheel(0, -1500);
     await human(1500, 3000);
+    return readThreadDom(page);
+  });
+}
+
+/** Liest die geöffnete Unterhaltung aus der Seite (ohne Navigation, damit es sich mit einer Attrappe testen lässt). */
+export function readThreadDom(page: Page): Promise<LiThread> {
+  {
     return page.evaluate(() => {
       const txt = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
       const name = txt(document.querySelector(".msg-entity-lockup__entity-title, #thread-detail-jump-target, .msg-thread__link-to-profile"));
       const prof = document.querySelector<HTMLAnchorElement>('a.msg-thread__link-to-profile[href*="/in/"], .msg-entity-lockup a[href*="/in/"], .msg-s-message-list a[href*="/in/"]');
-      const messages: { sender: string; dayLabel: string; timeLabel: string; text: string }[] = [];
+      const messages: { sender: string; dayLabel: string; timeLabel: string; text: string; reactions?: { emoji: string; mine: boolean }[] }[] = [];
+      // Reaktionen unter einer Nachricht: Chips mit Emoji (und Zahl). „mine“ = ausgewählt bzw. mit Hinweis auf mich.
+      const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
+      const readReactions = (li: Element) => {
+        const out: { emoji: string; mine: boolean }[] = [];
+        for (const el of li.querySelectorAll<HTMLElement>('[class*="reaction"]:not(button[class*="trigger"]):not([class*="trigger"]):not([class*="toolbar"]):not([class*="picker"])')) {
+          if (el.querySelector('[class*="reaction"]')) continue; // nur die innersten Chips
+          const label = `${el.getAttribute("aria-label") ?? ""} ${el.innerText ?? el.textContent ?? ""}`;
+          const mine = el.getAttribute("aria-pressed") === "true" || /(^|[-_\s])(active|selected|self|mine)\b/i.test(el.className?.toString?.() ?? "") || /\b(du|you)\b/i.test(el.getAttribute("aria-label") ?? "");
+          for (const e of label.match(EMOJI) ?? []) if (!out.some((o) => o.emoji === e && o.mine === mine)) out.push({ emoji: e, mine });
+        }
+        return out;
+      };
       let day = "", sender = "", time = "";
       for (const li of document.querySelectorAll("li.msg-s-message-list__event")) {
         const h = li.querySelector("time.msg-s-message-list__time-heading");
@@ -949,7 +971,7 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
         if (t) time = txt(t);
         for (const b of li.querySelectorAll<HTMLElement>(".msg-s-event-listitem__body")) {
           const text = (b.innerText ?? b.textContent ?? "").trim();
-          if (text) messages.push({ sender, dayLabel: day, timeLabel: time, text });
+          if (text) messages.push({ sender, dayLabel: day, timeLabel: time, text, reactions: readReactions(li) });
         }
       }
       if (!messages.length) {
@@ -959,7 +981,7 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
           const grp = b.closest('[class*="message-group"], li');
           const n = grp?.querySelector('[class*="message-group__name"]');
           const t = grp?.querySelector("time");
-          if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text });
+          if (text) messages.push({ sender: n ? txt(n) : sender, dayLabel: day, timeLabel: t ? txt(t) : time, text, reactions: grp ? readReactions(grp) : undefined });
         }
       }
       // nur Bilder aus dem Kopf der offenen Unterhaltung; ohne Treffer kein Bild (sonst käme das der ersten Listenzeile)
@@ -970,7 +992,7 @@ export function readThread(url: string): Promise<LiThread | { danger: string }> 
         /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");
       return { name, profileUrl: prof?.href ?? null, messages, avatarUrl, seen };
     });
-  });
+  }
 }
 
 /** Antwortet direkt in einer bestehenden Unterhaltung. */
@@ -994,4 +1016,72 @@ export function replyInThread(url: string, text: string): Promise<StepResult> {
     if (after) return { kind: "pause", detail: after };
     return { kind: "done" };
   });
+}
+
+/** Welche Nachricht in der Unterhaltung gemeint ist: Text, und wie viele gleiche Texte danach noch kommen (von unten gezählt). */
+export interface ReactTarget { text: string; fromEnd: number }
+
+/** Findet das Listenelement einer Nachricht auf der LinkedIn-Seite. */
+async function findMessageItem(page: Page, t: ReactTarget): Promise<Locator | null> {
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim();
+  const items = page.locator("li.msg-s-message-list__event, .msg-s-message-list li");
+  const n = await items.count();
+  const hits: number[] = [];
+  const want = norm(t.text);
+  for (let i = 0; i < n; i++) {
+    const body = await items.nth(i).locator('.msg-s-event-listitem__body, [class*="event-listitem__body"]').first().innerText({ timeout: 1000 }).catch(() => "");
+    if (body && norm(body) === want) hits.push(i);
+  }
+  const idx = hits[hits.length - 1 - t.fromEnd] ?? hits[hits.length - 1];
+  return idx === undefined ? null : items.nth(idx);
+}
+
+/**
+ * Setzt oder nimmt eine Emoji-Reaktion auf eine einzelne Nachricht zurück: Nachricht überfahren,
+ * „Reaktion hinzufügen“ öffnen, Emoji wählen. Zum Zurücknehmen wird dasselbe Emoji unter der Nachricht angeklickt.
+ */
+export function reactToMessage(url: string, target: ReactTarget, emoji: string, on: boolean): Promise<StepResult> {
+  if (driver) return driver.reactToMessage?.(url, target, emoji, on) ?? Promise.resolve({ kind: "done" });
+  return exclusive(async () => {
+    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Keine LinkedIn-Unterhaltung" };
+    const page = await getPage();
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await human(2000, 4000);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger };
+    return reactOnPage(page, target, emoji, on);
+  });
+}
+
+/** Der Teil auf der geöffneten Unterhaltung (ohne Navigation, damit er sich mit einer Attrappe testen lässt). */
+export async function reactOnPage(page: Page, target: ReactTarget, emoji: string, on: boolean): Promise<StepResult> {
+    const item = await findMessageItem(page, target);
+    if (!item) return { kind: "fail", detail: "Die Nachricht wurde in der LinkedIn-Unterhaltung nicht gefunden (evtl. zu weit oben, bitte in LinkedIn öffnen)" };
+    await item.scrollIntoViewIfNeeded().catch(() => {});
+    await item.hover();
+    await human(500, 1200);
+    const chip = item.locator(`[class*="reaction"]:not([class*="trigger"]):not([class*="toolbar"]):not(:has([class*="reaction"]))`).filter({ hasText: emoji }).first();
+    if (!on) {
+      if (!(await chip.isVisible().catch(() => false))) return { kind: "done", detail: "Reaktion war schon weg", counts: false };
+      await chip.click();
+    } else {
+      const trigger = await firstVisible(
+        item.getByRole("button", { name: /reaktion|react/i }),
+        item.locator('button[class*="reaction-trigger"], button[class*="reaction"][class*="button"]'),
+      );
+      if (!trigger) return { kind: "fail", detail: "Der Reaktions-Knopf wurde bei dieser Nachricht nicht gefunden" };
+      await trigger.click();
+      await human(600, 1400);
+      const pick = await firstVisible(
+        page.getByRole("button", { name: new RegExp(emoji) }),
+        page.locator(`[role=dialog] button, [role=menu] button, [class*="reaction"] button, [class*="emoji"] button`).filter({ hasText: emoji }),
+      );
+      if (!pick) return { kind: "fail", detail: `Das Emoji ${emoji} wurde in der Auswahl nicht gefunden` };
+      await pick.click();
+    }
+  await human(1200, 2500);
+  const after = await detectDanger(page);
+  if (after) return { kind: "pause", detail: after };
+  const shown = await chip.isVisible().catch(() => false);
+  return shown === on ? { kind: "done" } : { kind: "fail", detail: on ? "Reaktion nicht bestätigt, bitte in LinkedIn prüfen" : "Reaktion ist noch da, bitte in LinkedIn prüfen" };
 }

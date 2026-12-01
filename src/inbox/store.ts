@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS inbox_messages (
 CREATE INDEX IF NOT EXISTS idx_inbox_msg_conv ON inbox_messages(conversation_id, at);
 CREATE INDEX IF NOT EXISTS idx_inbox_msg_mid ON inbox_messages(message_id);
 `);
+// Emoji-Reaktionen auf einzelne LinkedIn-Nachrichten ('me' = von mir, 'them' = vom Gegenüber)
+db.exec(`
+CREATE TABLE IF NOT EXISTS inbox_reactions (
+  message_id INTEGER NOT NULL REFERENCES inbox_messages(id) ON DELETE CASCADE,
+  who TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  PRIMARY KEY (message_id, who, emoji)
+);
+`);
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN avatar_url TEXT"); } catch { /* Spalte gibt es schon */ }
 // 1 = der andere hat meine letzte Nachricht gesehen (LinkedIn "Gesehen"), 0 = noch nicht bekannt
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
@@ -442,6 +451,40 @@ export function messagesOf(convId: number): Message[] {
   return db
     .prepare("SELECT * FROM inbox_messages WHERE conversation_id = ? ORDER BY at, id")
     .all(convId) as unknown as Message[];
+}
+
+/** Reaktionen, die LinkedIn zur Auswahl anbietet (Reihenfolge = Anzeige). */
+export const REACTION_EMOJIS = ["👍", "❤️", "😂", "👏", "😮", "😢"] as const;
+export type Reactions = { me: string[]; them: string[] };
+
+/** Nachrichten samt Reaktionen (nur LinkedIn kennt sie). */
+export function messagesWithReactions(convId: number): (Message & { reactions: Reactions })[] {
+  const byMsg = new Map<number, Reactions>();
+  for (const r of db.prepare("SELECT r.message_id, r.who, r.emoji FROM inbox_reactions r JOIN inbox_messages m ON m.id = r.message_id WHERE m.conversation_id = ? ORDER BY r.rowid").all(convId) as { message_id: number; who: "me" | "them"; emoji: string }[]) {
+    const e = byMsg.get(r.message_id) ?? { me: [], them: [] };
+    e[r.who].push(r.emoji);
+    byMsg.set(r.message_id, e);
+  }
+  return messagesOf(convId).map((m) => ({ ...m, reactions: byMsg.get(m.id) ?? { me: [], them: [] } }));
+}
+export function messageInConversation(convId: number, messageId: number): Message | undefined {
+  return db.prepare("SELECT * FROM inbox_messages WHERE id = ? AND conversation_id = ?").get(messageId, convId) as unknown as Message | undefined;
+}
+/** Wie oft derselbe Text in dieser Unterhaltung nach der Nachricht noch vorkommt (zum Wiederfinden auf der LinkedIn-Seite, von unten gezählt). */
+export function laterSameText(m: Message): number {
+  return (db.prepare("SELECT COUNT(*) AS n FROM inbox_messages WHERE conversation_id = ? AND body = ? AND (at > ? OR (at = ? AND id > ?))").get(m.conversation_id, m.body, m.at, m.at, m.id) as { n: number }).n;
+}
+export function setReaction(messageId: number, who: "me" | "them", emoji: string, on: boolean): void {
+  if (on) db.prepare("INSERT OR IGNORE INTO inbox_reactions (message_id, who, emoji) VALUES (?, ?, ?)").run(messageId, who, emoji);
+  else db.prepare("DELETE FROM inbox_reactions WHERE message_id = ? AND who = ? AND emoji = ?").run(messageId, who, emoji);
+}
+/** Stand von LinkedIn übernehmen: ersetzt die Reaktionen dieser Nachricht (beider Seiten). */
+export function replaceReactions(messageId: number, r: { me: string[]; them: string[] }): void {
+  db.prepare("DELETE FROM inbox_reactions WHERE message_id = ?").run(messageId);
+  for (const who of ["me", "them"] as const) for (const e of new Set(r[who])) setReaction(messageId, who, e.slice(0, 16), true);
+}
+export function messageIdByExternal(externalId: string): number | null {
+  return (db.prepare("SELECT id FROM inbox_messages WHERE external_id = ?").get(externalId) as { id: number } | undefined)?.id ?? null;
 }
 
 /** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */

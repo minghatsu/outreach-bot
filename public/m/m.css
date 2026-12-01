@@ -250,6 +250,18 @@ body.m {
 .m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
 .m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
 .m-bubble span { white-space: pre-wrap; }
+.m-bubble { position: relative; -webkit-touch-callout: none; }
+.m-bubble.has-react { margin-bottom: 12px; }
+.m-chips { position: absolute; bottom: -13px; display: flex; gap: 4px; }
+.m-bubble.in .m-chips { left: 10px; } .m-bubble.out .m-chips { right: 10px; }
+.m-chip { height: 24px; min-width: 24px; padding: 0 7px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; line-height: 22px; display: inline-flex; align-items: center; }
+.m-chip.me { border-color: var(--accent); background: var(--accent-soft); }
+.m-reactbar { position: absolute; z-index: 60; display: flex; gap: 2px; padding: 6px; border-radius: 28px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-hi); animation: m-react-in .16s cubic-bezier(.32,.72,0,1); transform-origin: bottom left; }
+.m-reactbar button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; font-size: 24px; line-height: 1; }
+.m-reactbar button.on { background: var(--accent-soft); }
+.m-reactbar button:active { transform: scale(.9); }
+@keyframes m-react-in { from { opacity: 0; transform: scale(.85) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .m-reactbar { animation: none; } }
 .m-bubble.out { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
 .m-bubble small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
 .m-compose { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
