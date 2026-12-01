@@ -38,7 +38,9 @@
       render();
       loadConvs();
     } catch (e) {
-      banner(e.message === "Failed to fetch" || e instanceof TypeError ? "Keine Verbindung zum PC." : e.message);
+      const down = e instanceof TypeError || /^50[234]\b/.test(e.message);
+      banner(down ? "Bot startet gerade neu …" : e.message);
+      if (down) { clearTimeout(window.__retry); window.__retry = setTimeout(() => load(), 4000); }
       if (!data) $("#campaigns").innerHTML = "";
     } finally { loading = false; }
   }
