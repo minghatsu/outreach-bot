@@ -17,6 +17,7 @@ import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
 import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
+import { eraseContact, exportContact } from "./privacy.ts";
 import { teamAccess, teamRouter } from "./team.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { validateSteps, abStats } from "./sequences.ts";
@@ -215,9 +216,19 @@ app.patch("/api/contacts/:id", wrap((req) => {
   return db.prepare("SELECT * FROM contacts WHERE id = ?").get(id);
 }));
 
+// Löschen entfernt alles zum Kontakt (Unterhaltungen, Termine, Protokoll), siehe privacy.ts
 app.delete("/api/contacts/:id", wrap((req) => {
-  db.prepare("DELETE FROM contacts WHERE id = ? AND account_id = ?").run(Number(req.params.id), currentAccountId());
+  eraseContact(Number(req.params.id), currentAccountId());
 }));
+
+// Auskunft/Export aller Daten zu einem Kontakt als JSON-Datei
+app.get("/api/contacts/:id/export", (req, res) => {
+  const data = exportContact(Number(req.params.id), currentAccountId());
+  if (!data) return res.status(404).json({ error: "Kontakt nicht gefunden" });
+  res.setHeader("Content-Disposition", `attachment; filename="kontakt-${Number(req.params.id)}.json"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.type("application/json").send(JSON.stringify(data, null, 2));
+});
 
 // ---- Kampagnen ----
 app.get("/api/campaigns", wrap(() =>

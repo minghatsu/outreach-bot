@@ -1,7 +1,7 @@
 /** Direkter Zugriff auf die Postfächer (IMAP/SMTP) für das Mailprogramm: Ordner, Liste, Lesen, Verschieben, Senden. */
 import type { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
-import MailComposer from "nodemailer/lib/mail-composer/index.js";
+import MailComposer from "nodemailer/lib/mail-composer";
 import { formatFrom, loadAccounts, type MailAccount } from "../email/accounts.ts";
 import { getTransport, imapClient } from "../email.ts";
 import { dedupeRoles, findRole, fmtAddr, labelOf, roleOf, safeFilename, sortFolders, type Addr, type Role } from "./folders.ts";

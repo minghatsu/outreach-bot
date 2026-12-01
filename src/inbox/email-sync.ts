@@ -225,7 +225,7 @@ export async function syncEmail(): Promise<{ imported: number; errors: string[] 
 
 // ---- Antworten aus der Inbox ----
 
-type Transport = Pick<nodemailer.Transporter, "sendMail">;
+type Transport = Pick<ReturnType<typeof nodemailer.createTransport>, "sendMail">;
 let transportFactory: (a: MailAccount) => Transport = (a) =>
   nodemailer.createTransport({
     host: a.smtpHost,
