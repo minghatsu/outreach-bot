@@ -228,12 +228,34 @@
   const person = (c, sub) => `<div class="person"><span class="avatar">${esc(initials(c.first_name, c.last_name))}${avImg(c)}</span>
     <div class="who"><b>${esc(`${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.email || "Ohne Namen")}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
 
-  function toast(text, kind = "") {
+  /** Kurze Meldung unten; mit opts.action und opts.fn erscheint ein Knopf (z. B. "Rückgängig"). */
+  function toast(text, kind = "", opts = {}) {
     let box = document.querySelector(".ob-toasts");
     if (!box) { box = document.createElement("div"); box.className = "ob-toasts"; box.setAttribute("role", "status"); document.body.append(box); }
     const t = document.createElement("div");
-    t.className = `ob-toast ${kind}`; t.textContent = text; box.append(t);
-    setTimeout(() => t.remove(), kind === "err" ? 7000 : 3500);
+    t.className = `ob-toast ${kind}`;
+    const span = document.createElement("span"); span.textContent = text; t.append(span);
+    if (opts.action && opts.fn) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "ob-toast-act"; b.textContent = opts.action;
+      b.onclick = () => { t.remove(); opts.fn(); };
+      t.append(b);
+    }
+    box.append(t);
+    setTimeout(() => t.remove(), opts.ms ?? (kind === "err" ? 7000 : 3500));
+  }
+
+  /** Waagerechte Reihe (Filterchips): blendet am Rand aus, wo noch mehr zum Scrollen ist. */
+  function scrollFade(el) {
+    if (!el) return;
+    const upd = () => {
+      const l = el.scrollLeft > 4, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      el.dataset.fade = l && r ? "lr" : l ? "l" : r ? "r" : "";
+    };
+    el.classList.add("scroll-fade");
+    el.addEventListener("scroll", upd, { passive: true });
+    const onResize = () => { if (!el.isConnected) removeEventListener("resize", onResize); else upd(); };
+    addEventListener("resize", onResize);
+    upd(); requestAnimationFrame(upd);
   }
 
   /** Bestätigungsdialog; liefert true/false. */
@@ -640,7 +662,7 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { avImg, api, post, esc, toast, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  window.OB = { avImg, api, post, esc, toast, scrollFade, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, team: teamReady, ACCOUNT_KEY, get status() { return lastStatus; } };
 
   loadOwn();

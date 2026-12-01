@@ -358,6 +358,13 @@ dialog::backdrop { background: rgba(15, 18, 50, .45); }
 .ob-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; }
 .ob-toast { background: #1d2029; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); max-width: 360px; animation: obIn .18s ease-out; }
 .ob-toast.err { background: var(--err); }
+.ob-toast { display: flex; align-items: center; gap: 14px; }
+.ob-toast-act { border: 0; background: none; color: #fff; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 4px 2px; margin-left: auto; }
+.scroll-fade { overflow-x: auto; scrollbar-width: none; }
+.scroll-fade::-webkit-scrollbar { display: none; }
+.scroll-fade[data-fade="r"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.scroll-fade[data-fade="l"] { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); }
+.scroll-fade[data-fade="lr"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 @keyframes obIn { from { transform: translateY(8px); opacity: 0; } }
 
 
