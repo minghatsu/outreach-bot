@@ -293,9 +293,37 @@ async function firstVisible(...locators: Locator[]): Promise<Locator | null> {
 
 async function typeHuman(target: Locator, text: string): Promise<void> {
   await target.click();
+  const kb = target.page().keyboard;
   for (const ch of text) {
-    await target.page().keyboard.type(ch, { delay: 30 + Math.random() * 90 });
+    // Zeilenumbruch nur mit Umschalttaste, sonst sendet LinkedIn (Eingabetaste = Senden) die Nachricht zu früh
+    if (ch === "\n") await kb.press("Shift+Enter");
+    else if (ch !== "\r") await kb.type(ch, { delay: 30 + Math.random() * 90 });
   }
+}
+
+/**
+ * Schickt den getippten Text ab: erst über den Senden-Knopf, falls LinkedIn einen zeigt.
+ * Bei der Einstellung „Mit Eingabetaste senden“ gibt es keinen solchen Knopf, dann wird Enter gedrückt.
+ * Danach muss das Textfeld leer sein, sonst gilt die Nachricht als nicht gesendet.
+ */
+export async function submitTypedMessage(scope: Locator, box: Locator): Promise<StepResult | null> {
+  const send = await firstVisible(
+    scope.getByRole("button", { name: /^(senden|send)$/i }),
+    scope.locator("button.msg-form__send-button"),
+  );
+  if (send) {
+    // Knopf ist da, aber evtl. noch ausgegraut: kurz warten statt Enter zu drücken
+    for (let i = 0; i < 6 && !(await send.isEnabled().catch(() => false)); i++) await human(400, 600);
+    if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Senden-Knopf blieb ausgegraut, nichts gesendet" };
+    await send.click();
+  } else await box.press("Enter");
+  for (let i = 0; i < 16; i++) {
+    await human(400, 600);
+    // Lesefehler (Feld neu aufgebaut o. Ä.) zählt nicht als „gesendet“, es wird weiter geprüft
+    const left = await box.innerText({ timeout: 1000 }).then((t) => t.trim(), () => null);
+    if (left === "") return null;
+  }
+  return { kind: "fail", detail: "Senden nicht bestätigt (Textfeld blieb gefüllt), bitte im LinkedIn-Verlauf prüfen" };
 }
 
 export type ConnectionState = "connected" | "pending" | "not_connected" | "unknown";
@@ -629,9 +657,8 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
   }
   await typeHuman(box, text);
   await human();
-  const send = await firstVisible(chat.getByRole("button", { name: /^(senden|send)$/i }));
-  if (!send) return { kind: "fail", detail: "Senden-Knopf im Nachrichtenfenster nicht gefunden" };
-  await send.click();
+  const failed = await submitTypedMessage(chat, box);
+  if (failed) return failed;
   await human(1500, 3000);
   await closeAllChats(page);
 
@@ -960,9 +987,8 @@ export function replyInThread(url: string, text: string): Promise<StepResult> {
     if (!(await box.isVisible().catch(() => false))) return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
     await typeHuman(box, text);
     await human();
-    const send = await firstVisible(form.getByRole("button", { name: /^(senden|send)$/i }), form.locator("button.msg-form__send-button"));
-    if (!send) return { kind: "fail", detail: "Senden-Knopf nicht gefunden" };
-    await send.click();
+    const failed = await submitTypedMessage(form, box);
+    if (failed) return failed;
     await human(1500, 3000);
     const after = await detectDanger(page);
     if (after) return { kind: "pause", detail: after };
