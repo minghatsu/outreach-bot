@@ -528,7 +528,7 @@
   }
   const nativeApp = !!window.OutreachApp;
   // Alte App-Hülle (WebView ohne Brücke): erkennbar am "; wv)" im User-Agent
-  const oldShell = !nativeApp && /Android/.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent);
+  const oldShell = !nativeApp && /Android/.test(navigator.userAgent) && (/; wv\)|Version\/4\.0/.test(navigator.userAgent) || !pushOK);
   const APK_URL = "https://github.com/minghatsu/outreach-bot/releases/download/android-app/Outreach-Bot.apk";
   async function pushState() {
     if (oldShell) return "App aktualisieren";
@@ -592,6 +592,7 @@
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
+      oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
       `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
       remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
