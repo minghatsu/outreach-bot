@@ -191,7 +191,8 @@ test("Neue Mail ohne Postfach: freundlicher Hinweis statt Konsolenfehler", async
   p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE + "/mail-compose.html", { waitUntil: "networkidle" });
-  assert.match(await p.locator("body").innerText(), /Noch kein Postfach verbunden/);
+  await p.waitForSelector("text=Noch kein Postfach verbunden");
+  assert.ok(await p.locator("#again").isVisible());
   assert.deepEqual(errs, []);
   await p.context().close();
 });
