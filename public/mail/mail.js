@@ -44,7 +44,7 @@
       t.append(b);
     }
     document.body.append(t);
-    const timer = setTimeout(() => t.remove(), opts.ms ?? (opts.kind === "err" ? 8000 : 3500));
+    const timer = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, opts.ms ?? (opts.kind === "err" ? 8000 : 3500));
     t.addEventListener("remove", () => clearTimeout(timer));
     return t;
   }
@@ -74,7 +74,10 @@
     const r = anchor.getBoundingClientRect();
     const w = el.offsetWidth, h = el.offsetHeight;
     el.style.left = Math.max(6, Math.min(r.left, innerWidth - w - 6)) + "px";
-    el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(6, r.top - h - 4) : r.bottom + 4) + "px";
+    const up = r.bottom + h + 8 > innerHeight;
+    el.style.top = (up ? Math.max(6, r.top - h - 4) : r.bottom + 4) + "px";
+    el.style.setProperty("--ox", Math.max(0, r.left + r.width / 2 - parseFloat(el.style.left)) + "px");
+    el.style.setProperty("--oy", up ? "100%" : "0");
     setTimeout(() => {
       const off = (e) => { if (!el.contains(e.target)) { el.remove(); document.removeEventListener("mousedown", off, true); } };
       document.addEventListener("mousedown", off, true);
