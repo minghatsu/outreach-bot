@@ -22,7 +22,12 @@
   }
   const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" }) : "");
   const hue = (a) => { let h = 0; const t = who(a); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return h; };
-  const initials = (a) => { const t = who(a).replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(Boolean); return ((t[0]?.[0] || "?") + (t.length > 1 ? t[t.length - 1][0] : "")).toUpperCase(); };
+  const first = (w) => { try { return [...new Intl.Segmenter().segment(w)][0]?.segment ?? ""; } catch { return [...w][0] ?? ""; } };
+  const initials = (a) => {
+    const raw = who(a).trim(), t = raw.replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(Boolean);
+    if (!t.length) return first(raw) || "?"; // nur Emoji/Zeichen im Namen: das erste Zeichen zeigen
+    return (first(t[0]) + (t.length > 1 ? first(t[t.length - 1]) : "")).toUpperCase();
+  };
   const who = (a) => (a && (a.name || a.address)) || "(unbekannt)";
   const whoFull = (a) => (a ? (a.name ? `${esc(a.name)} &lt;${esc(a.address)}&gt;` : esc(a.address)) : "");
   const sizeText = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
@@ -142,14 +147,16 @@
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
     const to = m.to.map(whoFull).join(", "), cc = m.cc.map(whoFull).join(", ");
+    const many = m.to.length + m.cc.length > 4; // sehr viele Empfänger: Kopf bleibt klein, Rest klappt auf
     box.innerHTML = `
       <div class="mb-head"><h2>${esc(m.subject || "(kein Betreff)")}</h2>
-        <div class="meta"><b>${whoFull(m.from)}</b><br>An: ${to || "–"}${cc ? `<br>Cc: ${cc}` : ""}<br>${esc(fmtFull(m.date))}</div></div>
+        <div class="meta"><b>${whoFull(m.from)}</b><div class="rcpt${many ? " many" : ""}">An: ${to || "–"}${cc ? `<br>Cc: ${cc}` : ""}</div>${many ? `<button class="btn sm sec rcpt-t" type="button">${m.to.length + m.cc.length} Empfänger anzeigen</button>` : ""}<div>${esc(fmtFull(m.date))}</div></div></div>
       <div class="mb-acts"></div>
       ${m.attachments.some((a) => !a.inline) ? `<div class="mb-atts">${m.attachments.filter((a) => !a.inline).map((a) =>
         `<a class="mb-att" href="/api/mail/attachment?${q({ ...p, idx: a.idx })}" download>📎 ${esc(a.filename)} <small>${sizeText(a.size)}</small></a>`).join("")}</div>` : ""}
       ${m.hasRemote && !ctx.images ? `<div class="mb-banner">Bilder aus dem Internet sind blockiert (Datenschutz). <button class="btn sm sec" id="mbImg">Bilder laden</button></div>` : ""}
       <iframe class="mb-frame" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" referrerpolicy="no-referrer" title="Mailtext"></iframe>`;
+    box.querySelector(".rcpt-t")?.addEventListener("click", (e) => { const on = box.querySelector(".rcpt").classList.toggle("many") === false; e.target.textContent = on ? "Empfänger ausblenden" : `${m.to.length + m.cc.length} Empfänger anzeigen`; });
     const frame = box.querySelector("iframe");
     // Ohne Skripte im Mailtext ist allow-same-origin unbedenklich; so lassen sich Klicks auf Links abfangen
     frame.addEventListener("load", () => frame.contentDocument?.addEventListener("click", (e) => {
