@@ -249,8 +249,22 @@ async function detectDanger(page: Page): Promise<string | null> {
   return hit ? `LinkedIn-Warnung erkannt („${hit}“). Planer pausiert.` : null;
 }
 
-async function openProfile(page: Page, url: string): Promise<StepResult | null> {
-  if (!/^https:\/\/www\.linkedin\.com\/in\/[^/]+\/$/.test(url)) {
+/** Profil-Adresse prüfen und vereinheitlichen. Erlaubt Umlaute, Unicode und prozentkodierte Kennungen; ohne Abfrage, mit Schrägstrich am Ende. */
+export function normalizeProfileUrl(url: string): string | null {
+  const m = url.trim().match(/^https:\/\/(?:www\.)?linkedin\.com\/in\/([^/?#\s]+)\/?(?:[?#].*)?$/iu);
+  return m ? `https://www.linkedin.com/in/${m[1]}/` : null;
+}
+
+/** Kennung so, wie LinkedIn sie im Link schreiben kann: roh und prozentkodiert. */
+export function slugForms(slug: string): string[] {
+  let dec = slug;
+  try { dec = decodeURIComponent(slug); } catch { /* ungültig kodiert: roh lassen */ }
+  return [...new Set([slug, dec, encodeURIComponent(dec)])].filter((x) => x && !/["\\\]\s]/.test(x));
+}
+
+async function openProfile(page: Page, rawUrl: string): Promise<StepResult | null> {
+  const url = normalizeProfileUrl(rawUrl);
+  if (!url) {
     return { kind: "skip", detail: "Keine gültige LinkedIn-Profil-URL" };
   }
   await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -514,10 +528,12 @@ export function withdrawInvite(url: string, fullName: string): Promise<StepResul
     await human(2000, 4000);
     const danger = await detectDanger(page);
     if (danger) return { kind: "pause" as const, detail: danger };
-    const slug = url.match(/\/in\/([^/]+)\/?/)?.[1];
-    if (!slug || !/^[\w%.-]+$/.test(slug)) return { kind: "skip" as const, detail: "Keine gültige LinkedIn-Profil-URL" };
+    const norm = normalizeProfileUrl(url);
+    const forms = norm ? slugForms(norm.match(/\/in\/([^/]+)\//)![1]) : [];
+    if (!forms.length) return { kind: "skip" as const, detail: "Keine gültige LinkedIn-Profil-URL" };
+    const hrefs = forms.map((f) => `a[href*="/in/${f}"]`).join(", ");
     // Liste nachladen (LinkedIn lädt nur ~10 pro Schub): bis zum Treffer oder Listenende scrollen
-    const rows = () => page.locator("div[role=listitem], li").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
+    const rows = () => page.locator("div[role=listitem], li").filter({ has: page.locator(hrefs) }).first();
     const items = page.locator("div[role=listitem], li");
     let row = rows();
     let stale = 0;
