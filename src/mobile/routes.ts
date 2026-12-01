@@ -76,3 +76,27 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
   }
   return { ok: true };
 }));
+
+/**
+ * Für die Android-App: neue eingegangene Nachrichten seit der zuletzt gemeldeten Nummer.
+ * Ohne `after` kommt nur die aktuelle Nummer zurück (kein Schwall alter Meldungen beim ersten Mal).
+ * Newsletter (bulk ohne Kontakt) und archivierte Unterhaltungen zählen nicht.
+ */
+mobileRouter.get("/notify", wrap((req) => {
+  const latest = Number((db.prepare("SELECT COALESCE(MAX(id), 0) AS n FROM inbox_messages").get() as { n: number }).n);
+  const after = Number(req.query.after);
+  if (!Number.isInteger(after) || after < 0) return { latest, items: [], total: 0 };
+  const rows = db.prepare(
+    `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
+            COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
+     FROM inbox_messages m
+     JOIN inbox_conversations c ON c.id = m.conversation_id
+     LEFT JOIN contacts k ON k.id = c.contact_id
+     WHERE m.id > ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
+     ORDER BY m.id DESC`).all(after) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+  return {
+    latest,
+    total: rows.length,
+    items: rows.slice(0, 5).map((r) => ({ id: r.id, conversation_id: r.conversation_id, channel: r.channel, name: r.name, text: r.body.replace(/\s+/g, " ").trim().slice(0, 140) })),
+  };
+}));
