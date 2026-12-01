@@ -1,0 +1,97 @@
+# Fahrplan Waalaxy-Ersatz (Stand 1.12.2026)
+
+Erstellt von der Abteilung Produkt & Planung. Grundlage: Code im Repo (Stand main), `PRODUCT.md`, Vergleichsbilder in `waalaxy-vergleich/`, Rezensionen-Bericht vom 28.11. Nur Planung, kein Code geändert.
+
+## Ist-Stand gegen Waalaxy Business
+
+| Bereich | Stand |
+|---|---|
+| Kontakte, CSV, Waalaxy-Import, Tags/Listen, Dubletten zusammenführen | fertig |
+| Kampagnen: Besuch, Einladung, Nachricht, E-Mail, Warten, Sprung bei nicht angenommener Einladung | fertig (nur 4 Aktionen, eine Verzweigung) |
+| Planer mit Limits, Arbeitszeiten, Aufwärmphase, Sicherheitsstopp | fertig |
+| E-Mail: mehrere Postfächer (IONOS/GMX), Bounce, Sperrliste, Abmelden | fertig |
+| Inbox (Mail + LinkedIn), Antworten, Stopp bei Antwort | fertig |
+| Lead-Finder (Dropcontact/Hunter), KI-Assistent, Kalender, Integrationen/Webhooks | gebaut; KI-Schlüssel fehlt noch |
+| Chrome-Erweiterung (Profil, Suche, Listen) | fertig |
+| Windows-Installer, Auto-Update, Handy-Oberfläche, Android-App, Push | fertig |
+| Analytik (Antwort-/Annahmequote) | Anzeige vorhanden, kein Schutz, kein Bericht |
+
+## Lücken
+
+Gegenüber Waalaxy Business fehlen: Bedingungen in Sequenzen, weitere LinkedIn-Aktionen (Folgen, Beitrag liken, Fähigkeit bestätigen), A/B-Test, Import aus Beitrags-Reaktionen/Events/Gruppen, Wochenbericht. Gegenüber den Wünschen aus den Rezensionen fehlen: Annahmequote-Schutz, Einladungen automatisch zurückziehen, Stillstands-Wächter mit Grund, Backups.
+
+## Schritte (Reihenfolge = Priorität)
+
+Kreislauf je Schritt: Produkt → Design → Entwicklung → Qualität → Sicherheit → Betrieb → Abnahme → Support.
+
+### 1. Kontoschutz
+**Auftrag:** Planer drosselt selbst, wenn die Annahmequote fällt (Start 25 %). Offene Einladungen nach 14 Tagen automatisch zurückziehen, unter 500 offenen bleiben. Einladung ohne Notiz als Rückfall, Notiz-Zähler. Wer in einer Kampagne antwortet, wird in allen gestoppt; nie zweimal anschreiben. Sichtbarer Grund bei Stillstand (Wächter).
+**Abnahme:**
+- [ ] Fällt die Quote unter die Schwelle, sinken Einladungen sichtbar, mit Grund in der Übersicht
+- [ ] Alte Einladungen werden zurückgezogen, Zähler stimmt
+- [ ] Kontakt in zwei Kampagnen bekommt keine zweite Ansprache
+- [ ] Steht der Planer, steht der Grund in Klartext auf der Übersicht
+- [ ] Tests, Code- und Sicherheitsprüfung grün
+**Abteilungen:** Produkt, Entwicklung, Qualität, Sicherheit, Betrieb (Test mit echtem Konto, Limits niedrig)
+
+### 2. Echtlauf prüfen
+**Auftrag:** Die LinkedIn-Selektoren und der Inbox-Import wurden nie gegen echtes LinkedIn und echte Postfächer geprüft. Kurzer, vorsichtiger Probelauf mit Sascha-Konto: Besuch, Einladung, Nachricht, Inbox-Abruf. Kaputte Stellen reparieren.
+**Abnahme:**
+- [ ] Jede der vier Aktionen einmal real erfolgreich
+- [ ] Inbox zeigt echte LinkedIn- und Mail-Verläufe
+- [ ] Fehlerfälle (abgemeldet, Captcha) stoppen sauber
+**Abteilungen:** Qualität, Entwicklung, Betrieb, Sicherheit. *Braucht Saschas Konto, daher vorher kurz fragen (Kontozugang).*
+
+### 3. Datensicherung
+**Auftrag:** Tägliches automatisches Backup der Datenbank (data/outreach.db) mit Aufbewahrung und Wiederherstellen per Knopf. Ablage lokal, optional zweiter Ordner.
+**Abnahme:**
+- [ ] Backup läuft täglich, alte werden aufgeräumt
+- [ ] Wiederherstellung getestet, Daten identisch
+- [ ] Anleitung im Handbuch
+**Abteilungen:** Betrieb, Entwicklung, Qualität, Support
+
+### 4. Sequenzen ausbauen
+**Auftrag:** Bedingungen (angenommen / geantwortet / E-Mail vorhanden), neue Aktionen Folgen, Beitrag liken, Fähigkeit bestätigen (jeweils mit eigenem Limit und Aufwärmphase), A/B-Varianten mit Auswertung.
+**Abnahme:**
+- [ ] Editor baut Wenn-dann-Schritte, Handy und PC
+- [ ] Neue Aktionen im Planer mit Limit und Sicherheitsstopp
+- [ ] Auswertung zeigt Gewinner-Variante
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität, Sicherheit (jede neue Aktion erhöht das Sperrrisiko)
+
+### 5. Mehr Import-Quellen
+**Auftrag:** Über die Chrome-Erweiterung auch Personen aus Beitrags-Reaktionen/Kommentaren, Events und Gruppen übernehmen. Sales Navigator-Listen nach Entscheidung (siehe Fragen).
+**Abnahme:**
+- [ ] Je Quelle ein echter Import mit Tags
+- [ ] Dubletten werden erkannt
+**Abteilungen:** Entwicklung, Qualität, Design
+
+### 6. Berichte und Analytik
+**Auftrag:** Wochenbericht (Antworten, Annahmequote, Termine, Fehler) in der App und als Push. Kampagnenvergleich. Kontingentanzeige je Aktion.
+**Abnahme:**
+- [ ] Bericht kommt wöchentlich ohne Zutun
+- [ ] Zahlen stimmen mit der Datenbank überein
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität
+
+### 7. KI-Assistent fertigstellen
+**Auftrag:** Anthropic-Schlüssel eintragen (Sascha, Einstellungen → Zugänge), KI-Vorschläge im Planer prüfen, kleines Modell, kurze Texte.
+**Abnahme:**
+- [ ] Vorschlag erscheint in Kampagne und Inbox
+- [ ] Kosten pro Text gering und sichtbar
+**Abteilungen:** Entwicklung, Qualität, Produkt (Texte). *Braucht Saschas Schlüssel (Kontozugang).*
+
+### 8. Mail-Ansicht abschließen
+**Auftrag:** Laufende Skill-Runden zu Ende führen (Runde 3: review/remove/improve-animations, pick-ui-library, learn-taste).
+**Abnahme:**
+- [ ] Alle Runden gemergt, Handy und PC flüssig
+**Abteilungen:** Design, Entwicklung, Qualität
+
+### 9. Handbuch
+**Auftrag:** Kurze deutsche Anleitung (Installation, erste Kampagne, Sicherheit, Backup, Handy). Nach Schritt 1 bis 4 aktualisieren.
+**Abnahme:**
+- [ ] Sascha kann jeden Punkt ohne Rückfrage nachvollziehen
+**Abteilungen:** Support, Produkt (Texter)
+
+## Fragen an Sascha
+1. **Sales Navigator** ja oder nein? Steuert Schritt 5.
+2. **Marketing, Vertrieb, Recht:** nicht nötig, solange das Tool nur dir gehört. Soll ich sie ruhen lassen? (Rechtliche Hinweise zu UWG/DSGVO stehen schon im README.)
+3. **Mehrere LinkedIn-Konten / Team** (Waalaxy Business bietet das): brauchst du es? Sonst streichen wir es.
