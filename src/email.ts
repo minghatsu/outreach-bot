@@ -23,7 +23,7 @@ import { buildHtml, buildText, footerInfoFromEnv, isValidEmail, threadHeaders, u
 import { classify, type InboundMail } from "./email/inbound.ts";
 import * as store from "./email/store.ts";
 
-type Transport = Pick<nodemailer.Transporter, "sendMail" | "verify">;
+type Transport = Pick<ReturnType<typeof nodemailer.createTransport>, "sendMail" | "verify">;
 type TransportFactory = (a: MailAccount) => Transport;
 
 const defaultFactory: TransportFactory = (a) =>

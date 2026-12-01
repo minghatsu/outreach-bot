@@ -299,6 +299,7 @@ const openPanel = guard(async (id) => {
       ${OB.isLinkedIn(c.linkedin_url) ? `<a class="btn sec" href="${esc(c.linkedin_url)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
       ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}E-Mail schreiben</a>` : ""}
       <a class="btn sec" href="/calendar.html#neu=${c.id}">${icon("calendar")}Termin eintragen</a>
+      <a class="btn ghost" href="/api/contacts/${c.id}/export" download>${icon("download")}Daten exportieren</a>
       <button class="btn ghost" id="pDel">${icon("trash")}Löschen</button>
     </div>
     <div class="box"><div class="cap">Kampagnen</div>${m.length ? m.map((x) => `<div class="row between" style="margin-top:6px"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<div class="muted" style="margin-top:4px">In keiner Kampagne. Wähle den Kontakt in der Tabelle aus, um ihn hinzuzufügen.</div>`}</div>
@@ -333,7 +334,7 @@ const openPanel = guard(async (id) => {
   $("#pStatus").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: $("#pStatus").value }) }); c.status = $("#pStatus").value; toast("Status gespeichert"); draw(); });
   $("#pDnc").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do_not_contact: $("#pDnc").checked }) }); c.do_not_contact = $("#pDnc").checked ? 1 : 0; toast("Gespeichert"); draw(); });
   $("#pDel").onclick = guard(async () => {
-    if (!(await OB.confirm("Kontakt löschen?", `${name} wird auch aus allen Kampagnen entfernt.`, { ok: "Löschen", danger: true }))) return;
+    if (!(await OB.confirm("Kontakt löschen?", `${name} wird samt Unterhaltungen, Terminen und Protokoll dauerhaft gelöscht.`, { ok: "Löschen", danger: true }))) return;
     await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); closePanel(); load();
   });
 });
@@ -365,7 +366,7 @@ $("#btnEnroll").onclick = guard(async () => {
   selected.clear(); load();
 });
 $("#btnDelete").onclick = guard(async () => {
-  if (!(await OB.confirm(`${selected.size} Kontakte löschen?`, "Sie werden auch aus allen Kampagnen entfernt. Das lässt sich nicht rückgängig machen.", { ok: "Löschen", danger: true }))) return;
+  if (!(await OB.confirm(`${selected.size} Kontakte löschen?`, "Sie werden samt Unterhaltungen, Terminen und Protokoll dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.", { ok: "Löschen", danger: true }))) return;
   for (const id of selected) await api("/api/contacts/" + id, { method: "DELETE" });
   toast(`${selected.size} Kontakte gelöscht`); selected.clear(); load();
 });
