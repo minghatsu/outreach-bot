@@ -372,11 +372,23 @@
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}
+      ? `<div class="m-airow">${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}<button class="m-ai" type="button" id="cvTpl">${icon("file")}Vorlage</button></div>
          <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
          <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
          ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.${canReact ? " Eine Nachricht gedrückt halten, um mit Emoji zu reagieren." : ""}</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
+    const tpl = $("#cvTpl");
+    if (tpl) tpl.onclick = () => OB.library.open({
+      draft: { body: $("#cvText")?.value ?? "" },
+      onPick: async (t) => {
+        try {
+          const r = await post(`/api/inbox/conversations/${conv.id}/template`, { templateId: t.id });
+          const x = $("#cvText"); if (!x) return;
+          x.value = x.value ? `${x.value}\n${r.text}` : r.text; x.focus();
+          x.style.height = "auto"; x.style.height = Math.min(120, x.scrollHeight) + "px";
+        } catch (err) { toast(err.message, { err: true }); }
+      },
+    });
     const ai = $("#cvAi");
     if (ai) ai.onclick = async () => {
       ai.disabled = true; ai.lastChild.textContent = "KI schreibt …";

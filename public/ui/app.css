@@ -578,3 +578,24 @@ dialog.ob-pal { margin-top: 12vh; overflow: hidden; }
 .ob-note-acts .btn.icon { padding: 5px; min-height: 28px; min-width: 28px; }
 @media (pointer: coarse) { .ob-note-acts .btn.icon { min-width: 40px; min-height: 40px; } .ob-note-bar .hint { display: none; } }
 .ob-note-empty { margin: 0; padding: 6px 0 2px; color: var(--muted); font-size: 13.5px; text-align: left; }
+
+/* ---------- Vorlagen-Bibliothek (public/ui/library.js) ---------- */
+dialog.ob-lib { width: min(520px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 24px)); display: flex; flex-direction: column; }
+dialog.ob-lib[open] { display: flex; }
+.ob-lib-body { overflow-y: auto; flex: 1; min-height: 0; }
+.ob-lib-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ob-lib-head h2 { margin: 0; }
+.ob-lib-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.ob-lib-list li { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.ob-lib-list li:first-child { border-top: 0; }
+.ob-lib-item { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 8px; font: inherit; color: var(--text); cursor: pointer; }
+.ob-lib-item:hover { background: var(--surface-2); }
+.ob-lib-item b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-lib-item span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-lib-empty { margin: 14px 0 6px; color: var(--muted); font-size: 14px; }
+.ob-lib-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ob-lib-err { margin: 10px 0 0; color: var(--err); font-size: 13px; }
+dialog.ob-lib .dlg-foot .spacer { flex: 1; }
+.btn.danger-text { color: var(--err); }
+.btn.danger-text:hover { background: var(--err-soft); color: var(--err); }
+@media (pointer: coarse) { .ob-lib-item { padding: 12px 8px; } dialog.ob-lib textarea { font-size: 16px; } dialog.ob-lib input { font-size: 16px; } }

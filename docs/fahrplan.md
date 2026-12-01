@@ -158,10 +158,11 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 ### 17. Notizen und Vorlagen-Bibliothek (aus Schritt 12)
 **Auftrag:** Notizen je Kontakt im Seitenpanel (Reiter, speichern, im Verlauf sichtbar). Bibliothek eigener Nachrichtenvorlagen: speichern, auswählen, in Sequenz oder Antwort einfügen.
 **Abnahme:**
-- [ ] Notiz am Kontakt anlegen, bearbeiten, löschen, auf Handy und PC
-- [ ] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
-- [ ] Tests, Code- und Sicherheitsprüfung grün
+- [x] Notiz am Kontakt anlegen, bearbeiten, löschen, auf Handy und PC
+- [x] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
+- [x] Tests, Code- und Sicherheitsprüfung grün
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität
+**Stand 1.12.:** Notizen in Pull Request #176, Vorlagen-Bibliothek im Folge-Pull-Request. Der Skill security-review prüft weiter den Ordner der Sitzung statt `origin/main...HEAD` (und bricht ab, wenn der Ordner kein Repo ist); der Diff wurde von Hand geprüft.
 
 ### 18a. Design-Leitfaden (Recherche vor Design, Sascha 1.12.)
 **Auftrag:** Vorgabe: minimalistisch, modern, vor allem intuitiv. Die Abteilung Recherche (deep-research, Mobbin-Vorbilder) untersucht gute Outreach-, CRM- und Mail-Oberflächen und schreibt `docs/design-leitfaden.md` (Prinzipien, Beispiele, Muster für Navigation, Listen, Detailansicht, Formulare, Leerzustände, Handy). Die Abteilung Design nutzt ihn als Grundlage für Schritt 18.

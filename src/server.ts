@@ -39,6 +39,7 @@ import { aiRouter } from "./ai/routes.ts";
 import { designsRouter } from "./designs/routes.ts";
 import { insightsRouter } from "./insights/routes.ts";
 import { notesRouter } from "./notes.ts";
+import { libraryRouter } from "./library.ts";
 import { reportsRouter } from "./reports/routes.ts";
 import { startReports } from "./reports/report.ts";
 import { sleep } from "./util.ts";
@@ -79,8 +80,9 @@ app.use(finderRouter);
 app.use(designsRouter);
 // Auswertungen und Warteschlange (nur lesend)
 app.use(insightsRouter);
-// Notizen je Kontakt (je LinkedIn-Konto getrennt)
+// Notizen je Kontakt und eigene Nachrichtenvorlagen (je LinkedIn-Konto getrennt)
 app.use(notesRouter);
+app.use(libraryRouter);
 app.use(protectionRouter);
 app.use(reportsRouter);
 
