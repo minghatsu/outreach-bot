@@ -8,135 +8,110 @@
 <script src="/ui/shell.js"></script>
 </head>
 <body data-page="dashboard">
-<div class="ob-top" style="margin-bottom:0">
-  <h1 class="hello" id="hello">Hallo</h1>
+<div class="dash-head">
+  <h1 id="hello">Hallo</h1>
   <span class="spacer"></span>
   <a class="btn sec" href="/contacts.html#import"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Kontakte importieren</a>
   <span id="newMenu"></span>
 </div>
-<div class="dash-filters">
-  <select id="fDays" aria-label="Zeitraum">
-    <option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option>
-  </select>
-  <select id="fCamp" aria-label="Kampagne"><option value="">Alle Kampagnen</option></select>
-</div>
 
-<div id="banner"></div>
+<div class="card todo" id="todo" aria-live="polite"><div class="todo-row"><span class="skel" style="width:40%"></span></div></div>
 <div id="onboard"></div>
 
-<div class="dash-row">
-  <div class="card profile" id="profile"><span class="skel" style="width:40%;margin:30px auto"></span></div>
-  <div class="card planner" id="planner"><span class="skel" style="width:50%"></span></div>
-</div>
+<div class="card kpis" id="kpis"><div class="kpi"><span class="skel" style="width:50%"></span></div></div>
 
-<div class="dash-row">
-  <div class="hero li" id="heroLi"></div>
-  <div class="hero mail" id="heroMail"></div>
-</div>
+<section class="dash-sec">
+  <div class="head"><h2>Kampagnen</h2><span class="spacer"></span><a class="btn ghost sm" href="/campaigns.html">Alle ansehen</a></div>
+  <div class="card"><div class="table-wrap"><table id="campTable"><tbody><tr><td><span class="skel" style="width:60%"></span></td></tr></tbody></table></div></div>
+</section>
 
-<div class="sec-title"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="link"></svg></span>LinkedIn</div>
-<div class="dash-row" id="rates" style="grid-template-columns:minmax(0,1fr)">
-  <div class="card ratecard"><span class="skel"></span></div>
-</div>
+<section class="dash-sec">
+  <div class="head"><h2 id="recentTitle">Das ist zuletzt passiert</h2><span class="spacer"></span>
+    <button class="btn ghost sm" id="btnAll" type="button" aria-pressed="false">Alle Aktionen zeigen</button></div>
+  <div class="card"><div class="table-wrap"><table id="recent"><tbody><tr><td><span class="skel" style="width:70%"></span></td></tr></tbody></table></div></div>
+</section>
 
-<div class="card" style="margin-top:20px">
-  <div class="card-head"><h2>Gesendete Aktionen</h2><span class="spacer"></span><span class="muted" id="insRange"></span></div>
-  <div id="ins"><span class="skel" style="width:40%"></span></div>
-</div>
-
-<div class="dash-row" style="margin-top:20px">
-  <div class="card">
-    <div class="card-head"><h2>Kampagnen</h2><span class="spacer"></span><a class="btn ghost sm" href="/campaigns.html">Alle ansehen</a></div>
-    <div class="table-wrap"><table id="campTable"><tbody><tr><td><span class="skel" style="width:60%"></span></td></tr></tbody></table></div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>Tagesquoten</h2><span class="spacer"></span><a class="btn ghost sm" href="/settings.html#limits">Limits</a></div>
-    <div id="quotas"></div>
-    <p class="hint">Die Tagesquote liegt jeden Tag zufällig bei 80 bis 100 Prozent deines Maximums. Die Woche zählt die letzten 7 Tage.</p>
-  </div>
-</div>
-
-<div class="card" style="margin-top:20px">
-  <div class="card-head"><h2>Letzte Aktionen</h2><span class="spacer"></span><span class="muted">aktualisiert alle 30 Sekunden</span></div>
-  <div class="table-wrap"><table id="recent"><tbody><tr><td><span class="skel" style="width:70%"></span></td></tr></tbody></table></div>
-</div>
+<details class="fold" id="foldQuota"><summary><span>Tagesquoten</span><span class="sum num" id="quotaSum"></span></summary>
+  <div class="fold-body"><div id="quotas"></div>
+    <p class="hint">Die Tagesquote liegt jeden Tag zufällig bei 80 bis 100 Prozent deines Maximums. Die Woche zählt die letzten 7 Tage. <a href="/settings.html#limits">Limits ändern</a></p></div></details>
+<details class="fold" id="foldIns"><summary><span>Verlauf der Aktionen</span><span class="sum" id="insSum"></span></summary>
+  <div class="fold-body"><div class="row" style="margin:8px 0 14px">
+    <select id="fDays" aria-label="Zeitraum" style="width:auto"><option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option></select>
+    <select id="fCamp" aria-label="Kampagne" style="width:auto"><option value="">Alle Kampagnen</option></select></div><div id="ins"><span class="skel" style="width:40%"></span></div></div></details>
 
 <script>
 const { api, post, esc, fmtDate, rel, person, ACTIONS, ACTION, guard, icon, ring, num, initials } = OB;
 const $ = (s) => document.querySelector(s);
 let campaigns = [], contactsCount = null, ins = null, queue = { counts: { linkedin: 0, email: 0 } };
 
+let showAll = false, lastStatus = null;
+const todoRow = (cls, ic, html, action = "") => `<div class="todo-row ${cls}"><span class="ico">${icon(ic)}</span><div class="txt">${html}</div>${action}</div>`;
+
 function renderStatus(s) {
+  lastStatus = s;
   const p = s.pause;
   const name = String(s.linkedinName ?? "").trim();
   $("#hello").textContent = name ? `Hallo ${name.split(/\s+/)[0]}` : "Hallo";
-  $("#banner").innerHTML = p.paused
-    ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> ${esc(p.reason ?? "")}<br><span class="small">Prüfe bei einem Sicherheitsstopp zuerst LinkedIn im geöffneten Browserfenster, bevor du fortsetzt.</span></div></div>`
-    : s.guard && s.guard.level === "stop" ? `<div class="banner warn"><div class="grow"><b>Der Planer steht.</b> ${esc(s.guard.reason)}</div></div>`
-    : s.guard && s.guard.notes.length ? `<div class="banner info"><div class="grow">${s.guard.notes.map(esc).join("<br>")}</div></div>`
-    : !name ? `<div class="banner info"><div class="grow">Trag in den <a href="/settings.html">Einstellungen</a> deinen LinkedIn-Namen ein und melde dich im Browser an, damit Antworten erkannt werden.</div></div>` : "";
 
-  const [a, b] = name.split(/\s+/);
-  const pending = ins ? Math.max(0, ins.invited - ins.accepted) : 0;
-  $("#profile").innerHTML = `<span class="badge accent corner">${icon("link")}LinkedIn</span>
-    <span class="avatar xl">${esc(name ? initials(a, b) : "?")}</span>
-    <div class="name">${esc(name || "LinkedIn noch nicht verbunden")}</div>
-    <div class="stats">
-      <div><b class="num">${contactsCount ?? "–"}</b><span>Kontakte</span></div>
-      <div><b class="num">${num(pending)}</b><span>offene Einladungen</span></div>
-      <div><b class="num">${ins ? num(ins.replied) : "–"}</b><span>Antworten</span></div>
-    </div>`;
+  // Oben: was jetzt zu tun ist. Nur Abweichungen fallen auf.
+  const count = (st) => (s.enrollments ?? []).find((e) => e.state === st)?.n ?? 0;
+  const replied = count("replied"), failed = count("failed");
+  const rows = [];
+  if (p.paused) rows.push(todoRow("warn", "pause", `<b>Der Planer ist pausiert.</b> <span>${esc((p.reason ?? "").replace(/\.?$/, "."))} Bei einem Sicherheitsstopp zuerst LinkedIn im Browserfenster prüfen.</span>`, `<button class="btn sm" id="btnRun">${icon("play")}Fortsetzen</button>`));
+  else if (s.guard && s.guard.level === "stop") rows.push(todoRow("warn", "pause", `<b>Der Planer steht.</b> <span>${esc(s.guard.reason)}</span>`));
+  if (replied) rows.push(todoRow("hot", "reply", `<b>${replied} ${replied === 1 ? "Kontakt hat" : "Kontakte haben"} geantwortet.</b>`, `<a class="btn sm sec" href="/inbox.html">Zur Inbox</a>`));
+  if (failed) rows.push(todoRow("err", "bell", `<b>${failed} ${failed === 1 ? "Kontakt" : "Kontakte"} mit Fehler.</b> <span>Die Kampagne läuft für alle anderen weiter.</span>`, `<a class="btn sm sec" href="/campaigns.html">Ansehen</a>`));
+  if (s.guard && s.guard.notes && s.guard.notes.length) rows.push(todoRow("", "msg", `<span>${s.guard.notes.map(esc).join("<br>")}</span>`));
+  if (!rows.length) {
+    const n = (queue.counts.linkedin ?? 0) + (queue.counts.email ?? 0);
+    rows.push(todoRow("ok", "check", `<b>Alles ruhig.</b> <span>${s.guard ? esc(s.guard.reason) : ""}${n ? ` ${num(n)} Aktionen in der Warteschlange.` : ""}</span>`,
+      `<a class="btn sm ghost" href="/queue.html">Warteschlange</a>`));
+  }
+  $("#todo").innerHTML = rows.join("");
+  const run = $("#btnRun");
+  if (run) run.onclick = guard(async () => { await post("/api/resume"); OB.toast("Planer läuft wieder"); OB.refreshStatus(); });
 
-  const n = queue.counts.linkedin + queue.counts.email;
-  $("#planner").innerHTML = `<div class="head">Status des Planers ${p.paused ? '<span class="badge err">Aus</span>' : '<span class="badge ok">An</span>'}</div>
-    <div class="stats">
-      <div class="stat"><span class="ico">${icon("rocket")}</span><div><b class="num">${campaigns.filter((c) => c.active).length}</b><span>aktive Kampagnen</span></div></div>
-      <div class="stat"><span class="ico">${icon("queue")}</span><div><b class="num">${num(n)}</b><span>Aktionen in der Warteschlange</span></div></div>
-    </div>
-    ${s.guard ? `<p class="small" style="margin:0 0 12px"><b>${s.guard.level === "ok" ? "Läuft:" : s.guard.level === "wait" ? "Wartet:" : "Steht:"}</b> ${esc(s.guard.reason)}</p>` : ""}
-    <div class="row" style="flex-wrap:nowrap">
-      <a class="btn sec" href="/queue.html">Warteschlange ansehen</a>
-      <button class="btn" id="btnRun">${p.paused ? `${icon("play")}Fortsetzen` : `${icon("pause")}Pausieren`}</button>
-    </div>`;
-  $("#btnRun").onclick = guard(async () => {
-    await post(p.paused ? "/api/resume" : "/api/pause");
-    OB.toast(p.paused ? "Planer läuft wieder" : "Planer pausiert");
-    OB.refreshStatus();
-  });
-
+  // Quoten: eine Zeile, Details aufklappbar
+  let today = 0, max = 0;
   $("#quotas").innerHTML = Object.entries(ACTIONS).map(([t, label]) => {
     const u = s.usage[t];
+    today += u.today; max += u.dailyQuota;
     const pct = Math.min(100, (100 * u.today) / Math.max(1, u.dailyQuota));
-    return `<div style="margin-bottom:14px"><div class="row between small"><span>${label}</span><span class="num"><b>${u.today}</b> / ${u.dailyQuota} heute</span></div>
-      <div class="meter ${pct >= 100 ? "full" : pct >= 80 ? "hi" : ""}"><i style="width:${pct}%"></i></div>
-      <div class="hint num">Woche: ${u.week} / ${u.weeklyQuota}</div></div>`;
+    return `<div class="quota"><div class="row between small"><span>${label}</span><span class="num"><b>${u.today}</b> von ${u.dailyQuota} heute <span class="muted">· Woche ${u.week} von ${u.weeklyQuota}</span></span></div>
+      <div class="meter ${pct >= 100 ? "full" : pct >= 80 ? "hi" : ""}" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>`;
   }).join("");
+  $("#quotaSum").textContent = `Heute ${num(today)} von ${num(max)} Aktionen`;
 
-  $("#recent").innerHTML = s.recent.length
-    ? `<thead><tr><th>Wann</th><th>Kontakt</th><th>Aktion</th><th>Ergebnis</th></tr></thead><tbody>` +
-      s.recent.slice(0, 12).map((x) => `<tr><td class="small nowrap" title="${esc(fmtDate(x.at))}">${esc(rel(x.at))}</td>
-        <td>${x.first_name || x.last_name ? person(x) : '<span class="muted">–</span>'}</td>
-        <td class="small">${esc(ACTION[x.type] ?? x.type)}</td>
-        <td class="small">${x.ok ? '<span class="badge ok">OK</span>' : '<span class="badge err">Fehler</span>'} <span class="muted">${esc(x.detail ?? "")}</span></td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td><div class="empty">${OB.art("activity")}<b>Noch keine Aktionen</b>Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten.</div></td></tr></tbody>`;
-
+  renderRecent();
   const total = s.enrollments.reduce((acc, e) => acc + e.n, 0);
   renderOnboarding(s, total);
 }
 
+// Standard: nur Antworten, Fehler und Wichtiges. Alle Aktionen auf Wunsch.
+function renderRecent() {
+  const s = lastStatus; if (!s) return;
+  const list = showAll ? s.recent : s.recent.filter((x) => !x.ok || x.type === "reply_detected");
+  $("#recentTitle").textContent = showAll ? "Alle Aktionen" : "Das ist zuletzt passiert";
+  $("#btnAll").textContent = showAll ? "Nur Wichtiges zeigen" : "Alle Aktionen zeigen";
+  $("#btnAll").setAttribute("aria-pressed", String(showAll));
+  $("#recent").innerHTML = list.length
+    ? `<thead><tr><th>Kontakt</th><th>Aktion</th><th>Ergebnis</th><th>Wann</th></tr></thead><tbody>` +
+      list.slice(0, 12).map((x) => `<tr><td>${x.first_name || x.last_name ? person(x) : '<span class="muted">–</span>'}</td>
+        <td class="small">${esc(ACTION[x.type] ?? x.type)}</td>
+        <td class="small">${x.ok ? "" : '<span class="badge err">Fehler</span> '}<span class="${x.ok ? "muted" : ""}">${esc(x.detail ?? "")}</span></td>
+        <td class="small muted nowrap" title="${esc(fmtDate(x.at))}">${esc(rel(x.at))}</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td><div class="empty"><b>${s.recent.length ? "Keine Fehler und keine Antworten" : "Noch keine Aktionen"}</b>${s.recent.length ? "Alles läuft ohne Auffälligkeiten." : "Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten."}</div></td></tr></tbody>`;
+}
+$("#btnAll").onclick = () => { showAll = !showAll; renderRecent(); };
+
 function renderInsights() {
   if (!ins) return;
-  $("#insRange").textContent = `letzte ${ins.days} Tage`;
-  $("#heroLi").innerHTML = `<div class="grow"><h3>${icon("link")}LinkedIn</h3>
-      <div class="big"><span class="ico">${icon("reply")}</span><span class="num">${num(ins.replied)}</span></div>
-      <p>beantwortete Nachrichten von ${num(ins.messaged)} angeschriebenen Kontakten</p></div>${ring(ins.replyRate, "lg on-dark")}`;
-  $("#heroMail").innerHTML = `<div class="grow"><h3>${icon("mail")}E-Mails</h3>
-      <div class="big"><span class="ico">${icon("send")}</span><span class="num">${num(ins.sent.email)}</span></div>
-      <p>${ins.sent.email ? "E-Mails in diesem Zeitraum verschickt." : "Mit E-Mails in der Sequenz erreichst du auch Kontakte, die die Einladung nicht annehmen."}
-      <br><a href="/email.html">E-Mail-Konten verwalten</a></p></div>`;
-  const side = (ic, cls, n, label) => `<div class="side"><span class="ico ${cls}">${icon(ic)}</span><b class="num">${num(n)}</b><span>${label}</span></div>`;
-  const r = $("#rates").children;
-  r[0].innerHTML = `${side("link", "", ins.accepted, "Einladungen angenommen")}<span class="sep"></span><div class="side">${ring(ins.acceptRate)}<span>Annahmequote</span></div>`;
+  const kpi = (label, value, sub) => `<div class="kpi"><div class="label">${label}</div><div class="value num">${value}</div><div class="sub">${sub}</div></div>`;
+  $("#kpis").innerHTML =
+    kpi("Antworten", num(ins.replied), `${OB.pct(ins.replyRate)} von ${num(ins.messaged)} Angeschriebenen · ${ins.days} Tage`) +
+    kpi("Einladungen angenommen", num(ins.accepted), `${OB.pct(ins.acceptRate)} von ${num(ins.invited)} Eingeladenen`) +
+    kpi("Gesendet", num(ins.sent.visit + ins.sent.invite + ins.sent.message + ins.sent.email), `${num(ins.sent.invite)} Einladungen · ${num(ins.sent.message)} Nachrichten · ${num(ins.sent.email)} E-Mails`);
+  $("#insSum").textContent = `letzte ${ins.days} Tage`;
   OB.drawInsights($("#ins"), ins, "message", { rates: false });
 }
 
