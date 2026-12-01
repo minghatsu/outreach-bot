@@ -188,4 +188,6 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] Tests, Code- und Sicherheitsprüfung grün, Screenshots Handy und PC
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität, Sicherheit
 
+**Stand 1.12. (Design Teil 2):** Umgesetzt in den Pull Requests #162 bis #165 (Basis, Übersicht, Kontakte, Mail nach Jahr/Monat, Kampagnen, Einstellungen) und #168 bis #171: Kampagnen-Editor mit zugeklappten Schritten, Ziehgriff und Autospeichern (#168), Fehler „Neue Mail ohne Postfach“ (#169), echte Handy-Ansichten statt „geht am PC“ für Kampagnen, Kontakte und Termine (#170), Warteschlange, Inbox, Kalender, KI, Integrationen, Berichte im neuen Stil (#171). Browser-Tests der Hauptwege (PC und Handy) stehen in `src/ui-smoke.test.ts`. Hinweis: Der Skill security-review prüft den Ordner der Sitzung, nicht den Branch; für Branches in eigenen Arbeitsordnern wurde der Diff von Hand geprüft. Offen: Wischaktionen und Kürzel in der Inbox, Befehlsleiste (Strg+K).
+
 Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
