@@ -314,7 +314,7 @@
   if (!accounts.length) { $("#folders").innerHTML = `<div class="mb-empty">Noch kein Postfach.<br><a href="/settings.html">In den Einstellungen eintragen</a></div>`; return; }
   await Promise.all(accounts.map((a) => loadFolders(a.user)));
   const wanted = safeDecode((location.hash.match(/acc=([^&]+)/) ?? [])[1] ?? "");
-  const first = accounts.find((a) => a.user === wanted)?.user ?? accounts[0].user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
+  const first = (accounts.find((a) => a.user === wanted) ?? accounts.find((a) => !collapsed.has(a.user)) ?? accounts[0]).user, inbox = state.folders[first]?.find((f) => f.role === "inbox");
   drawFolders();
   if (inbox) open(first, inbox.path);
   window.OBTabs?.active("mail:" + first);

@@ -34,6 +34,7 @@ export const CHANGES: { version: string; items: string[] }[] = [
       "Mails lassen sich per Drag & Drop in Ordner ziehen, Ordner lassen sich per Drag & Drop umsortieren",
       "Eingeklappte Postfächer bleiben eingeklappt, auch nach Ordnerwechsel und Neustart",
       "Aufgeräumte Mail-Oberfläche: ruhigere Seitenleiste, kompakte Symbolleiste beim Lesen",
+      "Eingeklapptes erstes Postfach: geöffnet wird der Posteingang eines aufgeklappten Postfachs; Lese-Knöpfe brechen bei schmalem Fenster um",
     ],
   },
   {
