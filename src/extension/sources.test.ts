@@ -13,7 +13,7 @@ const lead = (id: string, name: string, line: string) =>
 const CASES: { name: string; url: string; body: string; source: string; urls: string[] }[] = [
   {
     name: "Reaktionen (Fenster über dem Beitrag)", url: "/feed/update/urn:li:activity:1/", source: "reactions",
-    body: `<main><div style="height:900px">Beitrag</div></main><div role="dialog" style="position:fixed;top:0;left:0;width:400px;height:500px"><ul>${person("anna-a", "Anna A", "Leiterin bei A GmbH")}${person("ben-b", "Ben B", "Gründer bei B AG")}</ul></div>`,
+    body: `<main><div style="height:900px">Beitrag</div></main><div role="dialog" style="position:fixed;top:0;left:0;width:400px;height:500px"><h2>Reaktionen</h2><ul>${person("anna-a", "Anna A", "Leiterin bei A GmbH")}${person("ben-b", "Ben B", "Gründer bei B AG")}</ul></div>`,
     urls: ["https://www.linkedin.com/in/anna-a/", "https://www.linkedin.com/in/ben-b/"],
   },
   {

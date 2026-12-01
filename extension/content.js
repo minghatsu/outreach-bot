@@ -198,8 +198,9 @@
     if (/^\/sales\//.test(p)) return "sales";
     if (/^\/events\//.test(p)) return "event";
     if (/^\/groups\//.test(p)) return "group";
-    if (openDialog()) return "reactions"; // Fenster über einem Beitrag: Wer hat reagiert
-    if (/^\/(feed\/update|posts)\//.test(p) || /recent-activity/.test(p)) return "comments";
+    const dlg = openDialog();
+    if (dlg && /reaktion|reaction|gefällt|likes?\b/i.test((dlg.innerText || "").slice(0, 300))) return "reactions"; // Fenster „Wer hat reagiert“
+    if (/^\/(feed\/update|posts)\//.test(p) || /recent-activity/.test(p) || /^\/company\/[^/]+\/posts/.test(p)) return "comments";
     if (/^\/(company|school)\//.test(p)) return "company";
     if (/^\/mynetwork\//.test(p)) return "connections";
     if (/^\/search\//.test(p)) return "search";
@@ -250,7 +251,7 @@
   let cardMap = new Map();
   function decorate() {
     const bar = $("bar");
-    if (ui.closed || !(LIST_PATHS.test(location.pathname) || (sourceNow() && openDialog()))) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
+    if (ui.closed || !(LIST_PATHS.test(location.pathname) || sourceNow() === "reactions")) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
     cardMap = findCards();
     for (const [url, card] of cardMap) {
       if (card.querySelector(".ob-check")) continue;
@@ -373,21 +374,21 @@
   }
   async function scrollImport(base, go) {
     const target = barState.count;
-    let rounds = 0, stale = 0, last = 0;
+    let rounds = 0, stale = 0;
+    const got = new Map(); // über alle Runden sammeln: lange Listen entfernen obere Einträge wieder aus der Seite
     say("m", "Lese Einträge …");
-    while (rounds < 12) {
+    for (;;) {
       cardMap = findCards();
-      if (cardMap.size >= target) break;
-      if (cardMap.size === last) { if (++stale >= 2) break; } else stale = 0;
-      last = cardMap.size;
-      const first = cardMap.values().next().value;
-      const sc = scrollerOf(first);
+      const before = got.size;
+      for (const [u, c] of cardMap) if (!got.has(u)) { const e = entryOf(u, c); if (e.name) got.set(u, e); }
+      if (got.size >= target || rounds >= 12) break;
+      if (got.size === before) { if (++stale >= 3) break; } else stale = 0;
+      const sc = scrollerOf(cardMap.values().next().value);
       if (sc) sc.scrollBy(0, sc.clientHeight * 0.8); else window.scrollBy(0, innerHeight * 0.8);
       rounds++;
       await sleep(900 + Math.random() * 900);
     }
-    cardMap = findCards();
-    const entries = [...cardMap].map(([u, c]) => entryOf(u, c)).filter((e) => e.name).slice(0, target);
+    const entries = [...got.values()].slice(0, target);
     if (!entries.length) { go.disabled = false; say("m", "Keine Einträge gefunden"); return; }
     const r = await send("import", { profiles: entries, ...base, pages: rounds });
     if (!r.ok) { go.disabled = false; say("err", r.error); return; }

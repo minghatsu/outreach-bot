@@ -106,7 +106,7 @@ const wrap =
 
 type ContactRow = {
   id: number; first_name: string; last_name: string; company: string; position: string; linkedin_url: string | null;
-  email: string | null; region: string; headline: string; tags: string; avatar_url: string; phone: string;
+  email: string | null; region: string; headline: string; tags: string; avatar_url: string; phone: string; source: string;
 };
 
 function cardOf(c: ContactRow) {
@@ -177,13 +177,15 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   const source = sourceKey(req.body?.source);
   // Wie viele Seiten die Erweiterung dafür selbst nachgeladen hat (Blättern oder Scrollen), zählt gegen das Tageslimit
   const pages = Math.max(0, Math.min(15, Math.floor(Number(req.body?.pages) || 0)));
-  if (pages && pagesToday() + pages > IMPORT_PAGES_PER_DAY) {
+  // Erst wenn das Limit schon erreicht ist, wird abgelehnt; eine gerade gelesene Liste geht nie verloren
+  if (pages && pagesToday() >= IMPORT_PAGES_PER_DAY) {
     throw new Error(`Tageslimit fürs automatische Blättern erreicht (${IMPORT_PAGES_PER_DAY} Seiten). Morgen geht es weiter, oder wähle Einträge einzeln aus.`);
   }
   const tags = clip(req.body?.tags, 100).split(",").map((t) => t.trim()).filter(Boolean);
   if (source && req.body?.sourceTag !== false) tags.push(sourceTag(source));
 
   const findOne = db.prepare("SELECT * FROM contacts WHERE linkedin_url = ?");
+  const byLower = db.prepare("SELECT * FROM contacts WHERE lower(linkedin_url) = lower(?)");
   const byName = db.prepare("SELECT * FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? AND linkedin_url IS NOT NULL");
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at, source)
@@ -210,6 +212,8 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
         company: clip(parsed.company, FIELD_MAX.company), position: clip(parsed.position, FIELD_MAX.position),
       };
       let c = findOne.get(url) as ContactRow | undefined;
+      // Interne Kennungen sind groß/klein sensibel; ältere Einträge können kleingeschrieben gespeichert sein
+      if (!c && isMemberId(url)) c = byLower.get(url) as ContactRow | undefined;
       // Dieselbe Person mit anderer Adresse (interne Kennung aus Sales Navigator statt Profilname): über Name und Firma erkennen
       if (!c && full) {
         const same = (byName.all(full.replace(/\s+/g, " ").toLowerCase()) as ContactRow[])
@@ -223,7 +227,9 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
         created++;
         c = findOne.get(url) as ContactRow;
       } else {
-        const mergedTags = [...new Set([...c.tags.split(",").map((t) => t.trim()).filter(Boolean), ...tags])].join(", ");
+        // Der Quellen-Tag kommt nur an Kontakte ohne bekannte Herkunft, sonst widersprechen sich Tag und Filter
+        const add = c.source === "" || !source ? tags : tags.filter((t) => t !== sourceTag(source));
+        const mergedTags = [...new Set([...c.tags.split(",").map((t) => t.trim()).filter(Boolean), ...add])].join(", ");
         db.prepare(
           `UPDATE contacts SET
              first_name = CASE WHEN first_name = '' THEN ? ELSE first_name END,
@@ -249,7 +255,9 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
     db.exec("ROLLBACK");
     throw e;
   }
-  db.prepare("INSERT INTO import_runs (source, paged, created, updated, duplicates, skipped) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(source, pages, created, updated, duplicates, skipped);
+  if (created || updated || pages) {
+    db.prepare("INSERT INTO import_runs (source, paged, created, updated, duplicates, skipped) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(source, pages, created, updated, duplicates, skipped);
+  }
   return { created, updated, duplicates, enrolled, skipped, cards, pagesToday: pagesToday(), pagesPerDay: IMPORT_PAGES_PER_DAY };
 }));

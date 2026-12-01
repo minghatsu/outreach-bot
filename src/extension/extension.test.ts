@@ -86,11 +86,19 @@ test("Quelle wird als Tag und Herkunft gespeichert, Sales-Navigator-Kennung find
     const r = await call("/api/ext/import", { body: { profiles, source: "sales", tags: "Messe", campaignId: k } });
     assert.equal(r.status, 200);
     assert.deepEqual([r.json.created, r.json.updated, r.json.duplicates, r.json.enrolled], [1, 1, 1, 2]);
+    // Gleicher Name ohne erkennbare Firma wird nicht zusammengelegt
+    const noCo = await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/ACwAAAqqqqqqqqq/", name: "Anna Berg", card: "Anna Berg" }], source: "reactions" } });
+    assert.deepEqual([noCo.json.created, noCo.json.duplicates], [1, 0]);
+    db.prepare("DELETE FROM contacts WHERE linkedin_url = 'https://www.linkedin.com/in/ACwAAAqqqqqqqqq/'").run();
     const anna = db.prepare("SELECT * FROM contacts WHERE first_name = 'Anna' AND last_name = 'Berg'").all() as any[];
     assert.equal(anna.length, 1, "keine zweite Anna angelegt");
     assert.equal(anna[0].linkedin_url, "https://www.linkedin.com/in/anna-berg-1a2/");
     assert.equal(anna[0].source, "sales");
     assert.match(anna[0].tags, /Messe/); assert.match(anna[0].tags, /Quelle: Sales Navigator/);
+    // Kleingeschriebene alte Kennung wird wiedererkannt
+    db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES ('Lia', 'Alt', 'https://www.linkedin.com/in/acwaalteklein123/')").run();
+    const lia = await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/ACwAAlteKlein123/", name: "Lia Alt", card: "Lia Alt" }] } });
+    assert.deepEqual([lia.json.created, lia.json.updated], [0, 1]);
     const ben = db.prepare("SELECT * FROM contacts WHERE first_name = 'Ben'").get() as any;
     assert.equal(ben.linkedin_url, "https://www.linkedin.com/in/ACwAAAzzzzzzzzz/"); // Groß-/Kleinschreibung der Kennung bleibt
     // zweiter Lauf: niemand wird doppelt angelegt
