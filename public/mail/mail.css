@@ -125,7 +125,7 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 /* ===== Neue Mail-Ansicht: Avatar, zwei Zeilen, ruhiger Lesebereich (PC + Handy) ===== */
 .mb { border: 1px solid var(--line); box-shadow: none; }
 .mb-row { display: grid; grid-template-columns: 18px 38px minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 10px 14px 10px 10px; border-bottom: 1px solid var(--line); position: relative; }
-.mb-row > input[type=checkbox] { margin: 0; opacity: 0; transition: opacity .12s; }
+.mb-row > input[type=checkbox] { margin: 0; opacity: 0; }
 .mb-row:hover > input[type=checkbox], .mb-row > input:checked, .mb.has-sel .mb-row > input[type=checkbox] { opacity: 1; }
 .mb-row .av { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: hsl(var(--h) 45% 28%); background: hsl(var(--h) 70% 90%); }
 .mb-row .av .dot { position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; border: 2px solid var(--surface); box-sizing: border-box; background: var(--accent); border-radius: 50%; justify-self: auto; visibility: visible; }
@@ -137,7 +137,7 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 .mb-row .date .clip { margin-right: 4px; }
 .mb-row .subj { flex: 1; grid-column: auto; min-width: 0; font-size: 13px; color: var(--muted); }
 .mb-row.unseen .subj { color: var(--text); }
-.mb-row .star { opacity: 0; font-size: 15px; transition: opacity .12s; }
+.mb-row .star { opacity: 0; font-size: 15px; }
 .mb-row:hover .star, .mb-row .star.on { opacity: 1; }
 .mb-row:hover { background: var(--surface-2); }
 .mb-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
@@ -147,7 +147,6 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 .mb-head { padding: 18px 24px 10px; }
 .mb-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .mb-acts, .mb-atts, .mb-banner { padding-left: 24px; padding-right: 24px; }
-.mb-f { transition: background-color .12s; }
 @media (max-width: 860px) {
   body.mailpage .mb { border-radius: 0; border-left: 0; border-right: 0; height: calc(100dvh - 130px); }
   .mb-row { padding: 12px 14px 12px 12px; grid-template-columns: 0 42px minmax(0, 1fr); gap: 0 12px; min-height: 64px; }
@@ -194,30 +193,13 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .cmp, .win-wrap { padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; }
 
 /* ===== Weiche, unterbrechbare Bewegung (Apple-Design): PC + Handy ===== */
-:root { --spring: cubic-bezier(.32, .72, 0, 1); --press: cubic-bezier(.2, .8, .2, 1); }
-/* Druck-Rückmeldung sofort beim Berühren */
-.mb-row, .mb-f, .mb-tools .btn, .mb-acts .btn, .mb-att { transition: background-color .15s, transform .16s var(--press); }
-.mb-row:active { transform: scale(.985); }
-.mb-f:active, .mb-tools .btn:active, .mb-acts .btn:active, .mb-att:active, .menu button:active { transform: scale(.97); }
-.mb-row .star { transition: opacity .12s, transform .25s var(--spring), color .2s; }
-.mb-row .star:active { transform: scale(.8); }
-.mb-row .star.on { transform: scale(1); }
-.mb-row .av .dot { transition: transform .25s var(--spring), opacity .2s; }
-.mb-row:not(.unseen) .av .dot { transform: scale(0); visibility: visible; opacity: 0; }
-.mb-row.on { transition: background-color .2s, transform .16s var(--press); }
-/* Lesebereich: Inhalt gleitet leicht ein */
-@keyframes mb-slide { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-/* Choreografie: eine einzige Bewegung je Lesebereich (PC: sanftes Einblenden, Handy: der Bereich gleitet selbst) */
-@keyframes mb-swap { from { opacity: .55; } to { opacity: 1; } }
-.mb-read.swap { animation: mb-swap .14s var(--ease-out, ease-out) both; }
-@media (max-width: 860px) { .mb-read.swap { animation: none; } }
+:root { --spring: cubic-bezier(.32, .72, 0, 1); }
 /* Menüs und Emoji-Auswahl wachsen aus dem Auslöser */
 @keyframes mb-grow { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 .pop { transform-origin: var(--ox, 0) var(--oy, 0); animation: mb-grow .16s var(--spring) both; }
 /* Hinweise gleiten von unten ein und aus */
 @keyframes mb-toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
 .mb-toast { animation: mb-toast-in .3s var(--spring) both; }
-.mb-toast.out { opacity: 0; transform: translate(-50%, 10px) scale(.97); transition: opacity .2s, transform .25s var(--spring); }
 /* Auswahlleiste und Werkzeugleiste wie Material: leicht durchscheinend */
 .mb-tools { position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
 .mb-list { position: relative; }
@@ -226,7 +208,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 /* Handy: Bereiche gleiten nebeneinander wie in iOS, jederzeit greifbar */
 @media (max-width: 860px) {
   .mb { display: block; overflow: hidden; touch-action: pan-y; }
-  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { display: flex; flex-direction: column; position: absolute; inset: 0; width: auto; background: var(--surface); transition: transform .42s var(--spring), opacity .3s, visibility 0s .42s; }
+  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { display: flex; flex-direction: column; position: absolute; inset: 0; width: auto; background: var(--surface); transition: transform .3s var(--spring), opacity .24s, visibility 0s .3s; }
   .mb > .mb-folders { display: block; overflow: auto; transform: translateX(-100%); visibility: hidden; background: var(--surface-2); }
   .mb > .mb-read { transform: translateX(100%); visibility: hidden; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
   .mb > .mb-list { transform: none; visibility: visible; }
@@ -234,9 +216,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
   .mb.s-folders > .mb-list { transform: translateX(30%); opacity: .6; visibility: visible; display: flex; }
   .mb.s-read > .mb-read { transform: none; visibility: visible; transition-delay: 0s; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
   .mb.s-read > .mb-list { transform: translateX(-28%); opacity: .6; display: flex; }
-  /* Zurück ist kürzer als Vor: Liste und Lesebereich laufen gleichzeitig */
-  .mb:not(.s-read):not(.dragging) > .mb-read { transition: transform .3s var(--spring), opacity .24s, visibility 0s .3s; }
-  .mb:not(.s-read):not(.s-folders):not(.dragging) > .mb-list { transition: transform .3s var(--spring), opacity .24s, visibility 0s; }
   .mb.s-folders > .mb-folders, .mb.s-read > .mb-read { visibility: visible; }
   .mb.dragging > * { transition: none !important; will-change: transform, opacity; }
   /* Teure Unschärfe auf dem Handy weglassen: sie kostet beim Scrollen jedes Bild */
@@ -246,8 +225,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 }
 @media (min-width: 861px) { .mb-edge { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .mb-row:active, .mb-f:active { transform: none; }
-  .mb-read.swap > *, .pop, .mb-toast { animation: none; }
+  .pop, .mb-toast { animation: none; }
   .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { transition: opacity .2s, visibility 0s .2s !important; }
   .mb.s-folders > .mb-list, .mb.s-read > .mb-list { transform: none; opacity: 0; }
 }
@@ -295,15 +273,12 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-folders { padding: 14px 10px; }
 .mb-f { padding-top: 7px; padding-bottom: 7px; border-radius: 9px; }
 .mb-empty { text-wrap: balance; line-height: 1.5; }
-@keyframes mb-in { from { opacity: 0; transform: translate(-50%, 6px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
-@keyframes mb-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
-@keyframes mb-fade { from { opacity: .4; } to { opacity: 1; } }
 @media (max-width: 860px) {
   .mb-acts { gap: 8px; }
   .mb-row .body { gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mb-toast, .pop, .mb-read.swap { animation: none; }
+  .mb-toast, .pop { animation: none; }
   .mb-tools .btn, .mb-acts .btn, .mb-att, .mb-row .star { transition: none; }
   .mb-tools .btn:active, .mb-acts .btn:active, .mb-att:active { transform: none; }
 }
@@ -323,14 +298,13 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-shrink { to { opacity: 0; transform: scale(.96); } }
 .pop.out { animation: mb-shrink .11s var(--ease-out) both; pointer-events: none; }
 /* Verschobene Mails gleiten nach rechts weg (nur transform/opacity) */
-.mb-row.leaving { opacity: 0; transform: translateX(24px); transition: opacity .15s var(--ease-out), transform .17s var(--ease-out); pointer-events: none; }
+.mb-row.leaving { opacity: 0; transform: translateX(24px); pointer-events: none; }
 /* Leerzustände und Hinweise blenden weich ein statt aufzuspringen */
 @keyframes mb-soft { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.mb-empty { animation: mb-soft .22s var(--ease-out) both; }
+.mb-empty { animation: mb-arrive .15s var(--ease-out) both; }
 @media (prefers-reduced-motion: reduce) {
   .pop.out { animation: none; opacity: 0; }
   .mb-row.leaving { transform: none; transition: opacity .15s; }
-  .mb-empty { animation: mb-fade .16s linear both; }
 }
 
 /* ===== Ruckelfrei (animation-performance): lange Listen ===== */
@@ -338,7 +312,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
 .mb-rows { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .mb-row.child { contain-intrinsic-size: auto 52px; }
-@media (hover: none) { .mb-row { transition: background-color .12s; } }
 
 /* ===== Bewegung (improve-animations): Ein- und Ausgänge, Platzhalter, Rückmeldungen ===== */
 :root { --ease-out: cubic-bezier(.23, 1, .32, 1); }
@@ -347,7 +320,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-arrive { from { opacity: .4; } to { opacity: 1; } }
 @keyframes mb-fadeout { to { opacity: 0; } }
 @keyframes mb-toast-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
-@keyframes mb-num { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes mb-tick { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
 @keyframes mb-fly { to { opacity: 0; transform: translate(24px, 40px) scale(.94); } }
 @keyframes mb-sheet { to { opacity: .6; transform: translateY(100%); } }
@@ -378,7 +350,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-sk-r .b { height: 10px; width: 45%; margin-top: 4px; }
 .mb-sk-r .c { height: 9px; width: 80%; }
 .mb-sk-r:nth-child(2n) .b { width: 60%; } .mb-sk-r:nth-child(3n) .c { width: 65%; }
-.mb-sk-r:nth-child(2) { animation-delay: .1s; } .mb-sk-r:nth-child(3) { animation-delay: .2s; } .mb-sk-r:nth-child(4) { animation-delay: .3s; }
 .mb-sk-read { padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; animation: mb-pulse 1.4s ease-in-out infinite; }
 .mb-sk-read .t { height: 20px; width: 70%; } .mb-sk-read .t.s { width: 40%; }
 .mb-sk-read .who { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
@@ -398,10 +369,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-ptr.loading span { opacity: 1; animation: mb-spin .8s linear infinite; }
 @media (min-width: 861px) { .mb-ptr { display: none; } }
 
-/* Zähler: Zahl blendet beim Ändern neu ein */
-.mb-f .n.bump { animation: mb-num .15s var(--ease-out) both; }
-#outN.bump { display: inline-block; animation: mb-num .2s var(--ease-out) both; }
-
 /* Schreibfenster: Senden-Bestätigung und Rückgängig-Streifen */
 #sending > div { animation: mb-soft .22s var(--ease-out) both; }
 .cmp { transform-origin: 100% 100%; }
@@ -419,7 +386,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
   #reload.ok .rl, .tick { animation: none; }
   .mb-ptr { transition: none; }
   .mb-ptr.loading span { animation: mb-pulse 1.2s ease-in-out infinite; }
-  .mb-f .n.bump, #outN.bump { animation: mb-arrive .15s linear both; }
   .cmp.fly, #sending > div { animation: none; }
   .mb-rows.arrive { animation: mb-arrive .15s linear both; }
 }
