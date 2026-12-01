@@ -36,6 +36,14 @@
     <p class="m-foot-hint" id="convHint"></p>
   </section>
   <section id="pCampaigns" role="tabpanel" aria-labelledby="tabCampaigns" hidden>
+    <div class="m-report" id="report" aria-labelledby="rpHead">
+      <div class="m-rp-head"><h2 id="rpHead">Bericht</h2>
+        <div class="m-toggle m-rp-tog" id="rpTog" role="group" aria-label="Zeitraum"><button type="button" data-w="cur" aria-pressed="true">Diese Woche</button><button type="button" data-w="last" aria-pressed="false">Letzte Woche</button></div></div>
+      <p class="m-rp-range" id="rpRange"></p>
+      <div class="m-rp-tiles" id="rpTiles" aria-live="polite"></div>
+      <h3 class="m-rp-sub">Kampagnen im Vergleich <span id="rpCmpDays">(30 Tage)</span></h3>
+      <ul class="m-list m-rp-cmp" id="rpCmp"></ul>
+    </div>
     <ul class="m-list" id="campaigns"></ul>
     <p class="m-foot-hint">Kampagnen anlegen und Kontakte hinzufügen geht am PC.</p>
   </section>

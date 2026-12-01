@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berichte · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .rp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .rp-head select { width: auto; min-width: 210px; background: var(--surface); border-color: transparent; box-shadow: var(--shadow); font-weight: 600; }
+  .rp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .rp-tiles > .card, .rp-cols > .card { margin: 0; }
+  .rp-tile { padding: 18px 20px; }
+  .rp-tile .label { font-size: 13px; color: var(--muted); }
+  .rp-tile .big { font-size: 34px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; margin-top: 2px; }
+  .rp-tile .sub { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .rp-up { color: var(--ok); font-weight: 600; } .rp-down { color: var(--err); font-weight: 600; } .rp-flat { color: var(--muted); }
+  .rp-down.good { color: var(--ok); } .rp-up.bad { color: var(--err); }
+  .rp-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; margin-bottom: 20px; }
+  .rp-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; min-width: 70px; }
+  .rp-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .rp-best td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .rp-q { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .rp-q:last-child { border-bottom: 0; }
+  .rp-q .rp-bar { grid-column: 1 / -1; margin: 0; }
+  .rp-switch { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .rp-switch input { width: auto; }
+  @media (max-width: 900px) { .rp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rp-cols { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body data-page="reports">
+<div class="ob-top"><h1>Berichte</h1></div>
+<div id="banner"></div>
+
+<div class="pillbar" id="tabs" role="tablist" aria-label="Bericht">
+  <button type="button" role="tab" data-t="week" class="on" aria-selected="true">Wochenbericht</button>
+  <button type="button" role="tab" data-t="compare" aria-selected="false">Kampagnenvergleich</button>
+</div>
+
+<section id="pWeek" role="tabpanel">
+  <div class="rp-head">
+    <select id="weekSel" aria-label="Woche"></select>
+    <span class="muted" id="weekNote"></span>
+    <span class="spacer" style="flex:1"></span>
+    <label class="rp-switch"><input type="checkbox" id="pushSw"> Jeden Montag aufs Handy melden</label>
+  </div>
+  <div id="weekBody"><span class="skel" style="width:50%"></span></div>
+</section>
+
+<section id="pCompare" role="tabpanel" hidden>
+  <div class="rp-head">
+    <select id="daysSel" aria-label="Zeitraum">
+      <option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option>
+    </select>
+    <span class="muted" id="cmpNote"></span>
+  </div>
+  <div id="cmpBody"><span class="skel" style="width:50%"></span></div>
+</section>
+
+<script>
+const { api, post, esc, num, guard, toast } = OB;
+const $ = (s) => document.querySelector(s);
+const pct = (x) => `${num(100 * x, 1)} %`;
+const dmy = (k) => { const [y, m, d] = k.split("-"); return `${+d}.${+m}.${y}`; };
+const ACT = { visit: "Profilbesuche", invite: "Einladungen", message: "Nachrichten", email: "E-Mails" };
+
+/** Veränderung zur Vorwoche; bad=true heißt: mehr ist schlechter (Fehler). */
+function delta(cur, prev, { rate = false, bad = false } = {}) {
+  const d = cur - prev;
+  if (!prev && !cur) return `<span class="rp-flat">wie in der Vorwoche</span>`;
+  if (Math.abs(d) < (rate ? 0.0005 : 0.5)) return `<span class="rp-flat">wie in der Vorwoche</span>`;
+  const txt = rate ? `${num(Math.abs(100 * d), 1)} Punkte` : num(Math.abs(d));
+  return `<span class="${d > 0 ? "rp-up" : "rp-down"} ${bad ? (d > 0 ? "bad" : "good") : ""}">${d > 0 ? "▲" : "▼"} ${txt}</span> <span class="muted">zur Vorwoche</span>`;
+}
+
+function campTable(rows, note) {
+  if (!rows.length) return `<div class="empty"><b>Noch keine Kampagne</b>Lege eine Kampagne an, dann erscheint hier der Vergleich.</div>`;
+  const best = rows.filter((r) => r.messaged >= 5).sort((a, b) => b.replyRate - a.replyRate)[0];
+  const maxRate = Math.max(0.01, ...rows.map((r) => r.replyRate));
+  return `<div class="table-wrap"><table>
+    <thead><tr><th>Kampagne</th><th class="num">Kontakte</th><th class="num">Einladungen</th><th class="num">Angenommen</th>
+      <th class="num">Angeschrieben</th><th>Antworten</th><th class="num">Termine</th><th class="num">Fehler</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="${best && best.id === r.id ? "rp-best" : ""}">
+      <td><a class="row-link" href="/campaigns.html#k${r.id}">${esc(r.name)}</a>
+        <div class="muted">${r.active ? `${num(r.running)} laufen` : "Gestoppt"}${best && best.id === r.id ? " · beste Antwortquote" : ""}</div></td>
+      <td class="num">${num(r.enrolled)}</td><td class="num">${num(r.invited)}</td>
+      <td class="num">${num(r.accepted)}${r.invited ? ` <span class="muted">· ${pct(r.acceptRate)}</span>` : ""}</td>
+      <td class="num">${num(r.messaged)}</td>
+      <td class="num">${num(r.replied)}${r.messaged ? ` <span class="muted">· ${pct(r.replyRate)}</span><span class="rp-bar" aria-hidden="true"><i style="width:${100 * r.replyRate / maxRate}%"></i></span>` : ""}</td>
+      <td class="num">${num(r.appointments)}</td>
+      <td class="num">${r.errors ? `<span class="badge err">${num(r.errors)}</span>` : "0"}</td></tr>`).join("")}</tbody></table></div>
+    ${note ? `<p class="hint" style="margin-top:12px">${note}</p>` : ""}`;
+}
+
+const NOTE = "Je Person einmal gezählt. Die Antwortquote ist aussagekräftig ab etwa 5 angeschriebenen Kontakten. Termine zählen für Kontakte der Kampagne.";
+
+function drawWeek(r) {
+  const c = r.current, p = r.previous;
+  $("#weekNote").textContent = `${dmy(r.from)} bis ${dmy(r.to)}${r.partial ? " (läuft noch)" : ""}`;
+  const tile = (label, big, sub) => `<div class="card rp-tile"><div class="label">${label}</div><div class="big num">${big}</div><div class="sub">${sub}</div></div>`;
+  const total = (m) => m.sent.visit + m.sent.invite + m.sent.message + m.sent.email;
+  $("#weekBody").innerHTML = `
+    <div class="rp-tiles">
+      ${tile("Antworten", num(c.replied), delta(c.replied, p.replied))}
+      ${tile("Annahmequote", c.invited ? pct(c.acceptRate) : "–", c.invited ? `${num(c.accepted)} von ${num(c.invited)} Einladungen · ${delta(c.acceptRate, p.acceptRate, { rate: true })}` : "Keine Einladungen")}
+      ${tile("Termine", num(c.appointments), delta(c.appointments, p.appointments))}
+      ${tile("Fehler", num(c.errors), delta(c.errors, p.errors, { bad: true }))}
+    </div>
+    <div class="rp-cols">
+      <div class="card">
+        <div class="card-head"><h2>Gesendet</h2><span class="spacer"></span><span class="muted">${num(total(c))} Aktionen</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Aktion</th><th class="num">Diese Woche</th><th class="num">Vorwoche</th></tr></thead><tbody>
+          ${Object.keys(ACT).map((t) => `<tr><td>${ACT[t]}</td><td class="num">${num(c.sent[t])}</td><td class="num muted">${num(p.sent[t])}</td></tr>`).join("")}
+          <tr><td>Antwortquote</td><td class="num">${c.messaged ? pct(c.replyRate) : "–"}</td><td class="num muted">${p.messaged ? pct(p.replyRate) : "–"}</td></tr>
+        </tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${r.quotas ? "Kontingent" : "Fehler"}</h2></div>
+        ${r.quotas ? r.quotas.filter((q) => q.dailyQuota > 0 || q.weeklyQuota > 0).map((q) => {
+          const w = q.weeklyQuota ? Math.min(100, 100 * q.week / q.weeklyQuota) : 0;
+          return `<div class="rp-q"><span>${ACT[q.type]}</span><span class="num muted">heute ${num(q.today)}/${num(q.dailyQuota)} · Woche ${num(q.week)}/${num(q.weeklyQuota)}</span><span class="rp-bar" aria-hidden="true"><i style="width:${w}%"></i></span></div>`;
+        }).join("") : errorList(r)}
+      </div>
+    </div>
+    ${r.quotas ? `<div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Fehler</h2></div>${errorList(r)}</div>` : ""}
+    <div class="card"><div class="card-head"><h2>Kampagnen in dieser Woche</h2></div>${campTable(r.campaigns, NOTE)}</div>`;
+}
+function errorList(r) {
+  return r.errors.length
+    ? `<div class="table-wrap"><table><tbody>${r.errors.map((e) => `<tr><td>${ACT[e.type]}</td><td>${esc(e.detail)}</td><td class="num">${num(e.n)}×</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="muted" style="margin:0">Keine Fehler in diesem Zeitraum.</p>`;
+}
+
+let weeks = null;
+const loadWeek = guard(async () => {
+  const sel = $("#weekSel");
+  if (!weeks) {
+    weeks = await api("/api/reports/weeks");
+    sel.innerHTML = weeks.weeks.map((w) => `<option value="${w}">${w === weeks.current ? "Diese Woche (bis heute)" : "Woche ab " + dmy(w)}</option>`).join("");
+    $("#pushSw").checked = !!weeks.settings.push;
+  }
+  drawWeek(await api(`/api/reports/week?start=${sel.value}`));
+});
+$("#weekSel").onchange = loadWeek;
+$("#pushSw").onchange = guard(async (e) => {
+  try { await post("/api/reports/settings", { push: e.target.checked }); toast(e.target.checked ? "Der Bericht kommt jeden Montag aufs Handy." : "Keine Meldung aufs Handy mehr.", "ok"); }
+  catch (err) { e.target.checked = !e.target.checked; throw err; }
+});
+
+const loadCompare = guard(async () => {
+  const r = await api(`/api/reports/compare?days=${$("#daysSel").value}`);
+  $("#cmpNote").textContent = `${dmy(r.from)} bis ${dmy(r.to)}`;
+  $("#cmpBody").innerHTML = `<div class="card">${campTable(r.campaigns, NOTE)}</div>`;
+});
+$("#daysSel").onchange = loadCompare;
+
+function tab(t) {
+  document.querySelectorAll("#tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-selected", String(b.dataset.t === t)); });
+  $("#pWeek").hidden = t !== "week"; $("#pCompare").hidden = t !== "compare";
+  (t === "week" ? loadWeek : loadCompare)();
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => { tab(b.dataset.t); history.replaceState(null, "", b.dataset.t === "compare" ? "#vergleich" : location.pathname); });
+tab(location.hash === "#vergleich" ? "compare" : "week");
+</script>
+</body>
+</html>
