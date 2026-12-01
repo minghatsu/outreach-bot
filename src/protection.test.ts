@@ -3,7 +3,7 @@ import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 
-const { db, setSetting } = await import("./db.ts");
+const { db, setSetting, fixFalseWithdrawals } = await import("./db.ts");
 const li = await import("./linkedin.ts");
 const engine = await import("./engine.ts");
 const prot = await import("./protection.ts");
@@ -73,6 +73,45 @@ test("alte Einladungen werden zurückgezogen, junge nicht", async () => {
   const row = db.prepare("SELECT connection FROM contacts WHERE id=?");
   assert.equal((row.get(old) as any).connection, "withdrawn");
   assert.equal((row.get(young) as any).connection, "pending");
+  assert.equal(prot.withdrawnToday(), 1);
+});
+
+test("Einladung am Listenende nicht gefunden: erledigt, aber nicht als zurückgezogen gezählt", async () => {
+  const old = contact("weg", ago(20));
+  li.__setLinkedInDriver({ ...baseDriver, async withdrawInvite() { return { kind: "done", detail: li.WITHDRAW_GONE }; } } as any);
+  assert.equal(await engine.tick(), true);
+  assert.equal(prot.withdrawnToday(), 0);
+  assert.equal((db.prepare("SELECT connection FROM contacts WHERE id=?").get(old) as any).connection, "withdrawn");
+});
+
+test("Einladung nicht erreicht (skip): bleibt offen, ohne Zählung, nächster Kandidat kommt dran", async () => {
+  engine.resetWithdrawSkips();
+  const a = contact("a1", ago(30)); const b = contact("b1", ago(20));
+  const seen: string[] = [];
+  li.__setLinkedInDriver({ ...baseDriver, async withdrawInvite(u: string) {
+    seen.push(u);
+    return u.includes("a1") ? { kind: "skip", detail: "nicht erreicht" } : { kind: "done", detail: "zurückgezogen" };
+  } } as any);
+  await engine.tick(); await engine.tick();
+  assert.deepEqual(seen, ["https://www.linkedin.com/in/a1/", "https://www.linkedin.com/in/b1/"]);
+  const row = db.prepare("SELECT connection FROM contacts WHERE id=?");
+  assert.equal((row.get(a) as any).connection, "pending");
+  assert.equal((row.get(b) as any).connection, "withdrawn");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM actions WHERE ok=0").get()!.n, 0);
+  engine.resetWithdrawSkips();
+});
+
+test("Korrektur: falsch als zurückgezogen markierte Einladungen werden wieder offen", () => {
+  const c = contact("falsch", ago(20));
+  db.prepare("UPDATE contacts SET connection='withdrawn' WHERE id=?").run(c);
+  db.prepare("INSERT INTO actions (type, ok, detail, contact_id) VALUES ('withdraw',1,'Einladung nicht mehr in der Liste',?)").run(c);
+  const real = contact("echt", ago(20));
+  db.prepare("UPDATE contacts SET connection='withdrawn' WHERE id=?").run(real);
+  db.prepare("INSERT INTO actions (type, ok, detail, contact_id) VALUES ('withdraw',1,'Einladung an X zurückgezogen',?)").run(real);
+  assert.equal(fixFalseWithdrawals(), 1);
+  const row = db.prepare("SELECT connection FROM contacts WHERE id=?");
+  assert.equal((row.get(c) as any).connection, "pending");
+  assert.equal((row.get(real) as any).connection, "withdrawn");
   assert.equal(prot.withdrawnToday(), 1);
 });
 
