@@ -154,6 +154,8 @@ for (const [name, w, h] of SIZES) {
     await p.locator("#btnFilter").click();
     assert.ok(await p.locator("#fStatus").isVisible());
     await p.locator("#q").fill("anna");
+    // die Suche wartet kurz auf eine Eingabepause (bei 10.000 Kontakten nicht bei jedem Tastendruck filtern)
+    await p.waitForFunction(() => document.querySelectorAll("#rows tr[data-open]").length === 1);
     assert.equal(await p.locator("#rows tr[data-open]").count(), 1);
     await p.locator("#rows tr[data-open]").first().click();
     await p.waitForSelector("#panel.open");

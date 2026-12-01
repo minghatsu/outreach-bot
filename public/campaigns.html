@@ -355,19 +355,24 @@ async function showDetail(id) {
   $("#topActions").innerHTML = "";
   const count = (s) => rows.filter((r) => r.state === s).length;
   const atStep = (i) => rows.filter((r) => r.state === "active" && r.step_index === i).length;
-  let filter = "all", stepFilter = null, q = "";
+  let filter = "all", stepFilter = null, q = "", shownE = 200, lastKey = "";
   const draw = () => {
+    const key = `${filter}|${stepFilter}|${q}`;
+    if (key !== lastKey) { lastKey = key; shownE = 200; } // neuer Filter: wieder oben anfangen
     let list = filter === "all" ? rows : rows.filter((r) => r.state === filter);
     if (stepFilter !== null) list = list.filter((r) => r.state === "active" && r.step_index === stepFilter);
     if (q) list = list.filter((r) => `${r.first_name} ${r.last_name} ${r.company}`.toLowerCase().includes(q));
-    $("#enrollBody").innerHTML = list.length ? list.map((e) => `<tr>
+    // Nur die ersten Zeilen zeichnen: bei 10.000 Kontakten braucht die Seite sonst über eine Sekunde
+    $("#enrollBody").innerHTML = list.length ? list.slice(0, shownE).map((e) => `<tr>
       <td>${person(e, e.company)}</td>
       <td style="min-width:170px"><div class="small"><b>${esc(STEP[steps[e.step_index]?.type]?.label ?? "Abgeschlossen")}</b></div>
         <div class="progress-steps" style="margin-top:6px" title="Schritt ${Math.min(e.step_index + 1, steps.length)} von ${steps.length}">${steps.map((_, i) => `<i class="${i < e.step_index || e.state === "done" ? "done" : ""}"></i>`).join("")}</div></td>
       <td>${stateBadge(e.state)}</td>
       <td class="small">${e.state === "active" ? `<span title="${esc(fmtDate(e.next_run_at))}">${esc(rel(e.next_run_at))}</span>` : ""}</td>
-      <td class="small muted">${esc(e.last_error ?? "")}</td></tr>`).join("")
+      <td class="small muted">${esc(e.last_error ?? "")}</td></tr>`).join("") + (list.length > shownE ? `<tr><td colspan="5"><button class="btn sec sm" id="moreE" type="button">Weitere ${list.length - shownE} anzeigen</button></td></tr>` : "")
       : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte passen zum Filter.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge über „Bearbeiten“ alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
+    const moreE = $("#moreE");
+    if (moreE) moreE.onclick = () => { shownE += 200; draw(); };
     document.querySelectorAll("#stateTabs button").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
     document.querySelectorAll("[data-step]").forEach((b) => { const on = +b.dataset.step === stepFilter; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     const hint = $("#stepHint");

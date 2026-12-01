@@ -192,10 +192,11 @@ async function load() {
   [contacts, campaigns] = await Promise.all([api("/api/contacts"), api("/api/campaigns")]);
   fillSources();
   member = new Map();
-  const lists = await Promise.all(campaigns.map((c) => api(`/api/campaigns/${c.id}/enrollments`).then((r) => [c, r]).catch(() => [c, []])));
-  for (const [c, rows] of lists) for (const e of rows) {
+  const names = new Map(campaigns.map((c) => [c.id, c.name]));
+  const pairs = await api("/api/campaigns/members").catch((e) => { toast("Kampagnen-Zuordnung konnte nicht geladen werden", "err"); return []; });
+  for (const e of pairs) {
     if (!member.has(e.contact_id)) member.set(e.contact_id, []);
-    member.get(e.contact_id).push({ id: c.id, name: c.name, state: e.state });
+    member.get(e.contact_id).push({ id: e.campaign_id, name: names.get(e.campaign_id) ?? "", state: e.state });
   }
   if (listSel.startsWith("c") && !campaigns.some((c) => `c${c.id}` === listSel)) listSel = "all";
   $("#bulkCamp").innerHTML = campaigns.length ? campaigns.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("") : `<option value="">Keine Kampagne vorhanden</option>`;
@@ -218,7 +219,7 @@ function drawLists() {
 
 // Suche in den Notizen: der Server liefert die Treffer, die Liste zeigt sie mit einem Ausschnitt
 let noteHits = new Map(), noteHitsFor = "", noteTimer = 0;
-const fieldMatch = (c, q) => [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q);
+const fieldMatch = (c, q) => (c._s ??= [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase()).includes(q);
 const noteHit = (id, q) => (noteHitsFor === q ? noteHits.get(id) : undefined);
 function searchNotes() {
   clearTimeout(noteTimer);
@@ -347,7 +348,9 @@ $("#pClose").onclick = closePanel;
 $("#scrim").onclick = closePanel;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId !== null && !document.querySelector("dialog[open]")) closePanel(); });
 
-$("#q").oninput = () => { limit = PAGE; draw(); searchNotes(); };
+let qTimer = 0;
+// Bei 10.000 Kontakten nicht bei jedem Tastendruck neu filtern, sondern einmal pro Eingabepause
+$("#q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { limit = PAGE; draw(); searchNotes(); }, 120); };
 $("#lq").oninput = drawLists;
 const countFilters = () => {
   const n = ["#fStatus", "#fConn", "#fContacted", "#fSource"].filter((id) => $(id).value).length;

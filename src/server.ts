@@ -7,6 +7,7 @@ import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
 import { mergeDuplicates, startMerge } from "./merge.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen, importStats } from "./extension/routes.ts";
+import { compress } from "./compress.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
 import { protectionRouter, guardStatus } from "./protection.ts";
 import { mobileRouter } from "./mobile/routes.ts";
@@ -49,6 +50,7 @@ const app = express();
 // Chrome-Erweiterung: eigene, strengere Prüfung (Token + fester Origin), deshalb vor localOnly
 app.use(extensionRouter);
 app.use(localOnly);
+app.use(compress);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
 // Rollen und LinkedIn-Konto der Anfrage (nach dem Einlesen des Inhalts, damit alles im richtigen Konto läuft)
@@ -63,7 +65,13 @@ app.use("/api/push", pushRouter);
 startPush();
 app.use("/api/inbox", inboxRouter);
 app.use("/api/calendar", calendarRouter);
-app.use(express.static(path.resolve("public")));
+app.use(express.static(path.resolve("public"), {
+  // Schriften ändern sich nie: eine Woche im Browser behalten (Seiten, Skripte und Symbole werden weiter geprüft)
+  setHeaders: (res, file) => {
+    const rel = path.relative(path.resolve("public"), file).split(path.sep).join("/");
+    if (rel.startsWith("ui/fonts/")) res.setHeader("Cache-Control", "public, max-age=604800");
+  },
+}));
 app.use(emailRouter);
 app.use(mailRouter);
 app.use(finderRouter);
@@ -259,6 +267,12 @@ function ownCampaign(idParam: unknown): number {
   return id;
 }
 
+/** Wer in welcher Kampagne steckt (schlank, für die Kontaktliste; ohne jede Zeile einzeln zu laden). */
+app.get("/api/campaigns/members", wrap(() =>
+  db.prepare(
+    `SELECT e.campaign_id, e.contact_id, e.state FROM enrollments e
+     JOIN campaigns k ON k.id = e.campaign_id WHERE k.account_id = ?`).all(currentAccountId())));
+
 app.get("/api/campaigns/:id/ab", wrap((req) => abStats(ownCampaign(req.params.id))));
 
 app.post("/api/campaigns/:id/active", wrap((req) => {
@@ -278,10 +292,15 @@ app.post("/api/campaigns/:id/enroll", wrap((req) => {
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at)
      VALUES (?, ?, datetime('now', ? || ' minutes'))`);
   let n = 0;
-  for (const id of ids) {
-    // Startzeitpunkte etwas streuen
-    n += Number(ins.run(campaignId, id, String(Math.floor(Math.random() * 120))).changes);
-  }
+  // Eine Transaktion statt Einzelschreibzugriffen: 10.000 Kontakte in unter einer Sekunde
+  db.exec("BEGIN");
+  try {
+    for (const id of ids) {
+      // Startzeitpunkte etwas streuen
+      n += Number(ins.run(campaignId, id, String(Math.floor(Math.random() * 120))).changes);
+    }
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
   return { enrolled: n };
 }));
 
