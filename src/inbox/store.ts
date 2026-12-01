@@ -175,7 +175,12 @@ export function conversationOfMessageIds(ids: string[]): Conversation | undefine
 
 /** Kontakt zu einer E-Mail-Adresse (Mail-Postfächer sind für alle Konten gemeinsam, das Konto ergibt sich aus dem Kontakt). */
 export function contactRowByEmail(email: string): { id: number; account_id: number } | null {
-  const r = db.prepare("SELECT id, account_id FROM contacts WHERE lower(email) = lower(?) ORDER BY id LIMIT 1").get(email) as
+  const r = db.prepare(
+    `SELECT id, account_id FROM contacts WHERE lower(email) = lower(?)
+     ORDER BY
+       EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.account_id = contacts.account_id AND lower(c.counterpart_address) = lower(?)) DESC,
+       EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = contacts.id AND e.state = 'active') DESC,
+       id LIMIT 1`).get(email, email) as
     | { id: number; account_id: number }
     | undefined;
   return r ?? null;
@@ -272,22 +277,27 @@ export function createConversation(c: {
  */
 function vetAvatar(id: number, url: string | null): string | null {
   if (!url) return null;
-  const bad = getSetting<string[]>("badAvatars", []);
+  // gesperrte Bilder und Prüfung gelten je Konto: zwei eigene Konten dürfen dasselbe Bild legitim haben
+  const acc = (db.prepare("SELECT account_id FROM inbox_conversations WHERE id = ?").get(id) as { account_id: number } | undefined)?.account_id ?? MAIN_ACCOUNT;
+  const key = accountKey("badAvatars", acc);
+  const bad = getSetting<string[]>(key, []);
   if (bad.includes(url)) return null;
-  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' AND account_id = (SELECT account_id FROM inbox_conversations WHERE id = ?) LIMIT 1").get(url, id, id);
+  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' AND account_id = ? LIMIT 1").get(url, id, acc);
   if (!other) return url;
-  setSetting("badAvatars", [...bad, url].slice(-200));
-  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(url);
+  setSetting(key, [...bad, url].slice(-200));
+  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ? AND account_id = ?").run(url, acc);
   return null;
 }
 
 /** Beim Start: schon gespeicherte Bilder, die bei mehreren Unterhaltungen vorkommen, sperren und entfernen. */
 export function purgeSharedAvatars(): number {
-  const dup = db.prepare("SELECT avatar_url AS u FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url, account_id HAVING COUNT(*) > 1").all() as { u: string }[];
+  const dup = db.prepare("SELECT avatar_url AS u, account_id AS a FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url, account_id HAVING COUNT(*) > 1").all() as { u: string; a: number }[];
   if (!dup.length) return 0;
-  const bad = getSetting<string[]>("badAvatars", []);
-  setSetting("badAvatars", [...new Set([...bad, ...dup.map((d) => d.u)])].slice(-200));
-  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(d.u);
+  for (const acc of new Set(dup.map((d) => d.a))) {
+    const key = accountKey("badAvatars", acc);
+    setSetting(key, [...new Set([...getSetting<string[]>(key, []), ...dup.filter((d) => d.a === acc).map((d) => d.u)])].slice(-200));
+  }
+  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ? AND account_id = ?").run(d.u, d.a);
   return dup.length;
 }
 

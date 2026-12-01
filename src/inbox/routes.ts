@@ -1,5 +1,5 @@
 import express from "express";
-import { setSetting, getSetting, logAction } from "../db.ts";
+import { db, setSetting, getSetting, logAction } from "../db.ts";
 import { MAIN_ACCOUNT, currentAccountId } from "../scope.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
@@ -103,8 +103,9 @@ inboxRouter.get("/tabs", wrap(async () => {
     { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
   ];
   const accounts = loadAccounts();
-  // Hauptkonto: Stand direkt aus dem Postfach. Weitere Konten sehen nur ihre eigenen Mails (die zu ihren Kontakten passen).
-  const own = currentAccountId() !== MAIN_ACCOUNT;
+  // Mehrere Konten: jedes sieht nur die Mails, die zu seinen Kontakten passen.
+  // (Gibt es mehrere Konten, gilt für alle der Stand der eigenen Unterhaltungen; sonst der Stand direkt im Postfach.)
+  const own = currentAccountId() !== MAIN_ACCOUNT || (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
   const counts = own
     ? accounts.map((a) => store.unreadCount("email", a.user))
     : await Promise.all(accounts.map((a) => mailUnseen(a)));

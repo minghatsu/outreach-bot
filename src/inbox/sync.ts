@@ -191,7 +191,10 @@ export function startInboxSync(): void {
           const planned = store.syncStatus().linkedin.nextRun;
           if (planned) t.nextLi = Math.max(t.nextLi, new Date(planned).getTime());
           if (now >= t.nextLi) {
-            if (linkedInBlocker()) {
+            if (liRunning) {
+              // ein anderer Abruf läuft (z. B. von Hand gestartet): in einer Minute erneut schauen, ohne Fehlermeldung
+              t.nextLi = now + 60_000;
+            } else if (linkedInBlocker()) {
               // später erneut prüfen, ohne Zähler zu verändern
               t.nextLi = now + 10 * 60_000;
             } else {

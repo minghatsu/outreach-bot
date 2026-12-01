@@ -21,8 +21,9 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
 // Mehrere LinkedIn-Konten: je Konto eigene Wochenberichte. Der Schlüssel war nur die Woche, jetzt Konto und Woche;
 // SQLite kann einen Schlüssel nicht ändern, darum wird die Tabelle einmal umgebaut (alte Berichte gehören zum Hauptkonto).
 if (!(db.prepare("PRAGMA table_info(weekly_reports)").all() as { name: string }[]).some((c) => c.name === "account_id")) {
-  db.exec(`
-    BEGIN;
+  db.exec("BEGIN");
+  try {
+    db.exec(`
     CREATE TABLE weekly_reports_neu (
       account_id INTEGER NOT NULL DEFAULT 1,
       week_start TEXT NOT NULL,
@@ -32,8 +33,12 @@ if (!(db.prepare("PRAGMA table_info(weekly_reports)").all() as { name: string }[
     );
     INSERT INTO weekly_reports_neu (account_id, week_start, created_at, json) SELECT 1, week_start, created_at, json FROM weekly_reports;
     DROP TABLE weekly_reports;
-    ALTER TABLE weekly_reports_neu RENAME TO weekly_reports;
-    COMMIT;`);
+    ALTER TABLE weekly_reports_neu RENAME TO weekly_reports;`);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
 
 const TYPES: ActionType[] = ["visit", "invite", "message", "email"];

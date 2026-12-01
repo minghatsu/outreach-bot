@@ -98,7 +98,8 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
 mobileRouter.get("/notify", wrap((req) => {
   const latest = Number((db.prepare("SELECT COALESCE(MAX(m.id), 0) AS n FROM inbox_messages m JOIN inbox_conversations c ON c.id = m.conversation_id WHERE c.account_id = ?").get(currentAccountId()) as { n: number }).n);
   const after = Number(req.query.after);
-  if (!Number.isInteger(after) || after < 0) return { latest, items: [], total: 0 };
+  // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
+  if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0 };
   const rows = db.prepare(
     `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
             COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
