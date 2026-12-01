@@ -168,6 +168,20 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 }
 @media (prefers-reduced-motion: reduce) { .mb-row *, .mb-f { transition: none !important; } }
 
+/* Extremfälle: lange Betreffs, viele Empfänger, riesige Zähler */
+.mb-row .thr-un { flex: none; white-space: nowrap; font-size: 11.5px; }
+.mb-row .subj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-f .n { flex: none; padding-left: 6px; }
+.mb-head { flex: none; max-height: 45%; overflow: auto; }
+.mb-head h2 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.mb-head .rcpt.many { max-height: 3.3em; overflow: hidden; }
+.mb-head .rcpt-t { margin: 4px 0; }
+.mb-acts, .mb-atts { flex: none; }
+.mb-atts { max-height: 96px; overflow: auto; }
+.mb-att { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-frame { flex: 1 1 200px; }
+.mb-from, .mb-row .from { unicode-bidi: plaintext; }
+
 /* ===== Politur (emil-design-eng): Press/Hover, Abstände, Lesbarkeit ===== */
 .mb { --ease-out: cubic-bezier(.23, 1, .32, 1); -webkit-font-smoothing: antialiased; }
 .mb-row, .mb-f { transition: background-color .12s var(--ease-out), color .12s var(--ease-out); }
