@@ -109,3 +109,73 @@ for (const [name, w, h] of SIZES) {
     await p.context().close();
   });
 }
+
+for (const [name, w, h] of SIZES) {
+  test(`Kampagnen-Editor: Aufklappen, Sortieren, Rückgängig, Autospeichern, Anlegen (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, hasTouch: name === "Handy" });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/campaigns.html#neu-mail", { waitUntil: "networkidle" });
+    const rows = () => p.locator("#steps .stp");
+    assert.equal(await rows().count(), 5, "Vorlage Nur E-Mail: 3 Mails und 2 Wartezeiten");
+    assert.equal(await p.locator("#steps .stp-body").count(), 0, "zu Beginn ist alles zugeklappt");
+    // Aufklappen: immer nur ein Schritt offen
+    await p.locator('#steps [data-open="0"]').click();
+    assert.equal(await p.locator("#steps .stp-body").count(), 1);
+    await p.locator('#steps [data-open="2"]').click();
+    assert.equal(await p.locator("#steps .stp-body").count(), 1);
+    assert.equal(await p.locator('#steps .stp[data-i="2"] .stp-body').count(), 1);
+    // Tippen: Zusammenfassung und Vorschau ziehen mit, Fokus bleibt im Feld
+    const subj = p.locator('#steps .stp-body input[data-k="subject"]');
+    await subj.fill("Neuer Betreff");
+    assert.match(await p.locator('#steps .stp[data-i="2"] .sum').innerText(), /^$|Neuer|Hallo|Re/);
+    assert.match(await p.locator("#preview").innerText(), /Neuer Betreff/);
+    assert.equal(await p.evaluate(() => document.activeElement?.getAttribute("data-k")), "subject");
+    await p.locator("#cName").fill("Editor-Test");
+    // Autospeichern mit sichtbarem Status
+    await p.waitForFunction(() => /Entwurf gespeichert/.test(document.querySelector("#saveSt")?.textContent ?? ""));
+    // Sortieren über das Menü
+    await p.locator('#steps .stp[data-i="0"] .stp-more > summary').click();
+    await p.locator('#steps .stp[data-i="0"] [data-down]').click();
+    assert.match(await p.locator('#steps .stp[data-i="0"]').innerText(), /Warten/, "Erste Mail und Wartezeit tauschen");
+    // Sortieren per Ziehen am Griff (Zeiger-Ereignisse, gleiche Wege wie Finger)
+    const g = await p.locator('#steps [data-grip="1"]').boundingBox();
+    const tg = await p.locator('#steps .stp[data-i="3"]').boundingBox();
+    assert.ok(g && tg);
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(g.x + g.width / 2, g.y + 10, { steps: 3 });
+    await p.mouse.move(g.x + g.width / 2, tg.y + tg.height - 4, { steps: 8 });
+    await p.mouse.up();
+    assert.match(await p.locator('#steps .stp[data-i="2"]').innerText(), /Warten/, "Erste Mail wurde hinter die zweite Wartezeit gezogen");
+    assert.match(await p.locator('#steps .stp[data-i="3"]').innerText(), /E-Mail/);
+    // Entfernen mit Rückgängig
+    const n0 = await rows().count();
+    await p.locator('#steps .stp[data-i="4"] .stp-more > summary').click();
+    await p.locator('#steps .stp[data-i="4"] [data-rm]').click();
+    assert.equal(await rows().count(), n0 - 1);
+    await p.locator(".ob-toast-act").click();
+    assert.equal(await rows().count(), n0);
+    // Entwurf übersteht das Neuladen
+    await p.waitForFunction(() => /Entwurf gespeichert/.test(document.querySelector("#saveSt")?.textContent ?? ""));
+    await p.goto(BASE + "/campaigns.html#neu", { waitUntil: "networkidle" });
+    await p.reload({ waitUntil: "networkidle" });
+    assert.match(await p.locator("#draftBar").innerText(), /Editor-Test/);
+    await p.locator("#draftUse").click();
+    assert.equal(await p.locator("#cName").inputValue(), "Editor-Test");
+    assert.equal(await rows().count(), n0);
+    // Anlegen: der Knopf im Daumenbereich (Handy) bzw. oben (PC)
+    const btn = p.locator(name === "Handy" ? "#saveM" : "#save");
+    assert.ok(await btn.isVisible());
+    if (name === "Handy") assert.ok((await btn.boundingBox())!.y > h - 100, "Hauptknopf unten im Daumenbereich");
+    await btn.click();
+    await p.waitForSelector("text=Editor-Test");
+    assert.equal(await p.evaluate(() => localStorage.getItem("ob-campaign-draft-v1")), null, "Entwurf ist nach dem Anlegen weg");
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+}

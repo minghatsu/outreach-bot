@@ -19,15 +19,95 @@
   .camp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .camp-stats div b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
   .camp-stats div span { font-size: 12px; color: var(--muted); }
-  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
-  .editor aside { position: sticky; top: 84px; }
-  @media (max-width: 1000px) { .editor { grid-template-columns: minmax(0, 1fr); } .editor aside { position: static; } }
-  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-  .preset { text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font: inherit; color: var(--text); }
-  .preset:hover { border-color: var(--accent); }
-  .preset.on { border-color: var(--accent); background: var(--accent-soft); }
-  .preset b { display: block; font-size: 14px; }
-  .preset span { font-size: 12px; color: var(--muted); }
+  /* Editor: ruhige Schrittliste, ein Schritt offen, Ziehgriff, Autospeichern */
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; max-width: 1120px; }
+  .editor aside { position: sticky; top: 24px; }
+  @media (max-width: 1000px) { .editor { grid-template-columns: minmax(0, 1fr); gap: 24px; } .editor aside { position: static; } }
+  .ed-name { font-size: 20px; font-weight: 600; letter-spacing: -.01em; padding: 10px 12px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .preset { padding: 5px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+  .preset:hover { color: var(--text); background: var(--surface-2); }
+  .preset.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .ed-sec { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 8px; }
+  .ed-sec h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .ed-sec .muted { font-size: 13px; }
+  .savest { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .savest svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .savest.ok svg { color: var(--ok); }
+  .savest.err { color: var(--err); }
+  .draftbar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 16px; border-radius: var(--radius); background: var(--accent-soft); font-size: 14px; }
+  .draftbar span { flex: 1; min-width: 200px; }
+  .seq { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .stp { position: relative; border-top: 1px solid var(--line); }
+  .seq > .stp:first-child { border-top-color: transparent; }
+  .stp-head { display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 0 4px 0 2px; }
+  .stp-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 4px; border: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; border-radius: 8px; }
+  .stp-main:focus-visible, .grip:focus-visible, .stp-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .stp .ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; color: var(--accent); background: var(--accent-soft); }
+  .stp.li .ico { color: var(--info); background: var(--info-soft); }
+  .stp.cond .ico { color: var(--warn); background: var(--warn-soft); }
+  .stp .ico svg, .stp-conn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .stp .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .stp .txt b { font-size: 14px; font-weight: 500; }
+  .stp .txt .sum { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stp .chev { width: 16px; height: 16px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s var(--ease); }
+  .stp.open .chev { transform: rotate(180deg); }
+  .stp.open > .stp-head { background: var(--surface-2); border-radius: var(--radius) var(--radius) 0 0; }
+  .stp-body { padding: 4px 16px 16px 48px; background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); animation: stpIn .18s var(--ease); }
+  @keyframes stpIn { from { opacity: 0; transform: translateY(-4px); } }
+  .stp-body textarea { min-height: 76px; resize: none; overflow: hidden; }
+  .stp-body .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .grip { width: 28px; height: 36px; flex: none; display: grid; place-items: center; border: 0; background: none; border-radius: 6px; color: var(--muted); cursor: grab; touch-action: none; opacity: .55; }
+  .grip:hover, .grip:focus-visible, .stp.dragging .grip { opacity: 1; background: var(--surface-2); }
+  .grip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+  .stp.dragging { z-index: 4; background: var(--surface); box-shadow: var(--shadow-hi); border-radius: var(--radius); border-top-color: transparent; }
+  .stp.dragging .grip { cursor: grabbing; }
+  .stp.drop-before::before, .stp.drop-after::after { content: ""; position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 2px; background: var(--accent); z-index: 5; }
+  .stp.drop-before::before { top: -1px; } .stp.drop-after::after { bottom: -1px; }
+  .stp-conn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13px; color: var(--muted); }
+  .stp-conn input { width: 60px; padding: 4px 8px; font-size: 13px; }
+  .stp.conn .stp-head { min-height: 44px; }
+  .stp.conn { background: var(--bg); }
+  .stp.conn:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+  .stp-more { position: relative; display: block; }
+  .stp-more > summary { list-style: none; cursor: pointer; width: 32px; height: 32px; border-radius: 6px; display: grid; place-items: center; color: var(--muted); }
+  .stp-more > summary::-webkit-details-marker { display: none; }
+  .stp-more > summary:hover, .stp-more[open] > summary { background: var(--surface-2); color: var(--text); }
+  .stp-more > summary svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .stp-more .menu-pop, .ins .menu-pop, .addm .menu-pop { width: auto; min-width: 200px; right: 0; left: auto; z-index: 20; }
+  .stp-more .menu-pop button, .ins .menu-pop button, .addm .menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); border-radius: 6px; cursor: pointer; text-align: left; }
+  .stp-more .menu-pop button:hover, .ins .menu-pop button:hover, .addm .menu-pop button:hover { background: var(--surface-2); }
+  .stp-more .menu-pop button:disabled { opacity: .4; cursor: default; }
+  .stp-more .menu-pop svg, .ins .menu-pop svg, .addm .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .stp-more .menu-pop .danger { color: var(--err); }
+  /* Einfügepunkt zwischen den Schritten */
+  details.ins { position: relative; height: 0; z-index: 3; display: flex; justify-content: center; }
+  .ins > summary { position: absolute; top: -10px; list-style: none; cursor: pointer; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--muted); opacity: 0; transition: opacity .12s; }
+  .ins > summary::-webkit-details-marker { display: none; }
+  .seq:hover .ins > summary, .ins[open] > summary, .ins > summary:focus-visible { opacity: 1; }
+  @media (hover: none) { .ins > summary { opacity: .7; } }
+  .ins > summary:hover, .ins[open] > summary { color: var(--accent); border-color: var(--accent); }
+  .ins > summary svg { width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 2.8; stroke-linecap: round; }
+  .ins .menu-pop { top: 14px; left: 50%; right: auto; transform: translateX(-50%); }
+  .add-row { display: flex; border-top: 1px solid var(--line); }
+  .add-row .menu { flex: 1; }
+  .add-row .menu > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; cursor: pointer; color: var(--muted); font-size: 14px; border-radius: 0 0 var(--radius) var(--radius); }
+  .add-row .menu > summary:hover { color: var(--accent); background: var(--surface-2); }
+  .add-row .menu > summary svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .add-row .menu-pop { left: 8px; right: auto; top: auto; bottom: calc(100% + 4px); }
+  .editbar { display: none; }
+  @media (max-width: 700px) {
+    .ed-top { display: none; }
+    .stp-body { padding: 4px 12px 14px; }
+    .editbar { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+    .editbar .btn { flex: 1; min-height: 46px; justify-content: center; }
+    .editbar .btn.sec { flex: 0 0 auto; }
+    body.has-editbar { padding-bottom: 76px; }
+    body.has-editbar .ob-toasts { bottom: 84px; }
+    .presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -20px; padding-right: 20px; }
+    .presets .preset { flex: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .stp-body { animation: none; } .stp .chev, .preset { transition: none; } }
   .wait-inline { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
   .wait-inline input { width: 72px; }
   .seq-sum { font-size: 13px; color: var(--accent); font-weight: 600; }
@@ -77,19 +157,6 @@
   .cl-row .more summary::-webkit-details-marker { display: none; }
   .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
   @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) 40px; } .cl-prog, .cl-num { display: none; } }
-  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .preset { padding: 7px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 600; }
-  .flowx { display: flex; flex-direction: column; align-items: stretch; max-width: 560px; margin: 0 auto; }
-  .fx { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 10px 12px; cursor: grab; }
-  .fx.card-s { cursor: pointer; }
-  .fx.card-s:hover { border-color: var(--accent); }
-  .fx.card-s.sel { border-color: var(--accent); background: var(--accent-soft); }
-  .fx.drag { opacity: .4; }
-  .fx.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
-  .fx .ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; background: var(--accent); }
-  .fx.li .ico { background: var(--info); }
-  .fx.cond .ico { background: var(--warn); }
-  .fx.wait.end { background: var(--surface-2); }
   .ab-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
   .varblock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
   .varhead { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
@@ -98,25 +165,7 @@
   .abtable th, .abtable td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
   .ab-win { font-weight: 700; color: var(--ok); }
   .condrow { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
-  @media (max-width: 560px) { .condrow { grid-template-columns: minmax(0, 1fr); gap: 2px; } .fx { padding: 8px 10px; } .fx .ico { width: 32px; height: 32px; } }
-  .fx .ico svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .fx .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .fx .txt b { font-size: 14.5px; }
-  .fx .txt span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .fx.wait { align-self: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 99px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
-  .fx.wait svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
-  .fx.wait input { width: 52px; padding: 3px 6px; font-size: 13px; }
-  .fx .btn.sm { padding: 2px; }
-  .menu.ins { align-self: center; position: relative; height: 26px; }
-  .menu.ins summary { list-style: none; cursor: pointer; width: 22px; height: 22px; margin: 2px 0; border-radius: 50%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); background: var(--surface); }
-  .menu.ins summary::-webkit-details-marker { display: none; }
-  .menu.ins summary:hover, .menu.ins[open] summary { color: var(--accent); border-color: var(--accent); }
-  .menu.ins summary svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
-  .menu.ins .menu-pop { left: 50%; right: auto; transform: translateX(-50%); min-width: 220px; z-index: 5; }
-  .menu.ins:last-child .menu-pop { top: auto; bottom: 100%; }
-  .menu.ins .menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); border-radius: 8px; cursor: pointer; text-align: left; }
-  .menu.ins .menu-pop button:hover { background: var(--surface-2); }
-  .menu.ins .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @media (max-width: 560px) { .condrow { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
   /* Detail: Kopfkarte */
   .chead { padding: 22px 26px; margin-bottom: 18px; }
   .chead .r1 { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -412,46 +461,91 @@ async function showDetail(id) {
 }
 
 // ---- Editor ----
-let draft = null, sample = null, focusedField = null, selected = null, dragStep = null;
-async function showEditor(fromId, presetKey) {
+let draft = null, sample = null, focusedField = null, selected = null, fromId = null;
+const DRAFT_KEY = "ob-campaign-draft-v1";
+const GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; } },
+  set(v) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(v)); return true; } catch { return false; } },
+  del() { try { localStorage.removeItem(DRAFT_KEY); } catch { /* Speicher gesperrt */ } },
+};
+/** Gespeicherten Entwurf nur nehmen, wenn er wirklich wie eine Sequenz aussieht (alte oder kaputte Daten werden ignoriert). */
+const validDraft = (d) => d && typeof d === "object" && typeof d.name === "string" && Array.isArray(d.steps) && d.steps.length <= 60
+  && d.steps.every((s) => s && typeof s === "object" && STEP[s.type]);
+
+let saveTimer = null;
+addEventListener("pagehide", () => { if (saveTimer && draft) { clearTimeout(saveTimer); persist(); } });
+function setStatus(kind, text) {
+  const el = $("#saveSt"); if (!el) return;
+  el.className = `savest ${kind}`;
+  el.innerHTML = (kind === "ok" ? icon("check") : "") + esc(text);
+}
+/** Jede Änderung ruft das auf: Entwurf nach kurzer Pause im Browser sichern und den Stand anzeigen. */
+function changed() {
+  $("#draftBar")?.remove();
+  setStatus("", "Wird gespeichert …");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 500);
+}
+function persist() {
+  saveTimer = null;
+  if (!draft) return;
+  const ok = store.set({ name: draft.name, steps: exportSteps(draft.steps), preset: draft.preset, at: Date.now() });
+  setStatus(ok ? "ok" : "err", ok ? "Entwurf gespeichert" : "Nicht gespeichert (Browser-Speicher gesperrt)");
+}
+
+async function showEditor(fromCampaign, presetKey) {
   const contacts = await api("/api/contacts").catch(() => []);
   sample = contacts.find((c) => c.first_name && c.company) ?? { first_name: "Julia", last_name: "Beispiel", company: "Muster GmbH", position: "Geschäftsführerin" };
   let src = null;
-  if (fromId) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromId); }
+  if (fromCampaign) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromCampaign); }
   const pk = PRESETS[presetKey] ? presetKey : "li";
   draft = src ? { name: `${src.name} (Kopie)`, steps: hydrate(stepsOf(src)), preset: null } : { name: "", steps: hydrate(structuredClone(PRESETS[pk].steps)), preset: pk };
+  fromId = fromCampaign;
+  clearTimeout(saveTimer);
+  const old = store.get();
+  const saved = validDraft(old) ? old : null;
   $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${src ? "Kampagne duplizieren" : "Neue Kampagne"}`;
-  $("#topActions").innerHTML = `<div class="row"><a class="btn ghost" href="#">Abbrechen</a><button class="btn" id="save">${icon("check")}Kampagne anlegen</button></div>`;
+  $("#topActions").innerHTML = `<div class="row ed-top"><span class="savest" id="saveSt" role="status" aria-live="polite">Änderungen werden automatisch gespeichert</span><a class="btn ghost" href="#">Abbrechen</a><button class="btn" id="save">${icon("check")}Kampagne anlegen</button></div>`;
   selected = null;
+  document.body.classList.add("has-editbar");
   $("#view").innerHTML = `
+    ${saved ? `<div class="draftbar" id="draftBar"><span>Entwurf${saved.name.trim() ? ` „${esc(saved.name.trim().slice(0, 60))}“` : ""} von ${esc(OB.fmtDate(new Date(saved.at || Date.now()).toISOString(), true))} gefunden.</span><button class="btn sm" id="draftUse">Fortsetzen</button><button class="btn sm ghost" id="draftDrop">Verwerfen</button></div>` : ""}
     <div class="editor">
-      <div class="stack">
-        <div class="card">
-          <label class="f" for="cName" style="margin-top:0">Name der Kampagne</label>
-          <input id="cName" placeholder="z. B. Geschäftsführer Handwerk NRW" value="${esc(draft.name)}">
-          ${src ? "" : `<div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}" title="${esc(p.desc)}">${p.name}</button>`).join("")}</div>`}
-        </div>
-        <div class="card">
-          <div class="card-head"><h2>Ablauf</h2><span class="spacer"></span><span class="muted" id="stepCount"></span></div>
-          <div class="flowx" id="steps"></div>
-        </div>
+      <div>
+        <label class="f" for="cName" style="margin-top:0">Name der Kampagne</label>
+        <input id="cName" class="ed-name" placeholder="z. B. Geschäftsführer Handwerk NRW" value="${esc(draft.name)}" autocomplete="off">
+        ${src ? "" : `<div class="presets" id="presets" role="group" aria-label="Vorlage">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}" title="${esc(p.desc)}" aria-pressed="${k === draft.preset}">${p.name}</button>`).join("")}</div>`}
+        <div class="ed-sec"><h2>Ablauf</h2><span class="muted" id="stepCount"></span></div>
+        <div class="seq" id="steps"></div>
       </div>
-      <aside class="stack">
-        <div class="card" id="stepEdit"></div>
-        <div class="card">
-          <h2>Vorschau</h2>
-          <p class="muted" style="margin-top:-6px">So sieht es für <b>${esc(sample.first_name)} ${esc(sample.last_name)}</b>${sample.company ? ` (${esc(sample.company)})` : ""} aus. Bei Varianten wie {Hallo|Hi} zeigt die Vorschau die erste.</p>
-          <div id="preview"></div>
-        </div>
+      <aside>
+        <div class="ed-sec" style="margin-top:0"><h2>Vorschau</h2></div>
+        <p class="muted" style="margin:0 0 12px;font-size:13px">Für <b>${esc(sample.first_name)} ${esc(sample.last_name)}</b>${sample.company ? ` (${esc(sample.company)})` : ""}. Bei Varianten wie {Hallo|Hi} erscheint die erste.</p>
+        <div id="preview"></div>
       </aside>
-    </div>`;
-  $("#cName").oninput = (e) => { draft.name = e.target.value; };
+    </div>
+    <div class="editbar"><a class="btn sec" href="#">Abbrechen</a><button class="btn" id="saveM">${icon("check")}Kampagne anlegen</button></div>`;
+  $("#cName").oninput = (e) => { draft.name = e.target.value; changed(); };
   document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
     draft.preset = b.dataset.p; draft.steps = hydrate(structuredClone(PRESETS[b.dataset.p].steps)); selected = null;
-    document.querySelectorAll("[data-p]").forEach((x) => x.classList.toggle("on", x === b)); drawSteps();
+    document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); drawSteps(); changed();
   });
-  $("#save").onclick = guard(saveDraft);
+  $("#draftUse")?.addEventListener("click", () => {
+    draft = { name: saved.name, steps: hydrate(structuredClone(saved.steps)), preset: PRESETS[saved.preset] ? saved.preset : null }; selected = null;
+    showEditorWith(); toast("Entwurf geholt");
+  });
+  $("#draftDrop")?.addEventListener("click", () => { store.del(); $("#draftBar")?.remove(); });
+  $("#save").onclick = $("#saveM").onclick = guard(saveDraft);
+  OB.scrollFade?.($("#presets"));
   drawSteps();
+}
+/** Editor nach dem Holen eines Entwurfs neu füllen, ohne die Seite neu zu laden. */
+function showEditorWith() {
+  $("#draftBar")?.remove();
+  $("#cName").value = draft.name;
+  document.querySelectorAll("[data-p]").forEach((x) => { const on = x.dataset.p === draft.preset; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+  drawSteps(); setStatus("ok", "Entwurf geholt");
 }
 
 const EDITABLE = ["invite", "message", "email", "if"];
@@ -481,33 +575,26 @@ function stepBody(s, i) {
   }
   return "";
 }
-const insMenu = (i) => `<details class="menu ins"><summary aria-label="Schritt hier einfügen" title="Schritt einfügen">${icon("plus")}</summary><div class="menu-pop">${Object.entries(STEP).map(([k, v]) => `<button type="button" data-addat="${i}:${k}">${icon(v.icon)}${v.label}</button>`).join("")}</div></details>`;
+const plusMenu = (i, label = "") => `<details class="menu ${label ? "addm" : "ins"}"><summary aria-label="Schritt hier einfügen" title="Schritt einfügen">${icon("plus")}${label}</summary><div class="menu-pop">${Object.entries(STEP).map(([k, v]) => `<button type="button" data-addat="${i}:${k}">${icon(v.icon)}${v.label}</button>`).join("")}</div></details>`;
+const DESC = { visit: "Schaut sich das Profil an", follow: "Folgt dem Profil", like: "Liked einen aktuellen Beitrag", endorse: "Bestätigt eine Fähigkeit" };
+const rowSummary = (s) => DESC[s.type] ?? String(stepText(s) || "").replace(/\s+/g, " ").slice(0, 120);
 
-function drawEdit() {
-  const i = draft.steps.indexOf(selected), s = draft.steps[i];
-  if (!s || !EDITABLE.includes(s.type)) {
-    $("#stepEdit").innerHTML = `<h2>Schritt bearbeiten</h2><p class="muted" style="margin:0">Klick links auf einen Schritt, um seinen Text zu bearbeiten. Wartezeiten stellst du direkt im Ablauf ein.</p>`;
-    return;
-  }
-  $("#stepEdit").innerHTML = `<div class="card-head"><h2>${STEP[s.type].label}</h2><span class="spacer"></span><button class="btn ghost icon" id="rmStep" aria-label="Schritt entfernen">${icon("x")}</button></div>
-    ${stepBody(s, i)}
-    ${s.type === "if" ? "" : `<h3 style="margin-top:16px">Platzhalter</h3>
-    <p class="hint" style="margin-top:0">Klick fügt ihn an der Cursorposition ein.</p>
-    <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`}`;
+function bindBody(s, i, root) {
   if (s.type === "if") {
     const back = (v) => v.startsWith("s") ? draft.steps[+v.slice(1)] : v;
-    $("#ifCond").onchange = (e) => { s.cond = e.target.value; drawFlow(); };
-    $("#ifThen").onchange = (e) => { s._then = back(e.target.value); drawFlow(); };
-    $("#ifElse").onchange = (e) => { s._else = back(e.target.value); drawFlow(); };
+    $("#ifCond").onchange = (e) => { s.cond = e.target.value; updateSummary(i); changed(); };
+    $("#ifThen").onchange = (e) => { s._then = back(e.target.value); updateSummary(i); changed(); };
+    $("#ifElse").onchange = (e) => { s._else = back(e.target.value); updateSummary(i); changed(); };
   }
-  $("#addB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) s[k] = ""; drawEdit(); });
-  $("#rmB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) delete s[k]; drawEdit(); drawPreview(); drawFlow(); });
-  document.querySelectorAll("#stepEdit [data-k]").forEach((el) => {
+  $("#addB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) s[k] = ""; drawFlow(); drawPreview(); changed(); });
+  $("#rmB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) delete s[k]; drawFlow(); drawPreview(); changed(); });
+  root.querySelectorAll("[data-k]").forEach((el) => {
+    const grow = () => { if (el.tagName === "TEXTAREA") { el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; } };
     el.onfocus = () => { focusedField = el; };
-    el.oninput = () => { s[el.dataset.k] = el.value; updateCounters(); drawPreview(); drawFlow(); };
+    el.oninput = () => { s[el.dataset.k] = el.value; grow(); updateCounters(); updateSummary(i); drawPreview(); changed(); };
+    grow();
   });
-  $("#rmStep").onclick = () => { removeStep(i); selected = null; drawSteps(); };
-  document.querySelectorAll("#stepEdit [data-var]").forEach((b) => b.onmousedown = (e) => {
+  root.querySelectorAll("[data-var]").forEach((b) => b.onmousedown = (e) => {
     e.preventDefault();
     const el = focusedField; if (!el || !el.isConnected) { toast("Klick zuerst in ein Textfeld"); return; }
     const ins = b.dataset.var.startsWith("{") ? b.dataset.var : `{{${b.dataset.var}}}`;
@@ -518,65 +605,120 @@ function drawEdit() {
   });
   updateCounters();
 }
+function updateSummary(i) {
+  const el = document.querySelector(`#steps .stp[data-i="${i}"] .sum`);
+  if (el && draft.steps[i]) el.textContent = rowSummary(draft.steps[i]);
+}
 
-function drawFlow() {
+/** Zeichnet die Schrittliste; focus = Selektor des Elements, das danach den Fokus bekommt. */
+function drawFlow(focus) {
   const n = draft.steps.length;
-  $("#stepCount").textContent = n ? `${n} Schritte` : "";
+  $("#stepCount").textContent = n ? `${n} ${n === 1 ? "Schritt" : "Schritte"}` : "";
+  const menu = (i, s) => `<details class="menu stp-more"><summary aria-label="Weitere Aktionen für Schritt ${i + 1}">${icon("dots")}</summary><div class="menu-pop">
+      <button type="button" data-up="${i}" ${i === 0 ? "disabled" : ""}>${icon("up")}Nach oben</button>
+      <button type="button" data-down="${i}" ${i === n - 1 ? "disabled" : ""}>${icon("down")}Nach unten</button>
+      <button type="button" class="danger" data-rm="${i}">${icon("trash")}Entfernen</button></div></details>`;
+  const grip = (i) => `<button type="button" class="grip" data-grip="${i}" aria-label="Schritt ${i + 1} verschieben. Mit Pfeil nach oben und unten sortieren" title="Ziehen zum Sortieren">${GRIP}</button>`;
   const item = (s, i) => {
     const m = STEP[s.type];
     if (s.type === "end") {
-      return `<div class="fx wait end" draggable="true" data-i="${i}">${icon("x")}<span>Sequenz beenden</span>
-        <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+      return `<div class="stp conn" data-i="${i}"><div class="stp-head">${grip(i)}<div class="stp-conn">${icon("x")}<span>Sequenz endet hier</span></div>${menu(i, s)}</div></div>`;
     }
     if (m.ch === "wait") {
       const k = s.type === "wait" ? "days" : "maxDays";
-      return `<div class="fx wait" draggable="true" data-i="${i}">${icon("clock")}<span>${s.type === "wait" ? "Warten" : "Warten bis angenommen, höchstens"}</span>
-        <input type="number" min="1" data-wi="${i}" data-wk="${k}" value="${s[k]}" aria-label="Tage"><span>Tage</span>
-        <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+      return `<div class="stp conn" data-i="${i}"><div class="stp-head">${grip(i)}<div class="stp-conn">${icon("clock")}<span>${s.type === "wait" ? "Warten" : "Warten bis angenommen, max."}</span>
+        <input type="number" min="1" max="365" data-wi="${i}" data-wk="${k}" value="${s[k]}" aria-label="Tage"><span>${s[k] === 1 ? "Tag" : "Tage"}</span></div>${menu(i, s)}</div></div>`;
     }
-    return `<div class="fx card-s ${m.ch} ${s === selected ? "sel" : ""}" draggable="true" data-i="${i}" tabindex="0" role="button" aria-label="${m.label} bearbeiten">
-      <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}${hasAB(s) || hasB(s) ? '<span class="ab-tag">A/B</span>' : ""}</b><span>${esc(String(stepText(s) || "").slice(0, 90))}</span></span>
-      <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+    const open = s === selected, edit = EDITABLE.includes(s.type);
+    return `<div class="stp ${m.ch} ${open ? "open" : ""}" data-i="${i}"><div class="stp-head">${grip(i)}
+      <button type="button" class="stp-main" data-open="${i}" aria-expanded="${open}" ${edit ? "" : "disabled style=\"cursor:default\""} aria-label="${m.label}${edit ? (open ? ", zuklappen" : ", aufklappen") : ""}">
+        <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}${hasAB(s) || hasB(s) ? '<span class="ab-tag">A/B</span>' : ""}</b><span class="sum">${esc(rowSummary(s))}</span></span>
+        ${edit ? `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>` : ""}</button>${menu(i, s)}</div>
+      ${open && edit ? `<div class="stp-body" id="body${i}">${stepBody(s, i)}${s.type === "if" ? "" : `<div class="hint" style="margin:14px 0 6px">Platzhalter an der Cursorposition einfügen</div>
+        <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`}</div>` : ""}</div>`;
   };
-  $("#steps").innerHTML = n ? draft.steps.map((s, i) => insMenu(i) + item(s, i)).join("") + insMenu(n)
-    : `<div class="empty"><b>Noch keine Schritte</b>Füge mit dem Plus den ersten Schritt hinzu.</div>${insMenu(0)}`;
-  const q = (sel, fn) => document.querySelectorAll("#steps " + sel).forEach(fn);
+  const root = $("#steps");
+  root.innerHTML = (n ? draft.steps.map((s, i) => (i ? plusMenu(i) : "") + item(s, i)).join("") : `<div class="empty"><b>Noch keine Schritte</b>Füge unten den ersten Schritt hinzu.</div>`)
+    + `<div class="add-row">${plusMenu(n, "Schritt hinzufügen")}</div>`;
+  const q = (sel, fn) => root.querySelectorAll(sel).forEach(fn);
   q("[data-addat]", (b) => b.onclick = () => {
     const [i, k] = b.dataset.addat.split(":"); const st = NEW_STEP[k]();
-    draft.steps.splice(+i, 0, st); selected = EDITABLE.includes(k) ? st : selected;
-    // Sprünge zeigen auf Schritt-Objekte und bleiben dadurch beim Einfügen richtig
-    drawSteps();
+    draft.steps.splice(+i, 0, st); if (EDITABLE.includes(k)) selected = st;
+    drawSteps(`.stp[data-i="${i}"] .stp-main`); changed();
+    root.querySelector(`.stp[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
-  q("[data-rm]", (b) => b.onclick = (e) => { e.stopPropagation(); const i = +b.dataset.rm; if (draft.steps[i] === selected) selected = null; removeStep(i); drawSteps(); });
-  q("[data-wi]", (el) => {
-    el.onclick = (e) => e.stopPropagation();
-    el.oninput = () => { draft.steps[+el.dataset.wi][el.dataset.wk] = Math.max(1, +el.value || 1); drawPreview(); };
-  });
-  q(".fx", (el) => {
-    const i = +el.dataset.i;
-    const pick = () => { selected = draft.steps[i]; drawFlow(); drawEdit(); };
-    if (el.classList.contains("card-s")) { el.onclick = pick; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }; }
-    el.ondragstart = (e) => { dragStep = draft.steps[i]; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); el.classList.add("drag"); };
-    el.ondragend = () => { dragStep = null; el.classList.remove("drag"); q(".over", (x) => x.classList.remove("over")); };
-    el.ondragover = (e) => { if (dragStep) { e.preventDefault(); el.classList.add("over"); } };
-    el.ondragleave = () => el.classList.remove("over");
-    el.ondrop = (e) => {
-      e.preventDefault();
-      if (!dragStep) return;
-      const from = draft.steps.indexOf(dragStep), to = draft.steps.indexOf(draft.steps[i]);
-      if (from !== to) { draft.steps.splice(from, 1); draft.steps.splice(to, 0, dragStep); }
-      dragStep = null; drawSteps();
-    };
-  });
+  q("[data-rm]", (b) => b.onclick = () => removeWithUndo(+b.dataset.rm));
+  q("[data-up]", (b) => b.onclick = () => { if (!b.disabled) moveStep(+b.dataset.up, +b.dataset.up - 1); });
+  q("[data-down]", (b) => b.onclick = () => { if (!b.disabled) moveStep(+b.dataset.down, +b.dataset.down + 1); });
+  q("[data-wi]", (el) => { el.oninput = () => { const v = Math.min(365, Math.max(1, Math.round(+el.value) || 1)); draft.steps[+el.dataset.wi][el.dataset.wk] = v; drawPreview(); changed(); }; });
+  q("[data-open]", (b) => b.onclick = () => { const s = draft.steps[+b.dataset.open]; selected = selected === s ? null : s; drawFlow(`.stp[data-i="${b.dataset.open}"] .stp-main`); });
+  q("[data-grip]", (g) => { g.addEventListener("pointerdown", (e) => startDrag(e, +g.dataset.grip, g)); g.addEventListener("keydown", (e) => {
+    const i = +g.dataset.grip;
+    if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); moveStep(i, i - 1, true); }
+    if (e.key === "ArrowDown" && i < draft.steps.length - 1) { e.preventDefault(); moveStep(i, i + 1, true); }
+  }); });
+  const open = draft.steps.indexOf(selected);
+  if (open >= 0 && EDITABLE.includes(selected.type)) bindBody(selected, open, $(`#body${open}`));
+  if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
 }
 
+/** Schritt von from nach to verschieben (Menü, Pfeiltasten und Ziehen nutzen das). */
+function moveStep(from, to, keepGripFocus = false) {
+  if (from === to || to < 0 || to >= draft.steps.length) return;
+  const [s] = draft.steps.splice(from, 1); draft.steps.splice(to, 0, s);
+  drawSteps(keepGripFocus ? `[data-grip="${to}"]` : `.stp[data-i="${to}"] .stp-main, .stp[data-i="${to}"] .grip`); changed();
+}
 /** Entfernt einen Schritt; Bedingungen, die auf ihn zeigten, gehen dann zum nächsten Schritt. */
 function removeStep(i) {
   const gone = draft.steps[i];
   draft.steps.splice(i, 1);
-  for (const x of draft.steps) { if (x._then === gone) x._then = "next"; if (x._else === gone) x._else = "next"; }
+  const refs = [];
+  for (const x of draft.steps) for (const k of ["_then", "_else"]) if (x[k] === gone) { refs.push([x, k]); x[k] = "next"; }
+  return { gone, refs };
 }
-function drawSteps() { drawFlow(); drawEdit(); drawPreview(); }
+function removeWithUndo(i) {
+  const was = draft.steps[i], wasSel = was === selected;
+  const { gone, refs } = removeStep(i);
+  if (wasSel) selected = null;
+  drawSteps(); changed();
+  toast("Schritt entfernt", "", { action: "Rückgängig", ms: 8000, fn: () => {
+    draft.steps.splice(Math.min(i, draft.steps.length), 0, gone);
+    for (const [x, k] of refs) x[k] = gone;
+    if (wasSel) selected = gone;
+    drawSteps(); changed();
+  } });
+}
+
+/** Ziehen am Griff: funktioniert mit Maus und Finger (Zeiger-Ereignisse), kein HTML5-Drag. */
+function startDrag(e, from, grip) {
+  if (e.button > 0) return;
+  e.preventDefault();
+  const root = $("#steps");
+  const rows = [...root.querySelectorAll(".stp")];
+  const row = rows[from]; if (!row) return;
+  grip.setPointerCapture(e.pointerId);
+  const y0 = e.clientY, base = rows.map((r) => r.getBoundingClientRect());
+  let to = from;
+  row.classList.add("dragging");
+  const clear = () => rows.forEach((r) => r.classList.remove("drop-before", "drop-after"));
+  const move = (ev) => {
+    const dy = ev.clientY - y0;
+    row.style.transform = `translateY(${dy}px)`;
+    const mid = base[from].top + base[from].height / 2 + dy;
+    to = from;
+    rows.forEach((r, j) => { if (j < from && mid < base[j].top + base[j].height / 2) { to = Math.min(to, j); } if (j > from && mid > base[j].top + base[j].height / 2) { to = Math.max(to, j); } });
+    clear(); if (to !== from) rows[to].classList.add(to < from ? "drop-before" : "drop-after");
+    if (ev.clientY < 70) window.scrollBy(0, -10); else if (ev.clientY > innerHeight - 70) window.scrollBy(0, 10);
+  };
+  const end = (ev) => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", end); grip.removeEventListener("pointercancel", end);
+    row.classList.remove("dragging"); row.style.transform = ""; clear();
+    if (ev.type !== "pointercancel" && to !== from) moveStep(from, to); 
+  };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+}
+
+function drawSteps(focus) { drawFlow(focus); drawPreview(); }
 function updateCounters() {
   document.querySelectorAll("[data-count]").forEach((el) => {
     const s = draft.steps[+el.dataset.count]; if (!s) return; const len = longest(s[el.dataset.kk ?? "note"], sample).length;
@@ -609,11 +751,12 @@ function problems() {
 async function saveDraft() {
   const p = problems();
   if (p.length) { toast(p[0], "err"); return; }
-  const btn = $("#save");
-  if (btn.disabled) return;
-  btn.disabled = true;
+  const btns = [$("#save"), $("#saveM")].filter(Boolean);
+  if (btns[0]?.disabled) return;
+  btns.forEach((b) => { b.disabled = true; });
   let r;
-  try { r = await post("/api/campaigns", { name: draft.name.trim(), steps: exportSteps(draft.steps) }); } finally { btn.disabled = false; }
+  try { r = await post("/api/campaigns", { name: draft.name.trim(), steps: exportSteps(draft.steps) }); } finally { btns.forEach((b) => { b.disabled = false; }); }
+  clearTimeout(saveTimer); store.del(); draft = null;
   toast("Kampagne angelegt. Füge jetzt Kontakte hinzu.");
   location.hash = `k${r.id}`;
 }
@@ -624,6 +767,8 @@ const route = guard(async () => {
   window.scrollTo(0, 0);
   // Detail mit eingeklappter Leiste (mehr Platz für Schritte und Tabelle)
   document.body.classList.toggle("ob-mini", /^k\d+$/.test(h));
+  document.body.classList.remove("has-editbar");
+  if (draft) { if (saveTimer) { clearTimeout(saveTimer); persist(); } draft = null; }
   $("#top").hidden = /^k\d+$/.test(h);
   if (h === "neu") return showEditor();
   if (/^neu-(li|multi|mail|invite|cond|ab)$/.test(h)) return showEditor(null, h.slice(4));
