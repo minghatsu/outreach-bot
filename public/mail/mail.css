@@ -198,8 +198,8 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-grow { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 .pop { transform-origin: var(--ox, 0) var(--oy, 0); animation: mb-grow .16s var(--spring) both; }
 /* Hinweise gleiten von unten ein und aus */
-@keyframes mb-toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
-.mb-toast { animation: mb-toast-in .3s var(--spring) both; }
+.mb-toast { opacity: 1; transition: opacity .3s var(--spring), transform .3s var(--spring); }
+@starting-style { .mb-toast { opacity: 0; transform: translate(-50%, 14px) scale(.96); } }
 /* Auswahlleiste und Werkzeugleiste wie Material: leicht durchscheinend */
 .mb-tools { position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
 .mb-list { position: relative; }
@@ -208,7 +208,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 /* Handy: Bereiche gleiten nebeneinander wie in iOS, jederzeit greifbar */
 @media (max-width: 860px) {
   .mb { display: block; overflow: hidden; touch-action: pan-y; }
-  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { display: flex; flex-direction: column; position: absolute; inset: 0; width: auto; background: var(--surface); transition: transform .3s var(--spring), opacity .24s, visibility 0s .3s; }
+  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { display: flex; flex-direction: column; position: absolute; inset: 0; width: auto; background: var(--surface); transition: transform .3s var(--spring), opacity .24s var(--ease-out), visibility 0s .3s; }
   .mb > .mb-folders { display: block; overflow: auto; transform: translateX(-100%); visibility: hidden; background: var(--surface-2); }
   .mb > .mb-read { transform: translateX(100%); visibility: hidden; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
   .mb > .mb-list { transform: none; visibility: visible; }
@@ -225,8 +225,10 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 }
 @media (min-width: 861px) { .mb-edge { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .pop, .mb-toast { animation: none; }
-  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { transition: opacity .2s, visibility 0s .2s !important; }
+  .pop { animation: none; }
+  .mb-toast { transition: opacity .15s linear; transform: translateX(-50%); }
+  @starting-style { .mb-toast { transform: translateX(-50%); } }
+  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { transition: opacity .2s var(--ease-out), visibility 0s .2s !important; }
   .mb.s-folders > .mb-list, .mb.s-read > .mb-list { transform: none; opacity: 0; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -278,7 +280,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
   .mb-row .body { gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mb-toast, .pop { animation: none; }
+  .pop { animation: none; }
   .mb-tools .btn, .mb-acts .btn, .mb-att, .mb-row .star { transition: none; }
   .mb-tools .btn:active, .mb-acts .btn:active, .mb-att:active { transform: none; }
 }
@@ -318,8 +320,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-spin { to { transform: rotate(360deg); } }
 @keyframes mb-pulse { 50% { opacity: .45; } }
 @keyframes mb-arrive { from { opacity: .4; } to { opacity: 1; } }
-@keyframes mb-fadeout { to { opacity: 0; } }
-@keyframes mb-toast-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
 @keyframes mb-tick { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
 @keyframes mb-fly { to { opacity: 0; transform: translate(24px, 40px) scale(.94); } }
 @keyframes mb-sheet { to { opacity: .6; transform: translateY(100%); } }
@@ -328,7 +328,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-pill-out { to { opacity: 0; transform: translate(-50%, -6px); } }
 
 /* Hinweis blendet beim Ausgang wirklich aus (die Eingangs-Animation hielt ihn sonst fest) */
-.mb-toast.out { animation: mb-toast-out .2s var(--ease-out) both; transition: none; }
+.mb-toast.out { opacity: 0; transform: translate(-50%, 10px) scale(.97); transition-duration: .2s; transition-timing-function: var(--ease-out); pointer-events: none; }
 
 /* Mail verschwindet: Zeile gleitet weg, Höhe klappt zu, darunter rutscht nach */
 .mb-row.leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; overflow: hidden; content-visibility: visible;
@@ -341,16 +341,16 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-newpill:active { transform: translateX(-50%) scale(.97); }
 .mb-newpill.out { animation: mb-pill-out .15s var(--ease-out) both; pointer-events: none; }
 
-/* Ladezustand: graue Platzhalter, die sanft pulsieren */
+/* Ladezustand: ruhige graue Platzhalter (kein Dauer-Pulsieren) */
 .mb-rows.loading { pointer-events: none; }
 .mb-rows.arrive { animation: mb-arrive .15s var(--ease-out) both; }
 .mb-sk i { display: block; background: var(--line); border-radius: 6px; }
-.mb-sk-r { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 7px 10px; padding: 12px 14px 12px 28px; border-bottom: 1px solid var(--line); animation: mb-pulse 1.4s ease-in-out infinite; }
+.mb-sk-r { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 7px 10px; padding: 12px 14px 12px 28px; border-bottom: 1px solid var(--line); }
 .mb-sk-r .a { grid-row: span 2; width: 38px; height: 38px; border-radius: 50%; }
 .mb-sk-r .b { height: 10px; width: 45%; margin-top: 4px; }
 .mb-sk-r .c { height: 9px; width: 80%; }
 .mb-sk-r:nth-child(2n) .b { width: 60%; } .mb-sk-r:nth-child(3n) .c { width: 65%; }
-.mb-sk-read { padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; animation: mb-pulse 1.4s ease-in-out infinite; }
+.mb-sk-read { padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; }
 .mb-sk-read .t { height: 20px; width: 70%; } .mb-sk-read .t.s { width: 40%; }
 .mb-sk-read .who { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
 .mb-sk-read .who > div { flex: 1; display: flex; flex-direction: column; gap: 7px; }
@@ -379,9 +379,8 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .undo-bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; animation: mb-drain 10s linear both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mb-toast.out { animation: mb-fadeout .15s linear both; }
+  .mb-toast.out { transform: translateX(-50%); transition-duration: .15s; transition-timing-function: linear; }
   .mb-newpill, .mb-newpill.out { animation: none; }
-  .mb-sk-r, .mb-sk-read { animation: mb-pulse 2s ease-in-out infinite; }
   #reload.spin .rl { animation: mb-pulse 1.2s ease-in-out infinite; }
   #reload.ok .rl, .tick { animation: none; }
   .mb-ptr { transition: none; }
