@@ -240,8 +240,8 @@
     unsubscribed: { label: "Abgemeldet", cls: "warn" },
   };
   const stateBadge = (s) => { const x = STATES[s] ?? { label: s, cls: "" }; return `<span class="badge ${x.cls}">${esc(x.label)}</span>`; };
-  const ACTIONS = { visit: "Profilbesuche", invite: "Einladungen", message: "LinkedIn-Nachrichten", email: "E-Mails" };
-  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft", withdraw: "Einladung zurückgezogen" };
+  const ACTIONS = { visit: "Profilbesuche", invite: "Einladungen", message: "LinkedIn-Nachrichten", email: "E-Mails", follow: "Folgen", like: "Beitrags-Likes", endorse: "Bestätigungen" };
+  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", follow: "Folgen", like: "Beitrag geliked", endorse: "Fähigkeit bestätigt", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft", withdraw: "Einladung zurückgezogen" };
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
@@ -251,6 +251,8 @@
     ["invite", "Nur vernetzen", "Besuch und Einladung"],
     ["multi", "Multichannel", "LinkedIn, ohne Annahme per E-Mail"],
     ["mail", "Nur E-Mail", "3 E-Mails mit Abständen"],
+    ["cond", "Mit Bedingung", "Angenommen: Nachricht, sonst E-Mail"],
+    ["ab", "A/B-Test", "Zwei Einladungs-Notizen im Vergleich"],
   ];
   const newCampaignMenu = (cls = "") => `<details class="menu ${cls}"><summary class="btn">${icon("plus")}Neue Kampagne${icon("down", "caret")}</summary>
     <div class="menu-pop"><div class="menu-label">Schnellstart mit Vorlage</div>
@@ -264,7 +266,7 @@
   });
 
   /** "Besuch + Einladung + 2 Nachrichten": Sequenz in einer Zeile, Warte-Schritte zählen nicht. */
-  const SEQ_WORD = { visit: ["Besuch", "Besuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
+  const SEQ_WORD = { visit: ["Besuch", "Besuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"], follow: ["Folgen", "Folgen"], like: ["Like", "Likes"], endorse: ["Bestätigung", "Bestätigungen"] };
   function seqSummary(steps) {
     const order = [], n = {};
     for (const s of steps ?? []) {

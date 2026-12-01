@@ -1,14 +1,29 @@
-export type ActionType = "visit" | "invite" | "message" | "email";
+export type ActionType = "visit" | "invite" | "message" | "email" | "follow" | "like" | "endorse";
 
 /** Ein Schritt einer Kampagne. Die Schritte laufen nacheinander ab. */
 export type Step =
   | { type: "visit" }
-  | { type: "invite"; note?: string }
+  /** noteB: zweite Fassung für den A/B-Test. */
+  | { type: "invite"; note?: string; noteB?: string }
   /** Wartet, bis die Einladung angenommen ist; gibt nach maxDays auf. */
   | { type: "wait_accept"; maxDays: number }
-  | { type: "message"; text: string }
-  | { type: "email"; subject: string; text: string }
-  | { type: "wait"; days: number };
+  | { type: "message"; text: string; textB?: string }
+  | { type: "email"; subject: string; text: string; subjectB?: string; textB?: string }
+  | { type: "wait"; days: number }
+  /** Folgt dem Profil (ohne Vernetzung). */
+  | { type: "follow" }
+  /** Liked den neuesten Beitrag der Person. */
+  | { type: "like" }
+  /** Bestätigt eine Fähigkeit der Person. */
+  | { type: "endorse" }
+  /** Beendet die Sequenz für diesen Kontakt (Ende eines Zweigs). */
+  | { type: "end" }
+  /** Bedingung: trifft sie zu, geht es bei "then" weiter, sonst bei "else". */
+  | { type: "if"; cond: Condition; then: Target; else: Target };
+
+/** Wohin eine Bedingung springt: nächster Schritt, Ende der Sequenz oder ein späterer Schritt (Nummer ab 0). */
+export type Target = "next" | "end" | number;
+export type Condition = "accepted" | "has_email" | "has_linkedin";
 
 export interface Contact {
   id: number;
@@ -34,6 +49,8 @@ export interface Enrollment {
   next_run_at: string;
   step_started_at: string;
   attempts: number;
+  /** A/B-Test: "A" oder "B", sobald ein Schritt mit zwei Fassungen drankommt. */
+  variant?: string;
 }
 
 /** Ergebnis einer Aktion. "pause" stoppt den ganzen Planer (z. B. Captcha oder Warnung). */

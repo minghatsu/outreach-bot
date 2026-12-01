@@ -16,8 +16,8 @@ export interface LimitConfig {
 
 // Bewusst unter den Waalaxy-Pro-Werten und unter den gängigen "sicheren" Branchenwerten.
 export const DEFAULT_LIMITS: LimitConfig = {
-  daily: { visit: 40, invite: 10, message: 30, email: 40 },
-  weekly: { visit: 200, invite: 50, message: 150, email: 200 },
+  daily: { visit: 40, invite: 10, message: 30, email: 40, follow: 15, like: 20, endorse: 8 },
+  weekly: { visit: 200, invite: 50, message: 150, email: 200, follow: 75, like: 100, endorse: 40 },
   warmupUntil: null,
   workingHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   delayMinutes: { min: 3, max: 9 },
@@ -52,6 +52,9 @@ export function dailyJitter(dateKey: string, type: string): number {
   return ((h >>> 0) % 10000) / 10000;
 }
 
+/** Diese Aktionen bremst der Kontoschutz mit, wenn die Annahmequote schlecht ist. */
+const brakes = (type: ActionType) => type === "invite" || type === "follow" || type === "like" || type === "endorse";
+
 export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {
   const key = localDateKey(now);
   let max = cfg.daily[type];
@@ -59,15 +62,15 @@ export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date())
   const factor = 0.8 + 0.2 * dailyJitter(key, type);
   // Bei kleinen Limits (z. B. 1 pro Tag) nie auf 0 abrunden
   const base = max > 0 ? Math.max(1, Math.floor(max * factor)) : 0;
-  // Kontoschutz: bei schlechter Annahmequote weniger Einladungen
-  return type === "invite" && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
+  // Kontoschutz: bei schlechter Annahmequote weniger Einladungen und weniger der neuen Aktionen
+  return brakes(type) && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
 }
 
 export function weeklyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {
   const key = localDateKey(now);
   const max = cfg.weekly[type];
   const base = cfg.warmupUntil && key <= cfg.warmupUntil ? Math.floor(max / 2) : max;
-  return type === "invite" && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
+  return brakes(type) && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
 }
 
 export function isWorkingTime(cfg: LimitConfig, now = new Date()): boolean {

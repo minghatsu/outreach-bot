@@ -82,6 +82,7 @@ for (const col of ["avatar_url", "status", "connection", "invited_at", "connecte
   try { db.exec(`ALTER TABLE contacts ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`); } catch { /* Spalte gibt es schon */ }
 }
 try { db.exec("ALTER TABLE contacts ADD COLUMN do_not_contact INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
+try { db.exec("ALTER TABLE enrollments ADD COLUMN variant TEXT NOT NULL DEFAULT ''"); } catch { /* Spalte gibt es schon */ }
 try { db.exec("ALTER TABLE contacts ADD COLUMN enrich_tries INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
 

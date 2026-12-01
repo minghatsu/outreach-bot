@@ -177,7 +177,7 @@
 const { api, post, esc, toast, guard, ACTIONS } = OB;
 const $ = (s) => document.querySelector(s);
 // Grobe Orientierung, ab wann es riskant wird (pro Tag)
-const SAFE = { visit: [80, 150], invite: [15, 25], message: [50, 100], email: [50, 150] };
+const SAFE = { visit: [80, 150], invite: [15, 25], message: [50, 100], email: [50, 150], follow: [20, 40], like: [30, 60], endorse: [10, 20] };
 const DAYNAMES = [[1, "Mo"], [2, "Di"], [3, "Mi"], [4, "Do"], [5, "Fr"], [6, "Sa"], [0, "So"]];
 let cur = null;
 

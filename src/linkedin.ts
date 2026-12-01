@@ -268,6 +268,9 @@ export interface LinkedInDriver {
   withdrawInvite?(url: string, fullName: string): Promise<StepResult>;
   isConnected(url: string): Promise<StepResult & { connected?: boolean }>;
   sendMessage(url: string, text: string, fullName: string): Promise<StepResult>;
+  followProfile?(url: string): Promise<StepResult>;
+  likeLatestPost?(url: string): Promise<StepResult>;
+  endorseSkill?(url: string): Promise<StepResult>;
   hasReplied(fullName: string, myName: string): Promise<boolean>;
 }
 let driver: LinkedInDriver | null = null;
@@ -383,6 +386,81 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
   if (danger) return { kind: "pause", detail: danger };
   if (!note) return { kind: "done" };
   return { kind: "done", detail: noteUsed ? "mit Notiz" : "ohne Notiz (LinkedIn erlaubt gerade keine Notiz)" };
+}
+
+// ---- Folgen, Beitrag liken, Fähigkeit bestätigen ----
+
+/** Folgt dem Profil. Bei bereits vernetzten Kontakten steckt "Folgen" oft im Menü "Mehr". */
+export function followProfile(url: string): Promise<StepResult> {
+  if (driver) return driver.followProfile?.(url) ?? Promise.resolve({ kind: "done" });
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    if (r) return r;
+    const card = topCard(page);
+    if (await firstVisible(card.getByRole("button", { name: /^(folge ich|following)/i }))) {
+      return { kind: "done", detail: "Folgt schon", counts: false };
+    }
+    let follow = await firstVisible(card.getByRole("button", { name: /^(folgen|follow)$/i }));
+    if (!follow) {
+      const more = await firstVisible(card.getByRole("button", { name: /^(mehr|more)/i }));
+      if (more) {
+        await more.click();
+        await human();
+        follow = await firstVisible(page.getByRole("menuitem", { name: /^(folgen|follow)\b/i }));
+      }
+    }
+    if (!follow) return { kind: "done", detail: "Kein Folgen-Knopf gefunden", counts: false };
+    await follow.click();
+    await human(2000, 4000);
+    const danger = await detectDanger(page);
+    return danger ? { kind: "pause", detail: danger } : { kind: "done" };
+  });
+}
+
+/** Liked den neuesten Beitrag aus der Aktivität der Person. */
+export function likeLatestPost(url: string): Promise<StepResult> {
+  if (driver) return driver.likeLatestPost?.(url) ?? Promise.resolve({ kind: "done" });
+  return exclusive(async () => {
+    const page = await getPage();
+    const check = await openProfile(page, url);
+    if (check) return check;
+    // Nur der Pfad des Profils, ohne Abfrage oder Anker
+    const base = new URL(url);
+    await page.goto(`${base.origin}${base.pathname.replace(/\/?$/, "/")}recent-activity/shares/`, { waitUntil: "domcontentloaded" });
+    await human(2500, 5000);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger };
+    // Nur im ersten Beitrag suchen, nicht bei Kommentaren oder fremden Beiträgen weiter unten
+    const post = page.locator(".feed-shared-update-v2, [data-urn*='activity'], main li").first();
+    const like = await firstVisible(
+      post.locator("button[aria-pressed=false][aria-label*='Gefällt mir' i], button[aria-pressed=false][aria-label^='Like' i], button[aria-pressed=false][aria-label*='React Like' i]"),
+    );
+    if (!like) return { kind: "done", detail: "Kein Beitrag zum Liken gefunden", counts: false };
+    await like.click();
+    await human(1500, 3500);
+    const d2 = await detectDanger(page);
+    return d2 ? { kind: "pause", detail: d2 } : { kind: "done" };
+  });
+}
+
+/** Bestätigt die erste Fähigkeit der Person, die noch nicht bestätigt wurde. */
+export function endorseSkill(url: string): Promise<StepResult> {
+  if (driver) return driver.endorseSkill?.(url) ?? Promise.resolve({ kind: "done" });
+  return exclusive(async () => {
+    const page = await getPage();
+    const r = await openProfile(page, url);
+    if (r) return r;
+    const section = page.locator("section:has(#skills), section:has([id*=skills])").first();
+    await section.scrollIntoViewIfNeeded().catch(() => {});
+    await human();
+    const btn = await firstVisible(section.getByRole("button", { name: /\b(bestätigen|endorse)\b/i }));
+    if (!btn) return { kind: "done", detail: "Keine Fähigkeit zum Bestätigen gefunden", counts: false };
+    await btn.click();
+    await human(1500, 3500);
+    const danger = await detectDanger(page);
+    return danger ? { kind: "pause", detail: danger } : { kind: "done" };
+  });
 }
 
 /** Zieht eine offene Einladung über die Liste „Gesendet“ zurück. */
