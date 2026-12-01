@@ -74,3 +74,61 @@ test("Import legt Kontakt an, ergänzt nur leere Felder und weist Kampagne zu", 
     assert.equal(lists.find((x) => x.name === "Messe")?.n, 1);
   });
 });
+
+test("Quelle wird als Tag und Herkunft gespeichert, Sales-Navigator-Kennung findet vorhandene Person am Namen", async () => {
+  await withApi(async (call) => {
+    db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url) VALUES ('Anna', 'Berg', 'Berg GmbH', 'https://www.linkedin.com/in/anna-berg-1a2/')").run();
+    const k = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('Quellen', '[]')").run().lastInsertRowid);
+    const profiles = [
+      { url: "https://www.linkedin.com/in/ACwAAAbCdEfGhIj/", name: "Anna Berg", card: "Anna Berg\nLeiterin bei Berg GmbH\nBonn" },
+      { url: "https://www.linkedin.com/in/ACwAAAzzzzzzzzz/", name: "Ben Neu", card: "Ben Neu\nGründer bei Neu AG\nUlm" },
+    ];
+    const r = await call("/api/ext/import", { body: { profiles, source: "sales", tags: "Messe", campaignId: k } });
+    assert.equal(r.status, 200);
+    assert.deepEqual([r.json.created, r.json.updated, r.json.duplicates, r.json.enrolled], [1, 1, 1, 2]);
+    // Gleicher Name ohne erkennbare Firma wird nicht zusammengelegt
+    const noCo = await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/ACwAAAqqqqqqqqq/", name: "Anna Berg", card: "Anna Berg" }], source: "reactions" } });
+    assert.deepEqual([noCo.json.created, noCo.json.duplicates], [1, 0]);
+    db.prepare("DELETE FROM contacts WHERE linkedin_url = 'https://www.linkedin.com/in/ACwAAAqqqqqqqqq/'").run();
+    const anna = db.prepare("SELECT * FROM contacts WHERE first_name = 'Anna' AND last_name = 'Berg'").all() as any[];
+    assert.equal(anna.length, 1, "keine zweite Anna angelegt");
+    assert.equal(anna[0].linkedin_url, "https://www.linkedin.com/in/anna-berg-1a2/");
+    assert.equal(anna[0].source, "sales");
+    assert.match(anna[0].tags, /Messe/); assert.match(anna[0].tags, /Quelle: Sales Navigator/);
+    // Kleingeschriebene alte Kennung wird wiedererkannt
+    db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES ('Lia', 'Alt', 'https://www.linkedin.com/in/acwaalteklein123/')").run();
+    const lia = await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/ACwAAlteKlein123/", name: "Lia Alt", card: "Lia Alt" }] } });
+    assert.deepEqual([lia.json.created, lia.json.updated], [0, 1]);
+    const ben = db.prepare("SELECT * FROM contacts WHERE first_name = 'Ben'").get() as any;
+    assert.equal(ben.linkedin_url, "https://www.linkedin.com/in/ACwAAAzzzzzzzzz/"); // Groß-/Kleinschreibung der Kennung bleibt
+    // zweiter Lauf: niemand wird doppelt angelegt
+    const r2 = await call("/api/ext/import", { body: { profiles, source: "sales" } });
+    assert.deepEqual([r2.json.created, r2.json.updated], [0, 2]);
+    // Tag lässt sich abschalten, unbekannte Quelle wird ignoriert
+    await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/cara-x/", name: "Cara X", card: "Cara X" }], source: "gruppe?!", sourceTag: false } });
+    const cara = db.prepare("SELECT * FROM contacts WHERE first_name = 'Cara'").get() as any;
+    assert.equal(cara.tags, ""); assert.equal(cara.source, "");
+    const st = (await call("/api/ext/ping")).status; assert.equal(st, 200);
+  });
+});
+
+test("Zwei verschiedene Personen mit gleichem Namen werden ohne interne Kennung nicht zusammengeworfen", async () => {
+  await withApi(async (call) => {
+    db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES ('Tom', 'Klein', 'https://www.linkedin.com/in/tom-klein-a/')").run();
+    const r = await call("/api/ext/import", { body: { profiles: [{ url: "https://www.linkedin.com/in/tom-klein-b/", name: "Tom Klein", card: "Tom Klein" }], source: "group" } });
+    assert.deepEqual([r.json.created, r.json.duplicates], [1, 0]);
+  });
+});
+
+test("Tageslimit fürs Nachladen schützt das Konto", async () => {
+  await withApi(async (call) => {
+    db.exec("DELETE FROM import_runs");
+    const p = (i: number) => ({ url: `https://www.linkedin.com/in/limit-${i}/`, name: `Limit Person${i}`, card: "x" });
+    for (let i = 0; i < 2; i++) assert.equal((await call("/api/ext/import", { body: { profiles: [p(i)], source: "search", pages: 15 } })).status, 200);
+    const over = await call("/api/ext/import", { body: { profiles: [p(9)], source: "search", pages: 1 } });
+    assert.equal(over.status, 400);
+    assert.match(over.json.error, /Tageslimit/);
+    assert.equal(db.prepare("SELECT 1 FROM contacts WHERE first_name = 'Limit' AND last_name = 'Person9'").get(), undefined);
+    db.exec("DELETE FROM import_runs");
+  });
+});

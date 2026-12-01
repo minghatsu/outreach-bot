@@ -13,7 +13,8 @@
     try {
       const u = new URL(href, location.href);
       if (!/(^|\.)linkedin\.com$/.test(u.hostname)) return "";
-      const m = u.pathname.match(/^\/in\/([^/?#]+)/);
+      // Sales Navigator: /sales/lead/<Kennung>,NAME_SEARCH,… – die Kennung öffnet auch als normales Profil (/in/<Kennung>)
+      const m = u.pathname.match(/^\/in\/([^/?#]+)/) || u.pathname.match(/^\/sales\/(?:lead|people)\/([A-Za-z0-9_-]{10,})/);
       return m ? `https://www.linkedin.com/in/${m[1]}/` : "";
     } catch { return ""; }
   };
@@ -147,7 +148,7 @@
       const d = profileData();
       if (!d.name) { msg.className = "err"; msg.textContent = "Profil noch nicht geladen, bitte kurz warten"; return; }
       btn.disabled = true; lastTags = tags.value;
-      const r = await send("import", { profiles: [d], campaignId: sel.value ? Number(sel.value) : null, tags: tags.value });
+      const r = await send("import", { profiles: [d], campaignId: sel.value ? Number(sel.value) : null, tags: tags.value, source: "profile", sourceTag: false });
       btn.disabled = false;
       if (!r.ok) { msg.className = "err"; msg.textContent = r.error; return; }
       const card = r.data.cards[0];
@@ -185,27 +186,50 @@
   }
 
   // ---------- Listen und Suchergebnisse ----------
-  const LIST_PATHS = /^\/(search\/results\/(people|all)|mynetwork\/|company\/[^/]+\/people|school\/[^/]+\/people|groups\/|events\/|sales\/|feed\/hashtag)/;
+  const LIST_PATHS = /^\/(search\/results\/(people|all)|mynetwork\/|company\/[^/]+\/(people|posts)|school\/[^/]+\/people|groups\/|events\/|sales\/|feed\/hashtag|feed\/update\/|posts\/|in\/[^/]+\/recent-activity)/;
+  const ANCHOR = 'a[href*="/in/"], a[href*="/sales/lead/"], a[href*="/sales/people/"]';
+  // Quellen, bei denen die Liste durch Scrollen nachlädt (statt über ?page=)
+  const PAGED = new Set(["search", "sales"]);
+  const SOURCE_LABEL = { search: "Suche", connections: "Kontakte", reactions: "Reaktionen", comments: "Kommentare", event: "Event", group: "Gruppe", company: "Firma", sales: "Sales Navigator" };
+  const openDialog = () => [...document.querySelectorAll('[role="dialog"], .artdeco-modal')].find((d) => d.getBoundingClientRect().height > 80 && !d.closest('.msg-overlay-container') && d.querySelector(ANCHOR)) || null;
+  // Woher die Personen kommen: aus Adresse und geöffnetem Fenster erkannt
+  function sourceNow() {
+    const p = location.pathname;
+    if (/^\/sales\//.test(p)) return "sales";
+    if (/^\/events\//.test(p)) return "event";
+    if (/^\/groups\//.test(p)) return "group";
+    const dlg = openDialog();
+    if (dlg && /reaktion|reaction|gefällt|likes?\b/i.test((dlg.innerText || "").slice(0, 300))) return "reactions"; // Fenster „Wer hat reagiert“
+    if (/^\/(feed\/update|posts)\//.test(p) || /recent-activity/.test(p) || /^\/company\/[^/]+\/posts/.test(p)) return "comments";
+    if (/^\/(company|school)\//.test(p)) return "company";
+    if (/^\/mynetwork\//.test(p)) return "connections";
+    if (/^\/search\//.test(p)) return "search";
+    return "";
+  }
   const selected = new Map(); // url -> Eintrag
   const known = new Map(); // url -> Karte
   function findCards() {
     const out = new Map();
     // Listeneinträge (Suche, Kontakte): ganze Karte mit Foto, erster Profil-Link ist die Person
-    const items = [...document.querySelectorAll('main [role="listitem"], main li')].filter((x) => !host.contains(x));
+    // Ist ein Fenster offen (Reaktionen, Teilnehmer), zählt nur dessen Inhalt
+    const scope = openDialog() || document.querySelector("main") || document.body;
+    const ITEM = '[role="listitem"], li, .comments-comment-entity, article.comments-comment-item';
+    const items = [...scope.querySelectorAll(ITEM)].filter((x) => !host.contains(x));
     for (const it of items) {
-      if (it.parentElement?.closest('[role="listitem"], li') && items.includes(it.parentElement.closest('[role="listitem"], li'))) continue;
-      const a = [...it.querySelectorAll('a[href*="/in/"]')].find((x) => profileUrlOf(x.href));
+      const parent = it.parentElement?.closest(ITEM);
+      if (parent && items.includes(parent) && !it.matches(".comments-comment-entity, article")) continue;
+      const a = [...it.querySelectorAll(ANCHOR)].find((x) => profileUrlOf(x.href));
       const url = a ? profileUrlOf(a.href) : "";
       if (url && !out.has(url) && it.getBoundingClientRect().height > 40) out.set(url, it);
     }
     if (out.size) return out;
-    for (const a of document.querySelectorAll('a[href*="/in/"]')) {
+    for (const a of scope.querySelectorAll(ANCHOR)) {
       if (host.contains(a)) continue;
       const url = profileUrlOf(a.href);
       if (!url || out.has(url)) continue;
       let card = a, best = null;
       while (card.parentElement && card.parentElement !== document.body) {
-        const urls = new Set([...card.parentElement.querySelectorAll('a[href*="/in/"]')].map((x) => profileUrlOf(x.href)).filter(Boolean));
+        const urls = new Set([...card.parentElement.querySelectorAll(ANCHOR)].map((x) => profileUrlOf(x.href)).filter(Boolean));
         if (urls.size > 1) break;
         card = card.parentElement;
         if ((card.innerText || "").length > 20) best = card;
@@ -216,7 +240,7 @@
   }
   function entryOf(url, card) {
     let name = "";
-    for (const a of card.querySelectorAll('a[href*="/in/"]')) {
+    for (const a of card.querySelectorAll(ANCHOR)) {
       const t = firstLine(a.innerText);
       if (t && profileUrlOf(a.href) === url && !/^(profil|view|ansehen)/i.test(t)) { name = t; break; }
     }
@@ -227,7 +251,7 @@
   let cardMap = new Map();
   function decorate() {
     const bar = $("bar");
-    if (ui.closed || !LIST_PATHS.test(location.pathname)) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
+    if (ui.closed || !(LIST_PATHS.test(location.pathname) || sourceNow() === "reactions")) { bar.style.display = "none"; document.querySelectorAll(".ob-check").forEach((n) => n.remove()); return; }
     cardMap = findCards();
     for (const [url, card] of cardMap) {
       if (card.querySelector(".ob-check")) continue;
@@ -256,7 +280,7 @@
   }
   const checked = new Set();
   // Eingaben der Leiste bleiben erhalten, auch wenn sie neu gezeichnet wird
-  const barState = { count: 10, list: "", campaign: "" };
+  const barState = { count: 10, list: "", campaign: "", sourceTag: true };
   let lists = [];
   const JOB = "ob_job";
   const getJob = () => { try { return JSON.parse(sessionStorage.getItem(JOB) || "null"); } catch { return null; } };
@@ -304,12 +328,18 @@
     const sel = campaignSelect();
     sel.value = barState.campaign;
     sel.addEventListener("change", () => { barState.campaign = sel.value; });
+    const src = sourceNow();
+    const srcTag = el("label", { className: "m", title: "Jede Person bekommt automatisch den Tag zur Herkunft" });
+    const srcBox = el("input", { type: "checkbox", checked: barState.sourceTag });
+    srcBox.style.width = "auto";
+    srcBox.addEventListener("change", () => { barState.sourceTag = srcBox.checked; });
+    srcTag.append(srcBox, ` Tag „Quelle: ${SOURCE_LABEL[src] || "?"}“`);
     const manual = selected.size > 0;
     const go = el("button", { textContent: manual ? `${selected.size} übernehmen` : `${barState.count} importieren` });
     go.addEventListener("click", async () => {
       go.disabled = true;
       barState.count = Math.max(1, Math.min(100, Number(count.value) || 10));
-      const base = { campaignId: barState.campaign ? Number(barState.campaign) : null, tags: barState.list };
+      const base = { campaignId: barState.campaign ? Number(barState.campaign) : null, tags: barState.list, source: src, sourceTag: barState.sourceTag };
       if (manual) {
         const r = await send("import", { profiles: [...selected.values()], ...base });
         if (!r.ok) { go.disabled = false; say("err", r.error); return; }
@@ -317,16 +347,55 @@
         selected.clear();
         document.querySelectorAll(".ob-check input").forEach((i) => { i.checked = false; });
         document.querySelectorAll(".ob-check").forEach((n) => { if (known.has(n.dataset.url)) n.lastChild.textContent = "Im Bot"; });
-        say("ok", `${r.data.created} neu, ${r.data.updated} ergänzt${r.data.enrolled ? `, ${r.data.enrolled} in Kampagne` : ""}`);
+        say("ok", resultText(r.data));
         renderBar();
+      } else if (src && !PAGED.has(src)) {
+        await scrollImport(base, go);
       } else {
         const pg = Number(new URL(location.href).searchParams.get("page") || 1);
-        setJob({ target: barState.count, done: 0, created: 0, updated: 0, enrolled: 0, page: pg, ...base, path: location.pathname });
+        setJob({ target: barState.count, done: 0, created: 0, updated: 0, duplicates: 0, enrolled: 0, page: pg, ...base, path: location.pathname });
         say("m", "");
         runJob();
       }
     });
-    bar.append(all, count, list, sel, go, msg);
+    bar.append(all, count, list, sel, ...(src ? [srcTag] : []), go, msg);
+  }
+
+  const resultText = (d) =>
+    `${d.created} neu, ${d.updated} schon im Bot${d.duplicates ? ` (${d.duplicates} davon am Namen erkannt)` : ""}${d.enrolled ? `, ${d.enrolled} in Kampagne` : ""}`;
+
+  // Quellen ohne Seitenzahl (Reaktionen, Kommentare, Events, Gruppen, Kontakte): Liste langsam nach unten scrollen, bis genug Einträge da sind
+  function scrollerOf(node) {
+    for (let e = node?.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const o = getComputedStyle(e).overflowY;
+      if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight + 50) return e;
+    }
+    return null;
+  }
+  async function scrollImport(base, go) {
+    const target = barState.count;
+    let rounds = 0, stale = 0;
+    const got = new Map(); // über alle Runden sammeln: lange Listen entfernen obere Einträge wieder aus der Seite
+    say("m", "Lese Einträge …");
+    for (;;) {
+      cardMap = findCards();
+      const before = got.size;
+      for (const [u, c] of cardMap) if (!got.has(u)) { const e = entryOf(u, c); if (e.name) got.set(u, e); }
+      if (got.size >= target || rounds >= 12) break;
+      if (got.size === before) { if (++stale >= 3) break; } else stale = 0;
+      const sc = scrollerOf(cardMap.values().next().value);
+      if (sc) sc.scrollBy(0, sc.clientHeight * 0.8); else window.scrollBy(0, innerHeight * 0.8);
+      rounds++;
+      await sleep(900 + Math.random() * 900);
+    }
+    const entries = [...got.values()].slice(0, target);
+    if (!entries.length) { go.disabled = false; say("m", "Keine Einträge gefunden"); return; }
+    const r = await send("import", { profiles: entries, ...base, pages: rounds });
+    if (!r.ok) { go.disabled = false; say("err", r.error); return; }
+    for (const e of entries) known.set(e.url, { name: "" });
+    document.querySelectorAll(".ob-check").forEach((n) => { if (known.has(n.dataset.url)) n.lastChild.textContent = "Im Bot"; });
+    say("ok", resultText(r.data));
+    renderBar();
   }
 
   // Import über mehrere Suchseiten: pro Seite alle Einträge lesen, senden, mit zufälliger Pause zur nächsten Seite
@@ -340,21 +409,26 @@
       if (/checkpoint|authwall|login/.test(location.href)) { setJob(null); say("err", "LinkedIn verlangt eine Prüfung, Import gestoppt"); return; }
       await sleep(2500 + Math.random() * 1500);
       // langsam nach unten scrollen, damit alle Einträge geladen sind
-      for (let i = 0; i < 4; i++) { window.scrollBy(0, innerHeight * 0.8); await sleep(500 + Math.random() * 500); }
-      window.scrollTo(0, 0);
+      let sc = null;
+      for (let i = 0; i < 4; i++) {
+        sc = scrollerOf(findCards().values().next().value); // Sales Navigator scrollt in einem eigenen Bereich
+        if (sc) sc.scrollBy(0, sc.clientHeight * 0.8); else window.scrollBy(0, innerHeight * 0.8);
+        await sleep(500 + Math.random() * 500);
+      }
+      if (sc) sc.scrollTo(0, 0); else window.scrollTo(0, 0);
       cardMap = findCards();
       job = getJob();
       if (!job) return;
       const entries = [...cardMap].map(([u, c]) => entryOf(u, c)).filter((e) => e.name).slice(0, job.target - job.done);
       if (!entries.length) { setJob(null); say("m", `Fertig: keine weiteren Einträge (${job.done} importiert)`); renderBar(); return; }
-      const r = await send("import", { profiles: entries, campaignId: job.campaignId, tags: job.tags });
+      const r = await send("import", { profiles: entries, campaignId: job.campaignId, tags: job.tags, source: job.source, sourceTag: job.sourceTag, pages: 1 });
       if (!r.ok) { setJob(null); say("err", r.error); renderBar(); return; }
       job = getJob();
       if (!job) return;
-      job.done += entries.length; job.created += r.data.created; job.updated += r.data.updated; job.enrolled += r.data.enrolled;
+      job.done += entries.length; job.created += r.data.created; job.updated += r.data.updated; job.duplicates += r.data.duplicates || 0; job.enrolled += r.data.enrolled;
       if (job.done >= job.target) {
         setJob(null);
-        say("ok", `Fertig: ${job.created} neu, ${job.updated} ergänzt${job.enrolled ? `, ${job.enrolled} in Kampagne` : ""}`);
+        say("ok", `Fertig: ${resultText(job)}`);
         for (const [u] of cardMap) known.set(u, { name: "" });
         renderBar();
         return;

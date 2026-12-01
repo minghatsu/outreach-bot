@@ -315,3 +315,10 @@ body.m {
 .m-ai { flex-basis: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; }
 .m-ai svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-ai:disabled { opacity: .6; }
+
+/* Herkunft der Kontakte im Menü */
+.m-importinfo { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.m-importinfo[hidden] { display: none; }
+.m-importinfo b { flex-basis: 100%; font-weight: 600; }
+.m-importinfo span { color: var(--muted); }
+.m-importinfo em { font-style: normal; color: var(--text); font-weight: 600; margin-left: 2px; }

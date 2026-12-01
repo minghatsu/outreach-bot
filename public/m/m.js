@@ -699,6 +699,7 @@
   function renderMenu() {
     const items = [
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
+      `<div class="m-importinfo" id="importInfo" hidden></div>`,
       `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
@@ -718,6 +719,14 @@
       if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme;
       $("#themeNow").textContent = themeNow();
     };
+    // Woher die Kontakte stammen (Reaktionen, Gruppen, Events, Sales Navigator …), gefüllt über die Chrome-Erweiterung am PC
+    api("/api/import/sources").then((r) => {
+      const rows = r.sources.filter((x) => x.contacts);
+      const el = $("#importInfo");
+      if (!el || !rows.length) return;
+      el.hidden = false;
+      el.innerHTML = `<b>Importiert aus</b>` + rows.map((x) => `<span>${esc(x.label)} <em>${x.contacts}</em></span>`).join("");
+    }).catch(() => {});
     pushState().then((st) => { const el = $("#pushNow"); if (el) el.textContent = st; });
     $("#menu").querySelector('[data-act="push"]').onclick = togglePush;
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
