@@ -27,6 +27,7 @@ body.m {
 /* ---------- Ziehen zum Aktualisieren ---------- */
 .m-pull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .2s; }
 .m-pull span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); }
+.m-pull.pulling { transition: none; }
 .m-pull.armed span { border-color: var(--accent); }
 .m-pull.loading span { animation: mSpin .8s linear infinite; }
 @keyframes mSpin { to { transform: rotate(360deg); } }
@@ -139,11 +140,12 @@ body.m {
 /* ---------- Blätter ---------- */
 .m-scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); opacity: 0; transition: opacity .24s; }
 .m-scrim.on { opacity: 1; }
+.m-scrim[style*="opacity"] { transition: none; }
 .m-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; max-height: 88dvh; overflow-y: auto;
   background: var(--surface); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .2);
   padding: 8px max(20px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-  transform: translateY(100%); transition: transform .26s cubic-bezier(.16, 1, .3, 1); overscroll-behavior: contain;
+  transform: translateY(100%); transition: transform .3s cubic-bezier(.32, .72, 0, 1); overscroll-behavior: contain;
 }
 .m-sheet.on { transform: none; }
 .m-sheet.dragging { transition: none; }
@@ -205,6 +207,7 @@ body.m {
 @media (prefers-reduced-motion: reduce) {
   .m-main, .m-sheet, .m-scrim, .m-switch, .m-switch::after { transition: none; }
   .m-pull.loading span { animation: none; }
+  .m-pull { transition: none; }
 }
 /* Tablet quer und größer: Liste mittig und lesbar breit */
 @media (min-width: 700px) {
