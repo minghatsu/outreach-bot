@@ -10,6 +10,7 @@ import { loadAccounts } from "../email/accounts.ts";
 import { syncEmail } from "./email-sync.ts";
 import { syncLinkedIn } from "./linkedin-sync.ts";
 import * as li from "../linkedin.ts";
+import { blockReason } from "../watchdog.ts";
 import * as store from "./store.ts";
 import { enrichOne, nextEnrichDelayMs } from "./profile.ts";
 
@@ -82,6 +83,8 @@ export const MANUAL_PAUSE = "Manuell pausiert";
 /** Warum der LinkedIn-Abruf gerade nicht laufen darf (oder null). */
 export function linkedInBlocker(_now = new Date()): string | null {
   if (!inboxSettings().linkedin) return "LinkedIn-Import ist ausgeschaltet";
+  const wd = blockReason("inbox");
+  if (wd) return wd;
   const p = isPaused();
   // Von Hand pausiert heißt: der Planer schickt nichts von selbst. Lesen und deine eigenen Antworten gehen weiter.
   // Bei einer Warnung von LinkedIn (Prüfung, Limit) bleibt auch das Lesen aus.

@@ -7,6 +7,7 @@ import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
 import { getLimits, isWorkingTime, toSqlUtc, usage, dailyQuota } from "./limits.ts";
 import { isPaused, loopInfo } from "./engine.ts";
+import { guardNotes } from "./watchdog.ts";
 import type { Contact } from "./types.ts";
 
 const DAY = 24 * 3600 * 1000;
@@ -155,6 +156,7 @@ export function guardStatus(opts: { loggedIn?: boolean | null; now?: Date } = {}
   if (factor < 1 && a.rate !== null) {
     notes.push(`Einladungen gebremst auf ${Math.round(factor * 100)} %: Annahmequote ${Math.round(a.rate * 100)} % liegt unter ${Math.round(prot.minAcceptRate * 100)} %.`);
   }
+  notes.push(...guardNotes());
   const open = openInvites();
   if (open >= prot.maxOpenInvites) notes.push(`Keine neuen Einladungen: ${open} offene Einladungen, erlaubt sind ${prot.maxOpenInvites}. Alte werden zurückgezogen.`);
   const inv = usage("invite", now);
