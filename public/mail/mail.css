@@ -207,7 +207,10 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-row.on { transition: background-color .2s, box-shadow .2s, transform .16s var(--press); }
 /* Lesebereich: Inhalt gleitet leicht ein */
 @keyframes mb-slide { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.mb-read.swap > * { animation: mb-slide .24s var(--spring) both; }
+/* Choreografie: eine einzige Bewegung je Lesebereich (PC: sanftes Einblenden, Handy: der Bereich gleitet selbst) */
+@keyframes mb-swap { from { opacity: .55; } to { opacity: 1; } }
+.mb-read.swap { animation: mb-swap .14s var(--ease-out, ease-out) both; }
+@media (max-width: 860px) { .mb-read.swap { animation: none; } }
 /* Menüs und Emoji-Auswahl wachsen aus dem Auslöser */
 @keyframes mb-grow { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 .pop { transform-origin: var(--ox, 0) var(--oy, 0); animation: mb-grow .16s var(--spring) both; }
@@ -231,6 +234,9 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
   .mb.s-folders > .mb-list { transform: translateX(30%); opacity: .6; visibility: visible; display: flex; }
   .mb.s-read > .mb-read { transform: none; visibility: visible; transition-delay: 0s; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
   .mb.s-read > .mb-list { transform: translateX(-28%); opacity: .6; display: flex; }
+  /* Zurück ist kürzer als Vor: Liste und Lesebereich laufen gleichzeitig */
+  .mb:not(.s-read):not(.dragging) > .mb-read { transition: transform .3s var(--spring), opacity .24s, visibility 0s .3s; }
+  .mb:not(.s-read):not(.s-folders):not(.dragging) > .mb-list { transition: transform .3s var(--spring), opacity .24s, visibility 0s; }
   .mb.s-folders > .mb-folders, .mb.s-read > .mb-read { visibility: visible; }
   .mb.dragging > * { transition: none !important; }
   .mb-edge { position: absolute; z-index: 6; top: 0; bottom: 0; left: 0; width: 22px; touch-action: none; display: none; }
@@ -290,13 +296,12 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 @keyframes mb-in { from { opacity: 0; transform: translate(-50%, 6px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 @keyframes mb-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes mb-fade { from { opacity: .4; } to { opacity: 1; } }
-.mb-read > .mb-head { animation: mb-fade .16s var(--ease-out); }
 @media (max-width: 860px) {
   .mb-acts { gap: 8px; }
   .mb-row .body { gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mb-toast, .pop, .mb-read > .mb-head { animation: none; }
+  .mb-toast, .pop, .mb-read.swap { animation: none; }
   .mb-tools .btn, .mb-acts .btn, .mb-att, .mb-row .star { transition: none; }
   .mb-tools .btn:active, .mb-acts .btn:active, .mb-att:active { transform: none; }
 }
