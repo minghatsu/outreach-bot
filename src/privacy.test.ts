@@ -39,3 +39,14 @@ test("geteilte Adresse: Protokolle anderer Konten bleiben unberührt", () => {
   assert.equal(eraseContact(a, 1), true);
   assert.ok(db.prepare("SELECT 1 FROM email_inbound WHERE key = 'privacy-k1'").get(), "Eingangsprotokoll bleibt");
 });
+
+test("Unterhaltung nur über Mailadresse verknüpft wird mit erfasst, fremdes Konto nicht", () => {
+  const id = Number(db.prepare("INSERT INTO contacts (first_name, last_name, email) VALUES ('Nur', 'Adresse', 'nuradresse@example.org')").run().lastInsertRowid);
+  const mk = (key: string, acc: number) => Number(db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_address, account_id) VALUES ('email', ?, 'NurAdresse@example.org', ?)").run(key, acc).lastInsertRowid);
+  const own = mk("privacy-addr-1", 1), other = mk("privacy-addr-2", 2);
+  db.prepare("INSERT INTO inbox_messages (conversation_id, external_id, direction, body, at) VALUES (?, 'privacy-addr-m1', 'in', 'nur adresse', datetime('now'))").run(own);
+  assert.match(JSON.stringify(exportContact(id, 1)), /nur adresse/);
+  eraseContact(id, 1);
+  assert.equal(db.prepare("SELECT 1 FROM inbox_conversations WHERE id = ?").get(own), undefined);
+  assert.ok(db.prepare("SELECT 1 FROM inbox_conversations WHERE id = ?").get(other), "Konto 2 bleibt");
+});
