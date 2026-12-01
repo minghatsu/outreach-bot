@@ -168,6 +168,31 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
 }
 @media (prefers-reduced-motion: reduce) { .mb-row *, .mb-f { transition: none !important; } }
 
+/* ===== mobile-native: Höhe, Tippen, Zoom, Safe-Area (PC bleibt unverändert) ===== */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+.mb, body.mailpage .ob-main, .win-wrap, .cmp { height: 100vh; height: 100dvh; }
+.mb { height: calc(100vh - 150px); height: calc(100dvh - 150px); }
+button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation; }
+.mb-row, .mb-f, .mb-acc > summary, .emo-tabs button, .emo-grid button, .menu button, .btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mb-row .subj, .mb-row .from { -webkit-touch-callout: none; }
+.mb-row:active, .mb-f:active { background: var(--surface-2); }
+.btn:active, .mb-att:active { transform: scale(.97); }
+@media (hover: none), (pointer: coarse) {
+  .mb-f:hover, .mb-row:hover, .mb-att:hover, .mb-row .thr:hover, .emo-grid button:hover, .menu button:hover { background: none; filter: none; }
+  .mb-att:hover { border-color: var(--line); color: var(--text); }
+  .mb-row:hover > input[type=checkbox] { opacity: 0; }
+  .mb.has-sel .mb-row:hover > input[type=checkbox], .mb-row:hover > input:checked { opacity: 1; }
+  .mb-row:hover .star:not(.on) { opacity: 1; }
+  input, textarea, select { font-size: 16px; }
+  .cmp-body textarea { font-size: 16px; }
+}
+@media (max-width: 860px) {
+  body.mailpage .mb { height: calc(100vh - 130px); height: calc(100dvh - 130px - env(safe-area-inset-bottom, 0px)); }
+  body.mailpage .ob-main { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+.mb-toast { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+.cmp, .win-wrap { padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; }
+
 /* ===== Weiche, unterbrechbare Bewegung (Apple-Design): PC + Handy ===== */
 :root { --spring: cubic-bezier(.32, .72, 0, 1); --press: cubic-bezier(.2, .8, .2, 1); }
 /* Druck-Rückmeldung sofort beim Berühren */
