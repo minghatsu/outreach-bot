@@ -92,7 +92,7 @@ Wer die Web-App nicht über Chrome nutzen will, installiert die eigene Android-A
 
 Die App ist nur eine Hülle um die Handy-Oberfläche. Alles Weitere kommt vom PC und aktualisiert sich dort.
 Tailscale muss weiter auf dem Handy laufen. Handy-Mitteilungen gibt es in dieser App noch nicht.
-Eine neue APK lässt sich nicht über die alte legen: die alte App zuerst entfernen (kommt selten vor).
+Eine neue APK lässt sich über die alte installieren; nur wenn Android das ablehnt, die alte App zuerst entfernen.
 
 ## So bedienst du die Handy-App
 

@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) { failed = true; showError(); }
+                if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode() + " " + e.getDescription()); }
             }
         });
         if (host.isEmpty()) askHost(false); else load();
@@ -93,16 +93,21 @@ public class MainActivity extends Activity {
         b.show();
     }
 
-    private void showError() {
+    private void showError(String detail) {
         String html = "<meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<body style='font-family:sans-serif;margin:0;padding:32px;background:#f1f2fb;color:#1b1e3c'>"
             + "<h2>Dein PC ist gerade nicht erreichbar</h2>"
+            + "<p style='color:#555'>Adresse: <b>" + esc(host) + "</b><br>Fehler: " + esc(detail) + "</p>"
             + "<p>Bitte prüfen:</p><ul><li>Tailscale auf dem Handy ist verbunden</li>"
             + "<li>Der PC ist an und der Outreach-Bot läuft</li></ul>"
             + "<p><a href='app://retry' style='font-size:18px'>Erneut versuchen</a></p>"
             + "<p><a href='app://host' style='font-size:18px'>Adresse ändern</a></p></body>";
         web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
         web.setWebViewClient(new ErrorClient());
+    }
+
+    private static String esc(String t) {
+        return t == null ? "" : t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** Links der Fehlerseite; danach wieder der normale Client. */
