@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
+// @ts-expect-error Browser-Skript ohne Typdeklaration; es setzt nur globalThis.MBGroup
 await import("../public/mail/group.js");
 type M = { uid: number; date: string | null; seen: boolean };
 const G = (globalThis as unknown as { MBGroup: Record<string, (...a: any[]) => any> }).MBGroup;
