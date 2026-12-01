@@ -248,10 +248,17 @@ function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; camp
   return null;
 }
 
+/** Nicht erreichte Einladungen: erst später wieder probieren (ohne Zählung). */
+const withdrawSkipped = new Map<number, number>();
+const WITHDRAW_RETRY_MS = 6 * 3600_000;
+
+export function resetWithdrawSkips(): void { withdrawSkipped.clear(); }
+
 /** Zieht höchstens eine alte, offene Einladung zurück. true, wenn etwas getan wurde. */
 async function withdrawOne(): Promise<boolean> {
   if (withdrawnToday() >= getProtection().withdrawPerDay) return false;
-  const c = withdrawCandidates()[0];
+  const now = Date.now();
+  const c = withdrawCandidates().find((k) => (withdrawSkipped.get(k.id) ?? 0) <= now);
   if (!c) return false;
   let r: StepResult;
   try {
@@ -263,7 +270,15 @@ async function withdrawOne(): Promise<boolean> {
     pause(r.detail);
     return true;
   }
-  if (r.kind === "done") {
+  if (r.kind === "skip") {
+    withdrawSkipped.set(c.id, now + WITHDRAW_RETRY_MS);
+    return false;
+  }
+  if (r.kind === "done" && r.detail === li.WITHDRAW_GONE) {
+    // Am Listenende nicht gefunden: nicht mehr offen, aber nicht als zurückgezogen gezählt
+    db.prepare("UPDATE contacts SET connection = 'withdrawn' WHERE id = ?").run(c.id);
+    logAction("withdraw_gone", true, r.detail, c.id);
+  } else if (r.kind === "done") {
     db.prepare("UPDATE contacts SET connection = 'withdrawn' WHERE id = ?").run(c.id);
     logAction("withdraw", true, r.detail ?? "Einladung zurückgezogen", c.id);
   } else {

@@ -119,6 +119,17 @@ CREATE INDEX IF NOT EXISTS idx_contacts_account ON contacts(account_id);
 CREATE INDEX IF NOT EXISTS idx_campaigns_account ON campaigns(account_id);
 `);
 
+/**
+ * Korrektur (Echtlauf 1.12.): Früher galt „nicht in den ersten Treffern der Liste“ fälschlich als zurückgezogen.
+ * Solche Einladungen wieder als offen führen und die Fehlmeldung aus der Zählung nehmen.
+ */
+export function fixFalseWithdrawals(): number {
+  const bad = "FROM actions WHERE type = 'withdraw' AND ok = 1 AND detail = 'Einladung nicht mehr in der Liste'";
+  const r = db.prepare(`UPDATE contacts SET connection = 'pending' WHERE connection = 'withdrawn' AND id IN (SELECT contact_id ${bad})`).run();
+  db.exec("UPDATE actions SET type = 'withdraw_gone' WHERE type = 'withdraw' AND ok = 1 AND detail = 'Einladung nicht mehr in der Liste'");
+  return Number(r.changes);
+}
+try { fixFalseWithdrawals(); } catch { /* Tabelle gesperrt */ }
 
 export function getSetting<T>(key: string, fallback: T): T {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as

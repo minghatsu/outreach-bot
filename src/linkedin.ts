@@ -500,6 +500,10 @@ export function endorseSkill(url: string): Promise<StepResult> {
   });
 }
 
+/** Meldung, wenn die Einladung am Ende der Liste „Gesendet“ nicht mehr auftaucht (angenommen oder schon zurückgezogen). */
+export const WITHDRAW_GONE = "Einladung nicht mehr in der Liste";
+const WITHDRAW_MAX_SCROLLS = 100;
+
 /** Zieht eine offene Einladung über die Liste „Gesendet“ zurück. */
 export function withdrawInvite(url: string, fullName: string): Promise<StepResult> {
   if (driver?.withdrawInvite) return driver.withdrawInvite(url, fullName);
@@ -512,22 +516,40 @@ export function withdrawInvite(url: string, fullName: string): Promise<StepResul
     if (danger) return { kind: "pause" as const, detail: danger };
     const slug = url.match(/\/in\/([^/]+)\/?/)?.[1];
     if (!slug || !/^[\w%.-]+$/.test(slug)) return { kind: "skip" as const, detail: "Keine gültige LinkedIn-Profil-URL" };
-    // Liste nachladen: bis zu 8 Mal nach unten scrollen, bis die Person auftaucht
-    let row = page.locator("li, [role=listitem]").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
-    for (let i = 0; i < 8 && !(await row.isVisible().catch(() => false)); i++) {
-      await page.mouse.wheel(0, 1200);
-      await human(800, 1600);
-      row = page.locator("li, [role=listitem]").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
+    // Liste nachladen (LinkedIn lädt nur ~10 pro Schub): bis zum Treffer oder Listenende scrollen
+    const rows = () => page.locator("div[role=listitem], li").filter({ has: page.locator(`a[href*="/in/${slug}"]`) }).first();
+    const items = page.locator("div[role=listitem], li");
+    let row = rows();
+    let stale = 0;
+    let last = await items.count().catch(() => 0);
+    for (let i = 0; i < WITHDRAW_MAX_SCROLLS && stale < 3 && !(await row.isVisible().catch(() => false)); i++) {
+      await page.mouse.wheel(0, 1600);
+      await human(1200, 2600);
+      const danger2 = await detectDanger(page);
+      if (danger2) return { kind: "pause" as const, detail: danger2 };
+      const n = await items.count().catch(() => 0);
+      stale = n > last ? 0 : stale + 1;
+      last = n;
+      row = rows();
     }
-    // Nicht mehr in der Liste: wurde angenommen oder ist schon zurückgezogen. Nichts zu tun.
-    if (!(await row.isVisible().catch(() => false))) return { kind: "done" as const, detail: "Einladung nicht mehr in der Liste" };
-    const btn = await firstVisible(row.getByRole("button", { name: /zurückziehen|withdraw/i }));
+    if (!(await row.isVisible().catch(() => false))) {
+      // Nur am echten Listenende gilt die Einladung als „nicht mehr offen“. Sonst später nochmal versuchen.
+      if (stale >= 3) return { kind: "done" as const, detail: WITHDRAW_GONE };
+      return { kind: "skip" as const, detail: "Einladung nach dem Scrollen noch nicht erreicht, später nochmal" };
+    }
+    const sel = /zurückziehen|withdraw/i;
+    const btn = await firstVisible(
+      row.getByRole("link", { name: sel }),
+      row.getByRole("button", { name: sel }),
+      row.locator('[aria-label*="zurückziehen" i], [aria-label*="withdraw" i]'),
+    );
     if (!btn) return { kind: "fail" as const, detail: "Zurückziehen-Knopf nicht gefunden" };
     await btn.click();
     await human();
     const confirm = await firstVisible(
       page.getByRole("dialog").getByRole("button", { name: /^(zurückziehen|withdraw)$/i }),
       page.getByRole("alertdialog").getByRole("button", { name: /^(zurückziehen|withdraw)$/i }),
+      page.getByRole("dialog").getByRole("button", { name: /zurückziehen|withdraw/i }),
     );
     if (confirm) { await confirm.click(); await human(1500, 3000); }
     const d2 = await detectDanger(page);
