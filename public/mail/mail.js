@@ -21,6 +21,8 @@
     return d.toLocaleDateString("de-DE");
   }
   const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" }) : "");
+  const hue = (a) => { let h = 0; const t = who(a); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return h; };
+  const initials = (a) => { const t = who(a).replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(Boolean); return ((t[0]?.[0] || "?") + (t.length > 1 ? t[t.length - 1][0] : "")).toUpperCase(); };
   const who = (a) => (a && (a.name || a.address)) || "(unbekannt)";
   const whoFull = (a) => (a ? (a.name ? `${esc(a.name)} &lt;${esc(a.address)}&gt;` : esc(a.address)) : "");
   const sizeText = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
@@ -181,5 +183,5 @@
     return m;
   }
 
-  window.MB = { esc, api, get, post, fmtDate, fmtFull, who, whoFull, sizeText, toast, fail, openCompose, openView, emojiPicker, menu, popup, renderMessage, q };
+  window.MB = { hue, initials, esc, api, get, post, fmtDate, fmtFull, who, whoFull, sizeText, toast, fail, openCompose, openView, emojiPicker, menu, popup, renderMessage, q };
 })();

@@ -158,12 +158,12 @@
     const key = (m) => (m.subject || "").replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim().toLowerCase();
     const groups = new Map();
     for (const m of state.items) { const k = key(m); if (!k) { groups.set(Symbol(), [m]); continue; } (groups.get(k) ?? groups.set(k, []).get(k)).push(m); }
+    const who = (m) => (isSent() ? m.to[0] : m.from);
     const rowHtml = (m, o = {}) => `<div class="mb-row ${m.seen ? "" : "unseen"} ${state.cur === m.uid ? "on" : ""} ${o.child ? "child" : ""}" draggable="true" data-uid="${m.uid}"${o.uids ? ` data-uids="${o.uids}"` : ""}>
-      <input type="checkbox" ${(o.uids ? o.uids.split(",").map(Number).every((u) => state.sel.has(u)) : state.sel.has(m.uid)) ? "checked" : ""}><span class="dot"></span>
-      <span class="from">${MB.esc(isSent() ? "An: " + (m.to[0] ? MB.who(m.to[0]) : "") : MB.who(m.from))}</span>
-      <span class="date">${m.attachments ? "📎 " : ""}${MB.esc(MB.fmtDate(m.date))}</span>
-      <button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button><span></span>
-      <span class="subj">${o.group ? `<button class="thr ${o.open ? "open" : ""}" data-k="${MB.esc(o.k)}" title="${o.open ? "Einklappen" : "Aufklappen"}">${o.open ? "▾" : "▸"} ${o.n}</button>` : ""}${m.answered ? "↩ " : ""}${MB.esc(m.subject || "(kein Betreff)")}${o.group && o.unread ? ` <small class="thr-un">${o.unread} ungelesen</small>` : ""}</span></div>`;
+      <input type="checkbox" ${(o.uids ? o.uids.split(",").map(Number).every((u) => state.sel.has(u)) : state.sel.has(m.uid)) ? "checked" : ""}>
+      <span class="av" style="--h:${MB.hue(who(m))}" aria-hidden="true">${MB.esc(MB.initials(who(m)))}<i class="dot"></i></span>
+      <span class="body"><span class="l1"><span class="from">${MB.esc(isSent() ? "An: " + (m.to[0] ? MB.who(m.to[0]) : "") : MB.who(m.from))}</span><span class="date">${m.attachments ? '<span class="clip" title="Anhang">📎</span>' : ""}${MB.esc(MB.fmtDate(m.date))}</span></span>
+      <span class="l2"><span class="subj">${o.group ? `<button class="thr ${o.open ? "open" : ""}" data-k="${MB.esc(o.k)}" title="${o.open ? "Einklappen" : "Aufklappen"}">${o.open ? "▾" : "▸"} ${o.n}</button>` : ""}${m.answered ? "↩ " : ""}${MB.esc(m.subject || "(kein Betreff)")}${o.group && o.unread ? ` <small class="thr-un">${o.unread} ungelesen</small>` : ""}</span><button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button></span></span></div>`;
     rows.innerHTML = [...groups.entries()].map(([k, g]) => {
       if (g.length === 1) return rowHtml(g[0]);
       const open = state.openThreads.has(k), unread = g.filter((x) => !x.seen).length;
@@ -181,6 +181,7 @@
           ids.forEach((u) => e.target.checked ? state.sel.add(u) : state.sel.delete(u)); state.anchor = uid; bulk(); return;
         }
         if (e.target.matches(".star")) { toggleFlag(m); return; }
+        if (e.target.closest(".av") && matchMedia("(max-width: 860px)").matches) { const ids = r.dataset.uids ? r.dataset.uids.split(",").map(Number) : [uid], on = !ids.every((u) => state.sel.has(u)); ids.forEach((u) => on ? state.sel.add(u) : state.sel.delete(u)); state.anchor = uid; drawRows(); return; }
         if (e.shiftKey && state.anchor != null) { rangeSelect(uid, e.ctrlKey || e.metaKey); drawRows(); return; }
         if (e.ctrlKey || e.metaKey) { state.sel.has(uid) ? state.sel.delete(uid) : state.sel.add(uid); state.anchor = uid; drawRows(); return; }
         read(m);
@@ -202,7 +203,7 @@
     drawRows();
   }
   function bulk() {
-    $("#bulkbar").hidden = !state.sel.size;
+    $("#bulkbar").hidden = !state.sel.size; mb.classList.toggle("has-sel", state.sel.size > 0);
     $("#selN").textContent = `${state.sel.size} ausgewählt`;
     const all = $("#selAll"); all.checked = !!state.items.length && state.sel.size >= state.items.length; all.indeterminate = state.sel.size > 0 && state.sel.size < state.items.length;
     const af = $("#allFolder"), more = state.total - state.items.length;
