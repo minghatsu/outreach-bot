@@ -179,4 +179,13 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] code-review und security-review gelaufen, Funde behoben
 **Abteilungen:** Qualität (Leitung code-review), Design (Leitung impeccable + emil-design-eng), Entwicklung, Sicherheit
 
+### 19. Emoji-Reaktionen auf LinkedIn-Nachrichten (Wunsch Sascha 1.12.)
+**Auftrag:** In der Inbox lassen sich einzelne LinkedIn-Nachrichten mit Emojis beantworten (Daumen hoch und die weiteren Reaktionen von LinkedIn): am PC beim Überfahren, am Handy per langem Drücken. Die Reaktion wird wirklich bei LinkedIn gesetzt und lässt sich zurücknehmen. Reaktionen des Gegenübers erscheinen an der Nachricht. Umsetzung nach dem Design-Umbau der Inbox (Schritt 18), mit Limit und Zufallspausen wie bei den anderen Aktionen.
+**Abnahme:**
+- [ ] Reaktion setzen und zurücknehmen funktioniert, Anzeige auf Handy und PC
+- [ ] Fremde Reaktionen werden beim Abruf übernommen
+- [ ] Echttest nur in einer Unterhaltung, die Sascha selbst gehört (mit seiner Freigabe der Unterhaltung)
+- [ ] Tests, Code- und Sicherheitsprüfung grün, Screenshots Handy und PC
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität, Sicherheit
+
 Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
