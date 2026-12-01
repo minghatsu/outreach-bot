@@ -2,41 +2,30 @@
 name: Outreach-Bot
 description: Ruhiges, dichtes Arbeitswerkzeug für LinkedIn- und E-Mail-Kampagnen
 colors:
-  bg: "#f4f5f2"
+  bg: "#f7f7f9"
   surface: "#ffffff"
-  surface-2: "#f9faf7"
-  text: "#1c2321"
-  muted: "#66706c"
-  line: "#e1e4df"
-  accent: "#0f766e"
-  accent-soft: "#e2f3f0"
-  side: "#17201e"
-  side-text: "#c9d2cf"
-  side-active: "#23403b"
-  side-accent: "#2bb3a3"
-  side-focus: "#5fd4c5"
-  side-line: "#2b3633"
-  side-muted: "#7f8b87"
-  on-accent-dark: "#08201d"
-  live: "#4ade80"
-  paused: "#fbbf24"
-  ok: "#15803d"
-  ok-soft: "#e7f6ec"
-  warn: "#b45309"
+  surface-2: "#f3f4f7"
+  text: "#16181d"
+  muted: "#5d6270"
+  line: "#e3e5eb"
+  accent: "#3f56e8"
+  accent-soft: "#eceffd"
+  side: "#f7f7f9"
+  side-on: "#e8ebfb"
+  ok: "#138a52"
+  ok-soft: "#e3f6ec"
+  warn: "#a64b08"
   warn-soft: "#fdf3e3"
-  err: "#b91c1c"
-  err-soft: "#fdecec"
-  info: "#1d4ed8"
-  info-soft: "#e8eefc"
-  dark-bg: "#111615"
-  dark-surface: "#192120"
-  dark-text: "#e6ebe9"
-  dark-accent: "#2bb3a3"
-  dark-muted: "#95a19d"
-  dark-line: "#2b3633"
-  dark-info: "#93b4fd"
-  dark-info-soft: "#18244a"
-  scrim: "rgba(10, 15, 14, 0.45)"
+  err: "#c9303f"
+  err-soft: "#fdebed"
+  info: "#3f56e8"
+  info-soft: "#eceffd"
+  dark-bg: "#101116"
+  dark-surface: "#181a21"
+  dark-text: "#e9eaee"
+  dark-accent: "#8a9bff"
+  dark-muted: "#9a9eab"
+  dark-line: "#2a2d37"
 typography:
   body:
     fontFamily: "Inter, Segoe UI, system-ui, -apple-system, sans-serif"
@@ -130,7 +119,7 @@ Quelle der Wahrheit sind `public/ui/app.css` (Tokens und Bausteine) und `public/
 
 ## Overview
 
-Ein Arbeitswerkzeug (Operate-Modus), kein Marketing. Dunkle, ruhige Seitenleiste links, helle Arbeitsfläche rechts, ein einziger Akzent in Petrol. Die Oberfläche soll vertraut wirken und in der Aufgabe verschwinden; Charakter entsteht durch Präzision: saubere Tabellen, ehrliche Zustände, klare deutsche Texte. Eigene Gestaltung, bewusst ohne Anlehnung an Waalaxy (kein Lila, keine Maskottchen, keine Weltraum-Motive).
+Ein Arbeitswerkzeug (Operate-Modus), kein Marketing. Helle, neutrale Fläche in einem Grauton für PC und Handy, flache Seitenleiste links, ein einziger Akzent in Indigo; Daten tragen das Layout, Linien statt Kästen, Schatten nur für Schwebendes (Menü, Dialog, Blatt). Die Oberfläche soll vertraut wirken und in der Aufgabe verschwinden; Charakter entsteht durch Präzision: saubere Tabellen, ehrliche Zustände, klare deutsche Texte. Eigene Gestaltung, bewusst ohne Anlehnung an Waalaxy (kein Lila, keine Maskottchen, keine Weltraum-Motive).
 
 ## Colors
 

@@ -457,7 +457,7 @@
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
     addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
-    addHead("meta", { name: "theme-color", content: "#3f56e8" });
+    addHead("meta", { name: "theme-color", content: "#f7f7f9" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "apple-mobile-web-app-title", content: "Outreach" });
@@ -583,7 +583,7 @@
       </aside>
       <main class="ob-main">
         <div class="ob-bar">
-          <a class="btn" href="/campaigns.html#neu" aria-label="Kampagne starten">${icon("rocket")}<span class="lbl">Kampagne starten</span></a>
+          <a class="btn sec" href="/campaigns.html#neu" aria-label="Kampagne starten">${icon("rocket")}<span class="lbl">Kampagne starten</span></a>
           <details class="ob-runner"><summary><span class="dot"></span>Lade Status …</summary></details>
           <span class="ob-who"></span>
         </div>

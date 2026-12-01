@@ -1,0 +1,91 @@
+// Browser-Test der Oberfläche auf PC- und Handy-Größe: keine Konsolenfehler, kein seitliches Scrollen, Hauptwege laufen.
+// Startet den echten Server mit leerer temporärer Datenbank (Planer pausiert, keine Aktion nach außen).
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium, type Browser } from "playwright";
+
+const PORT = 3400 + Math.floor(Math.random() * 400);
+const BASE = `http://127.0.0.1:${PORT}`;
+const dir = mkdtempSync(path.join(tmpdir(), "outreach-ui-"));
+let server: ChildProcess | undefined;
+let br: Browser | undefined;
+let reason = "";
+
+const j = async (p: string, body?: unknown, method = "POST") =>
+  (await fetch(BASE + p, { method, headers: { "content-type": "application/json", "x-outreach": "1" }, body: body === undefined ? undefined : JSON.stringify(body) })).json();
+
+before(async () => {
+  const exe = ["/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell", "/opt/pw-browsers/chromium"].find((x) => existsSync(x));
+  try { br = await chromium.launch(exe ? { executablePath: exe } : {}); }
+  catch { reason = "Kein Browser installiert (z. B. in der Prüfung auf GitHub)"; return; }
+  server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
+    env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), MAIL_USER: "", MAIL_PASSWORD: "" }, stdio: "ignore",
+  });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(BASE + "/api/status")).ok) break; } catch { /* noch nicht bereit */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await j("/api/pause");
+  await fetch(BASE + "/api/contacts/import", { method: "POST", headers: { "content-type": "text/csv", "x-outreach": "1" },
+    body: "first_name,last_name,company,position,linkedin_url,email\nAnna,Weber,Nordlicht,Chefin,https://www.linkedin.com/in/anna-weber,anna@nordlicht.de\nJonas,Keller,Keller GmbH,Inhaber,https://www.linkedin.com/in/jonas-keller,jonas@keller.de\n" });
+  const c = await j("/api/campaigns", { name: "Testkampagne", steps: [{ type: "visit" }, { type: "invite", note: "Hallo {{firstName}}" }, { type: "wait", days: 2 }, { type: "message", text: "Hi {{firstName}}" }] });
+  await j(`/api/campaigns/${c.id}/enroll`, { contactIds: [1, 2] });
+});
+after(() => {
+  server?.kill();
+  void br?.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "m/"];
+const SIZES = [["PC", 1440, 900], ["Handy", 390, 844]] as const;
+
+for (const [name, w, h] of SIZES) {
+  test(`Seiten laden ohne Fehler und ohne seitliches Scrollen (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, isMobile: name === "Handy" });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    p.on("pageerror", (e) => errs.push(e.message));
+    for (const pg of PAGES) {
+      errs.length = 0;
+      await p.goto(`${BASE}/${pg}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(250);
+      assert.deepEqual(errs, [], `Konsolenfehler auf /${pg} (${name})`);
+      if (!pg.startsWith("m/")) {
+        const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(over <= 1, `/${pg} (${name}) scrollt seitlich um ${over}px`);
+      }
+    }
+    await ctx.close();
+  });
+}
+
+test("Übersicht zeigt Aufgaben, Kennzahlen und Kampagnen", async (t) => {
+  if (!br) return t.skip(reason);
+  const p = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  assert.match(await p.locator("#todo").innerText(), /pausiert/);
+  await p.locator("#todo #btnRun").click();
+  await p.waitForTimeout(600);
+  assert.equal(await p.locator("#kpis .kpi").count(), 3);
+  assert.match(await p.locator("#campTable").innerText(), /Testkampagne/);
+  await p.locator("#foldQuota summary").click();
+  assert.ok(await p.locator("#quotas .quota").first().isVisible());
+  await p.context().close();
+});
+
+test("Kampagnen-Detail zeigt die Kontakte (PC)", async (t) => {
+  if (!br) return t.skip(reason);
+  const p = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await p.goto(BASE + "/campaigns.html#k1", { waitUntil: "networkidle" });
+  await p.waitForSelector("text=Anna Weber");
+  assert.ok(await p.getByText("Jonas Keller").first().isVisible());
+  await p.context().close();
+});

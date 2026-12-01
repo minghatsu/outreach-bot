@@ -303,7 +303,7 @@ async function showDetail(id) {
   const c = campaigns.find((x) => x.id === id);
   if (!c) { $("#top").hidden = false; $("#view").innerHTML = `<div class="card"><div class="empty"><b>Kampagne nicht gefunden</b><a class="btn sec" href="#">Zur Liste</a></div></div>`; return; }
   const steps = stepsOf(c);
-  const [rows, ins, ab] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`), api(`/api/campaigns/${id}/ab`).catch(() => null)]);
+  const [rows, ins, ab] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`), api(`/api/campaigns/${id}/ab`).then((r) => (r && r.a && r.b ? r : null)).catch(() => null)]);
   $("#topActions").innerHTML = "";
   const count = (s) => rows.filter((r) => r.state === s).length;
   const atStep = (i) => rows.filter((r) => r.state === "active" && r.step_index === i).length;
