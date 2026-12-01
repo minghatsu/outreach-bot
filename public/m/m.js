@@ -276,10 +276,21 @@
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `<textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
+      ? `${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}
+         <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
          <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
          ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
+    const ai = $("#cvAi");
+    if (ai) ai.onclick = async () => {
+      ai.disabled = true; ai.lastChild.textContent = "KI schreibt …";
+      try {
+        const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
+        const t = $("#cvText"); t.value = r.text; t.focus();
+        t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px";
+      } catch (err) { toast(err.message, { err: true }); }
+      finally { ai.disabled = false; ai.lastChild.textContent = "KI-Vorschlag"; }
+    };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = $("#cvText")?.value.trim();
