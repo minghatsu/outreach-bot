@@ -270,6 +270,10 @@ static class Program
         psi.EnvironmentVariables["OB_SHUTDOWN_TOKEN"] = token;
         psi.EnvironmentVariables["NODE_ENV"] = "production";
 
+        // Übrig gebliebenen eigenen Server (z. B. nach hartem Beenden des Starters) vorher entfernen,
+        // sonst bricht der neue mit "Port belegt" ab
+        CleanupOldServer();
+
         Process p = new Process();
         p.StartInfo = psi;
         p.EnableRaisingEvents = true;
@@ -282,6 +286,8 @@ static class Program
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         node = p;
+        TieToJob(p);
+        WritePidFile(p);
 
         if (openWindow)
         {
@@ -373,6 +379,154 @@ static class Program
         }
     }
 
+    // ---- Eigenen Server sauber halten ----
+    // Merkt sich PID + Startzeit des Servers, bindet ihn an ein Job-Objekt (stirbt mit dem Starter,
+    // auch wenn der Starter hart beendet wird) und räumt vor dem Start einen übrig gebliebenen
+    // eigenen Server weg. Es werden nur eigene Prozesse beendet, nie blind alle node.exe.
+
+    static string PidFile() { return Path.Combine(homeDir, "server.pid"); }
+    static IntPtr job = IntPtr.Zero;
+
+    static void WritePidFile(Process p)
+    {
+        try { File.WriteAllText(PidFile(), p.Id + ";" + p.StartTime.ToUniversalTime().Ticks); }
+        catch (Exception e) { WriteLog("PID-Datei nicht geschrieben: " + e.Message); }
+    }
+
+    static void TieToJob(Process p)
+    {
+        try
+        {
+            if (job == IntPtr.Zero)
+            {
+                job = CreateJobObject(IntPtr.Zero, null);
+                if (job == IntPtr.Zero) return;
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+                info.BasicLimitInformation.LimitFlags = 0x2000; // KILL_ON_JOB_CLOSE
+                int len = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+                IntPtr ptr = Marshal.AllocHGlobal(len);
+                try
+                {
+                    Marshal.StructureToPtr(info, ptr, false);
+                    SetInformationJobObject(job, 9, ptr, (uint)len); // ExtendedLimitInformation
+                }
+                finally { Marshal.FreeHGlobal(ptr); }
+            }
+            AssignProcessToJobObject(job, p.Handle);
+        }
+        catch (Exception e) { WriteLog("Job-Objekt nicht möglich: " + e.Message); }
+    }
+
+    static void KillTree(int pid)
+    {
+        try
+        {
+            ProcessStartInfo kill = new ProcessStartInfo("taskkill.exe", "/PID " + pid + " /T /F");
+            kill.CreateNoWindow = true;
+            kill.UseShellExecute = false;
+            using (Process k = Process.Start(kill)) k.WaitForExit(8000);
+        }
+        catch { }
+    }
+
+    static bool PortInUse()
+    {
+        try
+        {
+            using (System.Net.Sockets.TcpClient c = new System.Net.Sockets.TcpClient())
+            {
+                IAsyncResult r = c.BeginConnect("127.0.0.1", port, null, null);
+                bool ok = r.AsyncWaitHandle.WaitOne(500) && c.Connected;
+                try { c.Close(); } catch { }
+                return ok;
+            }
+        }
+        catch { return false; }
+    }
+
+    static void CleanupOldServer()
+    {
+        try
+        {
+            // 1. Server aus der PID-Datei (nur wenn Startzeit passt, sonst wurde die PID neu vergeben)
+            if (File.Exists(PidFile()))
+            {
+                string[] parts = File.ReadAllText(PidFile()).Trim().Split(';');
+                try
+                {
+                    int pid = int.Parse(parts[0]);
+                    long ticks = long.Parse(parts[1]);
+                    Process old = Process.GetProcessById(pid);
+                    if (old.ProcessName.Equals("node", StringComparison.OrdinalIgnoreCase) &&
+                        Math.Abs(old.StartTime.ToUniversalTime().Ticks - ticks) < TimeSpan.TicksPerSecond * 2)
+                    {
+                        WriteLog("Alter Server (PID " + pid + ") wird beendet");
+                        KillTree(pid);
+                        old.WaitForExit(8000);
+                    }
+                }
+                catch { }
+                try { File.Delete(PidFile()); } catch { }
+            }
+
+            // 2. Port trotzdem belegt: nur node.exe beenden, die unseren Server (server.mjs) oder
+            // unseren Programmordner nutzt. Fremde Programme bleiben unberührt.
+            if (PortInUse())
+            {
+                string dir = appDir.Replace("'", "''");
+                string cmd = "Get-NetTCPConnection -LocalPort " + port + " -State Listen -ErrorAction SilentlyContinue | " +
+                    "ForEach-Object { Get-CimInstance Win32_Process -Filter ('ProcessId=' + $_.OwningProcess) } | " +
+                    "Where-Object { $_.Name -eq 'node.exe' -and (($_.CommandLine -like '*dist\\server.mjs*') -or " +
+                    "($_.ExecutablePath -and $_.ExecutablePath.StartsWith('" + dir + "\\', [StringComparison]::OrdinalIgnoreCase))) } | " +
+                    "ForEach-Object { $_.ProcessId }";
+                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(cmd)));
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                using (Process ps = Process.Start(psi))
+                {
+                    string output = ps.StandardOutput.ReadToEnd();
+                    ps.WaitForExit(15000);
+                    foreach (string line in output.Split('\r', '\n'))
+                    {
+                        int pid;
+                        if (int.TryParse(line.Trim(), out pid))
+                        {
+                            WriteLog("Port " + port + " belegt von altem Server (PID " + pid + "), wird beendet");
+                            KillTree(pid);
+                        }
+                    }
+                }
+                Thread.Sleep(1000);
+                if (PortInUse()) WriteLog("Port " + port + " ist weiter von einem fremden Programm belegt");
+            }
+        }
+        catch (Exception e) { WriteLog("Aufräumen fehlgeschlagen: " + e.Message); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+    {
+        public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize; public uint ActiveProcessLimit;
+        public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct IO_COUNTERS
+    {
+        public ulong ReadOperationCount; public ulong WriteOperationCount; public ulong OtherOperationCount;
+        public ulong ReadTransferCount; public ulong WriteTransferCount; public ulong OtherTransferCount;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    {
+        public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation; public IO_COUNTERS IoInfo;
+        public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit; public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr attrs, string name);
+    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint len);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
     static void StopNode()
     {
         Process p = node;
@@ -425,7 +579,7 @@ static class Program
     }
 
     // ---- Automatische Updates ----
-    // Prüft 2 Minuten nach dem Start und danach alle 6 Stunden das neueste GitHub-Release.
+    // Prüft 1 Minute nach dem Start und danach alle 10 Minuten das neueste GitHub-Release.
     // Ist es neuer, wird der Installer heruntergeladen, per SHA256 geprüft und still installiert.
     // Der Installer beendet den Bot über "--quit" sauber: eine laufende LinkedIn- oder E-Mail-Aktion
     // wird vorher fertig (siehe StopNode). Danach startet er ihn ohne Fenster neu.
@@ -439,10 +593,10 @@ static class Program
     static void StartUpdater()
     {
         updateTimer = new System.Windows.Forms.Timer();
-        updateTimer.Interval = 2 * 60 * 1000;
+        updateTimer.Interval = 60 * 1000;
         updateTimer.Tick += delegate
         {
-            updateTimer.Interval = 30 * 60 * 1000;
+            updateTimer.Interval = 10 * 60 * 1000;
             CheckForUpdateAsync(false);
         };
         updateTimer.Start();
