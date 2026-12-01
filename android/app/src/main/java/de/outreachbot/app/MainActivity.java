@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode() + " " + e.getDescription()); }
+                if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode(), e.getErrorCode() + " " + e.getDescription()); }
             }
         });
         if (host.isEmpty()) askHost(false); else load();
@@ -93,11 +93,17 @@ public class MainActivity extends Activity {
         b.show();
     }
 
-    private void showError(String detail) {
+    private void showError(int code, String detail) {
+        boolean dns = code == WebViewClient.ERROR_HOST_LOOKUP;
+        String hint = dns
+            ? "<p><b>Der Name deines PCs wird nicht gefunden.</b> Meist ist Tailscale am Handy aus: Tailscale öffnen und den Schalter auf „Verbunden“ stellen.</p>"
+              + "<p><a href='app://tailscale' style='font-size:18px'>Tailscale öffnen</a></p>"
+            : "";
         String html = "<meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<body style='font-family:sans-serif;margin:0;padding:32px;background:#f1f2fb;color:#1b1e3c'>"
             + "<h2>Dein PC ist gerade nicht erreichbar</h2>"
             + "<p style='color:#555'>Adresse: <b>" + esc(host) + "</b><br>Fehler: " + esc(detail) + "</p>"
+            + hint
             + "<p>Bitte prüfen:</p><ul><li>Tailscale auf dem Handy ist verbunden</li>"
             + "<li>Der PC ist an und der Outreach-Bot läuft</li></ul>"
             + "<p><a href='app://retry' style='font-size:18px'>Erneut versuchen</a></p>"
@@ -117,6 +123,11 @@ public class MainActivity extends Activity {
             String u = r.getUrl().toString();
             if (u.startsWith("app://retry")) { recreate(); return true; }
             if (u.startsWith("app://host")) { askHost(true); return true; }
+            if (u.startsWith("app://tailscale")) {
+                Intent i = getPackageManager().getLaunchIntentForPackage("com.tailscale.ipn");
+                if (i != null) startActivity(i);
+                return true;
+            }
             return false;
         }
     }
