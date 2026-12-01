@@ -52,6 +52,13 @@
   const openCompose = (p = {}) => openWin(`/mail-compose.html?${q(p)}`, `c${Date.now()}`);
   const openView = (p) => openWin(`/mail-view.html?${q(p)}`, `v${p.account}${p.folder}${p.uid}`);
 
+  // Links aus Mails: im Standard-Browser öffnen (Programmfenster: über den Bot; sonst normaler neuer Tab)
+  function openExternal(url) {
+    fetch("/api/mail/open-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) })
+      .then((r) => { if (!r.ok) throw new Error(); })
+      .catch(() => window.open(url, "_blank", "noopener"));
+  }
+
   // ---- Pop-ups (Menü, Emoji) ----
   function popup(anchor, el) {
     document.querySelectorAll(".pop").forEach((x) => x.remove());
@@ -140,8 +147,18 @@
       ${m.attachments.some((a) => !a.inline) ? `<div class="mb-atts">${m.attachments.filter((a) => !a.inline).map((a) =>
         `<a class="mb-att" href="/api/mail/attachment?${q({ ...p, idx: a.idx })}" download>📎 ${esc(a.filename)} <small>${sizeText(a.size)}</small></a>`).join("")}</div>` : ""}
       ${m.hasRemote && !ctx.images ? `<div class="mb-banner">Bilder aus dem Internet sind blockiert (Datenschutz). <button class="btn sm sec" id="mbImg">Bilder laden</button></div>` : ""}
-      <iframe class="mb-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Mailtext"></iframe>`;
-    box.querySelector("iframe").srcdoc = m.srcdoc;
+      <iframe class="mb-frame" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" referrerpolicy="no-referrer" title="Mailtext"></iframe>`;
+    const frame = box.querySelector("iframe");
+    // Ohne Skripte im Mailtext ist allow-same-origin unbedenklich; so lassen sich Klicks auf Links abfangen
+    frame.addEventListener("load", () => frame.contentDocument?.addEventListener("click", (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || e.defaultPrevented) return;
+      const href = a.href;
+      if (!/^https?:/i.test(href)) return;
+      e.preventDefault();
+      openExternal(href);
+    }));
+    frame.srcdoc = m.srcdoc;
     box.querySelector("#mbImg")?.addEventListener("click", () => renderMessage({ ...ctx, images: true }));
     const acts = box.querySelector(".mb-acts");
     const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
