@@ -20,6 +20,7 @@ const RELINK = [
   "UPDATE finder_results SET contact_id = @w WHERE contact_id = @o",
   "UPDATE ai_suggestions SET contact_id = @w WHERE contact_id = @o",
   "UPDATE OR IGNORE ai_contact_context SET contact_id = @w WHERE contact_id = @o",
+  "UPDATE contact_notes SET contact_id = @w, account_id = (SELECT account_id FROM contacts WHERE id = @w) WHERE contact_id = @o",
   "UPDATE OR IGNORE enrollments SET contact_id = @w WHERE contact_id = @o",
 ];
 

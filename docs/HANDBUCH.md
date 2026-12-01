@@ -97,6 +97,8 @@ Unter **Kontakte** siehst du alle Personen. Du suchst, filterst nach Kanal, Kamp
 
 **Dubletten:** Wer schon im Bot ist, wird ergänzt statt doppelt angelegt. Zwei Einträge der gleichen Person kannst du zusammenführen.
 
+**Notizen:** Ein Klick auf einen Kontakt öffnet das Seitenpanel. Im Reiter **Notizen** schreibst du auf, was du über die Person weißt. Jede Notiz bekommt einen Zeitstempel, du kannst sie bearbeiten und löschen. Die Notizen stehen auch im **Verlauf** des Kontakts, in der Inbox rechts neben der Unterhaltung und am Handy in der Unterhaltung (Zeile „Notizen“). Die Suche in der Kontaktliste und in der Inbox findet auch Wörter aus Notizen. Notizen gehören zum gewählten LinkedIn-Konto; Leser im Team sehen sie, ändern aber nichts.
+
 ### Die Chrome-Erweiterung
 
 Auf LinkedIn zeigt sie ein kleines Fenster mit dem Bot. Sie **liest nur**, was auf dem Bildschirm steht, und klickt oder sendet nichts.

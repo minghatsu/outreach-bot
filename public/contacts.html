@@ -6,6 +6,7 @@
 <title>Kontakte · Outreach-Bot</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
+<script src="/ui/notes.js"></script>
 <style>
   /* Aufbau wie bei Waalaxy: Listen links, Tabelle rechts, Seitenpanel beim Klick auf einen Kontakt */
   .lists-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -81,6 +82,9 @@
   .hist .ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .hist b { font-size: 14px; }
   .hist .muted { display: block; }
+  .hist .note-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; color: var(--text); }
+  .tabn { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+  .tabs button.on .tabn { background: var(--accent-soft); color: var(--accent); }
   .scrim { position: fixed; inset: 0; z-index: 55; background: rgba(16, 18, 28, .25); }
 </style>
 </head>
@@ -94,7 +98,7 @@
   <section>
     <div class="ct-head"><h2 id="listTitle">Alle Kontakte</h2><span class="cnt-chip" id="total"></span><span class="spacer" style="flex:1"></span><span class="muted" id="shown"></span></div>
     <div class="toolbar">
-      <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail suchen" aria-label="Kontakte durchsuchen">
+      <input type="search" id="q" placeholder="Name, Firma, Position, E-Mail, Notiz suchen" aria-label="Kontakte und Notizen durchsuchen">
       <button class="btn sec" id="btnFilter" aria-expanded="false" aria-controls="filters"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="filter"></svg>Filter<span class="fcount" id="fcount" hidden></span></button>
       <button class="btn" id="btnImport"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>Importieren</button>
     </div>
@@ -212,16 +216,34 @@ function drawLists() {
   document.querySelectorAll("#lists [data-l]").forEach((b) => b.onclick = () => { listSel = b.dataset.l; limit = PAGE; selected.clear(); drawLists(); draw(); });
 }
 
+// Suche in den Notizen: der Server liefert die Treffer, die Liste zeigt sie mit einem Ausschnitt
+let noteHits = new Map(), noteHitsFor = "", noteTimer = 0;
+const fieldMatch = (c, q) => [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q);
+const noteHit = (id, q) => (noteHitsFor === q ? noteHits.get(id) : undefined);
+function searchNotes() {
+  clearTimeout(noteTimer);
+  const q = $("#q").value.trim().toLowerCase();
+  if (q.length < 2) { if (noteHitsFor) { noteHits = new Map(); noteHitsFor = ""; draw(); } return; }
+  noteTimer = setTimeout(async () => {
+    try {
+      const r = await api(`/api/notes/search?q=${encodeURIComponent(q)}`);
+      if ($("#q").value.trim().toLowerCase() !== q) return;
+      noteHits = new Map(r.items.map((i) => [i.contact_id, i.snippet])); noteHitsFor = q; draw();
+    } catch { /* ohne Notizsuche zeigt die Liste die übrigen Treffer */ }
+  }, 250);
+}
+
 function filtered() {
   const q = $("#q").value.trim().toLowerCase(), inList = listFn(listSel);
   const fs = $("#fStatus").value, fc = $("#fConn").value, fk = $("#fContacted").value, fsrc = $("#fSource").value;
   const okExtra = (c) => (!fsrc || (fsrc === "none" ? !c.source : c.source === fsrc)) && (!fs || (fs === "none" ? !c.status : c.status === fs)) && (!fc || c.connection === fc)
     && (!fk || (fk === "dnc" ? !!c.do_not_contact : fk === "yes" ? !!c.messaged_at : !c.messaged_at));
-  return contacts.filter((c) => inList(c) && okExtra(c) && (!q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q)));
+  return contacts.filter((c) => inList(c) && okExtra(c) && (!q || fieldMatch(c, q) || noteHit(c.id, q)));
 }
 
 function draw() {
   const list = filtered();
+  const listQ = $("#q").value.trim().toLowerCase();
   const fixed = LISTS.find((l) => l[0] === listSel);
   $("#listTitle").textContent = fixed ? fixed[1] : listSel.startsWith("t:") ? listSel.slice(2) : (campaigns.find((c) => `c${c.id}` === listSel)?.name ?? "Kontakte");
   $("#total").innerHTML = `${OB.num(contacts.filter(listFn(listSel)).length)}${icon("users")}`;
@@ -235,7 +257,7 @@ function draw() {
       const m = member.get(c.id) ?? [];
       return `<tr class="click ${c.id === openId ? "sel" : ""}" data-open="${c.id}">
         <td class="chk"><input type="checkbox" data-id="${c.id}" ${selected.has(c.id) ? "checked" : ""} aria-label="Auswählen"></td>
-        <td>${person(c, [c.position, c.company].filter(Boolean).join(" · "))}</td>
+        <td>${person(c, (listQ && !fieldMatch(c, listQ) && noteHit(c.id, listQ)) ? `Notiz: ${noteHit(c.id, listQ)}` : [c.position, c.company].filter(Boolean).join(" · "))}</td>
         <td class="small state">${c.do_not_contact ? '<span class="badge err">Nicht kontaktieren</span>' : c.replied_at ? '<span class="badge ok">Geantwortet</span>' : c.status ? esc(STATUS[c.status] ?? c.status) : c.connection ? esc(CONN[c.connection] ?? c.connection) : c.messaged_at ? '<span class="muted">Angeschrieben</span>' : '<span class="muted">Neu</span>'}</td>
         <td class="hide-s"><div class="chans">${OB.isLinkedIn(c.linkedin_url) ? `<span title="LinkedIn" role="img" aria-label="LinkedIn">${icon("link")}</span>` : ""}${c.email ? `<span title="E-Mail" role="img" aria-label="E-Mail">${icon("mail")}</span>` : ""}</div></td>
         <td class="small camps hide-s" title="${esc(m.map((x) => x.name).join(", "))}">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
@@ -259,7 +281,10 @@ function drawBulk() {
 
 // ---- Seitenpanel: Infos und Verlauf ----
 let pTab = "info";
-const HIST_ICON = { visit: "eye", invite: "link", message: "msg", email: "mail", reply_detected: "reply", wait_accept: "clock" };
+const HIST_ICON = { visit: "eye", invite: "link", message: "msg", email: "mail", reply_detected: "reply", wait_accept: "clock", note: "pencil" };
+const histHtml = (hist) => hist.length ? hist.map((h) => `<div class="it"><span class="ico ${h.ok ? "" : "err"}">${icon(HIST_ICON[h.type] ?? "clock")}</span>
+      <div><b>${esc(ACTION[h.type] ?? h.type)}</b>${h.ok ? "" : ' <span class="badge err">Fehler</span>'}<span class="muted" title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span class="muted${h.type === "note" ? " note-line" : ""}">${esc(h.detail)}</span>` : ""}</div></div>`).join("")
+  : `<div class="empty" style="padding:20px 0">${OB.art("activity")}<b>Noch nichts passiert</b>Hier stehen Besuche, Einladungen, Nachrichten und Notizen zu diesem Kontakt.</div>`;
 const openPanel = guard(async (id) => {
   const c = contacts.find((x) => x.id === id);
   if (!c) return;
@@ -277,7 +302,7 @@ const openPanel = guard(async (id) => {
       <button class="btn ghost" id="pDel">${icon("trash")}Löschen</button>
     </div>
     <div class="box"><div class="cap">Kampagnen</div>${m.length ? m.map((x) => `<div class="row between" style="margin-top:6px"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<div class="muted" style="margin-top:4px">In keiner Kampagne. Wähle den Kontakt in der Tabelle aus, um ihn hinzuzufügen.</div>`}</div>
-    <div class="tabs" id="pTabs" style="margin-top:16px"><button data-p="info">Infos</button><button data-p="hist">Verlauf</button></div>
+    <div class="tabs" id="pTabs" style="margin-top:16px"><button data-p="info">Infos</button><button data-p="notes">Notizen<span class="tabn" id="pNoteN" hidden></span></button><button data-p="hist">Verlauf</button></div>
     <div id="pInfo"><dl>
       <dt>${icon("users")}Firma</dt><dd>${c.company ? esc(c.company) : nd}</dd>
       <dt>${icon("pencil")}Position</dt><dd>${c.position ? esc(c.position) : nd}</dd>
@@ -291,17 +316,20 @@ const openPanel = guard(async (id) => {
       <dt>${icon("x")}Kontakt sperren</dt><dd><label><input type="checkbox" id="pDnc" ${c.do_not_contact ? "checked" : ""}> Nicht kontaktieren</label></dd>
       <dt>${icon("clock")}Hinzugefügt</dt><dd>${esc(fmtDate(c.created_at, false))}</dd>
     </dl></div>
-    <div id="pHist" class="hist">${hist.length ? hist.map((h) => `<div class="it"><span class="ico ${h.ok ? "" : "err"}">${icon(HIST_ICON[h.type] ?? "clock")}</span>
-      <div><b>${esc(ACTION[h.type] ?? h.type)}</b>${h.ok ? "" : ' <span class="badge err">Fehler</span>'}<span class="muted" title="${esc(fmtDate(h.at))}">${esc(rel(h.at))}${h.campaign_name ? ` · ${esc(h.campaign_name)}` : ""}</span>${h.detail ? `<span class="muted">${esc(h.detail)}</span>` : ""}</div></div>`).join("")
-      : `<div class="empty" style="padding:20px 0">${OB.art("activity")}<b>Noch nichts passiert</b>Hier stehen Besuche, Einladungen und Nachrichten an diesen Kontakt.</div>`}</div>`;
+    <div id="pNotes"></div>
+    <div id="pHist" class="hist">${histHtml(hist)}</div>`;
   $("#pBody").innerHTML = body([]);
   showPanel(true);
   const hist = await api(`/api/contacts/${id}/history`);
   if (openId !== id) return;
   $("#pBody").innerHTML = body(hist);
-  const tab = (t) => { pTab = t; $("#pInfo").hidden = t !== "info"; $("#pHist").hidden = t !== "hist"; document.querySelectorAll("#pTabs button").forEach((b) => b.classList.toggle("on", b.dataset.p === t)); };
+  const tab = (t) => { pTab = t; $("#pInfo").hidden = t !== "info"; $("#pNotes").hidden = t !== "notes"; $("#pHist").hidden = t !== "hist"; document.querySelectorAll("#pTabs button").forEach((b) => b.classList.toggle("on", b.dataset.p === t)); };
   document.querySelectorAll("#pTabs button").forEach((b) => b.onclick = () => tab(b.dataset.p));
   tab(pTab);
+  const noteCount = (n) => { const b = $("#pNoteN"); if (b) { b.textContent = n.length; b.hidden = !n.length; } };
+  OB.notes.mount($("#pNotes"), id, {
+    onChange: (n) => { noteCount(n); api(`/api/contacts/${id}/history`).then((h) => { if (openId === id && $("#pHist")) $("#pHist").innerHTML = histHtml(h); }).catch(() => {}); },
+  }).then((m) => { if (openId === id) noteCount(m.notes()); });
   $("#pStatus").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: $("#pStatus").value }) }); c.status = $("#pStatus").value; toast("Status gespeichert"); draw(); });
   $("#pDnc").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do_not_contact: $("#pDnc").checked }) }); c.do_not_contact = $("#pDnc").checked ? 1 : 0; toast("Gespeichert"); draw(); });
   $("#pDel").onclick = guard(async () => {
@@ -318,7 +346,7 @@ $("#pClose").onclick = closePanel;
 $("#scrim").onclick = closePanel;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId !== null && !document.querySelector("dialog[open]")) closePanel(); });
 
-$("#q").oninput = () => { limit = PAGE; draw(); };
+$("#q").oninput = () => { limit = PAGE; draw(); searchNotes(); };
 $("#lq").oninput = drawLists;
 const countFilters = () => {
   const n = ["#fStatus", "#fConn", "#fContacted", "#fSource"].filter((id) => $(id).value).length;
