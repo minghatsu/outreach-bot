@@ -224,6 +224,18 @@ test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht
   await p.locator('#fmForm [type="submit"]').click();
   await p.waitForSelector("#sheetForm", { state: "hidden" });
   assert.ok((await (await fetch(BASE + "/api/contacts")).json() as { email: string }[]).some((c) => c.email === "lena@hartmann.example"));
+  // Neue Kontakte in die Kampagne: erst nach Rückfrage
+  await p.locator("#campaigns .m-camp", { hasText: "Testkampagne" }).locator("[data-open]").click();
+  await p.locator("#kaAdd").click();
+  await p.locator("dialog button[value=yes]").click();
+  await p.waitForFunction(() => /1 Kontakt hinzugefügt/.test(document.querySelector("#toast")?.textContent ?? ""));
+  // Falsche LinkedIn-Adresse wird erklärt, nicht still verworfen
+  await fab.click();
+  await p.locator('#fmForm [name="linkedin_url"]').fill("https://www.linkedin.com/company/acme");
+  await p.locator('#fmForm [type="submit"]').click();
+  assert.match(await p.locator("#fmForm .m-form-err").innerText(), /Profil/);
+  await p.locator("#sheetForm [data-close]").click();
+  await p.waitForSelector("#sheetForm", { state: "hidden" });
   // Formular ohne Pflichtangabe zeigt eine Meldung statt zu speichern
   await fab.click();
   await p.locator('#fmForm [type="submit"]').click();
