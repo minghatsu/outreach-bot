@@ -182,3 +182,17 @@ test("Wächter nennt den Grund", () => {
   assert.match(prot.guardStatus({ loggedIn: false }).reason, /Planer ist nicht gestartet|nicht angemeldet/);
   void DEFAULT_LIMITS;
 });
+
+test("Profil-Adressen mit Umlauten und Prozentkodierung gelten als gültig", () => {
+  const ok = (u: string, want: string) => assert.equal(li.normalizeProfileUrl(u), want);
+  ok("https://www.linkedin.com/in/jost-köllner/", "https://www.linkedin.com/in/jost-köllner/");
+  ok("https://www.linkedin.com/in/jost-k%C3%B6llner-123/", "https://www.linkedin.com/in/jost-k%C3%B6llner-123/");
+  ok("https://www.linkedin.com/in/jost-köllner", "https://www.linkedin.com/in/jost-köllner/");
+  ok("https://linkedin.com/in/anna/?miniProfileUrn=x#y", "https://www.linkedin.com/in/anna/");
+  for (const bad of ["", "https://www.linkedin.com/company/x/", "http://www.linkedin.com/in/x/", "https://evil.com/in/x/", "https://www.linkedin.com/in//"]) {
+    assert.equal(li.normalizeProfileUrl(bad), null, bad);
+  }
+  assert.deepEqual(li.slugForms("jost-k%C3%B6llner").sort(), ["jost-k%C3%B6llner", "jost-köllner"].sort());
+  assert.deepEqual(li.slugForms("jost-köllner").sort(), ["jost-k%C3%B6llner", "jost-köllner"].sort());
+  assert.deepEqual(li.slugForms("a\"b"), ["a%22b"]);
+});
