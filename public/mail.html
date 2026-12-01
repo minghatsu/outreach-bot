@@ -234,6 +234,7 @@
     if (!m.seen) { m.seen = true; const f = state.folders[state.account]?.find((x) => x.path === state.folder); if (f && f.unseen) f.unseen--; drawFolders(); }
     drawRows();
     await MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed });
+    const rd = $("#read"); rd.classList.remove("swap"); void rd.offsetWidth; rd.classList.add("swap");
   }
   async function changed(kind) {
     if (kind === "moved") { state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }
@@ -299,6 +300,30 @@
   $("#fUnread").onclick = (e) => { state.unread = !state.unread; e.target.classList.toggle("on", state.unread); state.page = 0; loadList(); };
   $("#fFlag").onclick = (e) => { state.flagged = !state.flagged; e.target.classList.toggle("on", state.flagged); state.page = 0; loadList(); };
   $("#reload").onclick = async () => { if (state.outbox) return showOutbox(); state.page = 0; await loadFolders(state.account); drawFolders(); loadList(true); };
+  // Handy: Mail vom linken Rand zurückziehen (folgt dem Finger 1:1, übernimmt die Wischgeschwindigkeit)
+  (() => {
+    const edge = document.createElement("div"); edge.className = "mb-edge"; mb.append(edge);
+    const rd = $("#read"), list = mb.querySelector(".mb-list");
+    let x0 = 0, hist = [], on = false;
+    const W = () => mb.clientWidth;
+    edge.addEventListener("pointerdown", (e) => { on = true; x0 = e.clientX; hist = [[e.timeStamp, e.clientX]]; edge.setPointerCapture(e.pointerId); mb.classList.add("dragging"); });
+    edge.addEventListener("pointermove", (e) => {
+      if (!on) return;
+      hist.push([e.timeStamp, e.clientX]); if (hist.length > 6) hist.shift();
+      const dx = Math.max(0, e.clientX - x0), p = Math.min(1, dx / W());
+      rd.style.transform = `translateX(${dx}px)`;
+      list.style.transform = `translateX(${-28 * (1 - p)}%)`; list.style.opacity = String(.6 + .4 * p);
+    });
+    const end = (e) => {
+      if (!on) return; on = false; mb.classList.remove("dragging");
+      const a = hist[0], b = hist[hist.length - 1], v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; // px/s
+      const dx = Math.max(0, b[1] - x0), proj = dx + (v / 1000) * .998 / (1 - .998) * 0.12; // Impuls weitergedacht
+      const close = e.type !== "pointercancel" && proj > W() * .5;
+      rd.style.transform = list.style.transform = ""; list.style.opacity = "";
+      if (close) mb.classList.remove("s-read");
+    };
+    edge.addEventListener("pointerup", end); edge.addEventListener("pointercancel", end);
+  })();
   $("#backF").onclick = () => { mb.classList.remove("s-read"); mb.classList.add("s-folders"); };
   // Neue Mail sofort anzeigen (Server meldet per IDLE)
   try {

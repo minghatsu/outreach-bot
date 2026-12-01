@@ -167,3 +167,57 @@ body.mailpage .mb { height: auto; min-height: 0; grid-template-rows: minmax(0, 1
   .mb-read { padding-bottom: env(safe-area-inset-bottom); }
 }
 @media (prefers-reduced-motion: reduce) { .mb-row *, .mb-f { transition: none !important; } }
+
+/* ===== Weiche, unterbrechbare Bewegung (Apple-Design): PC + Handy ===== */
+:root { --spring: cubic-bezier(.32, .72, 0, 1); --press: cubic-bezier(.2, .8, .2, 1); }
+/* Druck-Rückmeldung sofort beim Berühren */
+.mb-row, .mb-f, .mb-tools .btn, .mb-acts .btn, .mb-att { transition: background-color .15s, transform .16s var(--press), box-shadow .2s; }
+.mb-row:active { transform: scale(.985); }
+.mb-f:active, .mb-tools .btn:active, .mb-acts .btn:active, .mb-att:active, .menu button:active { transform: scale(.97); }
+.mb-row .star { transition: opacity .12s, transform .25s var(--spring), color .2s; }
+.mb-row .star:active { transform: scale(.8); }
+.mb-row .star.on { transform: scale(1); }
+.mb-row .av .dot { transition: transform .25s var(--spring), opacity .2s; }
+.mb-row:not(.unseen) .av .dot { transform: scale(0); visibility: visible; opacity: 0; }
+.mb-row.on { transition: background-color .2s, box-shadow .2s, transform .16s var(--press); }
+/* Lesebereich: Inhalt gleitet leicht ein */
+@keyframes mb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.mb-read.swap > * { animation: mb-in .24s var(--spring) both; }
+/* Menüs und Emoji-Auswahl wachsen aus dem Auslöser */
+@keyframes mb-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+.pop { transform-origin: var(--ox, 0) var(--oy, 0); animation: mb-pop .16s var(--spring) both; }
+/* Hinweise gleiten von unten ein und aus */
+@keyframes mb-toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
+.mb-toast { animation: mb-toast-in .3s var(--spring) both; }
+.mb-toast.out { opacity: 0; transform: translate(-50%, 10px) scale(.97); transition: opacity .2s, transform .25s var(--spring); }
+/* Auswahlleiste und Werkzeugleiste wie Material: leicht durchscheinend */
+.mb-tools { position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+.mb-list { position: relative; }
+.pop { background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
+
+/* Handy: Bereiche gleiten nebeneinander wie in iOS, jederzeit greifbar */
+@media (max-width: 860px) {
+  .mb { display: block; overflow: hidden; touch-action: pan-y; }
+  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { display: flex; flex-direction: column; position: absolute; inset: 0; width: auto; background: var(--surface); transition: transform .42s var(--spring), opacity .3s, visibility 0s .42s; will-change: transform; }
+  .mb > .mb-folders { display: block; overflow: auto; transform: translateX(-100%); visibility: hidden; background: var(--surface-2); }
+  .mb > .mb-read { transform: translateX(100%); visibility: hidden; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
+  .mb > .mb-list { transform: none; visibility: visible; }
+  .mb.s-folders > .mb-folders { transform: none; visibility: visible; transition-delay: 0s; }
+  .mb.s-folders > .mb-list { transform: translateX(30%); opacity: .6; visibility: visible; display: flex; }
+  .mb.s-read > .mb-read { transform: none; visibility: visible; transition-delay: 0s; box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
+  .mb.s-read > .mb-list { transform: translateX(-28%); opacity: .6; display: flex; }
+  .mb.s-folders > .mb-folders, .mb.s-read > .mb-read { visibility: visible; }
+  .mb.dragging > * { transition: none !important; }
+  .mb-edge { position: absolute; z-index: 6; top: 0; bottom: 0; left: 0; width: 22px; touch-action: none; display: none; }
+  .mb.s-read .mb-edge { display: block; }
+}
+@media (min-width: 861px) { .mb-edge { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .mb-row:active, .mb-f:active { transform: none; }
+  .mb-read.swap > *, .pop, .mb-toast { animation: none; }
+  .mb > .mb-folders, .mb > .mb-list, .mb > .mb-read { transition: opacity .2s, visibility 0s .2s !important; }
+  .mb.s-folders > .mb-list, .mb.s-read > .mb-list { transform: none; opacity: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mb-tools, .pop { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
