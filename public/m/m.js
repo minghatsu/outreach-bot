@@ -527,7 +527,11 @@
     return reg.pushManager.getSubscription();
   }
   const nativeApp = !!window.OutreachApp;
+  // Alte App-Hülle (WebView ohne Brücke): erkennbar am "; wv)" im User-Agent
+  const oldShell = !nativeApp && /Android/.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent);
+  const APK_URL = "https://github.com/minghatsu/outreach-bot/releases/download/android-app/Outreach-Bot.apk";
   async function pushState() {
+    if (oldShell) return "App aktualisieren";
     if (nativeApp) return window.OutreachApp.notifState() === "on" ? "An" : "Aus";
     try {
       if (!pushOK || (isIOS && !standalone)) return "Nicht möglich";
@@ -536,6 +540,11 @@
     } catch { return ""; }
   }
   async function togglePush() {
+    if (oldShell) {
+      toast("Die App ist veraltet. Die neue Version wird geladen: danach „Öffnen“ und „Installieren“ antippen.");
+      setTimeout(() => { location.href = APK_URL; }, 1200);
+      return;
+    }
     if (nativeApp) {
       // Android-App: eigene Benachrichtigungen; beim Zurückkehren Status neu lesen
       window.OutreachApp.notifToggle();
