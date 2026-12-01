@@ -12,6 +12,10 @@ on:
         description: "Als Release veröffentlichen (nur auf main, Version aus package.json)"
         type: boolean
         default: false
+      auto:
+        description: "Wie nach einem Merge: neue Version automatisch bestimmen und veröffentlichen (nur auf main)"
+        type: boolean
+        default: false
   # Testlauf für Pull Requests (ohne Release)
   pull_request:
     branches: [main]
@@ -58,7 +62,7 @@ jobs:
         shell: pwsh
         env:
           RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
-          AUTO: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          AUTO: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.auto)) && github.ref == 'refs/heads/main' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           $base = (Get-Content package.json | ConvertFrom-Json).version
@@ -129,7 +133,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release veröffentlichen
-        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.release || inputs.auto)) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
