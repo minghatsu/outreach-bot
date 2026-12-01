@@ -46,7 +46,7 @@ export function fakeFactory(box: FakeBox) {
       async getMailboxLock(p: string) { cur = p; c.mailbox = { exists: msgs().length }; return { release() {} }; },
       async *fetch(set: string | number[], _f: unknown, o?: { uid?: boolean }) {
         const list = Array.isArray(set) ? msgs().filter((m) => set.includes(m.uid)) : pick(set, !!o?.uid);
-        for (const m of list) yield { uid: m.uid, flags: m.flags, envelope: env(m), size: m.size, bodyStructure: { childNodes: /hallo\.txt/.test(m.raw) ? [{ disposition: "attachment" }] : [] } };
+        for (const m of list) yield { uid: m.uid, flags: m.flags, envelope: env(m), size: m.size, source: Buffer.from(m.raw), bodyStructure: { childNodes: /hallo\.txt/.test(m.raw) ? [{ disposition: "attachment" }] : [] } };
       },
       async fetchOne(set: string) { const m = pick(set, true)[0]; return m ? { source: Buffer.from(m.raw), flags: m.flags } : false; },
       async search(crit: { seen?: boolean; flagged?: boolean; or?: Record<string, string>[] }) {

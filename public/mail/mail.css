@@ -307,3 +307,6 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-who .av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; color: hsl(var(--h) 45% 28%); background: hsl(var(--h) 70% 90%); }
 .mb-who .meta { min-width: 0; flex: 1; }
 @media (max-width: 860px) { .mb-who .av { width: 36px; height: 36px; font-size: 13px; } }
+
+.mb-row .prev { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.mb-row.child .prev { display: none; }
