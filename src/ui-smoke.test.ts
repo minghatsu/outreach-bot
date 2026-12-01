@@ -210,7 +210,7 @@ test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht
   await fab.waitFor({ state: "visible" });
   assert.ok((await fab.boundingBox())!.y > 844 - 160, "Schwebender Knopf liegt unten");
   // Kampagne ansehen mit Ablauf und Verlauf
-  await p.locator("#campaigns [data-open]").first().click();
+  await p.locator("#campaigns .m-camp", { hasText: "Testkampagne" }).locator("[data-open]").click();
   await p.waitForSelector("#kaBody .m-steps");
   assert.match(await p.locator("#kaBody").innerText(), /Einladung senden/);
   assert.match(await p.locator("#kaBody").innerText(), /Anna Weber/);
