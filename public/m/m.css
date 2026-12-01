@@ -322,3 +322,8 @@ body.m {
 .m-importinfo b { flex-basis: 100%; font-weight: 600; }
 .m-importinfo span { color: var(--muted); }
 .m-importinfo em { font-style: normal; color: var(--text); font-weight: 600; margin-left: 2px; }
+
+/* Kontowechsel im Menü (Team und mehrere LinkedIn-Konten) */
+.m-acc { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-top: 1px solid var(--line); }
+.m-acc svg { width: 22px; height: 22px; stroke: var(--muted); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.m-acc select { margin-left: auto; width: auto; max-width: 55%; font-size: 16px; }

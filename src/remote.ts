@@ -2,6 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import express from "express";
 import type { Request, Response } from "express";
 import { db, getSetting, setSetting } from "./db.ts";
+import { verifyUser } from "./users.ts";
 
 /**
  * Zugriff vom Handy (siehe docs/HANDY.md).
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS remote_sessions (
   device TEXT NOT NULL DEFAULT ''
 );
 `);
+// Team: user_id leer = Inhaber (Handy-Passwort), sonst das Team-Mitglied
+try { db.exec("ALTER TABLE remote_sessions ADD COLUMN user_id INTEGER"); } catch { /* Spalte gibt es schon */ }
 
 /** Erlaubte Hostnamen für den Fernzugriff aus .env (kommagetrennt). */
 export function remoteHosts(): string[] {
@@ -116,11 +119,16 @@ const touched = new Map<string, number>();
 
 /** true, wenn die Anfrage ein gültiges Sitzungs-Cookie mitbringt. Verlängert die Sitzung bei Nutzung. */
 export function hasSession(req: Request, res?: Response): boolean {
+  return sessionUser(req, res) !== undefined;
+}
+
+/** undefined = keine gültige Sitzung, null = Inhaber, Zahl = Team-Mitglied. */
+export function sessionUser(req: Request, res?: Response): number | null | undefined {
   const token = readCookie(req, SESSION_COOKIE);
-  if (!token || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return false;
+  if (!token || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return undefined;
   const h = sha(token);
-  const row = db.prepare("SELECT 1 FROM remote_sessions WHERE token_hash = ? AND expires_at > datetime('now')").get(h);
-  if (!row) return false;
+  const row = db.prepare("SELECT user_id FROM remote_sessions WHERE token_hash = ? AND expires_at > datetime('now')").get(h) as { user_id: number | null } | undefined;
+  if (!row) return undefined;
   // höchstens alle 5 Minuten in die Datenbank schreiben
   const now = Date.now();
   if (now - (touched.get(h) ?? 0) > 5 * 60_000) {
@@ -131,15 +139,15 @@ export function hasSession(req: Request, res?: Response): boolean {
     // Cookie mitverlängern, sonst wirft der Browser es 30 Tage nach dem Login trotzdem weg
     res?.setHeader("Set-Cookie", cookieHeader(token, SESSION_DAYS * 86400));
   }
-  return true;
+  return row.user_id ?? null;
 }
 
-function createSession(req: Request, res: Response) {
+function createSession(req: Request, res: Response, userId: number | null = null) {
   const token = randomBytes(32).toString("base64url");
   const device = String(req.get("user-agent") ?? "").slice(0, 160);
   db.prepare(
-    `INSERT INTO remote_sessions (token_hash, expires_at, device) VALUES (?, datetime('now', ? || ' days'), ?)`,
-  ).run(sha(token), String(SESSION_DAYS), device);
+    `INSERT INTO remote_sessions (token_hash, expires_at, device, user_id) VALUES (?, datetime('now', ? || ' days'), ?, ?)`,
+  ).run(sha(token), String(SESSION_DAYS), device, userId);
   db.prepare("DELETE FROM remote_sessions WHERE expires_at <= datetime('now')").run();
   res.setHeader("Set-Cookie", cookieHeader(token, SESSION_DAYS * 86400));
 }
@@ -185,6 +193,7 @@ authRouter.get("/status", (req, res) => {
   res.json({
     remote,
     loggedIn: remote ? hasSession(req) : true,
+    teamLogin: db.prepare("SELECT 1 FROM users WHERE active = 1 LIMIT 1").get() !== undefined,
     passwordSet: passwordSet(),
     // true: dieses Gerät darf das erste Passwort festlegen (Tailscale-Konto stimmt, noch kein Passwort)
     canSetup: remote && !passwordSet() && hasTailscaleIdentity(req),
@@ -204,6 +213,20 @@ authRouter.post("/login", (req, res) => {
   if (wait) {
     res.setHeader("Retry-After", String(wait));
     return res.status(429).json({ error: `Zu viele Fehlversuche. Bitte in ${Math.ceil(wait / 60)} Minuten erneut versuchen.` });
+  }
+  // Mit Namen: Team-Mitglied. Ohne Namen: Inhaber mit dem Handy-Passwort.
+  const teamName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  if (teamName) {
+    const user = verifyUser(teamName, req.body?.password);
+    if (!user) {
+      fails.push(Date.now());
+      console.warn(`[Fernzugriff] Fehlgeschlagener Login (${fails.length}/${MAX_FAILS})`);
+      return res.status(401).json({ error: "Name oder Passwort falsch" });
+    }
+    resetLoginFails();
+    createSession(req, res, user.id);
+    console.log(`[Fernzugriff] ${user.name} angemeldet`);
+    return res.json({ ok: true });
   }
   if (!passwordSet()) {
     return res.status(403).json({ error: "Noch kein Passwort festgelegt. Bitte am PC unter Einstellungen > Zugriff vom Handy festlegen." });

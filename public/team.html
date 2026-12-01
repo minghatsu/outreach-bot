@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team und Konten · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .t-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .t-item { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--surface); display: grid; gap: 10px; }
+  .t-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .t-head b { font-size: 16px; }
+  .t-head .spacer { flex: 1; }
+  .t-meta { color: var(--muted); font-size: 13px; }
+  .t-form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+  .t-form label.f { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .t-checks { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+  .t-checks label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+  .t-role { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+  details.t-more > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .t-pw { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .t-pw input { flex: 1 1 180px; }
+</style>
+</head>
+<body data-page="team">
+<div class="ob-top"><h1>Team und Konten</h1></div>
+
+<div class="stack">
+  <section class="card" aria-labelledby="hAcc">
+    <div class="card-head"><h2 id="hAcc">LinkedIn-Konten</h2></div>
+    <p class="muted" style="margin-top:0">Jedes Konto hat sein eigenes Browser-Profil, eigene Kontakte, Kampagnen, Tageslimits und seinen eigenen Kontoschutz. Das Konto wählst du oben rechts. Limits stellst du dann unter Einstellungen ein. Eine Person kann immer nur in einem Konto sein, damit sie nie zweimal angeschrieben wird.</p>
+    <ul class="t-list" id="accounts"></ul>
+    <form class="t-form" id="accForm" style="margin-top:14px">
+      <div><label class="f" for="accName">Neues LinkedIn-Konto</label><input id="accName" maxlength="60" placeholder="z. B. Firma Vertrieb" required></div>
+      <div><button class="btn" type="submit">Konto anlegen</button></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="hUsers">
+    <div class="card-head"><h2 id="hUsers">Team</h2></div>
+    <p class="muted" style="margin-top:0">Wer hier eingetragen ist, meldet sich am Handy unter Anmelden mit Namen und Passwort an. Du selbst brauchst keinen Eintrag, du bist der Inhaber.</p>
+    <ul class="t-list" id="users"></ul>
+    <form id="userForm" class="stack" style="margin-top:14px">
+      <div class="t-form">
+        <div><label class="f" for="uName">Name</label><input id="uName" maxlength="40" required autocomplete="off"></div>
+        <div><label class="f" for="uPw">Passwort (mindestens 10 Zeichen)</label><input id="uPw" type="password" minlength="10" maxlength="200" required autocomplete="new-password"></div>
+        <div><label class="f" for="uRole">Rolle</label><select id="uRole"></select></div>
+      </div>
+      <div><span class="muted">Darf arbeiten an</span><div class="t-checks" id="uAcc"></div></div>
+      <div><button class="btn" type="submit">Mitglied anlegen</button></div>
+    </form>
+  </section>
+</div>
+
+<script>
+const { api, post, esc, toast, confirm: ask, guard } = OB;
+const $ = (s) => document.querySelector(s);
+let accounts = [], users = [], roles = {};
+
+const ROLE_NAME = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };
+const checks = (name, selected = []) => accounts.map((a) =>
+  `<label><input type="checkbox" name="${name}" value="${a.id}" ${selected.includes(a.id) ? "checked" : ""}>${esc(a.name)}</label>`).join("");
+
+function drawAccounts() {
+  $("#accounts").innerHTML = accounts.map((a) => `<li class="t-item" data-id="${a.id}">
+    <div class="t-head"><b>${esc(a.name)}</b>${a.id === 1 ? '<span class="badge accent">Hauptkonto</span>' : ""}
+      <span class="badge ${a.active ? "ok" : ""}">${a.active ? "Aktiv" : "Aus"}</span><span class="spacer"></span>
+      <span class="t-meta">${OB.num(a.contacts)} Kontakte · ${OB.num(a.campaigns)} Kampagnen</span></div>
+    <div class="row">
+      <button class="btn sec sm" data-act="login">${OB.icon("login")}Bei LinkedIn anmelden</button>
+      <button class="btn sec sm" data-act="rename">${OB.icon("pencil")}Umbenennen</button>
+      ${a.id === 1 ? "" : `<button class="btn sec sm" data-act="toggle">${a.active ? "Ausschalten" : "Einschalten"}</button>`}
+    </div>
+    <form class="t-pw" data-rename hidden><input value="${esc(a.name)}" maxlength="60" aria-label="Neuer Name" required><button class="btn sm" type="submit">Speichern</button></form>
+  </li>`).join("");
+  $("#uAcc").innerHTML = checks("uAcc");
+}
+
+function drawUsers() {
+  $("#uRole").innerHTML = Object.keys(ROLE_NAME).map((r) => `<option value="${r}">${ROLE_NAME[r]}</option>`).join("");
+  $("#uRole").title = Object.values(roles).join("\n");
+  $("#users").innerHTML = users.length ? users.map((u) => `<li class="t-item" data-id="${u.id}">
+    <div class="t-head"><b>${esc(u.name)}</b><span class="badge info">${esc(ROLE_NAME[u.role])}</span>
+      ${u.active ? "" : '<span class="badge err">Gesperrt</span>'}<span class="spacer"></span>
+      <button class="btn ghost sm" data-act="delete" aria-label="${esc(u.name)} entfernen">${OB.icon("trash")}Entfernen</button></div>
+    <p class="t-role">${esc(roles[u.role] ?? "")}</p>
+    <div class="t-form">
+      <div><label class="f">Rolle</label><select data-f="role">${Object.keys(ROLE_NAME).map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${ROLE_NAME[r]}</option>`).join("")}</select></div>
+      <div><button class="btn sec sm" data-act="lock">${u.active ? "Sperren" : "Entsperren"}</button></div>
+    </div>
+    ${u.role === "admin" ? '<p class="t-role">Verwalter sehen alle Konten.</p>' : `<div><span class="muted">Darf arbeiten an</span><div class="t-checks" data-accs>${checks("a" + u.id, u.accounts)}</div></div>`}
+    <details class="t-more"><summary>Neues Passwort</summary>
+      <form class="t-pw" data-pw><input type="password" minlength="10" maxlength="200" placeholder="Mindestens 10 Zeichen" autocomplete="new-password" aria-label="Neues Passwort" required><button class="btn sm" type="submit">Setzen</button></form></details>
+  </li>`).join("") : '<li class="muted">Noch niemand im Team.</li>';
+}
+
+const load = guard(async () => {
+  const [a, u] = await Promise.all([api("/api/team/accounts"), api("/api/team/users")]);
+  accounts = a.accounts; users = u.users; roles = u.roles;
+  drawAccounts(); drawUsers();
+});
+
+$("#accounts").addEventListener("click", guard(async (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const li = b.closest("li"), id = li.dataset.id, a = accounts.find((x) => String(x.id) === id);
+  if (b.dataset.act === "rename") { const f = li.querySelector("[data-rename]"); f.hidden = !f.hidden; f.querySelector("input").focus(); }
+  if (b.dataset.act === "toggle") { await api(`/api/team/accounts/${id}`, { method: "PATCH", body: JSON.stringify({ active: !a.active }) }); await load(); }
+  if (b.dataset.act === "login") {
+    // Öffnet das LinkedIn-Fenster dieses Kontos auf dem Rechner, auf dem der Bot läuft
+    await api("/api/linkedin/login", { method: "POST", headers: { "X-Account": id }, body: "{}" });
+    toast("LinkedIn-Fenster wird geöffnet. Bitte dort einmal anmelden.");
+  }
+}));
+$("#accounts").addEventListener("submit", guard(async (e) => {
+  e.preventDefault();
+  const li = e.target.closest("li");
+  await api(`/api/team/accounts/${li.dataset.id}`, { method: "PATCH", body: JSON.stringify({ name: e.target.querySelector("input").value }) });
+  toast("Gespeichert"); await load();
+}));
+$("#accForm").onsubmit = guard(async (e) => {
+  e.preventDefault();
+  await post("/api/team/accounts", { name: $("#accName").value });
+  $("#accName").value = ""; toast("Konto angelegt. Jetzt bei LinkedIn anmelden."); await load();
+});
+
+$("#userForm").onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const accs = [...document.querySelectorAll('input[name="uAcc"]:checked')].map((x) => Number(x.value));
+  await post("/api/team/users", { name: $("#uName").value, password: $("#uPw").value, role: $("#uRole").value, accounts: accs });
+  $("#uName").value = ""; $("#uPw").value = ""; toast("Mitglied angelegt"); await load();
+});
+$("#users").addEventListener("change", guard(async (e) => {
+  const li = e.target.closest("li"); if (!li) return;
+  const id = li.dataset.id;
+  if (e.target.dataset.f === "role") { await api(`/api/team/users/${id}`, { method: "PATCH", body: JSON.stringify({ role: e.target.value }) }); toast("Rolle geändert, Geräte melden sich neu an"); await load(); }
+  else if (e.target.name === "a" + id) {
+    const accs = [...li.querySelectorAll("[data-accs] input:checked")].map((x) => Number(x.value));
+    await api(`/api/team/users/${id}`, { method: "PATCH", body: JSON.stringify({ accounts: accs }) }); toast("Gespeichert");
+  }
+}));
+$("#users").addEventListener("click", guard(async (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const li = b.closest("li"), id = li.dataset.id, u = users.find((x) => String(x.id) === id);
+  if (b.dataset.act === "lock") { await api(`/api/team/users/${id}`, { method: "PATCH", body: JSON.stringify({ active: !u.active }) }); await load(); }
+  if (b.dataset.act === "delete" && await ask(`${u.name} entfernen?`, "Die Anmeldung wird sofort ungültig. Kontakte und Kampagnen bleiben erhalten.", { ok: "Entfernen", danger: true })) {
+    await api(`/api/team/users/${id}`, { method: "DELETE" }); await load();
+  }
+}));
+$("#users").addEventListener("submit", guard(async (e) => {
+  e.preventDefault();
+  const li = e.target.closest("li");
+  await api(`/api/team/users/${li.dataset.id}`, { method: "PATCH", body: JSON.stringify({ password: e.target.querySelector("input").value }) });
+  e.target.reset(); toast("Neues Passwort gesetzt, Geräte melden sich neu an");
+}));
+load();
+</script>
+</body>
+</html>

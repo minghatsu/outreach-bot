@@ -3,7 +3,8 @@
  * zählt Notizen und erklärt in Klartext, warum der Planer gerade nichts tut.
  */
 import express from "express";
-import { db, getSetting, setSetting } from "./db.ts";
+import { db, getAccountSetting, setAccountSetting } from "./db.ts";
+import { currentAccountId } from "./scope.ts";
 import { getLimits, isWorkingTime, toSqlUtc, usage, dailyQuota } from "./limits.ts";
 import { isPaused, loopInfo } from "./engine.ts";
 import type { Contact } from "./types.ts";
@@ -35,7 +36,7 @@ export const DEFAULT_PROTECTION: ProtectionConfig = {
 };
 
 export function getProtection(): ProtectionConfig {
-  return { ...DEFAULT_PROTECTION, ...getSetting<Partial<ProtectionConfig>>("protection", {}) };
+  return { ...DEFAULT_PROTECTION, ...getAccountSetting<Partial<ProtectionConfig>>("protection", {}) };
 }
 
 /** Zeitpunkt aus SQLite ("YYYY-MM-DD HH:MM:SS", UTC) oder ISO-Text; null wenn nicht lesbar. */
@@ -52,22 +53,23 @@ export function acceptance(now = new Date()) {
   const row = db.prepare(
     `WITH inv AS (
        SELECT DISTINCT contact_id FROM actions
-       WHERE type = 'invite' AND ok = 1 AND contact_id IS NOT NULL
+       WHERE type = 'invite' AND ok = 1 AND contact_id IS NOT NULL AND account_id = ?
          AND COALESCE(detail, '') NOT LIKE '%bereits%' AND at >= ? AND at <= ?)
      SELECT COUNT(*) AS sample,
             SUM(EXISTS (SELECT 1 FROM actions a WHERE a.contact_id = inv.contact_id AND a.ok = 1
                         AND a.detail LIKE '%Einladung angenommen%')) AS accepted
-     FROM inv`).get(from, to) as { sample: number; accepted: number | null };
+     FROM inv`).get(currentAccountId(), from, to) as { sample: number; accepted: number | null };
   const accepted = row.accepted ?? 0;
   return { sample: row.sample, accepted, rate: row.sample ? accepted / row.sample : null };
 }
 
-let cache: { at: number; factor: number } | null = null;
-export function resetProtectionCache() { cache = null; }
+const cache = new Map<number, { at: number; factor: number }>();
+export function resetProtectionCache() { cache.clear(); }
 
 /** Faktor für das Einladungslimit: 1 = normal, 0.5 oder 0.25 = gebremst. */
 export function inviteFactor(now = new Date()): number {
-  if (cache && Date.now() - cache.at < 30_000) return cache.factor;
+  const hit = cache.get(currentAccountId());
+  if (hit && Date.now() - hit.at < 30_000) return hit.factor;
   const cfg = getProtection();
   const a = acceptance(now);
   let factor = 1;
@@ -75,12 +77,12 @@ export function inviteFactor(now = new Date()): number {
     if (a.rate < cfg.minAcceptRate / 2) factor = 0.25;
     else if (a.rate < cfg.minAcceptRate) factor = 0.5;
   }
-  cache = { at: Date.now(), factor };
+  cache.set(currentAccountId(), { at: Date.now(), factor });
   return factor;
 }
 
 export function openInvites(): number {
-  return (db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE connection = 'pending'").get() as { n: number }).n;
+  return (db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE connection = 'pending' AND account_id = ?").get(currentAccountId()) as { n: number }).n;
 }
 
 export function openInviteCapReached(): boolean {
@@ -90,8 +92,8 @@ export function openInviteCapReached(): boolean {
 export function notesThisMonth(now = new Date()): number {
   const start = new Date(now.getFullYear(), now.getMonth(), 1);
   return (db.prepare(
-    "SELECT COUNT(*) AS n FROM actions WHERE type = 'invite' AND ok = 1 AND detail LIKE 'mit Notiz%' AND at >= ?",
-  ).get(toSqlUtc(start)) as { n: number }).n;
+    "SELECT COUNT(*) AS n FROM actions WHERE type = 'invite' AND ok = 1 AND detail LIKE 'mit Notiz%' AND at >= ? AND account_id = ?",
+  ).get(toSqlUtc(start), currentAccountId()) as { n: number }).n;
 }
 
 export function noteAllowed(now = new Date()): boolean {
@@ -104,7 +106,7 @@ export function withdrawCandidates(now = new Date()): Contact[] {
   const cfg = getProtection();
   const limit = now.getTime() - cfg.withdrawAfterDays * DAY;
   const rows = db.prepare(
-    `SELECT * FROM contacts k WHERE k.connection = 'pending' AND k.linkedin_url IS NOT NULL AND k.invited_at != ''
+    `SELECT * FROM contacts k WHERE k.account_id = ${currentAccountId()} AND k.connection = 'pending' AND k.linkedin_url IS NOT NULL AND k.invited_at != ''
        AND (SELECT COUNT(*) FROM actions a WHERE a.type = 'withdraw' AND a.ok = 0 AND a.contact_id = k.id) < 3`,
   ).all() as unknown as (Contact & { invited_at: string })[];
   return rows
@@ -116,8 +118,8 @@ export function withdrawCandidates(now = new Date()): Contact[] {
 
 export function withdrawnToday(now = new Date()): number {
   const start = new Date(now); start.setHours(0, 0, 0, 0);
-  return (db.prepare("SELECT COUNT(*) AS n FROM actions WHERE type = 'withdraw' AND ok = 1 AND at >= ?")
-    .get(toSqlUtc(start)) as { n: number }).n;
+  return (db.prepare("SELECT COUNT(*) AS n FROM actions WHERE type = 'withdraw' AND ok = 1 AND at >= ? AND account_id = ?")
+    .get(toSqlUtc(start), currentAccountId()) as { n: number }).n;
 }
 
 /** Wann beginnt die nächste Arbeitszeit? Text wie „heute 9 Uhr“. */
@@ -165,7 +167,7 @@ export function guardStatus(opts: { loggedIn?: boolean | null; now?: Date } = {}
   if (Date.now() - loop.beatAt > 20 * 60_000) return { level: "stop", reason: "Der Planer reagiert seit über 20 Minuten nicht. Bitte den Outreach-Bot neu starten.", notes };
   if (opts.loggedIn === false) return { level: "stop", reason: "LinkedIn ist nicht angemeldet. Bitte unter Einstellungen einmal anmelden.", notes };
   if (!isWorkingTime(cfg, now)) return { level: "wait", reason: `Außerhalb der Arbeitszeit, weiter ${nextStart(now)}.`, notes };
-  const active = (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1").get() as { n: number }).n;
+  const active = (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1 AND account_id = ?").get(currentAccountId()) as { n: number }).n;
   if (!active) return { level: "wait", reason: "Keine Kampagne aktiv, es gibt nichts zu tun.", notes };
   return { level: "ok", reason: "Der Planer arbeitet.", notes };
 }
@@ -204,7 +206,7 @@ protectionRouter.post("/api/protection", wrap((req) => {
     const v = num(k, min, max, int ?? true);
     if (v !== undefined) (patch as Record<string, number>)[k] = v;
   }
-  setSetting("protection", { ...getProtection(), ...patch });
+  setAccountSetting("protection", { ...getProtection(), ...patch });
   resetProtectionCache();
   return overview();
 }));

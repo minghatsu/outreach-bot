@@ -1,4 +1,5 @@
-import { db, getSetting } from "./db.ts";
+import { db, getAccountSetting } from "./db.ts";
+import { currentAccountId } from "./scope.ts";
 import type { ActionType } from "./types.ts";
 import { inviteFactor, openInviteCapReached } from "./protection.ts";
 
@@ -24,7 +25,7 @@ export const DEFAULT_LIMITS: LimitConfig = {
 };
 
 export function getLimits(): LimitConfig {
-  const stored = getSetting<Partial<LimitConfig>>("limits", {});
+  const stored = getAccountSetting<Partial<LimitConfig>>("limits", {});
   return {
     ...DEFAULT_LIMITS,
     ...stored,
@@ -84,8 +85,8 @@ export function isWorkingTime(cfg: LimitConfig, now = new Date()): boolean {
 
 function countSince(type: ActionType, sinceIso: string): number {
   const row = db
-    .prepare("SELECT COUNT(*) AS n FROM actions WHERE type = ? AND ok = 1 AND at >= ?")
-    .get(type, sinceIso) as { n: number };
+    .prepare("SELECT COUNT(*) AS n FROM actions WHERE type = ? AND ok = 1 AND at >= ? AND account_id = ?")
+    .get(type, sinceIso, currentAccountId()) as { n: number };
   return row.n;
 }
 

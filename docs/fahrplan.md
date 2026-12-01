@@ -92,7 +92,7 @@ Kreislauf je Schritt: Produkt → Design → Entwicklung → Qualität → Siche
 - [ ] Sascha kann jeden Punkt ohne Rückfrage nachvollziehen
 **Abteilungen:** Support, Produkt (Texter)
 
-### 10. Mehrere Konten und Team (Entscheidung Sascha 1.12.: alles bauen)
+### 10. Mehrere Konten und Team (Entscheidung Sascha 1.12.: alles bauen) — gebaut, siehe docs/KONTEN-TEAM.md
 **Auftrag:** Mehrere LinkedIn-Konten und mehrere Nutzer mit Rollen, getrennte Daten, je Konto eigene Limits und Browser-Sitzung. Sales Navigator-Import ist mit drin (Schritt 5).
 **Abnahme:**
 - [ ] Zweites Konto läuft getrennt mit eigenen Limits

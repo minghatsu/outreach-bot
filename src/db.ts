@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { applyPendingRestore } from "./backup/restore-pending.ts";
+import { accountKey, currentAccountId } from "./scope.ts";
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR ?? "data");
 mkdirSync(DATA_DIR, { recursive: true });
@@ -85,6 +86,39 @@ try { db.exec("ALTER TABLE contacts ADD COLUMN do_not_contact INTEGER NOT NULL D
 try { db.exec("ALTER TABLE enrollments ADD COLUMN variant TEXT NOT NULL DEFAULT ''"); } catch { /* Spalte gibt es schon */ }
 try { db.exec("ALTER TABLE contacts ADD COLUMN enrich_tries INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 
+// Mehrere LinkedIn-Konten und Team: alles Bestehende gehört zum Hauptkonto (Nr. 1)
+db.exec(`
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT OR IGNORE INTO accounts (id, name) VALUES (1, 'Hauptkonto');
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  role TEXT NOT NULL,           -- admin | member | viewer (der Inhaber ist der PC bzw. das Handy-Passwort)
+  salt TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS user_accounts (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, account_id)
+);
+`);
+for (const t of ["contacts", "campaigns", "actions"]) {
+  try { db.exec(`ALTER TABLE ${t} ADD COLUMN account_id INTEGER NOT NULL DEFAULT 1`); } catch { /* Spalte gibt es schon */ }
+}
+db.exec(`
+CREATE INDEX IF NOT EXISTS idx_actions_account ON actions(account_id, type, at);
+CREATE INDEX IF NOT EXISTS idx_contacts_account ON contacts(account_id);
+CREATE INDEX IF NOT EXISTS idx_campaigns_account ON campaigns(account_id);
+`);
+
 /**
  * Korrektur (Echtlauf 1.12.): Früher galt „nicht in den ersten Treffern der Liste“ fälschlich als zurückgezogen.
  * Solche Einladungen wieder als offen führen und die Fehlmeldung aus der Zählung nehmen.
@@ -110,6 +144,14 @@ export function setSetting(key: string, value: unknown): void {
   ).run(key, JSON.stringify(value));
 }
 
+/** Einstellung des aktuellen LinkedIn-Kontos (Hauptkonto: alter Schlüssel). */
+export function getAccountSetting<T>(key: string, fallback: T): T {
+  return getSetting(accountKey(key), fallback);
+}
+export function setAccountSetting(key: string, value: unknown): void {
+  setSetting(accountKey(key), value);
+}
+
 export function logAction(
   type: string,
   ok: boolean,
@@ -118,6 +160,6 @@ export function logAction(
   campaignId?: number,
 ): void {
   db.prepare(
-    "INSERT INTO actions (type, ok, detail, contact_id, campaign_id) VALUES (?, ?, ?, ?, ?)",
-  ).run(type, ok ? 1 : 0, detail, contactId ?? null, campaignId ?? null);
+    "INSERT INTO actions (type, ok, detail, contact_id, campaign_id, account_id) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(type, ok ? 1 : 0, detail, contactId ?? null, campaignId ?? null, currentAccountId());
 }

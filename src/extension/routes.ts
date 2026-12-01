@@ -106,7 +106,7 @@ const wrap =
 
 type ContactRow = {
   id: number; first_name: string; last_name: string; company: string; position: string; linkedin_url: string | null;
-  email: string | null; region: string; headline: string; tags: string; avatar_url: string; phone: string; source: string;
+  email: string | null; region: string; headline: string; tags: string; avatar_url: string; phone: string; source: string; account_id: number;
 };
 
 function cardOf(c: ContactRow) {
@@ -173,7 +173,10 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   const profiles: unknown[] = Array.isArray(req.body?.profiles) ? req.body.profiles : [];
   if (profiles.length > 200) throw new Error("Höchstens 200 Profile auf einmal");
   const campaignId = req.body?.campaignId == null ? null : Number(req.body.campaignId);
-  if (campaignId != null && !db.prepare("SELECT 1 FROM campaigns WHERE id = ?").get(campaignId)) throw new Error("Kampagne nicht gefunden");
+  const camp = campaignId == null ? undefined : db.prepare("SELECT account_id FROM campaigns WHERE id = ?").get(campaignId) as { account_id: number } | undefined;
+  if (campaignId != null && !camp) throw new Error("Kampagne nicht gefunden");
+  // Wer direkt in eine Kampagne importiert, importiert in deren LinkedIn-Konto, sonst ins Hauptkonto
+  const accountId = camp?.account_id ?? 1;
   const source = sourceKey(req.body?.source);
   // Wie viele Seiten die Erweiterung dafür selbst nachgeladen hat (Blättern oder Scrollen), zählt gegen das Tageslimit
   const pages = Math.max(0, Math.min(15, Math.floor(Number(req.body?.pages) || 0)));
@@ -188,8 +191,8 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   const byLower = db.prepare("SELECT * FROM contacts WHERE lower(linkedin_url) = lower(?)");
   const byName = db.prepare("SELECT * FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? AND linkedin_url IS NOT NULL");
   const ins = db.prepare(
-    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at, source, account_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const enrollStmt = db.prepare(
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at) VALUES (?, ?, datetime('now', ? || ' minutes'))`);
   let created = 0, updated = 0, enrolled = 0, skipped = 0, duplicates = 0;
@@ -223,7 +226,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
       if (!c) {
         if (!nm.first && !nm.last) { skipped++; continue; }
         ins.run(nm.first, nm.last, data.company, data.position, url, data.headline, data.region, avatar, tags.join(", "),
-          typeof p.text === "string" && p.text ? new Date().toISOString().replace("T", " ").slice(0, 19) : "", source);
+          typeof p.text === "string" && p.text ? new Date().toISOString().replace("T", " ").slice(0, 19) : "", source, accountId);
         created++;
         c = findOne.get(url) as ContactRow;
       } else {
@@ -245,7 +248,8 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
         updated++;
         c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(c.id) as ContactRow;
       }
-      if (campaignId != null) {
+      // Kontakte anderer Konten werden nie in diese Kampagne eingetragen
+      if (campaignId != null && c.account_id === accountId) {
         enrolled += Number(enrollStmt.run(campaignId, c.id, String(Math.floor(Math.random() * 120))).changes);
       }
       cards.push(cardOf(c));

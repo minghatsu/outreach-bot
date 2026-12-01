@@ -15,7 +15,9 @@ import { inboxRouter } from "./inbox/routes.ts";
 import { calendarRouter, startCalendar } from "./calendar/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
-import { db, getSetting, setSetting } from "./db.ts";
+import { db, getAccountSetting, setAccountSetting } from "./db.ts";
+import { currentAccountId } from "./scope.ts";
+import { teamAccess, teamRouter } from "./team.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { validateSteps, abStats } from "./sequences.ts";
 import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
@@ -47,6 +49,9 @@ app.use(extensionRouter);
 app.use(localOnly);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.text({ type: "text/csv", limit: "10mb" }));
+// Rollen und LinkedIn-Konto der Anfrage (nach dem Einlesen des Inhalts, damit alles im richtigen Konto läuft)
+app.use(teamAccess);
+app.use("/api/team", teamRouter);
 // Login für den Zugriff vom Handy (docs/HANDY.md)
 app.use("/api/auth", authRouter);
 app.get("/api/extension/status", (_req, res) => res.json({ folder: EXTENSION_DIR(), lastSeen: extensionLastSeen() }));
@@ -95,14 +100,15 @@ app.get("/api/status", wrap(async () => {
     usage: Object.fromEntries(types.map((t) => [t, {
       ...usage(t), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
     }])),
-    linkedinName: getSetting("linkedinName", ""),
+    linkedinName: getAccountSetting("linkedinName", ""),
+    accountId: currentAccountId(),
     version: APP_VERSION,
     updateNotice: updateNotice(),
-    activeCampaigns: (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1").get() as { n: number }).n,
-    enrollments: db.prepare("SELECT state, COUNT(*) AS n FROM enrollments GROUP BY state").all(),
+    activeCampaigns: (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1 AND account_id = ?").get(currentAccountId()) as { n: number }).n,
+    enrollments: db.prepare("SELECT e.state, COUNT(*) AS n FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id WHERE k.account_id = ? GROUP BY e.state").all(currentAccountId()),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, a.detail, c.first_name, c.last_name FROM actions a
-       LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.id DESC LIMIT 30`).all(),
+       LEFT JOIN contacts c ON c.id = a.contact_id WHERE a.account_id = ? ORDER BY a.id DESC LIMIT 30`).all(currentAccountId()),
   };
 }));
 
@@ -113,15 +119,15 @@ app.post("/api/resume", wrap(() => resume()));
 
 app.post("/api/settings", wrap((req) => {
   const { limits, linkedinName } = req.body ?? {};
-  if (limits) setSetting("limits", { ...getLimits(), ...limits });
-  if (typeof linkedinName === "string") setSetting("linkedinName", linkedinName);
+  if (limits) setAccountSetting("limits", { ...getLimits(), ...limits });
+  if (typeof linkedinName === "string") setAccountSetting("linkedinName", linkedinName);
 }));
-app.post("/api/settings/reset-limits", wrap(() => setSetting("limits", DEFAULT_LIMITS)));
+app.post("/api/settings/reset-limits", wrap(() => setAccountSetting("limits", DEFAULT_LIMITS)));
 app.post("/api/settings/warmup", wrap((req) => {
   const days = Number(req.body?.days ?? 7);
   const until = new Date(Date.now() + days * 86400000);
   const key = `${until.getFullYear()}-${String(until.getMonth() + 1).padStart(2, "0")}-${String(until.getDate()).padStart(2, "0")}`;
-  setSetting("limits", { ...getLimits(), warmupUntil: key });
+  setAccountSetting("limits", { ...getLimits(), warmupUntil: key });
   return { warmupUntil: key };
 }));
 
@@ -129,25 +135,28 @@ app.post("/api/settings/warmup", wrap((req) => {
 app.get("/api/import/sources", wrap(() => importStats()));
 app.get("/api/contacts", wrap(() =>
   db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
-    FROM contacts k ORDER BY k.id DESC LIMIT 20000`).all()));
+    FROM contacts k WHERE k.account_id = ? ORDER BY k.id DESC LIMIT 20000`).all(currentAccountId())));
 
 app.post("/api/contacts/import", wrap((req) => {
   const rows = parseCsv(String(req.body ?? ""));
   if (isWaalaxyExport(rows)) return importWaalaxy(rows);
   const ins = db.prepare(
-    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email, account_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(linkedin_url) DO UPDATE SET
        email = COALESCE(NULLIF(excluded.email, ''), contacts.email),
-       company = COALESCE(NULLIF(excluded.company, ''), contacts.company)`);
-  const findByEmail = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) LIMIT 1");
+       company = COALESCE(NULLIF(excluded.company, ''), contacts.company)
+     WHERE contacts.account_id = excluded.account_id`);
+  const accountId = currentAccountId();
+  const findByEmail = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) AND account_id = ? LIMIT 1");
   const fillLinkedIn = db.prepare(
     "UPDATE contacts SET linkedin_url = COALESCE(linkedin_url, ?), company = COALESCE(NULLIF(company, ''), ?) WHERE id = ?");
+  let foreign = 0;
   let n = 0;
   for (const r of rows) {
     const c = mapContact(r);
     if (!c.linkedin_url && !c.email) continue;
-    const existing = c.email ? (findByEmail.get(c.email) as { id: number } | undefined) : undefined;
+    const existing = c.email ? (findByEmail.get(c.email, accountId) as { id: number } | undefined) : undefined;
     if (existing) {
       // gleiche E-Mail schon vorhanden: nicht doppelt anlegen, nur ergänzen
       try {
@@ -156,18 +165,27 @@ app.post("/api/contacts/import", wrap((req) => {
         // LinkedIn-URL gehört schon zu einem anderen Kontakt
       }
     } else {
-      ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null);
+      try {
+        // Gehört die Person schon zu einem anderen LinkedIn-Konto, bleibt sie dort
+        const owner = c.linkedin_url ? (db.prepare("SELECT account_id FROM contacts WHERE linkedin_url = ?").get(c.linkedin_url) as { account_id: number } | undefined) : undefined;
+        if (owner && owner.account_id !== accountId) { foreign++; continue; }
+        ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null, accountId);
+        n++;
+      } catch {
+        foreign++; // gleiche E-Mail-Adresse gehört zu einem anderen Konto
+      }
+      continue;
     }
     n++;
   }
-  return { imported: n, total: rows.length };
+  return { imported: n, total: rows.length, otherAccount: foreign };
 }));
 
 /** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */
 const EDITABLE: Record<string, number> = { first_name: 100, last_name: 100, company: 200, position: 200, email: 200, phone: 50, region: 200, headline: 300, birthday: 40, gender: 20, tags: 300 };
 app.patch("/api/contacts/:id", wrap((req) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(id)) throw new Error("Kontakt nicht gefunden");
+  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(id, currentAccountId())) throw new Error("Kontakt nicht gefunden");
   const b = (req.body ?? {}) as Record<string, unknown>;
   const sets: string[] = [], args: (string | null)[] = [];
   for (const [k, max] of Object.entries(EDITABLE)) {
@@ -198,7 +216,7 @@ app.patch("/api/contacts/:id", wrap((req) => {
 }));
 
 app.delete("/api/contacts/:id", wrap((req) => {
-  db.prepare("DELETE FROM contacts WHERE id = ?").run(Number(req.params.id));
+  db.prepare("DELETE FROM contacts WHERE id = ? AND account_id = ?").run(Number(req.params.id), currentAccountId());
 }));
 
 // ---- Kampagnen ----
@@ -208,35 +226,47 @@ app.get("/api/campaigns", wrap(() =>
             (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='replied') AS replied,
             (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state='active') AS active_n,
             (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id AND e.state != 'active') AS finished_n
-     FROM campaigns k ORDER BY id DESC`).all()));
+     FROM campaigns k WHERE k.account_id = ? ORDER BY id DESC`).all(currentAccountId())));
 
 app.post("/api/campaigns", wrap((req) => {
   const { name, steps } = req.body ?? {};
   if (!name) throw new Error("Name fehlt");
-  const r = db.prepare("INSERT INTO campaigns (name, steps_json) VALUES (?, ?)").run(
-    name, JSON.stringify(validateSteps(steps)));
+  const r = db.prepare("INSERT INTO campaigns (name, steps_json, account_id) VALUES (?, ?, ?)").run(
+    name, JSON.stringify(validateSteps(steps)), currentAccountId());
   return { id: Number(r.lastInsertRowid) };
 }));
 
-app.get("/api/campaigns/:id/ab", wrap((req) => abStats(Number(req.params.id))));
+/** Kampagne des gewählten LinkedIn-Kontos; fremde Kampagnen gelten als nicht vorhanden. */
+function ownCampaign(idParam: unknown): number {
+  const id = Number(idParam);
+  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM campaigns WHERE id = ? AND account_id = ?").get(id, currentAccountId())) {
+    throw new Error("Kampagne nicht gefunden");
+  }
+  return id;
+}
+
+app.get("/api/campaigns/:id/ab", wrap((req) => abStats(ownCampaign(req.params.id))));
 
 app.post("/api/campaigns/:id/active", wrap((req) => {
-  db.prepare("UPDATE campaigns SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, Number(req.params.id));
+  db.prepare("UPDATE campaigns SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, ownCampaign(req.params.id));
 }));
 
 app.post("/api/campaigns/:id/enroll", wrap((req) => {
+  const campaignId = ownCampaign(req.params.id);
+  // Nur Kontakte dieses LinkedIn-Kontos, nie die eines anderen
   const ids: number[] = req.body?.contactIds === "all"
     ? (db.prepare(
-        `SELECT id FROM contacts WHERE id NOT IN (SELECT contact_id FROM enrollments WHERE campaign_id = ?)`,
-      ).all(Number(req.params.id)) as { id: number }[]).map((r) => r.id)
-    : req.body?.contactIds ?? [];
+        `SELECT id FROM contacts WHERE account_id = ? AND id NOT IN (SELECT contact_id FROM enrollments WHERE campaign_id = ?)`,
+      ).all(currentAccountId(), campaignId) as { id: number }[]).map((r) => r.id)
+    : (Array.isArray(req.body?.contactIds) ? req.body.contactIds : []).filter((id: unknown) =>
+        db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(Number(id), currentAccountId()));
   const ins = db.prepare(
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at)
      VALUES (?, ?, datetime('now', ? || ' minutes'))`);
   let n = 0;
   for (const id of ids) {
     // Startzeitpunkte etwas streuen
-    n += Number(ins.run(Number(req.params.id), id, String(Math.floor(Math.random() * 120))).changes);
+    n += Number(ins.run(campaignId, id, String(Math.floor(Math.random() * 120))).changes);
   }
   return { enrolled: n };
 }));
@@ -244,7 +274,7 @@ app.post("/api/campaigns/:id/enroll", wrap((req) => {
 app.get("/api/campaigns/:id/enrollments", wrap((req) =>
   db.prepare(
     `SELECT e.*, c.first_name, c.last_name, c.company FROM enrollments e
-     JOIN contacts c ON c.id = e.contact_id WHERE e.campaign_id = ? ORDER BY e.id`).all(Number(req.params.id))));
+     JOIN contacts c ON c.id = e.contact_id WHERE e.campaign_id = ? ORDER BY e.id`).all(ownCampaign(req.params.id))));
 
 // ---- Verbindungen ----
 app.post("/api/linkedin/login", wrap(() => li.openLogin()));
@@ -264,7 +294,7 @@ async function shutdown(why: string) {
   // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
   await stopLoop(60_000);
   // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
-  await Promise.race([li.closeBrowser().catch(() => {}), sleep(10_000)]);
+  await Promise.race([li.closeAllBrowsers().catch(() => {}), sleep(10_000)]);
   process.exit(0);
 }
 process.on("SIGINT", () => void shutdown("Strg+C"));
