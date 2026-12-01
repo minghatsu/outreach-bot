@@ -67,6 +67,52 @@ for (const [name, w, h] of SIZES) {
   });
 }
 
+// Barrierefreiheit (Grundprüfung ohne Zusatzpaket): jede Seite hat eine Überschrift, einen Hauptbereich,
+// Namen für alle Felder, Knöpfe und Links, und Tastatur-Hilfen (Sprunglink, Strg+K).
+for (const [name, w, h] of SIZES) {
+  test(`Barrierefreiheit: Namen, Überschrift, Hauptbereich (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, isMobile: name === "Handy" });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    for (const pg of PAGES.filter((x) => !x.startsWith("m/"))) {
+      await p.goto(`${BASE}/${pg}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(300);
+      // als Text übergeben: tsx fügt sonst Hilfsfunktionen ein, die im Browser fehlen
+      const bad = await p.evaluate(`(() => {
+        const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+        const named = (e) => (e.getAttribute("aria-label") || e.getAttribute("aria-labelledby") || e.getAttribute("title") || e.innerText || e.textContent || "").trim()
+          || !!e.querySelector("img[alt]:not([alt=''])");
+        const out = [];
+        if (!document.querySelector("main, [role=main]")) out.push("kein Hauptbereich");
+        if (!document.querySelector("h1")) out.push("keine Überschrift 1");
+        for (const e of document.querySelectorAll("button, a[href], summary")) if (vis(e) && !named(e)) out.push("ohne Namen: " + e.tagName + "." + e.className);
+        for (const e of document.querySelectorAll("input:not([type=hidden]), select, textarea")) {
+          if (vis(e) && !(e.labels && e.labels.length) && !e.getAttribute("aria-label") && !e.getAttribute("aria-labelledby") && !e.getAttribute("title")) out.push("Feld ohne Namen: #" + (e.id || e.name));
+        }
+        return out;
+      })()`);
+      assert.deepEqual(bad, [], `/${pg} (${name})`);
+    }
+    await ctx.close();
+  });
+}
+
+test("Barrierefreiheit: Sprunglink und Befehlsleiste per Tastatur (PC)", async (t) => {
+  if (!br) return t.skip(reason);
+  const p = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await p.goto(BASE + "/", { waitUntil: "networkidle" });
+  await p.keyboard.press("Tab");
+  assert.match(await p.evaluate(() => document.activeElement?.textContent ?? ""), /Zum Inhalt springen/);
+  await p.keyboard.press("Control+k");
+  assert.ok(await p.locator("dialog.ob-pal").isVisible());
+  await p.keyboard.type("kalender");
+  assert.equal(await p.locator("dialog.ob-pal li[aria-selected=true]").innerText().then((x) => x.split("\n")[0]), "Kalender");
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator("dialog.ob-pal").count(), 0);
+  await p.context().close();
+});
+
 test("Übersicht zeigt Aufgaben, Kennzahlen und Kampagnen", async (t) => {
   if (!br) return t.skip(reason);
   const p = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();

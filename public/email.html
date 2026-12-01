@@ -115,7 +115,7 @@ async function load() {
     || empty(4, "Noch nichts gesendet."));
 
   const sup = await api("/api/email/suppression");
-  $("#suppression").innerHTML = "<tr><th>Adresse</th><th>Grund</th><th>Seit</th><th></th></tr>" + (sup.map((s) =>
+  $("#suppression").innerHTML = "<tr><th>Adresse</th><th>Grund</th><th>Seit</th><th><span class='sr-only'>Aktion</span></th></tr>" + (sup.map((s) =>
     `<tr><td>${esc(s.email)}</td><td>${esc(REASON[s.reason] ?? s.reason)}</td><td>${esc(fmtDate(s.at))}</td><td><button class="btn ghost sm" data-e="${esc(s.email)}">Entfernen</button></td></tr>`).join("")
     || empty(4, "Leer."));
   document.querySelectorAll("#suppression button[data-e]").forEach((b) => b.onclick = guard(async () => {
