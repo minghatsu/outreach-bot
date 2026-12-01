@@ -1,5 +1,5 @@
 import express from "express";
-import { getSetting, setSetting } from "../db.ts";
+import { getAccountSetting, setAccountSetting } from "../db.ts";
 import { pushNotification } from "../notify.ts";
 import { sendPush } from "../push.ts";
 import * as cal from "./store.ts";
@@ -30,16 +30,16 @@ calendarRouter.get("/", wrap((req) => {
   return { items: cal.list(from, to), requests: cal.openRequests() };
 }));
 calendarRouter.get("/upcoming", wrap(() => ({ items: cal.upcoming(8), requests: cal.openRequests() })));
-const settings = () => ({ auto: getSetting("calendarAuto", true), meetingLink: getSetting("calendarMeetingLink", "") });
+const settings = () => ({ auto: getAccountSetting("calendarAuto", true), meetingLink: getAccountSetting("calendarMeetingLink", "") });
 calendarRouter.get("/settings", wrap(settings));
 calendarRouter.post("/settings", wrap((req) => {
-  if (typeof req.body?.auto === "boolean") setSetting("calendarAuto", req.body.auto);
+  if (typeof req.body?.auto === "boolean") setAccountSetting("calendarAuto", req.body.auto);
   if (typeof req.body?.meetingLink === "string") {
     // Google Meet ohne https:// wird ergänzt
     let l = req.body.meetingLink.trim();
     if (l && !/^https?:\/\//i.test(l)) l = `https://${l}`;
     if (l && !cal.validLink(l)) throw new Error("Der Link ist ungültig");
-    setSetting("calendarMeetingLink", l.slice(0, 300));
+    setAccountSetting("calendarMeetingLink", l.slice(0, 300));
   }
   return settings();
 }));

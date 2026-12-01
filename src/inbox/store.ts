@@ -5,6 +5,7 @@
 import { emitNewInbound } from "../events.ts";
 import { createHash } from "node:crypto";
 import { db, getSetting, setSetting } from "../db.ts";
+import { MAIN_ACCOUNT, accountKey, currentAccountId, withAccount } from "../scope.ts";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS inbox_conversations (
@@ -48,12 +49,25 @@ try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN out_seen INTEGER NOT N
 
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"); } catch { /* Spalte gibt es schon */ }
 try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN reminder_at TEXT"); } catch { /* Spalte gibt es schon */ }
+// Mehrere LinkedIn-Konten: jede Unterhaltung gehört zu einem Konto, bestehende zum Hauptkonto (Nr. 1)
+try { db.exec("ALTER TABLE inbox_conversations ADD COLUMN account_id INTEGER NOT NULL DEFAULT 1"); } catch { /* Spalte gibt es schon */ }
+db.exec("CREATE INDEX IF NOT EXISTS idx_inbox_conv_account ON inbox_conversations(account_id, last_at)");
+
+/**
+ * Schlüssel einer LinkedIn-Unterhaltung. Das Hauptkonto behält `li:<Nr>`; bei anderen Konten hängt die Kontonummer
+ * dran, denn dieselbe Unterhaltung kann in zwei Postfächern vorkommen (zwei eigene Konten schreiben sich) und
+ * darf nicht zusammenfallen.
+ */
+export const acctSuffix = (accountId = currentAccountId()) => (accountId === MAIN_ACCOUNT ? "" : `@a${accountId}`);
+export const liThreadKey = (threadId: string, accountId = currentAccountId()) => `li:${threadId}${acctSuffix(accountId)}`;
+/** Umkehrung: LinkedIn-Unterhaltungs-Nr. aus dem Schlüssel. */
+export const liThreadId = (threadKey: string) => threadKey.slice(3).replace(/@a\d+$/, "");
 
 /** Tags eines Kontakts: kommagetrennt gespeichert, hier als Liste. */
 export const parseTags = (t: unknown): string[] => String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 export function allTags(): string[] {
   const set = new Set<string>();
-  for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != ''").all() as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
+  for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != '' AND account_id = ?").all(currentAccountId()) as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
   return [...set].sort((a, b) => a.localeCompare(b, "de"));
 }
 /** Unterhaltung samt Nachrichten aus der lokalen Inbox löschen. */
@@ -101,6 +115,7 @@ export interface Conversation {
   remote_preview: string | null;
   avatar_url: string | null;
   out_seen: number;
+  account_id: number;
 }
 
 export interface Message {
@@ -136,6 +151,11 @@ export function getConversation(id: number): Conversation | undefined {
   return db.prepare("SELECT * FROM inbox_conversations WHERE id = ?").get(id) as Conversation | undefined;
 }
 
+/** Wie getConversation, aber nur wenn die Unterhaltung zum aktuellen Konto gehört (für Routen). */
+export function getConversationInScope(id: number): Conversation | undefined {
+  return db.prepare("SELECT * FROM inbox_conversations WHERE id = ? AND account_id = ?").get(id, currentAccountId()) as Conversation | undefined;
+}
+
 export function conversationByKey(key: string): Conversation | undefined {
   return db.prepare("SELECT * FROM inbox_conversations WHERE thread_key = ?").get(key) as Conversation | undefined;
 }
@@ -153,16 +173,30 @@ export function conversationOfMessageIds(ids: string[]): Conversation | undefine
   return undefined;
 }
 
-export function contactByEmail(email: string): number | null {
-  const r = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) LIMIT 1").get(email) as
-    | { id: number }
+/** Kontakt zu einer E-Mail-Adresse (Mail-Postfächer sind für alle Konten gemeinsam, das Konto ergibt sich aus dem Kontakt). */
+export function contactRowByEmail(email: string): { id: number; account_id: number } | null {
+  const r = db.prepare(
+    `SELECT id, account_id FROM contacts WHERE lower(email) = lower(?)
+     ORDER BY
+       EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.account_id = contacts.account_id AND lower(c.counterpart_address) = lower(?)) DESC,
+       EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = contacts.id AND e.state = 'active') DESC,
+       id LIMIT 1`).get(email, email) as
+    | { id: number; account_id: number }
     | undefined;
-  return r?.id ?? null;
+  return r ?? null;
+}
+export function contactByEmail(email: string): number | null {
+  return contactRowByEmail(email)?.id ?? null;
+}
+export function accountOfContact(contactId: number): number {
+  const r = db.prepare("SELECT account_id FROM contacts WHERE id = ?").get(contactId) as { account_id: number } | undefined;
+  return r?.account_id ?? MAIN_ACCOUNT;
 }
 
 export function contactByLinkedIn(profileUrl: string | null, fullName: string): number | null {
   if (profileUrl) {
-    const r = db.prepare("SELECT id, linkedin_url FROM contacts WHERE lower(linkedin_url) = lower(?) LIMIT 1").get(profileUrl) as
+    // nur Kontakte des aktuellen Kontos: eine Person gehört nur zu einem Konto, bei einem anderen Konto bleibt sie unverknüpft
+    const r = db.prepare("SELECT id, linkedin_url FROM contacts WHERE lower(linkedin_url) = lower(?) AND account_id = ? LIMIT 1").get(profileUrl, currentAccountId()) as
       | { id: number; linkedin_url: string }
       | undefined;
     if (r) {
@@ -176,8 +210,8 @@ export function contactByLinkedIn(profileUrl: string | null, fullName: string): 
   const name = fullName.trim().toLowerCase();
   if (!name) return null;
   const rows = db
-    .prepare("SELECT id FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? LIMIT 2")
-    .all(name) as { id: number }[];
+    .prepare("SELECT id FROM contacts WHERE lower(trim(first_name || ' ' || last_name)) = ? AND account_id = ? LIMIT 2")
+    .all(name, currentAccountId()) as { id: number }[];
   return rows.length === 1 ? rows[0].id : null; // nur eindeutige Namen zuordnen
 }
 
@@ -189,17 +223,17 @@ export function ensureContact(profileUrl: string | null, fullName: string): numb
   if (known) return known;
   const [first, ...rest] = name.split(/\s+/);
   try {
-    const r = db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url) VALUES (?, ?, ?)").run(first, rest.join(" "), profileUrl);
+    const r = db.prepare("INSERT INTO contacts (first_name, last_name, linkedin_url, account_id) VALUES (?, ?, ?, ?)").run(first, rest.join(" "), profileUrl, currentAccountId());
     return Number(r.lastInsertRowid);
   } catch { return null; }
 }
 
 /** Einmaliger Nachtrag: bestehende LinkedIn-Unterhaltungen ohne Kontakt bekommen einen. */
 export function backfillContacts(): number {
-  const rows = db.prepare("SELECT id, counterpart_name, counterpart_address FROM inbox_conversations WHERE channel = 'linkedin' AND contact_id IS NULL AND counterpart_address LIKE 'https://%linkedin.com/%'").all() as { id: number; counterpart_name: string; counterpart_address: string }[];
+  const rows = db.prepare("SELECT id, account_id, counterpart_name, counterpart_address FROM inbox_conversations WHERE channel = 'linkedin' AND contact_id IS NULL AND counterpart_address LIKE 'https://%linkedin.com/%'").all() as { id: number; account_id: number; counterpart_name: string; counterpart_address: string }[];
   let n = 0;
   for (const r of rows) {
-    const id = ensureContact(r.counterpart_address, cleanName(r.counterpart_name));
+    const id = withAccount(r.account_id, () => ensureContact(r.counterpart_address, cleanName(r.counterpart_name)));
     if (id) { db.prepare("UPDATE inbox_conversations SET contact_id = ? WHERE id = ?").run(id, r.id); n++; }
   }
   return n;
@@ -210,6 +244,8 @@ export function createConversation(c: {
   threadKey: string;
   contactId: number | null;
   account?: string | null;
+  /** LinkedIn-Konto, zu dem die Unterhaltung gehört (Standard: das aktuelle) */
+  accountId?: number;
   name: string;
   address?: string | null;
   threadUrl?: string | null;
@@ -218,8 +254,8 @@ export function createConversation(c: {
 }): Conversation {
   db.prepare(
     `INSERT OR IGNORE INTO inbox_conversations
-       (channel, thread_key, contact_id, account, counterpart_name, counterpart_address, thread_url, subject, bulk, last_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1970-01-01 00:00:00')`,
+       (channel, thread_key, contact_id, account, counterpart_name, counterpart_address, thread_url, subject, bulk, last_at, account_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1970-01-01 00:00:00', ?)`,
   ).run(
     c.channel,
     c.threadKey,
@@ -230,6 +266,7 @@ export function createConversation(c: {
     c.threadUrl ?? null,
     c.subject ?? "",
     c.bulk ? 1 : 0,
+    c.accountId ?? currentAccountId(),
   );
   return conversationByKey(c.threadKey)!;
 }
@@ -240,22 +277,27 @@ export function createConversation(c: {
  */
 function vetAvatar(id: number, url: string | null): string | null {
   if (!url) return null;
-  const bad = getSetting<string[]>("badAvatars", []);
+  // gesperrte Bilder und Prüfung gelten je Konto: zwei eigene Konten dürfen dasselbe Bild legitim haben
+  const acc = (db.prepare("SELECT account_id FROM inbox_conversations WHERE id = ?").get(id) as { account_id: number } | undefined)?.account_id ?? MAIN_ACCOUNT;
+  const key = accountKey("badAvatars", acc);
+  const bad = getSetting<string[]>(key, []);
   if (bad.includes(url)) return null;
-  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' LIMIT 1").get(url, id);
+  const other = db.prepare("SELECT id FROM inbox_conversations WHERE avatar_url = ? AND id != ? AND channel = 'linkedin' AND account_id = ? LIMIT 1").get(url, id, acc);
   if (!other) return url;
-  setSetting("badAvatars", [...bad, url].slice(-200));
-  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(url);
+  setSetting(key, [...bad, url].slice(-200));
+  db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ? AND account_id = ?").run(url, acc);
   return null;
 }
 
 /** Beim Start: schon gespeicherte Bilder, die bei mehreren Unterhaltungen vorkommen, sperren und entfernen. */
 export function purgeSharedAvatars(): number {
-  const dup = db.prepare("SELECT avatar_url AS u FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url HAVING COUNT(*) > 1").all() as { u: string }[];
+  const dup = db.prepare("SELECT avatar_url AS u, account_id AS a FROM inbox_conversations WHERE channel = 'linkedin' AND avatar_url IS NOT NULL AND avatar_url != '' GROUP BY avatar_url, account_id HAVING COUNT(*) > 1").all() as { u: string; a: number }[];
   if (!dup.length) return 0;
-  const bad = getSetting<string[]>("badAvatars", []);
-  setSetting("badAvatars", [...new Set([...bad, ...dup.map((d) => d.u)])].slice(-200));
-  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ?").run(d.u);
+  for (const acc of new Set(dup.map((d) => d.a))) {
+    const key = accountKey("badAvatars", acc);
+    setSetting(key, [...new Set([...getSetting<string[]>(key, []), ...dup.filter((d) => d.a === acc).map((d) => d.u)])].slice(-200));
+  }
+  for (const d of dup) db.prepare("UPDATE inbox_conversations SET avatar_url = NULL WHERE avatar_url = ? AND account_id = ?").run(d.u, d.a);
   return dup.length;
 }
 
@@ -357,8 +399,8 @@ export interface ListFilter {
 }
 
 export function listConversations(f: ListFilter = {}) {
-  const where: string[] = ["c.last_at > '1970-01-01 00:00:00'"];
-  const args: (string | number)[] = [];
+  const where: string[] = ["c.last_at > '1970-01-01 00:00:00'", "c.account_id = ?"];
+  const args: (string | number)[] = [currentAccountId()];
   if (f.channel) { where.push("c.channel = ?"); args.push(f.channel); }
   if (f.unread) where.push("c.unread > 0");
   if (f.replied) where.push(`${f.replied === "yes" ? "" : "NOT "}EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in')`);
@@ -405,7 +447,7 @@ export function messagesOf(convId: number): Message[] {
 /** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
 export function contactDetail(contactId: number | null) {
   if (!contactId) return null;
-  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ?").get(contactId);
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ? AND account_id = ?").get(contactId, currentAccountId());
   if (!contact) return null;
   const campaigns = db.prepare(
     `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id
@@ -421,11 +463,12 @@ export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }
 
-export function unreadCount(channel?: Channel): number {
+/** Ungelesene Unterhaltungen des aktuellen Kontos, optional nur ein Kanal und bei E-Mail nur ein Postfach. */
+export function unreadCount(channel?: Channel, mailbox?: string): number {
   fireReminders();
   const r = db
-    .prepare(`SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND (bulk = 0 OR contact_id IS NOT NULL)${channel ? " AND channel = ?" : ""}`)
-    .get(...(channel ? [channel] : [])) as { n: number };
+    .prepare(`SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND account_id = ? AND (bulk = 0 OR contact_id IS NOT NULL)${channel ? " AND channel = ?" : ""}${mailbox ? " AND account = ?" : ""}`)
+    .get(...[currentAccountId(), ...(channel ? [channel] : []), ...(mailbox ? [mailbox] : [])]) as { n: number };
   return Number(r.n);
 }
 
@@ -441,18 +484,26 @@ const EMPTY: SyncStatus = {
   linkedin: { lastRun: null, lastOk: null, error: null, imported: 0, nextRun: null, opensToday: { day: "", n: 0 } },
 };
 
+/**
+ * E-Mail-Abruf gilt für alle (die Postfächer sind gemeinsam), der LinkedIn-Abruf je Konto.
+ * Das Hauptkonto behält den alten Schlüssel `inboxSync`, weitere Konten bekommen `inboxSync:<Nr>` (nur LinkedIn).
+ */
 export function syncStatus(): SyncStatus {
-  const s = getSetting<Partial<SyncStatus>>("inboxSync", {});
+  const main = getSetting<Partial<SyncStatus>>("inboxSync", {});
+  const li = currentAccountId() === MAIN_ACCOUNT ? main.linkedin : getSetting<Partial<SyncStatus["linkedin"]>>(accountKey("inboxSync"), {});
   return {
-    email: { ...EMPTY.email, ...s.email },
-    linkedin: { ...EMPTY.linkedin, ...s.linkedin },
+    email: { ...EMPTY.email, ...main.email },
+    linkedin: { ...EMPTY.linkedin, ...li },
   };
 }
 
 export function setSyncStatus<K extends keyof SyncStatus>(channel: K, patch: Partial<SyncStatus[K]>): void {
-  const s = syncStatus();
-  s[channel] = { ...s[channel], ...patch };
-  setSetting("inboxSync", s);
+  const next = { ...syncStatus()[channel], ...patch };
+  if (channel === "linkedin" && currentAccountId() !== MAIN_ACCOUNT) {
+    setSetting(accountKey("inboxSync"), next);
+    return;
+  }
+  setSetting("inboxSync", { ...getSetting<Partial<SyncStatus>>("inboxSync", {}), [channel]: next });
 }
 
 /** Merkt sich pro Postfach und Ordner die zuletzt gelesene UID. */

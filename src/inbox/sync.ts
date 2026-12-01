@@ -4,6 +4,7 @@
  * - LinkedIn kurz nach dem Start, danach alle 30–50 Minuten, rund um die Uhr, nicht nach einer Warnung von LinkedIn (von Hand pausiert ist ok)
  */
 import { db, getSetting, setSetting } from "../db.ts";
+import { MAIN_ACCOUNT, accountKey, currentAccountId, withAccount } from "../scope.ts";
 import { isPaused, pause } from "../engine.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { syncEmail } from "./email-sync.ts";
@@ -23,8 +24,17 @@ export interface InboxSettings {
   linkedin: boolean;
 }
 
+/** E-Mail-Schalter gilt für alle (Postfächer sind gemeinsam), der LinkedIn-Schalter je Konto (Hauptkonto: alter Schlüssel). */
 export function inboxSettings(): InboxSettings {
-  return { email: true, linkedin: true, ...getSetting<Partial<InboxSettings>>("inboxSettings", {}) };
+  const base = { email: true, linkedin: true, ...getSetting<Partial<InboxSettings>>("inboxSettings", {}) };
+  if (currentAccountId() === MAIN_ACCOUNT) return base;
+  return { email: base.email, linkedin: getSetting<boolean>(accountKey("inboxLinkedin"), true) };
+}
+export function saveInboxSettings(next: InboxSettings): void {
+  const base = getSetting<Partial<InboxSettings>>("inboxSettings", {});
+  if (currentAccountId() === MAIN_ACCOUNT) { setSetting("inboxSettings", { ...base, ...next }); return; }
+  setSetting("inboxSettings", { ...base, email: next.email });
+  setSetting(accountKey("inboxLinkedin"), next.linkedin);
 }
 
 let emailRunning = false;
@@ -55,11 +65,13 @@ export async function runEmailSync(): Promise<{ imported: number }> {
 
 /** Nach einem Fehler früher erneut versuchen (höchstens dreimal hintereinander), sonst im normalen Abstand. */
 const LI_RETRY_MS = 20 * 60_000;
-let liFailStreak = 0;
+const liFailStreak = new Map<number, number>();
 
 function scheduleNextLinkedIn(from = Date.now(), failed = false, backlog = false) {
-  liFailStreak = failed ? liFailStreak + 1 : 0;
-  const wait = backlog ? 10 * 60_000 : failed && liFailStreak <= 3 ? LI_RETRY_MS : LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS);
+  const acc = currentAccountId();
+  const streak = failed ? (liFailStreak.get(acc) ?? 0) + 1 : 0;
+  liFailStreak.set(acc, streak);
+  const wait = backlog ? 10 * 60_000 : failed && streak <= 3 ? LI_RETRY_MS : LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS);
   const next = new Date(from + wait);
   store.setSyncStatus("linkedin", { nextRun: next.toISOString() });
   return next.getTime();
@@ -92,7 +104,9 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
   const started = new Date().toISOString();
   try {
     // nicht angemeldet: gar nicht erst LinkedIn öffnen (das wäre sonst eine Warnung und pausiert den Planer)
-    if ((await li.sessionStatus()).loggedIn === false) {
+    // (weitere Konten brauchen eine bestätigte Anmeldung: ohne sie würde ein leerer Browser LinkedIn öffnen)
+    const login = (await li.sessionStatus()).loggedIn;
+    if (currentAccountId() === MAIN_ACCOUNT ? login === false : login !== true) {
       throw new Error("Nicht bei LinkedIn angemeldet. Bitte in den Einstellungen anmelden.");
     }
     store.setSyncStatus("linkedin", { lastRun: started });
@@ -128,23 +142,33 @@ export function startInboxSync(): void {
     store.backfillContacts(); store.purgeSharedAvatars();
   } catch { /* nicht kritisch */ }
   let nextEmail = Date.now() + 30_000;
-  // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
-  // nichts passiert. War der letzte Abruf vor weniger als 30 Minuten (z. B. mehrere Neustarts hintereinander),
-  // gilt wieder der normale Abstand.
-  const st = store.syncStatus().linkedin;
-  const lastRun = st.lastRun;
-  // nach einem fehlgeschlagenen Lauf gilt keine Wartezeit, dann wird sofort neu versucht
-  const age = lastRun ? Date.now() - new Date(lastRun).getTime() : Infinity;
-  // nach einem Fehler höchstens alle 30 Minuten erneut versuchen (nie in einer Schleife), sonst nach 30 Minuten Ruhe wie gehabt
-  // nach einem Fehler gilt nur der kurze Abstand (20 Minuten seit dem letzten Versuch), nach Erfolg 10 Minuten Ruhe
-  const recent = lastRun && age < 10 * 60_000;
-  let nextLi = st.error && lastRun
-    ? Math.max(Date.now() + 45_000, new Date(lastRun).getTime() + LI_RETRY_MS) + Math.random() * 45_000
-    : recent
-      ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
-      : Date.now() + 45_000 + Math.random() * 45_000;
-  store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() });
-  let nextEnrich = Date.now() + 20 * 60_000;
+  // Jedes Konto hat seinen eigenen Takt für den LinkedIn-Abruf und die Profilanreicherung.
+  // Es läuft immer nur ein Abruf (liRunning), also nie zwei Konten gleichzeitig im Browser.
+  interface Timing { nextLi: number; nextEnrich: number }
+  const timing = new Map<number, Timing>();
+  const timingOf = (id: number): Timing => {
+    let t = timing.get(id);
+    if (!t) {
+      // Erster LinkedIn-Abruf kurz nach dem Start (45–90 Sekunden), damit nach einem Update nicht zwei Stunden
+      // nichts passiert. War der letzte Abruf vor weniger als 10 Minuten (mehrere Neustarts hintereinander),
+      // gilt wieder der normale Abstand; nach einem Fehler früher erneut (nie in einer Schleife).
+      const st = withAccount(id, () => store.syncStatus().linkedin);
+      const lastRun = st.lastRun;
+      const age = lastRun ? Date.now() - new Date(lastRun).getTime() : Infinity;
+      const recent = lastRun && age < 10 * 60_000;
+      // weitere Konten gestaffelt, damit sie nicht alle gleichzeitig dran sind
+      const stagger = id === MAIN_ACCOUNT ? 0 : (id % 10) * 20_000;
+      const nextLi = st.error && lastRun
+        ? Math.max(Date.now() + 45_000, new Date(lastRun).getTime() + LI_RETRY_MS) + Math.random() * 45_000
+        : recent
+          ? Date.now() + LI_MIN_MS + Math.random() * (LI_MAX_MS - LI_MIN_MS)
+          : Date.now() + 45_000 + Math.random() * 45_000 + stagger;
+      withAccount(id, () => store.setSyncStatus("linkedin", { nextRun: new Date(nextLi).toISOString() }));
+      t = { nextLi, nextEnrich: Date.now() + 20 * 60_000 + stagger };
+      timing.set(id, t);
+    }
+    return t;
+  };
   const tick = async () => {
     try {
       const now = Date.now();
@@ -154,22 +178,31 @@ export function startInboxSync(): void {
           await runEmailSync().catch((e) => console.error("[Inbox/E-Mail]", (e as Error).message));
         }
       }
-      // Profildaten der Gesprächspartner nachholen: ein Profil alle 5–10 Minuten, nie während eines Abrufs
-      if (now >= nextEnrich && !liRunning && !linkedInBlocker()) {
-        nextEnrich = now + nextEnrichDelayMs();
-        await enrichOne().catch((e) => console.error("[Inbox/Profil]", (e as Error).message));
-      }
-      // ein manueller Abruf verschiebt den nächsten geplanten
-      const planned = store.syncStatus().linkedin.nextRun;
-      if (planned) nextLi = Math.max(nextLi, new Date(planned).getTime());
-      if (now >= nextLi) {
-        if (linkedInBlocker()) {
-          // später erneut prüfen, ohne Zähler zu verändern
-          nextLi = now + 10 * 60_000;
-        } else {
-          await runLinkedInSync().catch((e) => console.error("[Inbox/LinkedIn]", (e as Error).message));
-          nextLi = new Date(store.syncStatus().linkedin.nextRun ?? now + LI_MIN_MS).getTime();
-        }
+      const accounts = (db.prepare("SELECT id FROM accounts WHERE active = 1 ORDER BY id").all() as { id: number }[]).map((a) => a.id);
+      for (const id of accounts) {
+        const t = timingOf(id);
+        await withAccount(id, async () => {
+          // Profildaten der Gesprächspartner nachholen: ein Profil alle 5–10 Minuten, nie während eines Abrufs
+          if (now >= t.nextEnrich && !liRunning && !linkedInBlocker()) {
+            t.nextEnrich = now + nextEnrichDelayMs();
+            await enrichOne().catch((e) => console.error(`[Inbox/Profil] Konto ${id}:`, (e as Error).message));
+          }
+          // ein manueller Abruf verschiebt den nächsten geplanten
+          const planned = store.syncStatus().linkedin.nextRun;
+          if (planned) t.nextLi = Math.max(t.nextLi, new Date(planned).getTime());
+          if (now >= t.nextLi) {
+            if (liRunning) {
+              // ein anderer Abruf läuft (z. B. von Hand gestartet): in einer Minute erneut schauen, ohne Fehlermeldung
+              t.nextLi = now + 60_000;
+            } else if (linkedInBlocker()) {
+              // später erneut prüfen, ohne Zähler zu verändern
+              t.nextLi = now + 10 * 60_000;
+            } else {
+              await runLinkedInSync().catch((e) => console.error(`[Inbox/LinkedIn] Konto ${id}:`, (e as Error).message));
+              t.nextLi = new Date(store.syncStatus().linkedin.nextRun ?? now + LI_MIN_MS).getTime();
+            }
+          }
+        });
       }
     } catch (e) {
       console.error("[Inbox]", (e as Error).message);

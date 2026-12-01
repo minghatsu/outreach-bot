@@ -7,6 +7,7 @@ import nodemailer from "nodemailer";
 import { simpleParser, type ParsedMail, type AddressObject } from "mailparser";
 import { randomBytes } from "node:crypto";
 import { loadAccounts, formatFrom, type MailAccount } from "../email/accounts.ts";
+import { MAIN_ACCOUNT } from "../scope.ts";
 import * as store from "./store.ts";
 
 const LOOKBACK_DAYS = () => Math.max(1, Number(process.env.INBOX_EMAIL_DAYS ?? 90));
@@ -86,7 +87,9 @@ export async function importEmail(
   const refs = (Array.isArray(p.references) ? p.references : p.references ? [p.references] : []).map((r) => r.trim());
   const related = [...(p.inReplyTo ? [p.inReplyTo.trim()] : []), ...refs.slice().reverse()];
 
-  const contactId = store.contactByEmail(cAddr);
+  // Postfächer gehören allen; die Mail kommt in das Konto des passenden Kontakts, sonst ins Hauptkonto
+  const contactRow = store.contactRowByEmail(cAddr);
+  const contactId = contactRow?.id ?? null;
   let conv = store.conversationOfMessageIds(related);
   if (!conv) {
     const key = `email:${refs[0] ?? p.inReplyTo?.trim() ?? messageId ?? store.sha(`${cAddr}|${normSubject(p.subject ?? "")}`)}`;
@@ -95,13 +98,17 @@ export async function importEmail(
       threadKey: key,
       contactId,
       account: ctx.account,
+      accountId: contactRow?.account_id ?? MAIN_ACCOUNT,
       name: counterpart?.name || cAddr,
       address: cAddr,
       subject: normSubject(p.subject ?? ""),
       bulk: direction === "in" && isBulk(p, fromAddr),
     });
   }
-  if (contactId && !conv.contact_id) store.updateConversation(conv.id, { contact_id: contactId });
+  if (contactId && !conv.contact_id) {
+    // Der Kontakt ist jetzt bekannt: die Unterhaltung wandert zu seinem Konto (vorher lag sie im Hauptkonto)
+    store.updateConversation(conv.id, { contact_id: contactId, account_id: contactRow!.account_id });
+  }
   if (counterpart?.name && conv.counterpart_name === conv.counterpart_address) {
     store.updateConversation(conv.id, { counterpart_name: counterpart.name });
   }

@@ -125,12 +125,12 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 - [ ] Fehlendes ist priorisiert und im Fahrplan eingetragen
 **Abteilungen:** Recherche (Leitung deep-research), Produkt
 
-### 13. Konten durchziehen (Folge von Schritt 10)
+### 13. Konten durchziehen (Folge von Schritt 10) — gebaut, siehe docs/KONTEN-TEAM.md
 **Auftrag:** Inbox, Mail-Abruf, Kalender und Berichte arbeiten je Konto getrennt. Konto-Umschalter in der Oberfläche (PC und Handy), Zahlen und Limits pro Konto.
 **Abnahme:**
-- [ ] Nachrichten, Termine und Berichte von Konto A erscheinen nicht bei Konto B
-- [ ] Umschalter funktioniert auf Handy und PC
-- [ ] Sicherheitsprüfung (Trennung der Daten) grün
+- [x] Nachrichten, Termine und Berichte von Konto A erscheinen nicht bei Konto B (Tests in `src/accounts-inbox.test.ts`)
+- [x] Umschalter funktioniert auf Handy und PC (lädt Inbox, Kalender und Berichte neu)
+- [x] Sicherheitsprüfung (Trennung der Daten) grün
 **Abteilungen:** Entwicklung, Qualität, Sicherheit, Design
 
 ### 14. Barrierefreiheit und Geschwindigkeit

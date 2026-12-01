@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { db, getSetting } from "../db.ts";
+import { db, getAccountSetting } from "../db.ts";
+import { currentAccountId } from "../scope.ts";
+import "../inbox/store.ts"; // legt die Tabelle inbox_conversations an (Prüfung der Unterhaltung je Konto)
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS appointments (
@@ -23,6 +25,9 @@ CREATE TABLE IF NOT EXISTS appointments (
 CREATE INDEX IF NOT EXISTS idx_appt_start ON appointments(starts_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_appt_conv ON appointments(conversation_id, starts_at) WHERE conversation_id IS NOT NULL AND starts_at IS NOT NULL;
 `);
+// Mehrere LinkedIn-Konten: jeder Termin gehört zu einem Konto, bestehende zum Hauptkonto (Nr. 1)
+try { db.exec("ALTER TABLE appointments ADD COLUMN account_id INTEGER NOT NULL DEFAULT 1"); } catch { /* Spalte gibt es schon */ }
+db.exec("CREATE INDEX IF NOT EXISTS idx_appt_account ON appointments(account_id, starts_at)");
 
 export type Status = "confirmed" | "request" | "done" | "cancelled";
 export type Source = "manual" | "linkedin" | "email" | "website";
@@ -30,7 +35,7 @@ export interface Appointment {
   id: number; title: string; starts_at: string | null; duration_min: number;
   contact_id: number | null; contact_name: string; contact_email: string;
   place: string; link: string; note: string; status: Status; source: Source;
-  conversation_id: number | null; remind_min: number; reminded: number; created_at: string;
+  conversation_id: number | null; remind_min: number; reminded: number; created_at: string; account_id: number;
   linked_name?: string | null;
 }
 
@@ -44,7 +49,7 @@ export interface Input {
 export const validLink = (l: string) => /^https:\/\/[^\s]+$/.test(l);
 /** Eigener fester Meeting-Link aus den Einstellungen (z. B. Google Meet); sonst ein neuer Jitsi-Raum. */
 export const newVideoLink = () => {
-  const own = getSetting("calendarMeetingLink", "");
+  const own = getAccountSetting("calendarMeetingLink", "");
   return validLink(own) ? own : `https://meet.jit.si/Termin-${randomBytes(8).toString("hex")}`;
 };
 
@@ -85,10 +90,19 @@ export function clean(i: Input, partial = false): Input {
 
 const SEL = `SELECT a.*, trim(c.first_name || ' ' || c.last_name) AS linked_name FROM appointments a LEFT JOIN contacts c ON c.id = a.contact_id`;
 
-export const get = (id: number) => db.prepare(`${SEL} WHERE a.id = ?`).get(id) as Appointment | undefined;
+/** Termin des aktuellen Kontos; Termine anderer Konten gelten als nicht vorhanden. */
+export const get = (id: number) => db.prepare(`${SEL} WHERE a.id = ? AND a.account_id = ?`).get(id, currentAccountId()) as Appointment | undefined;
+
+/** Kontakt und Unterhaltung dürfen nur aus dem eigenen Konto verknüpft werden. */
+function ownLinks(o: Input): void {
+  const acc = currentAccountId();
+  if (o.contact_id && !db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(o.contact_id, acc)) o.contact_id = null;
+  if (o.conversation_id && !db.prepare("SELECT 1 FROM inbox_conversations WHERE id = ? AND account_id = ?").get(o.conversation_id, acc)) o.conversation_id = null;
+}
 
 export function create(i: Input): Appointment {
   const o = clean(i);
+  ownLinks(o);
   let contactName = o.contact_name ?? "";
   if (o.contact_id && !contactName) {
     const c = db.prepare("SELECT first_name, last_name FROM contacts WHERE id = ?").get(o.contact_id) as { first_name: string; last_name: string } | undefined;
@@ -96,10 +110,10 @@ export function create(i: Input): Appointment {
     else contactName = `${c.first_name} ${c.last_name}`.trim();
   }
   const r = db.prepare(
-    `INSERT INTO appointments (title, starts_at, duration_min, contact_id, contact_name, contact_email, place, link, note, status, source, conversation_id, remind_min)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO appointments (title, starts_at, duration_min, contact_id, contact_name, contact_email, place, link, note, status, source, conversation_id, remind_min, account_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(o.title!, o.starts_at ?? null, o.duration_min ?? 30, o.contact_id ?? null, contactName, o.contact_email ?? "", o.place ?? "", o.link ?? ((o.status ?? "confirmed") === "confirmed" ? newVideoLink() : ""), o.note ?? "",
-    o.status ?? "confirmed", o.source ?? "manual", o.conversation_id ?? null, o.remind_min ?? 30);
+    o.status ?? "confirmed", o.source ?? "manual", o.conversation_id ?? null, o.remind_min ?? 30, currentAccountId());
   return get(Number(r.lastInsertRowid))!;
 }
 
@@ -107,6 +121,7 @@ export function update(id: number, i: Input): Appointment {
   const cur = get(id);
   if (!cur) throw new Error("Termin nicht gefunden");
   const o = clean(i, true);
+  ownLinks(o);
   const next = { ...cur, ...o };
   if (next.status === "confirmed" && !next.starts_at) throw new Error("Bitte Datum und Uhrzeit eintragen");
   if (!next.title) throw new Error("Bitte einen Titel eintragen");
@@ -115,31 +130,32 @@ export function update(id: number, i: Input): Appointment {
   if (!keys.length) return cur;
   // Zeit oder Erinnerung geändert: Erinnerung gilt wieder als offen
   const resetRemind = "starts_at" in o || "remind_min" in o || (o.status === "confirmed" && cur.status !== "confirmed");
-  db.prepare(`UPDATE appointments SET ${keys.map((k) => `${k} = ?`).join(", ")}${resetRemind ? ", reminded = 0" : ""} WHERE id = ?`)
-    .run(...keys.map((k) => o[k] as string | number | null), id);
+  db.prepare(`UPDATE appointments SET ${keys.map((k) => `${k} = ?`).join(", ")}${resetRemind ? ", reminded = 0" : ""} WHERE id = ? AND account_id = ?`)
+    .run(...keys.map((k) => o[k] as string | number | null), id, currentAccountId());
   return get(id)!;
 }
 
-export const remove = (id: number) => void db.prepare("DELETE FROM appointments WHERE id = ?").run(id);
+export const remove = (id: number) => void db.prepare("DELETE FROM appointments WHERE id = ? AND account_id = ?").run(id, currentAccountId());
 
 /** Termine im Zeitraum (UTC-Zeiten) plus alle offenen Anfragen ohne Zeit. */
 export function list(from: string, to: string): Appointment[] {
-  return db.prepare(`${SEL} WHERE (a.starts_at >= ? AND a.starts_at < ?) OR (a.starts_at IS NULL AND a.status = 'request') ORDER BY a.starts_at`)
-    .all(from, to) as unknown as Appointment[];
+  return db.prepare(`${SEL} WHERE a.account_id = ? AND ((a.starts_at >= ? AND a.starts_at < ?) OR (a.starts_at IS NULL AND a.status = 'request')) ORDER BY a.starts_at`)
+    .all(currentAccountId(), from, to) as unknown as Appointment[];
 }
 
 export function upcoming(limit = 10): Appointment[] {
-  return db.prepare(`${SEL} WHERE a.status = 'confirmed' AND a.starts_at >= datetime('now', '-1 hour') ORDER BY a.starts_at LIMIT ?`)
-    .all(limit) as unknown as Appointment[];
+  return db.prepare(`${SEL} WHERE a.account_id = ? AND a.status = 'confirmed' AND a.starts_at >= datetime('now', '-1 hour') ORDER BY a.starts_at LIMIT ?`)
+    .all(currentAccountId(), limit) as unknown as Appointment[];
 }
 
-export const openRequests = () => (db.prepare("SELECT COUNT(*) AS n FROM appointments WHERE status = 'request'").get() as { n: number }).n;
+export const openRequests = () => (db.prepare("SELECT COUNT(*) AS n FROM appointments WHERE status = 'request' AND account_id = ?").get(currentAccountId()) as { n: number }).n;
 
-/** Bestätigte Termine, deren Erinnerung jetzt fällig ist. */
+/** Bestätigte Termine, deren Erinnerung jetzt fällig ist (bewusst aus allen Konten: die Erinnerung geht an dich, egal welches Konto). */
 export function dueReminders(): Appointment[] {
   return db.prepare(
     `${SEL} WHERE a.status = 'confirmed' AND a.reminded = 0 AND a.remind_min > 0 AND a.starts_at > datetime('now', '-30 minutes')
      AND datetime(a.starts_at, '-' || a.remind_min || ' minutes') <= datetime('now')`,
   ).all() as unknown as Appointment[];
 }
+/** Gilt für jeden Termin (auch anderer Konten), weil dueReminders alle Konten umfasst. */
 export const markReminded = (id: number) => void db.prepare("UPDATE appointments SET reminded = 1 WHERE id = ?").run(id);

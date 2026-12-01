@@ -5,7 +5,8 @@
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { db, DATA_DIR, getSetting, setSetting } from "../db.ts";
+import { db, DATA_DIR, getAccountSetting, getSetting, setAccountSetting, setSetting } from "../db.ts";
+import { currentAccountId } from "../scope.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
@@ -80,8 +81,8 @@ const CATCHUP_PER_DAY = 40;
 export function backlogCount(): number {
   const r = db.prepare(
     `SELECT COUNT(*) AS n FROM contacts k
-     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
-       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)`).get() as { n: number };
+     WHERE k.account_id = ? AND k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
+       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)`).get(currentAccountId()) as { n: number };
   return Number(r.n);
 }
 const catchingUp = () => backlogCount() > CATCHUP_FROM;
@@ -94,9 +95,9 @@ export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: num
     `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
             (SELECT c.thread_url FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS thread_url
      FROM contacts k
-     WHERE k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
+     WHERE k.account_id = ? AND k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
        AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
-     ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get() as
+     ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get(currentAccountId()) as
     | { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | undefined;
   return r ?? null;
 }
@@ -106,7 +107,7 @@ let running = false;
 /** Reichert genau einen Kontakt an. Gibt zurück, ob etwas getan wurde. */
 export async function enrichOne(): Promise<boolean> {
   if (running) return false;
-  const used = getSetting<{ day: string; n: number }>("profileEnrich", { day: "", n: 0 });
+  const used = getAccountSetting<{ day: string; n: number }>("profileEnrich", { day: "", n: 0 });
   const n = used.day === dayKey() ? used.n : 0;
   if (n >= (catchingUp() ? CATCHUP_PER_DAY : PER_DAY)) return false;
   const hour = new Date().getHours();
@@ -118,7 +119,7 @@ export async function enrichOne(): Promise<boolean> {
   let url = normUrl(c.linkedin_url);
   running = true;
   try {
-    setSetting("profileEnrich", { day: dayKey(), n: n + 1 });
+    setAccountSetting("profileEnrich", { day: dayKey(), n: n + 1 });
     db.prepare("UPDATE contacts SET enrich_tries = enrich_tries + 1 WHERE id = ?").run(c.id);
     if (!url) { db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ?").run(c.id); return true; }
     let raw: Awaited<ReturnType<typeof li.readProfile>>;

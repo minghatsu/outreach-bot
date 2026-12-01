@@ -1,4 +1,5 @@
 import { db, getSetting, setSetting } from "../db.ts";
+import { currentAccountId, withAccount } from "../scope.ts";
 import "../calendar/store.ts"; // legt die Tabelle appointments an
 import { dailyQuota, getLimits, usage, weeklyQuota } from "../limits.ts";
 import { pushNotification } from "../notify.ts";
@@ -17,6 +18,28 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   json TEXT NOT NULL
 );
 `);
+// Mehrere LinkedIn-Konten: je Konto eigene Wochenberichte. Der Schlüssel war nur die Woche, jetzt Konto und Woche;
+// SQLite kann einen Schlüssel nicht ändern, darum wird die Tabelle einmal umgebaut (alte Berichte gehören zum Hauptkonto).
+if (!(db.prepare("PRAGMA table_info(weekly_reports)").all() as { name: string }[]).some((c) => c.name === "account_id")) {
+  db.exec("BEGIN");
+  try {
+    db.exec(`
+    CREATE TABLE weekly_reports_neu (
+      account_id INTEGER NOT NULL DEFAULT 1,
+      week_start TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      json TEXT NOT NULL,
+      PRIMARY KEY (account_id, week_start)
+    );
+    INSERT INTO weekly_reports_neu (account_id, week_start, created_at, json) SELECT 1, week_start, created_at, json FROM weekly_reports;
+    DROP TABLE weekly_reports;
+    ALTER TABLE weekly_reports_neu RENAME TO weekly_reports;`);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
 
 const TYPES: ActionType[] = ["visit", "invite", "message", "email"];
 
@@ -52,7 +75,8 @@ export function validDay(v: unknown): v is string {
 export function metrics(from: string, to: string, campaignId?: number): Metrics {
   const scope = campaignId ? "AND a.campaign_id = ?" : "";
   const base = [from, to, ...(campaignId ? [campaignId] : [])] as (string | number)[];
-  const win = "date(a.at, 'localtime') BETWEEN ? AND ?";
+  const acc = currentAccountId();
+  const win = `date(a.at, 'localtime') BETWEEN ? AND ? AND a.account_id = ${acc}`;
 
   const sent = { visit: 0, invite: 0, message: 0, email: 0 } as Record<ActionType, number>;
   const rows = db.prepare(
@@ -78,7 +102,7 @@ export function metrics(from: string, to: string, campaignId?: number): Metrics 
   const aScope = campaignId ? "AND p.contact_id IN (SELECT contact_id FROM enrollments WHERE campaign_id = ?)" : "";
   const appointments = (db.prepare(
     `SELECT COUNT(*) AS n FROM appointments p
-     WHERE p.status != 'cancelled' AND date(p.created_at, 'localtime') BETWEEN ? AND ? ${aScope}`,
+     WHERE p.status != 'cancelled' AND p.account_id = ${acc} AND date(p.created_at, 'localtime') BETWEEN ? AND ? ${aScope}`,
   ).get(...base) as { n: number }).n;
 
   return {
@@ -93,9 +117,9 @@ export interface ErrorGroup { type: ActionType; detail: string; n: number }
 function topErrors(from: string, to: string): ErrorGroup[] {
   return db.prepare(
     `SELECT a.type, COALESCE(NULLIF(trim(a.detail), ''), 'ohne Angabe') AS detail, COUNT(*) AS n FROM actions a
-     WHERE a.ok = 0 AND a.type IN ('visit','invite','message','email') AND date(a.at, 'localtime') BETWEEN ? AND ?
+     WHERE a.ok = 0 AND a.type IN ('visit','invite','message','email') AND date(a.at, 'localtime') BETWEEN ? AND ? AND a.account_id = ?
      GROUP BY a.type, detail ORDER BY n DESC, a.type LIMIT 5`,
-  ).all(from, to).map((r) => ({ ...r })) as unknown as ErrorGroup[];
+  ).all(from, to, currentAccountId()).map((r) => ({ ...r })) as unknown as ErrorGroup[];
 }
 
 export interface WeekReport {
@@ -132,8 +156,8 @@ export function compare(from: string, to: string): CampaignRow[] {
   const camps = db.prepare(
     `SELECT k.id, k.name, k.active, COUNT(e.id) AS enrolled, COALESCE(SUM(e.state = 'active'), 0) AS running,
             COALESCE(SUM(e.state IN ('failed','unsubscribed')), 0) AS stopped
-     FROM campaigns k LEFT JOIN enrollments e ON e.campaign_id = k.id GROUP BY k.id`,
-  ).all() as { id: number; name: string; active: number; enrolled: number; running: number; stopped: number }[];
+     FROM campaigns k LEFT JOIN enrollments e ON e.campaign_id = k.id WHERE k.account_id = ? GROUP BY k.id`,
+  ).all(currentAccountId()) as { id: number; name: string; active: number; enrolled: number; running: number; stopped: number }[];
   return camps
     .map((k) => ({ ...metrics(from, to, k.id), id: k.id, name: k.name, active: !!k.active, enrolled: k.enrolled, running: k.running, stopped: k.stopped }))
     .sort((a, b) => b.replied - a.replied || b.accepted - a.accepted || b.messaged - a.messaged || a.id - b.id);
@@ -158,9 +182,9 @@ export function saveReportSettings(p: Partial<ReportSettings>): ReportSettings {
 }
 
 export const storedWeeks = () =>
-  (db.prepare("SELECT week_start FROM weekly_reports ORDER BY week_start DESC LIMIT 26").all() as { week_start: string }[]).map((r) => r.week_start);
+  (db.prepare("SELECT week_start FROM weekly_reports WHERE account_id = ? ORDER BY week_start DESC LIMIT 26").all(currentAccountId()) as { week_start: string }[]).map((r) => r.week_start);
 export function storedWeek(weekStart: string): WeekReport | null {
-  const r = db.prepare("SELECT json FROM weekly_reports WHERE week_start = ?").get(weekStart) as { json: string } | undefined;
+  const r = db.prepare("SELECT json FROM weekly_reports WHERE account_id = ? AND week_start = ?").get(currentAccountId(), weekStart) as { json: string } | undefined;
   return r ? (JSON.parse(r.json) as WeekReport) : null;
 }
 
@@ -188,14 +212,19 @@ export async function ensureWeeklyReport(now = new Date(), notify = true): Promi
   const weekStart = addDays(mondayOf(now), -7);
   if (storedWeek(weekStart)) return null;
   const rep = buildWeek(weekStart, now);
-  db.prepare("INSERT OR IGNORE INTO weekly_reports (week_start, json) VALUES (?, ?)").run(weekStart, JSON.stringify(rep));
-  db.prepare("DELETE FROM weekly_reports WHERE week_start NOT IN (SELECT week_start FROM weekly_reports ORDER BY week_start DESC LIMIT 52)").run();
+  const acc = currentAccountId();
+  db.prepare("INSERT OR IGNORE INTO weekly_reports (account_id, week_start, json) VALUES (?, ?, ?)").run(acc, weekStart, JSON.stringify(rep));
+  db.prepare("DELETE FROM weekly_reports WHERE account_id = ? AND week_start NOT IN (SELECT week_start FROM weekly_reports WHERE account_id = ? ORDER BY week_start DESC LIMIT 52)").run(acc, acc);
   const fresh = now.getTime() - new Date(`${rep.to}T12:00:00`).getTime() < 4 * 86_400_000;
   if (notify && fresh && (sum(rep.current) > 0 || rep.current.replied > 0)) {
     const text = summaryText(rep);
-    pushNotification({ channel: "system", title: "Wochenbericht", text, url: "/reports.html" });
+    // bei mehreren Konten steht dabei, um welches es geht
+    const many = (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
+    const name = (db.prepare("SELECT name FROM accounts WHERE id = ?").get(acc) as { name: string } | undefined)?.name ?? "";
+    const title = many && name ? `Wochenbericht · ${name}`.slice(0, 60) : "Wochenbericht";
+    pushNotification({ channel: "system", title, text, url: "/reports.html" });
     if (reportSettings().push) {
-      await sendPush({ title: "Wochenbericht", body: text, url: "/m/#bericht", tag: "weekly-report" })
+      await sendPush({ title, body: text, url: "/m/#bericht", tag: `weekly-report-${acc}` })
         .catch((e) => console.error("Wochenbericht-Push:", (e as Error).message));
     }
   }
@@ -206,7 +235,12 @@ let started = false;
 export function startReports(): void {
   if (started) return;
   started = true;
-  const tick = () => ensureWeeklyReport().catch((e) => console.error("[Wochenbericht]", (e as Error).message));
+  const tick = async () => {
+    const accounts = (db.prepare("SELECT id FROM accounts WHERE active = 1 ORDER BY id").all() as { id: number }[]).map((a) => a.id);
+    for (const id of accounts) {
+      await withAccount(id, () => ensureWeeklyReport()).catch((e) => console.error(`[Wochenbericht] Konto ${id}:`, (e as Error).message));
+    }
+  };
   setTimeout(tick, 3 * 60_000).unref();
   setInterval(tick, 30 * 60_000).unref();
 }

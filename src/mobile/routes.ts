@@ -96,17 +96,18 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
  * Newsletter (bulk ohne Kontakt) und archivierte Unterhaltungen zählen nicht.
  */
 mobileRouter.get("/notify", wrap((req) => {
-  const latest = Number((db.prepare("SELECT COALESCE(MAX(id), 0) AS n FROM inbox_messages").get() as { n: number }).n);
+  const latest = Number((db.prepare("SELECT COALESCE(MAX(m.id), 0) AS n FROM inbox_messages m JOIN inbox_conversations c ON c.id = m.conversation_id WHERE c.account_id = ?").get(currentAccountId()) as { n: number }).n);
   const after = Number(req.query.after);
-  if (!Number.isInteger(after) || after < 0) return { latest, items: [], total: 0 };
+  // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
+  if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0 };
   const rows = db.prepare(
     `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
             COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
      FROM inbox_messages m
      JOIN inbox_conversations c ON c.id = m.conversation_id
      LEFT JOIN contacts k ON k.id = c.contact_id
-     WHERE m.id > ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
-     ORDER BY m.id DESC`).all(after) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+     WHERE m.id > ? AND c.account_id = ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
+     ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
   return {
     latest,
     total: rows.length,

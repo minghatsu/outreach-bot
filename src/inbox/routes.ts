@@ -1,5 +1,6 @@
 import express from "express";
-import { setSetting, getSetting, logAction } from "../db.ts";
+import { db, setSetting, getSetting, logAction } from "../db.ts";
+import { MAIN_ACCOUNT, currentAccountId } from "../scope.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
@@ -10,7 +11,7 @@ import { replyByEmail, trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
 import { inboxUnseen } from "../mailclient/imap.ts";
-import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, type InboxSettings } from "./sync.ts";
+import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, saveInboxSettings, type InboxSettings } from "./sync.ts";
 
 /** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
 export const inboxRouter = express.Router();
@@ -28,7 +29,8 @@ const wrap =
 const idOf = (req: express.Request) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) throw new Error("Ungültige ID");
-  const conv = store.getConversation(id);
+  // nur Unterhaltungen des gewählten Kontos: fremde Nummern sind „nicht gefunden“
+  const conv = store.getConversationInScope(id);
   if (!conv) throw new Error("Unterhaltung nicht gefunden");
   return conv;
 };
@@ -53,7 +55,7 @@ inboxRouter.post("/settings", wrap((req) => {
     email: typeof req.body?.email === "boolean" ? req.body.email : cur.email,
     linkedin: typeof req.body?.linkedin === "boolean" ? req.body.linkedin : cur.linkedin,
   };
-  setSetting("inboxSettings", next);
+  saveInboxSettings(next);
   return next;
 }));
 
@@ -101,7 +103,12 @@ inboxRouter.get("/tabs", wrap(async () => {
     { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
   ];
   const accounts = loadAccounts();
-  const counts = await Promise.all(accounts.map((a) => mailUnseen(a)));
+  // Mehrere Konten: jedes sieht nur die Mails, die zu seinen Kontakten passen.
+  // (Gibt es mehrere Konten, gilt für alle der Stand der eigenen Unterhaltungen; sonst der Stand direkt im Postfach.)
+  const own = currentAccountId() !== MAIN_ACCOUNT || (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
+  const counts = own
+    ? accounts.map((a) => store.unreadCount("email", a.user))
+    : await Promise.all(accounts.map((a) => mailUnseen(a)));
   accounts.forEach((a, i) => {
     const prov = PROVIDERS.find((p) => p.imapHost === a.imapHost) ?? PROVIDERS.find((p) => p.domains.includes(a.user.split("@")[1] ?? ""));
     tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: counts[i] });
