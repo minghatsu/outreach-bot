@@ -1,6 +1,7 @@
 import express from "express";
 import { db } from "../db.ts";
 import { currentAccountId } from "../scope.ts";
+import { byNewest, noteHistory, type HistoryItem } from "../notes.ts";
 import type { Step } from "../types.ts";
 
 /**
@@ -117,12 +118,13 @@ export function queue(limit: number) {
 
 insightsRouter.get("/api/queue", wrap((req) => queue(toInt(req.query.limit, 300, 1, 2000))));
 
-/** Verlauf eines Kontakts für das Seitenpanel: alle Aktionen, neueste zuerst. */
+/** Verlauf eines Kontakts für das Seitenpanel: alle Aktionen und Notizen, neueste zuerst. */
 export function contactHistory(contactId: number) {
-  return db.prepare(
+  const actions = db.prepare(
     `SELECT a.id, a.type, a.ok, a.detail, a.at, k.name AS campaign_name
      FROM actions a LEFT JOIN campaigns k ON k.id = a.campaign_id
-     WHERE a.contact_id = ? AND a.account_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId, currentAccountId());
+     WHERE a.contact_id = ? AND a.account_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 200`).all(contactId, currentAccountId()) as unknown as HistoryItem[];
+  return [...actions, ...noteHistory(contactId)].sort(byNewest).slice(0, 200);
 }
 
 insightsRouter.get("/api/contacts/:id/history", wrap((req) =>

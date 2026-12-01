@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { chromium, type Browser } from "playwright";
 
 const PORT = 3400 + Math.floor(Math.random() * 400);
@@ -34,6 +35,12 @@ before(async () => {
     body: "first_name,last_name,company,position,linkedin_url,email\nAnna,Weber,Nordlicht,Chefin,https://www.linkedin.com/in/anna-weber,anna@nordlicht.de\nJonas,Keller,Keller GmbH,Inhaber,https://www.linkedin.com/in/jonas-keller,jonas@keller.de\n" });
   const c = await j("/api/campaigns", { name: "Testkampagne", steps: [{ type: "visit" }, { type: "invite", note: "Hallo {{firstName}}" }, { type: "wait", days: 2 }, { type: "message", text: "Hi {{firstName}}" }] });
   await j(`/api/campaigns/${c.id}/enroll`, { contactIds: [1, 2] });
+  // Eine LinkedIn-Unterhaltung mit Anna (für Inbox-Tests am PC und am Handy)
+  const raw = new DatabaseSync(path.join(dir, "outreach.db"));
+  raw.exec("PRAGMA busy_timeout = 5000");
+  raw.prepare("INSERT INTO inbox_conversations (channel, thread_key, contact_id, counterpart_name, thread_url, last_at, last_snippet, last_direction, unread) VALUES ('linkedin', 'li:smoke1', 1, 'Anna Weber', 'https://www.linkedin.com/messaging/thread/smoke1/', datetime('now', '-1 hour'), 'Gern, erzähl mir mehr.', 'in', 1)").run();
+  raw.prepare("INSERT INTO inbox_messages (conversation_id, external_id, direction, sender_name, body, at) VALUES (1, 'smoke-m1', 'in', 'Anna Weber', 'Gern, erzähl mir mehr.', datetime('now', '-1 hour'))").run();
+  raw.close();
 });
 after(() => {
   server?.kill();
@@ -348,3 +355,105 @@ for (const [name, w, h] of SIZES) {
     await ctx.close();
   });
 }
+
+for (const [name, w, h] of SIZES) {
+  test(`Notizen am Kontakt: anlegen, bearbeiten, löschen, im Verlauf, in der Suche (${name})`, async (t) => {
+    if (!br) return t.skip(reason);
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, hasTouch: name === "Handy" });
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/contacts.html", { waitUntil: "networkidle" });
+    await p.locator("#rows tr[data-open]", { hasText: "Jonas Keller" }).click();
+    await p.waitForSelector("#panel.open");
+    await p.locator('#pTabs [data-p="notes"]').click();
+    assert.match(await p.locator("#pNotes").innerText(), /Noch keine Notizen/);
+    // Anlegen
+    const nf = p.locator("#pNotes .ob-note-new textarea");
+    await nf.fill(`Rückruf am Montag (${name})`);
+    await p.locator("#pNotes .ob-note-new [type=submit]").click();
+    await p.waitForSelector("#pNotes .ob-note");
+    assert.match(await p.locator("#pNotes .ob-note").first().innerText(), /Rückruf am Montag/);
+    assert.equal(await p.locator("#pNoteN").innerText(), "1");
+    assert.equal(await nf.inputValue(), "", "Eingabefeld ist wieder leer");
+    // Leere Notiz wird nicht gespeichert
+    await p.locator("#pNotes .ob-note-new [type=submit]").click();
+    assert.equal(await p.locator("#pNotes .ob-note").count(), 1);
+    // Bearbeiten
+    await p.locator("#pNotes [data-edit]").first().click();
+    await p.locator("#pNotes .ob-note-edit textarea").fill("Rückruf am Dienstag");
+    await p.locator("#pNotes .ob-note-edit [type=submit]").click();
+    await p.waitForFunction(() => /Dienstag/.test(document.querySelector("#pNotes")?.textContent ?? ""));
+    assert.match(await p.locator("#pNotes .ob-note-meta").first().innerText(), /bearbeitet/);
+    // Auch im Verlauf des Kontakts
+    await p.locator('#pTabs [data-p="hist"]').click();
+    assert.match(await p.locator("#pHist").innerText(), /Notiz[\s\S]*Rückruf am Dienstag/);
+    // Suche über Notizen in der Kontaktliste
+    await p.locator("#pClose").click();
+    await p.waitForSelector("#panel:not(.open)");
+    await p.locator("#q").fill("dienstag");
+    await p.waitForFunction(() => /Notiz: .*Dienstag/.test(document.querySelector("#rows")?.textContent ?? ""));
+    assert.equal(await p.locator("#rows tr[data-open]").count(), 1);
+    assert.match(await p.locator("#rows").innerText(), /Jonas Keller/);
+    await p.locator("#q").fill("");
+    // Löschen mit Rückfrage
+    await p.locator("#rows tr[data-open]", { hasText: "Jonas Keller" }).click();
+    await p.waitForSelector("#panel.open");
+    await p.locator('#pTabs [data-p="notes"]').click();
+    await p.locator("#pNotes [data-del]").first().click();
+    await p.locator("dialog button[value=no]").click();
+    assert.equal(await p.locator("#pNotes .ob-note").count(), 1, "Abbrechen behält die Notiz");
+    await p.locator("#pNotes [data-del]").first().click();
+    await p.locator("dialog button[value=yes]").click();
+    await p.waitForSelector("#pNotes .ob-note", { state: "detached" });
+    assert.match(await p.locator("#pNotes").innerText(), /Noch keine Notizen/);
+    assert.equal(await p.locator("#pNoteN").isHidden(), true);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, true);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+}
+
+test("Notizen in der Inbox (PC) und in der Unterhaltung am Handy", async (t) => {
+  if (!br) return t.skip(reason);
+  const H = { "content-type": "application/json", "x-outreach": "1" };
+  await fetch(`${BASE}/api/contacts/1/notes`, { method: "POST", headers: H, body: JSON.stringify({ body: "Kennt Jonas von der Messe" }) });
+  // PC: Kontaktkarte rechts
+  const pc = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errs: string[] = [];
+  pc.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  pc.on("pageerror", (e) => errs.push(e.message));
+  await pc.goto(BASE + "/inbox.html", { waitUntil: "networkidle" });
+  await pc.locator("#list > *").first().click();
+  await pc.locator('#cpTabs [data-t="notes"]').click();
+  assert.match(await pc.locator("#cpNotes").innerText(), /Kennt Jonas von der Messe/);
+  await pc.locator("#cpNotes .ob-note-new textarea").fill("Zweite Notiz aus der Inbox");
+  await pc.locator("#cpNotes .ob-note-new textarea").press("Control+Enter");
+  await pc.waitForFunction(() => document.querySelectorAll("#cpNotes .ob-note").length === 2);
+  await pc.locator('#cpTabs [data-t="hist"]').click();
+  await pc.waitForFunction(() => /Zweite Notiz aus der Inbox/.test(document.querySelector("#cpHist")?.textContent ?? ""));
+  await pc.context().close();
+  // Handy
+  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
+  await p.locator("[data-conv]").first().click();
+  await p.waitForSelector("#cvInfo .m-notes");
+  await p.waitForFunction(() => !(document.querySelector("#cvInfo .m-count") as HTMLElement | null)?.hidden);
+  assert.equal(await p.locator("#cvInfo .m-count").innerText(), "2");
+  await p.locator("#cvInfo .m-notes summary").click();
+  assert.match(await p.locator("#cvInfo .m-notes").innerText(), /Kennt Jonas von der Messe/);
+  await p.locator("#cvInfo .ob-note-new textarea").fill("Am Handy ergänzt");
+  await p.locator("#cvInfo .ob-note-new [type=submit]").click();
+  await p.waitForFunction(() => document.querySelectorAll("#cvInfo .ob-note").length === 3);
+  assert.equal(await p.locator("#cvInfo .m-count").innerText(), "3");
+  assert.ok((await (await fetch(`${BASE}/api/contacts/1/notes`)).json() as { notes: { body: string }[] }).notes.some((n) => n.body === "Am Handy ergänzt"));
+  // Antwort schreiben bleibt erreichbar, kein seitliches Scrollen
+  assert.ok(await p.locator("#cvText").isVisible());
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});

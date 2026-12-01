@@ -327,7 +327,7 @@
   };
   const stateBadge = (s) => { const x = STATES[s] ?? { label: s, cls: "" }; return `<span class="badge ${x.cls}">${esc(x.label)}</span>`; };
   const ACTIONS = { visit: "Profilbesuche", invite: "Einladungen", message: "LinkedIn-Nachrichten", email: "E-Mails", follow: "Folgen", like: "Beitrags-Likes", endorse: "Bestätigungen" };
-  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", follow: "Folgen", like: "Beitrag geliked", endorse: "Fähigkeit bestätigt", react: "Reaktion gesetzt", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft", withdraw: "Einladung zurückgezogen" };
+  const ACTION = { visit: "Profilbesuch", invite: "Einladung", message: "LinkedIn-Nachricht", email: "E-Mail", follow: "Folgen", like: "Beitrag geliked", endorse: "Fähigkeit bestätigt", react: "Reaktion gesetzt", reply_detected: "Antwort erkannt", wait_accept: "Annahme geprüft", withdraw: "Einladung zurückgezogen", note: "Notiz" };
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 

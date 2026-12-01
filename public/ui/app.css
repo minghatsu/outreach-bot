@@ -561,3 +561,20 @@ dialog.ob-pal { margin-top: 12vh; overflow: hidden; }
 .ob-pal-none { color: var(--muted); cursor: default !important; }
 .ob-pal-h { margin: 0; padding: 8px 18px 12px; border-top: 1px solid var(--line); }
 @media (max-width: 860px) { .ob-cmd kbd { display: none; } }
+/* ---------- Notizen eines Kontakts (public/ui/notes.js): PC-Panel, Inbox und Handy ---------- */
+.ob-notes { display: grid; gap: 14px; }
+.ob-note-new, .ob-note-edit { display: grid; gap: 8px; }
+.ob-notes textarea { min-height: 64px; resize: vertical; line-height: 1.45; }
+.ob-note-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.ob-note-bar .hint { margin: 0 auto 0 0; }
+.ob-note-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ob-note { padding: 12px 0; border-top: 1px solid var(--line); }
+.ob-note:first-child { border-top: 0; padding-top: 2px; }
+.ob-note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.ob-note-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; min-height: 28px; color: var(--muted); font-size: 12px; }
+.ob-note-acts { display: inline-flex; gap: 2px; opacity: 0; transition: opacity .12s var(--ease); }
+.ob-note:hover .ob-note-acts, .ob-note:focus-within .ob-note-acts { opacity: 1; }
+@media (hover: none) { .ob-note-acts { opacity: 1; } }
+.ob-note-acts .btn.icon { padding: 5px; min-height: 28px; min-width: 28px; }
+@media (pointer: coarse) { .ob-note-acts .btn.icon { min-width: 40px; min-height: 40px; } .ob-note-bar .hint { display: none; } }
+.ob-note-empty { margin: 0; padding: 6px 0 2px; color: var(--muted); font-size: 13.5px; text-align: left; }
