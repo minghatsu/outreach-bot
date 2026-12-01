@@ -277,3 +277,11 @@ body.m {
 
 /* Scrollen im Verlauf schließt das Fenster nicht */
 .m-thread { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* LinkedIn: Gesendet / Antworten */
+#liSub { grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
+#liSub small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.m-toggle[hidden] { display: none; }
+.m-toggle { display: grid; gap: 2px; padding: 3px; border-radius: 10px; background: var(--line); }
+.m-toggle button { min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+.m-toggle button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }

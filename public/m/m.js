@@ -19,7 +19,7 @@
   try { localStorage.removeItem("ob-desktop"); } catch {}
 
   let data = null, view = "replies", remote = false, loading = false;
-  let convs = null, convLoading = false, convFilter = "", convQuery = "", qTimer = 0;
+  let convs = null, convLoading = false, convFilter = "", liSub = "all", convQuery = "", qTimer = 0;
   const VIEWS = ["messages", "campaigns", "appts"];
   const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
   const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
@@ -227,7 +227,14 @@
     if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
     $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
     bindSourceDrag();
-    const shown = convs.filter((c) => (convFilter === "linkedin" ? c.channel === "linkedin" : c.account === convFilter.slice(4)));
+    // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
+    const li = convFilter === "linkedin";
+    const nLi = (f) => convs.filter((c) => c.channel === "linkedin" && f(c)).length;
+    $("#liSub").hidden = !li;
+    $("#liSub").innerHTML = [["all", "Alle", nLi(() => true)], ["sent", "Gesendet", nLi((c) => !c.replied)], ["replied", "Antworten", nLi((c) => c.replied)]]
+      .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
+    document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
+    const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = tabHtml("messages", unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
       <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>

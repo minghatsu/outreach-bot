@@ -387,6 +387,7 @@ export function listConversations(f: ListFilter = {}) {
       `SELECT c.id, c.channel, c.contact_id, c.account, c.counterpart_name, c.counterpart_address, c.thread_url,
               c.subject, c.last_at, c.last_snippet, c.last_direction, c.unread, c.bulk, c.avatar_url, c.out_seen, c.archived, c.reminder_at,
               k.first_name, k.last_name, k.company, k.position, k.linkedin_url, k.email,
+              EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in') AS replied,
               (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
        FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
        WHERE ${where.join(" AND ")}
