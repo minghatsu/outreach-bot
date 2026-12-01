@@ -124,13 +124,15 @@
   }
   function plannerState() {
     if (data.pause.paused) return { cls: "paused", title: "Planer pausiert", sub: data.pause.reason || "Manuell pausiert" };
-    if (!data.workingNow) return { cls: "", title: `Wartet bis ${nextStart()}`, sub: `Heute ${quotaLine()}` };
-    return { cls: "live", title: "Planer läuft", sub: `Heute ${quotaLine()}` };
+    if (data.guard && data.guard.level === "stop") return { cls: "paused", title: "Planer steht", sub: data.guard.reason };
+    const note = data.guard && data.guard.notes[0] ? ` ${data.guard.notes[0]}` : "";
+    if (!data.workingNow) return { cls: "", title: `Wartet bis ${nextStart()}`, sub: `Heute ${quotaLine()}${note}` };
+    return { cls: "live", title: "Planer läuft", sub: `Heute ${quotaLine()}${note}` };
   }
   function renderDock() {
     const s = plannerState();
     $("#dockDot").className = `m-dot ${s.cls}`;
-    $("#dockTitle").textContent = data.pause.paused ? "Pausiert" : data.workingNow ? "Läuft" : "Wartet";
+    $("#dockTitle").textContent = data.pause.paused ? "Pausiert" : data.guard && data.guard.level === "stop" ? "Steht" : data.workingNow ? "Läuft" : "Wartet";
     $("#dockSub").textContent = s.sub;
     const btn = $("#dockBtn");
     btn.hidden = false;
@@ -140,7 +142,7 @@
 
   function renderPlanner() {
     const s = plannerState();
-    $("#plSub").textContent = data.pause.paused ? `${s.title}: ${s.sub}` : `${s.title}.`;
+    $("#plSub").textContent = data.pause.paused || s.cls === "paused" ? `${s.title}: ${s.sub}` : `${s.title}. ${(data.guard?.notes ?? []).join(" ")}`.trim();
     $("#quota").innerHTML = Object.entries(ACT).map(([t, names]) => {
       const u = data.usage[t];
       const p = u.quota ? Math.min(100, (100 * u.today) / u.quota) : 0;

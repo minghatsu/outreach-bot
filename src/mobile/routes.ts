@@ -1,6 +1,7 @@
 import express from "express";
 import { db, getSetting } from "../db.ts";
 import { dailyQuota, getLimits, isWorkingTime, usage } from "../limits.ts";
+import { guardStatus } from "../protection.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
 import { APP_VERSION } from "../version.ts";
@@ -33,6 +34,7 @@ mobileRouter.get("/overview", wrap(() => {
   const types: ActionType[] = ["visit", "invite", "message", "email"];
   return {
     pause: isPaused(),
+    guard: guardStatus(),
     workingNow: isWorkingTime(cfg),
     workingHours: cfg.workingHours,
     linkedinName: getSetting("linkedinName", ""),

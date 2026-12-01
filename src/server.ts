@@ -8,6 +8,7 @@ import { mergeDuplicates, startMerge } from "./merge.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen } from "./extension/routes.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
+import { protectionRouter, guardStatus } from "./protection.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
@@ -58,6 +59,7 @@ app.use(finderRouter);
 app.use(designsRouter);
 // Auswertungen und Warteschlange (nur lesend)
 app.use(insightsRouter);
+app.use(protectionRouter);
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
@@ -74,11 +76,13 @@ app.use("/api/integrations", integrationsRouter());
 app.use("/api/ai", aiRouter);
 
 // ---- Status ----
-app.get("/api/status", wrap(() => {
+app.get("/api/status", wrap(async () => {
   const cfg = getLimits();
+  const session = await li.sessionStatus().catch(() => ({ loggedIn: null }));
   const types: ActionType[] = ["visit", "invite", "message", "email"];
   return {
     pause: isPaused(),
+    guard: guardStatus({ loggedIn: session.loggedIn }),
     limits: cfg,
     usage: Object.fromEntries(types.map((t) => [t, {
       ...usage(t), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
