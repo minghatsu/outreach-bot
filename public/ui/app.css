@@ -520,3 +520,4 @@ details.fold .quota + .quota { margin-top: 12px; }
   #recent td:nth-child(2), #recent th:nth-child(2) { display: none; }
   #recent td.nowrap { white-space: normal; }
 }
+@media (max-width: 560px) { .pillbar { width: 100%; } .pillbar button { padding: 6px 9px; gap: 6px; flex: 1; justify-content: center; } }
