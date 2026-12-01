@@ -28,11 +28,19 @@ function emailIsShared(email: string, id: number, accountId: number): boolean {
   return db.prepare("SELECT 1 FROM contacts WHERE lower(email) = ? AND account_id != ? AND id != ?").get(email, accountId, id) !== undefined;
 }
 
+/** Unterhaltungen dieses Kontakts im eigenen Konto: per Verknüpfung oder nur über Mailadresse/LinkedIn-Adresse (noch nicht verknüpft). */
+function convSelector(contact: Row, id: number, accountId: number): { where: string; args: unknown[] } {
+  const addrs = [contact.email, contact.linkedin_url].filter((v): v is string => typeof v === "string" && v !== "").map((v) => v.toLowerCase());
+  const byAddr = addrs.length ? ` OR (contact_id IS NULL AND lower(counterpart_address) IN (${addrs.map(() => "?").join(",")}))` : "";
+  return { where: `account_id = ? AND (contact_id = ?${byAddr})`, args: [accountId, id, ...addrs] };
+}
+
 /** Alle Daten zu einem Kontakt als Objekt (für den Download). Gibt null zurück, wenn es ihn nicht gibt. */
 export function exportContact(id: number, accountId: number): Row | null {
   const contact = ownContact(id, accountId);
   if (!contact) return null;
-  const convs = all("SELECT * FROM inbox_conversations WHERE contact_id = ? AND account_id = ?", id, accountId);
+  const sel = convSelector(contact, id, accountId);
+  const convs = all(`SELECT * FROM inbox_conversations WHERE ${sel.where}`, ...sel.args);
   const email = typeof contact.email === "string" ? contact.email.toLowerCase() : "";
   const mailLogs = email && !emailIsShared(email, id, accountId);
   return {
@@ -61,7 +69,8 @@ export function eraseContact(id: number, accountId: number): boolean {
   db.exec("BEGIN");
   try {
     // Nachrichten und Reaktionen gehen über ON DELETE CASCADE mit den Unterhaltungen
-    db.prepare("DELETE FROM inbox_conversations WHERE contact_id = ? AND account_id = ?").run(id, accountId);
+    const sel = convSelector(contact, id, accountId);
+    db.prepare(`DELETE FROM inbox_conversations WHERE ${sel.where}`).run(...(sel.args as never[]));
     db.prepare("DELETE FROM appointments WHERE contact_id = ? AND account_id = ?").run(id, accountId);
     db.prepare("DELETE FROM actions WHERE contact_id = ?").run(id);
     if (email && !emailIsShared(email, id, accountId)) db.prepare("DELETE FROM email_inbound WHERE lower(from_email) = ?").run(email);
