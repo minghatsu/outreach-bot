@@ -163,11 +163,21 @@
       <input type="checkbox" ${(o.uids ? o.uids.split(",").map(Number).every((u) => state.sel.has(u)) : state.sel.has(m.uid)) ? "checked" : ""}>
       <span class="av" style="--h:${MB.hue(who(m))}" aria-hidden="true">${MB.esc(MB.initials(who(m)))}<i class="dot"></i></span>
       <span class="body"><span class="l1"><span class="from" dir="auto">${MB.esc(isSent() ? "An: " + (m.to[0] ? MB.who(m.to[0]) : "") : MB.who(m.from))}</span><span class="date">${m.attachments ? '<span class="clip" title="Anhang">📎</span>' : ""}${MB.esc(MB.fmtDate(m.date))}</span></span>
-      <span class="l2"><span class="subj">${o.group ? `<button class="thr ${o.open ? "open" : ""}" data-k="${MB.esc(o.k)}" title="${o.open ? "Einklappen" : "Aufklappen"}">${o.open ? "▾" : "▸"} ${o.n}</button>` : ""}${m.answered ? "↩ " : ""}<bdi>${MB.esc((m.subject || "").trim() || "(kein Betreff)")}</bdi></span>${o.group && o.unread ? `<small class="thr-un">${o.unread} ungelesen</small>` : ""}<button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button></span></span></div>`;
+      <span class="l2"><span class="subj">${o.group ? `<button class="thr ${o.open ? "open" : ""}" data-k="${MB.esc(o.k)}" title="${o.open ? "Einklappen" : "Aufklappen"}">${o.open ? "▾" : "▸"} ${o.n}</button>` : ""}${m.answered ? "↩ " : ""}<bdi>${MB.esc((m.subject || "").trim() || "(kein Betreff)")}</bdi></span>${o.group && o.unread ? `<small class="thr-un">${o.unread} ungelesen</small>` : ""}<button class="star ${m.flagged ? "on" : ""}" title="Markieren">★</button></span>${m.preview ? `<span class="prev" dir="auto">${MB.esc(m.preview)}</span>` : ""}</span></div>`;
+    // Tagesüberschriften (Heute, Gestern, Wochentag, Datum)
+    let lastDay = "";
+    const dayLabel = (iso) => {
+      if (!iso) return "Ohne Datum";
+      const d = new Date(iso), n = new Date(), days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+      if (days <= 0) return "Heute"; if (days === 1) return "Gestern";
+      if (days < 7) return d.toLocaleDateString("de-DE", { weekday: "long" });
+      return d.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
+    };
+    const dayHead = (m) => { const l = dayLabel(m.date); if (l === lastDay) return ""; lastDay = l; return `<div class="mb-day">${MB.esc(l)}</div>`; };
     rows.innerHTML = [...groups.entries()].map(([k, g]) => {
-      if (g.length === 1) return rowHtml(g[0]);
+      if (g.length === 1) return dayHead(g[0]) + rowHtml(g[0]);
       const open = state.openThreads.has(k), unread = g.filter((x) => !x.seen).length;
-      return rowHtml({ ...g[0], seen: g[0].seen && !unread }, { group: true, k, n: g.length, open, unread, uids: g.map((x) => x.uid).join(",") }) + (open ? g.slice(1).map((m) => rowHtml(m, { child: true })).join("") : "");
+      return dayHead(g[0]) + rowHtml({ ...g[0], seen: g[0].seen && !unread }, { group: true, k, n: g.length, open, unread, uids: g.map((x) => x.uid).join(",") }) + (open ? g.slice(1).map((m) => rowHtml(m, { child: true })).join("") : "");
     }).join("") +
       (state.items.length < state.total ? `<div class="mb-more"><button class="btn sm sec" id="more">Mehr laden (${state.total - state.items.length} weitere)</button></div>` : "");
     $("#more")?.addEventListener("click", () => { state.page++; loadList(true); });

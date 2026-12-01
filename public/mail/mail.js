@@ -153,7 +153,7 @@
     const many = m.to.length + m.cc.length > 4; // sehr viele Empfänger: Kopf bleibt klein, Rest klappt auf
     box.innerHTML = `
       <div class="mb-head"><h2>${esc(m.subject || "(kein Betreff)")}</h2>
-        <div class="meta"><b>${whoFull(m.from)}</b><div class="rcpt${many ? " many" : ""}">An: ${to || "–"}${cc ? `<br>Cc: ${cc}` : ""}</div>${many ? `<button class="btn sm sec rcpt-t" type="button">${m.to.length + m.cc.length} Empfänger anzeigen</button>` : ""}<div>${esc(fmtFull(m.date))}</div></div></div>
+        <div class="mb-who"><span class="av" style="--h:${hue(m.from)}" aria-hidden="true">${esc(initials(m.from))}</span><div class="meta"><b>${whoFull(m.from)}</b><div class="rcpt${many ? " many" : ""}">An: ${to || "–"}${cc ? `<br>Cc: ${cc}` : ""}</div>${many ? `<button class="btn sm sec rcpt-t" type="button">${m.to.length + m.cc.length} Empfänger anzeigen</button>` : ""}<div>${esc(fmtFull(m.date))}</div></div></div></div>
       <div class="mb-acts"></div>
       ${m.attachments.some((a) => !a.inline) ? `<div class="mb-atts">${m.attachments.filter((a) => !a.inline).map((a) =>
         `<a class="mb-att" href="/api/mail/attachment?${q({ ...p, idx: a.idx })}" download>📎 ${esc(a.filename)} <small>${sizeText(a.size)}</small></a>`).join("")}</div>` : ""}

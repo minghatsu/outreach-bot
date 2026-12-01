@@ -10,9 +10,11 @@ export interface FolderInfo { special?: boolean; path: string; label: string; ro
 export interface ListItem {
   uid: number; from: Addr; to: Addr[]; subject: string; date: string | null;
   seen: boolean; flagged: boolean; answered: boolean; attachments: boolean; size: number;
+  /** Erste Zeilen des Mailtexts für die Liste (leer, wenn nicht lesbar) */
+  preview?: string;
 }
 export interface AttachmentInfo { idx: number; filename: string; contentType: string; size: number; inline: boolean }
-export interface FullMessage extends Omit<ListItem, "attachments" | "size"> {
+export interface FullMessage extends Omit<ListItem, "attachments" | "size" | "preview"> {
   cc: Addr[]; replyTo: Addr[]; messageId: string; inReplyTo: string; references: string[];
   text: string; html: string; attachments: AttachmentInfo[];
 }
@@ -96,6 +98,16 @@ export async function listFolders(a: MailAccount): Promise<FolderInfo[]> {
   });
 }
 
+/** Kurzvorschau aus dem Anfang einer Mail; Fehler (abgeschnittene Teile, fremde Zeichensätze) ergeben einfach keine Vorschau */
+async function previewOf(src?: Buffer): Promise<string> {
+  if (!src) return "";
+  try {
+    const p = await simpleParser(src);
+    const t = (p.text || "").replace(/^>.*$/gm, " ").replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
+    return t.slice(0, 160);
+  } catch { return ""; }
+}
+
 export interface ListQuery { folder: string; q?: string; unread?: boolean; flagged?: boolean; page?: number; pageSize?: number }
 export async function listMessages(a: MailAccount, query: ListQuery): Promise<{ total: number; items: ListItem[] }> {
   const size = Math.min(200, Math.max(1, query.pageSize ?? 50));
@@ -103,9 +115,10 @@ export async function listMessages(a: MailAccount, query: ListQuery): Promise<{ 
   return session(a).run(async (c) => {
     const lock = await c.getMailboxLock(query.folder, { readOnly: true });
     try {
-      const fields = { uid: true, flags: true, envelope: true, size: true, bodyStructure: true } as const;
+      const fields = { uid: true, flags: true, envelope: true, size: true, bodyStructure: true, source: { start: 0, maxLength: 8192 } } as const;
       const items: ListItem[] = [];
-      const push = (m: { uid: number; flags?: Set<string>; envelope?: { subject?: string; date?: Date; from?: { name?: string; address?: string }[]; to?: { name?: string; address?: string }[] }; size?: number; bodyStructure?: unknown }) =>
+      const push = (m: { uid: number; flags?: Set<string>; envelope?: { subject?: string; date?: Date; from?: { name?: string; address?: string }[]; to?: { name?: string; address?: string }[] }; size?: number; bodyStructure?: unknown; source?: Buffer }) => {
+        if (m.source) sources.set(m.uid, m.source);
         items.push({
           uid: m.uid,
           from: envAddrs(m.envelope?.from)[0] ?? { name: "", address: "" },
@@ -115,6 +128,8 @@ export async function listMessages(a: MailAccount, query: ListQuery): Promise<{ 
           seen: !!m.flags?.has("\\Seen"), flagged: !!m.flags?.has("\\Flagged"), answered: !!m.flags?.has("\\Answered"),
           attachments: hasAttachment(m.bodyStructure), size: m.size ?? 0,
         });
+      };
+      const sources = new Map<number, Buffer>();
       const needSearch = !!(query.q?.trim() || query.unread || query.flagged);
       let total: number;
       if (!needSearch) {
@@ -134,6 +149,7 @@ export async function listMessages(a: MailAccount, query: ListQuery): Promise<{ 
         const slice = found.slice(page * size, page * size + size);
         if (slice.length) for await (const m of c.fetch(slice, fields, { uid: true })) push(m);
       }
+      for (const it of items) it.preview = await previewOf(sources.get(it.uid));
       items.sort((x, y) => y.uid - x.uid);
       return { total, items };
     } finally {
