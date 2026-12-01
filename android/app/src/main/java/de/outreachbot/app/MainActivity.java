@@ -15,6 +15,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -65,6 +66,12 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) { failed = true; showError(e.getErrorCode(), e.getErrorCode() + " " + e.getDescription()); }
             }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
+                int c = res.getStatusCode();
+                if (r.isForMainFrame() && (c == 502 || c == 503 || c == 504)) { failed = true; showError(-1000, "HTTP " + c); }
+            }
         });
         if (host.isEmpty()) askHost(false); else { load(); PollJob.schedule(this); }
         // Android 13+: Erlaubnis für Meldungen einmal abfragen
@@ -107,9 +114,13 @@ public class MainActivity extends Activity {
             ? "<p><b>Der Name deines PCs wird nicht gefunden.</b> Meist ist Tailscale am Handy aus: Tailscale öffnen und den Schalter auf „Verbunden“ stellen.</p>"
               + "<p><a href='app://tailscale' style='font-size:18px'>Tailscale öffnen</a></p>"
             : "";
+        boolean restart = !dns;
+        String top = restart
+            ? "<h2>Bot startet gerade neu …</h2><p style='color:#555'>Das dauert meist etwa 15 Sekunden. Die Seite lädt von selbst neu.</p>"
+            : "<h2>Dein PC ist gerade nicht erreichbar</h2>";
         String html = "<meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<body style='font-family:sans-serif;margin:0;padding:32px;background:#f1f2fb;color:#1b1e3c'>"
-            + "<h2>Dein PC ist gerade nicht erreichbar</h2>"
+            + top
             + "<p style='color:#555'>Adresse: <b>" + esc(host) + "</b><br>Fehler: " + esc(detail) + "</p>"
             + hint
             + "<p>Bitte prüfen:</p><ul><li>Tailscale auf dem Handy ist verbunden</li>"
@@ -118,7 +129,15 @@ public class MainActivity extends Activity {
             + "<p><a href='app://host' style='font-size:18px'>Adresse ändern</a></p></body>";
         web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
         web.setWebViewClient(new ErrorClient());
+        if (restart) {
+            web.removeCallbacks(retryRun);
+            web.postDelayed(retryRun, 4000);
+        }
     }
+
+    private final Runnable retryRun = new Runnable() {
+        @Override public void run() { if (failed) recreate(); }
+    };
 
     private static String esc(String t) {
         return t == null ? "" : t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
