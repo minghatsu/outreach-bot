@@ -109,7 +109,7 @@ test("Barrierefreiheit: Sprunglink und Befehlsleiste per Tastatur (PC)", async (
   await p.keyboard.type("kalender");
   assert.equal(await p.locator("dialog.ob-pal li[aria-selected=true]").innerText().then((x) => x.split("\n")[0]), "Kalender");
   await p.keyboard.press("Escape");
-  assert.equal(await p.locator("dialog.ob-pal").count(), 0);
+  await p.locator("dialog.ob-pal").waitFor({ state: "detached" });
   await p.context().close();
 });
 
