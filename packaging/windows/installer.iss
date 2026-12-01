@@ -105,16 +105,21 @@ begin
       'Die Installation des Outreach-Bots läuft trotzdem weiter.', mbInformation, MB_OK);
 end;
 
-// Server-Prozesse aus dem Programmordner beenden, die nach einem Absturz übrig sind
+// Übrig gebliebene Server beenden: node.exe aus dem Programmordner und node.exe, die server.mjs
+// ausführen (z. B. nach hartem Beenden des Starters). Andere node-Programme bleiben unberührt.
 procedure KillStrayNode(AppDir: String);
 var
   Code: Integer;
+  Script, ScriptFile: String;
 begin
   StringChangeEx(AppDir, '''', '''''', True);
-  Exec('powershell.exe',
-    '-NoProfile -NonInteractive -Command "Get-Process node -ErrorAction SilentlyContinue | ' +
-    'Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + '\'', [StringComparison]::OrdinalIgnoreCase) } | ' +
-    'Stop-Process -Force"',
+  Script :=
+    'Get-CimInstance Win32_Process -Filter "Name=''node.exe''" -ErrorAction SilentlyContinue | ' +
+    'Where-Object { ($_.CommandLine -like ''*dist\server.mjs*'') -or ($_.ExecutablePath -and $_.ExecutablePath.StartsWith(''' + AppDir + '\'', [StringComparison]::OrdinalIgnoreCase)) } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }';
+  ScriptFile := ExpandConstant('{tmp}\ob-kill-node.ps1');
+  SaveStringToFile(ScriptFile, Script, False);
+  Exec('powershell.exe', '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptFile + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
