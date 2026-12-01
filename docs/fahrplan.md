@@ -91,7 +91,24 @@ Kreislauf je Schritt: Produkt → Design → Entwicklung → Qualität → Siche
 - [ ] Sascha kann jeden Punkt ohne Rückfrage nachvollziehen
 **Abteilungen:** Support, Produkt (Texter)
 
-## Fragen an Sascha
-1. **Sales Navigator** ja oder nein? Steuert Schritt 5.
-2. **Marketing, Vertrieb, Recht:** nicht nötig, solange das Tool nur dir gehört. Soll ich sie ruhen lassen? (Rechtliche Hinweise zu UWG/DSGVO stehen schon im README.)
-3. **Mehrere LinkedIn-Konten / Team** (Waalaxy Business bietet das): brauchst du es? Sonst streichen wir es.
+### 10. Mehrere Konten und Team (Entscheidung Sascha 1.12.: alles bauen)
+**Auftrag:** Mehrere LinkedIn-Konten und mehrere Nutzer mit Rollen, getrennte Daten, je Konto eigene Limits und Browser-Sitzung. Sales Navigator-Import ist mit drin (Schritt 5).
+**Abnahme:**
+- [ ] Zweites Konto läuft getrennt mit eigenen Limits
+- [ ] Nutzer sehen nur ihre Daten, Rollen greifen
+- [ ] Sicherheitsprüfung (Zugriff, Trennung) grün
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität, Sicherheit, Betrieb
+
+### 11. Kommerzialisierung vorbereiten (Entscheidung Sascha 1.12.: alles machen, da Eigengebrauch offen)
+Reihenfolge: erst Recht und Recherche, dann Rest. Nichts wird veröffentlicht, ohne dass Sascha zustimmt.
+- **Recht:** Datenschutzerklärung, Einwilligungen, AVV, Lizenzvertrag/AGB, Beschäftigtendatenschutz, Impressum. Hinweis: vor dem Start prüft ein Fachanwalt. Wichtig: LinkedIn-Nutzungsbedingungen verbieten Automatisierung, das gehört in die Risikoprüfung.
+- **Recherche:** Markt, Wettbewerb, Preise, Förderung.
+- **Vertrieb:** Preiskalkulation, Angebote, Präsentation, Akquise-Mail-Entwürfe (Versand nur mit Freigabe).
+- **Marketing:** Website, Flyer, Social-Media-Entwürfe.
+**Abnahme:**
+- [ ] Alle Texte und Entwürfe liegen als Dateien vor, nichts ist veröffentlicht oder versendet
+- [ ] Rechtstexte als Entwurf markiert, Anwalt-Prüfung vermerkt
+**Abteilungen:** Recht, Recherche, Vertrieb, Marketing, Produkt
+
+## Entscheidungen von Sascha (1.12.)
+Sales Navigator, Mehrkonto/Team sowie Marketing, Vertrieb und Recht: alles machen, weil noch offen ist, ob es beim Eigengebrauch bleibt. Veröffentlichung nach außen, Versand an Dritte und Kosten bleiben weiter freigabepflichtig.
