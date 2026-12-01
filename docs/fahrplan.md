@@ -164,7 +164,7 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 **Abteilungen:** Produkt, Design, Entwicklung, Qualität
 
 ### 18. Qualitätsoffensive (vorgezogen, nach Schritt 13)
-**Auftrag:** (1) Testabdeckung erhöhen (webapp-testing, run): Lücken in Planer, Inbox, Kampagnen-Editor, Konten, Mail; Browser-Tests der Hauptwege auf Handy- und PC-Größe. (2) Fehlersuche (diagnosing-bugs) über alle Seiten: Konsolenfehler, tote Knöpfe, Leerzustände, Fehlermeldungen, Ladezustände. (3) Design-Audit (impeccable, emil-design-eng) aller Seiten auf Handy und PC mit Umsetzung der Funde: Abstände, Typografie, Kontrast, Animationen, einheitliche Bausteine.
+**Auftrag:** (1) Testabdeckung erhöhen (webapp-testing, run): Lücken in Planer, Inbox, Kampagnen-Editor, Konten, Mail; Browser-Tests der Hauptwege auf Handy- und PC-Größe. (2) Fehlersuche (diagnosing-bugs) über alle Seiten: Konsolenfehler, tote Knöpfe, Leerzustände, Fehlermeldungen, Ladezustände. (3) Design-Audit (impeccable, emil-design-eng) aller Seiten auf Handy und PC mit Umsetzung der Funde, auch größere Umbauten des Designs sind ausdrücklich erlaubt (Sascha 1.12.): Abstände, Typografie, Kontrast, Animationen, einheitliche Bausteine.
 **Abnahme:**
 - [ ] Testabdeckung der Kernmodule messbar höher (Zahl vorher/nachher im Bericht)
 - [ ] Keine Konsolenfehler und keine toten Knöpfe auf allen Seiten
