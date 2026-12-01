@@ -1,4 +1,4 @@
-# Fahrplan Waalaxy-Ersatz (Stand 1.12.2026)
+# Fahrplan Waalaxy-Ersatz (Stand 1.12.2026, Runde 2 ergänzt)
 
 Erstellt von der Abteilung Produkt & Planung. Grundlage: Code im Repo (Stand main), `PRODUCT.md`, Vergleichsbilder in `waalaxy-vergleich/`, Rezensionen-Bericht vom 28.11. Nur Planung, kein Code geändert.
 
@@ -113,3 +113,70 @@ Reihenfolge: erst Recht und Recherche, dann Rest. Nichts wird veröffentlicht, o
 
 ## Entscheidungen von Sascha (1.12.)
 Sales Navigator, Mehrkonto/Team sowie Marketing, Vertrieb und Recht: alles machen, weil noch offen ist, ob es beim Eigengebrauch bleibt. Veröffentlichung nach außen, Versand an Dritte und Kosten bleiben weiter freigabepflichtig.
+
+# Runde 2 (1.12.2026)
+
+Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte. **Saschas Priorität (1.12.): gutes Design und fehlerfreier Code vor neuen Funktionen.** Darum gilt für jeden Schritt: echte Läufe der Skills code-review und security-review am Diff (nicht nur Durchsicht), Design-Abnahme mit impeccable und emil-design-eng samt Screenshots für Handy und PC. Die Qualitätsoffensive (Schritt 18) rückt direkt hinter Schritt 13 vor Schritt 14 bis 17. Reihenfolge = Priorität, höchstens zwei Schritte gleichzeitig. Jeder Schritt läuft über einen eigenen Pull Request (Branch `claude/...`), Auto-Merge bei Grün. Echte Aktionen an fremden LinkedIn-Profilen nur mit Saschas Freigabe.
+
+### 12. Lückenabgleich gegen Waalaxy Business (erledigt, siehe docs/lueckenliste.md)
+**Auftrag:** Bilder in `waalaxy-vergleich/` Funktion für Funktion mit dem Stand im Repo vergleichen. Ergebnis: `docs/lueckenliste.md` mit Rang (wichtig / nützlich / egal), Aufwand und Risiko. Neue Lücken kommen als Schritt 17 ff. in diesen Fahrplan.
+**Abnahme:**
+- [ ] Jede Übersicht der sechs Bilder ist abgehakt (vorhanden, teilweise, fehlt)
+- [ ] Fehlendes ist priorisiert und im Fahrplan eingetragen
+**Abteilungen:** Recherche (Leitung deep-research), Produkt
+
+### 13. Konten durchziehen (Folge von Schritt 10)
+**Auftrag:** Inbox, Mail-Abruf, Kalender und Berichte arbeiten je Konto getrennt. Konto-Umschalter in der Oberfläche (PC und Handy), Zahlen und Limits pro Konto.
+**Abnahme:**
+- [ ] Nachrichten, Termine und Berichte von Konto A erscheinen nicht bei Konto B
+- [ ] Umschalter funktioniert auf Handy und PC
+- [ ] Sicherheitsprüfung (Trennung der Daten) grün
+**Abteilungen:** Entwicklung, Qualität, Sicherheit, Design
+
+### 14. Barrierefreiheit und Geschwindigkeit
+**Auftrag:** Prüfung mit web-quality-skills (accessibility, performance): Kontraste, Tastaturbedienung, Beschriftungen, Zielgrößen auf dem Handy, Ladezeit großer Kontaktlisten. Gefundene Mängel beheben.
+**Abnahme:**
+- [ ] Keine schweren Mängel in der Barrierefreiheitsprüfung
+- [ ] Kontaktliste mit 10.000 Einträgen bleibt flüssig
+- [ ] Tests grün
+**Abteilungen:** Design, Qualität (Leitung code-review), Entwicklung
+
+### 15. Echtlauf Teil 2 (Folgen, Liken, Bestätigen, Sales Navigator)
+**Auftrag:** Die in Schritt 4 und 5 gebauten Aktionen am echten LinkedIn prüfen, vorsichtig und mit niedrigen Limits. *Braucht Saschas ausdrückliche Freigabe für Aktionen an fremden Profilen; die Frage kommt gebündelt und einmalig, sobald Schritt 12 bis 14 stehen.* Bis dahin nur Trockenlauf gegen nachgebaute Seiten.
+**Abnahme:**
+- [ ] Je Aktion ein Erfolg am echten Konto, Fehlerfälle stoppen sauber
+- [ ] Sales-Navigator-Import liefert echte Listen
+**Abteilungen:** Qualität, Entwicklung, Sicherheit, Betrieb
+
+### 16. Erklärvideos
+**Auftrag:** Kurze deutsche Videos (hyperframes) zu: Installation, erste Kampagne, Handy-App, Sicherheit. Einbindung im Handbuch. Nichts wird veröffentlicht.
+**Abnahme:**
+- [ ] Vier Videos unter zwei Minuten liegen als Dateien vor
+- [ ] Handbuch verweist auf sie
+**Abteilungen:** Support, Design, Produkt (Texter)
+
+### 17. Notizen und Vorlagen-Bibliothek (aus Schritt 12)
+**Auftrag:** Notizen je Kontakt im Seitenpanel (Reiter, speichern, im Verlauf sichtbar). Bibliothek eigener Nachrichtenvorlagen: speichern, auswählen, in Sequenz oder Antwort einfügen.
+**Abnahme:**
+- [ ] Notiz am Kontakt anlegen, bearbeiten, löschen, auf Handy und PC
+- [ ] Vorlage aus der Bibliothek lässt sich im Editor und in der Inbox einfügen
+- [ ] Tests, Code- und Sicherheitsprüfung grün
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität
+
+### 18a. Design-Leitfaden (Recherche vor Design, Sascha 1.12.)
+**Auftrag:** Vorgabe: minimalistisch, modern, vor allem intuitiv. Die Abteilung Recherche (deep-research, Mobbin-Vorbilder) untersucht gute Outreach-, CRM- und Mail-Oberflächen und schreibt `docs/design-leitfaden.md` (Prinzipien, Beispiele, Muster für Navigation, Listen, Detailansicht, Formulare, Leerzustände, Handy). Die Abteilung Design nutzt ihn als Grundlage für Schritt 18.
+**Abnahme:**
+- [ ] Leitfaden mit konkreten Mustern und Quellen liegt vor
+- [ ] Design-Abteilung hat ihn für das Audit übernommen
+**Abteilungen:** Recherche, danach Design
+
+### 18. Qualitätsoffensive (vorgezogen, nach Schritt 13)
+**Auftrag:** (1) Testabdeckung erhöhen (webapp-testing, run): Lücken in Planer, Inbox, Kampagnen-Editor, Konten, Mail; Browser-Tests der Hauptwege auf Handy- und PC-Größe. (2) Fehlersuche (diagnosing-bugs) über alle Seiten: Konsolenfehler, tote Knöpfe, Leerzustände, Fehlermeldungen, Ladezustände. (3) Design-Audit (impeccable, emil-design-eng) aller Seiten auf Handy und PC mit Umsetzung der Funde, auch größere Umbauten des Designs sind ausdrücklich erlaubt (Sascha 1.12.): Abstände, Typografie, Kontrast, Animationen, einheitliche Bausteine.
+**Abnahme:**
+- [ ] Testabdeckung der Kernmodule messbar höher (Zahl vorher/nachher im Bericht)
+- [ ] Keine Konsolenfehler und keine toten Knöpfe auf allen Seiten
+- [ ] Screenshots vorher/nachher aller Seiten, Handy und PC, Funde abgearbeitet
+- [ ] code-review und security-review gelaufen, Funde behoben
+**Abteilungen:** Qualität (Leitung code-review), Design (Leitung impeccable + emil-design-eng), Entwicklung, Sicherheit
+
+Nach jedem Schritt kurzer Rückblick der Leitungen. Neue Lücken aus Schritt 12 werden hier als Schritt 17 ff. angehängt.
