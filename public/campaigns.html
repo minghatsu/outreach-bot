@@ -14,6 +14,7 @@
   .seq-mini { display: flex; gap: 4px; flex-wrap: wrap; }
   .seq-mini span { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
   .seq-mini span.li { color: var(--info); border-color: transparent; background: var(--info-soft); }
+  .seq-mini span.cond { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
   .seq-mini span.mail { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
   .camp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .camp-stats div b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -87,6 +88,17 @@
   .fx.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
   .fx .ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; background: var(--accent); }
   .fx.li .ico { background: var(--info); }
+  .fx.cond .ico { background: var(--warn); }
+  .fx.wait.end { background: var(--surface-2); }
+  .ab-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+  .varblock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
+  .varhead { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .varhead b { font-size: 13px; }
+  .abtable { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  .abtable th, .abtable td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .ab-win { font-weight: 700; color: var(--ok); }
+  .condrow { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
+  @media (max-width: 560px) { .condrow { grid-template-columns: minmax(0, 1fr); gap: 2px; } .fx { padding: 8px 10px; } .fx .ico { width: 32px; height: 32px; } }
   .fx .ico svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .fx .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .fx .txt b { font-size: 14.5px; }
@@ -164,11 +176,20 @@ const STEP = {
   message: { label: "LinkedIn-Nachricht", ch: "li", icon: "msg" },
   email: { label: "E-Mail", ch: "mail", icon: "mail" },
   wait: { label: "Warten", ch: "wait", icon: "clock" },
+  follow: { label: "Profil folgen", ch: "li", icon: "userplus" },
+  like: { label: "Beitrag liken", ch: "li", icon: "smile" },
+  endorse: { label: "Fähigkeit bestätigen", ch: "li", icon: "check" },
+  if: { label: "Wenn … dann", ch: "cond", icon: "filter" },
+  end: { label: "Sequenz beenden", ch: "wait", icon: "x" },
 };
+const COND = { accepted: "Einladung angenommen", has_email: "E-Mail vorhanden", has_linkedin: "LinkedIn-Profil vorhanden" };
+const tgtText = (t) => t === "end" ? "Ende" : typeof t === "number" ? `Schritt ${t + 1}` : "weiter";
 const NEW_STEP = {
   visit: () => ({ type: "visit" }), invite: () => ({ type: "invite", note: "" }),
   wait_accept: () => ({ type: "wait_accept", maxDays: 14 }), message: () => ({ type: "message", text: "" }),
   email: () => ({ type: "email", subject: "", text: "" }), wait: () => ({ type: "wait", days: 2 }),
+  follow: () => ({ type: "follow" }), like: () => ({ type: "like" }), endorse: () => ({ type: "endorse" }),
+  if: () => ({ type: "if", cond: "accepted", then: "next", else: "end" }), end: () => ({ type: "end" }),
 };
 const PRESETS = {
   li: { name: "LinkedIn klassisch", desc: "Besuch, Einladung, 2 Nachrichten", steps: [
@@ -187,6 +208,15 @@ const PRESETS = {
     { type: "email", subject: "Re: Kurze Frage zu {{Firma}}", text: "Hallo {{Vorname}},\n\nletzte Nachricht von mir ..." }] },
   invite: { name: "Nur vernetzen", desc: "Besuch und Einladung ohne Notiz", steps: [
     { type: "visit" }, { type: "wait", days: 1 }, { type: "invite", note: "" }] },
+  cond: { name: "Mit Bedingung", desc: "Angenommen: Nachricht, sonst E-Mail", steps: [
+    { type: "visit" }, { type: "follow" }, { type: "wait", days: 1 }, { type: "invite", note: "" }, { type: "wait_accept", maxDays: 10 },
+    { type: "if", cond: "accepted", then: "next", else: 8 },
+    { type: "message", text: "Hallo {{Vorname}}, danke fürs Vernetzen! ..." }, { type: "end" },
+    { type: "email", subject: "Kurze Frage, {{Vorname}}", text: "Hallo {{Vorname}},\n\n..." }] },
+  ab: { name: "A/B-Test", desc: "Zwei Einladungs-Notizen im Vergleich", steps: [
+    { type: "visit" }, { type: "wait", days: 1 },
+    { type: "invite", note: "{Hallo|Hi} {{Vorname}}, ich bin auf dein Profil gestoßen.", noteB: "{{Vorname}}, ich arbeite in einem ähnlichen Bereich und würde mich gern vernetzen." },
+    { type: "wait_accept", maxDays: 14 }, { type: "message", text: "Danke fürs Vernetzen, {{Vorname}}! ..." }] },
   empty: { name: "Leer", desc: "Eigene Sequenz bauen", steps: [] },
 };
 const VARS = ["Vorname", "Nachname", "Firma", "Position"];
@@ -204,6 +234,24 @@ function longest(t, c) {
 }
 const stepsOf = (c) => { try { return JSON.parse(c.steps_json); } catch { return []; } };
 const seqMini = (steps) => `<div class="seq-mini">${steps.map((s) => `<span class="${STEP[s.type]?.ch}">${esc(s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? "bis angenommen" : STEP[s.type]?.label)}</span>`).join("")}</div>`;
+const hasAB = (s) => !!((s.type === "invite" && s.noteB) || (s.type === "message" && s.textB) || (s.type === "email" && (s.textB || s.subjectB)));
+/** Im Editor zeigen Sprünge auf Schritt-Objekte (bleiben beim Verschieben richtig); beim Speichern werden es wieder Nummern. */
+function hydrate(steps) {
+  steps.forEach((s) => {
+    if (s.type !== "if") return;
+    const ref = (t) => typeof t === "number" ? (t >= steps.length ? "end" : steps[t] ?? "next") : t;
+    s._then = ref(s.then); s._else = ref(s.else); delete s.then; delete s.else;
+  });
+  return steps;
+}
+function exportSteps(steps) {
+  return steps.map((s, i) => {
+    if (s.type !== "if") { const { _then, _else, ...rest } = s; return rest; }
+    const idx = (t) => typeof t === "object" ? (steps.indexOf(t) > i ? steps.indexOf(t) : "next") : t;
+    const { _then, _else, then, else: els, ...rest } = s;
+    return { ...rest, then: idx(_then), else: idx(_else) };
+  });
+}
 
 let campaigns = [], listFilter = "on";
 
@@ -246,7 +294,8 @@ async function showList() {
 }
 
 // ---- Detail ----
-const stepText = (s) => s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? `höchstens ${OB.days(s.maxDays)}` :
+const tgtOf = (t) => t && typeof t === "object" ? `Schritt ${draft.steps.indexOf(t) + 1}` : tgtText(t);
+const stepText = (s) => s.type === "if" ? `Wenn ${COND[s.cond] ?? s.cond}: ${s._then !== undefined ? tgtOf(s._then) : tgtText(s.then)}, sonst ${s._else !== undefined ? tgtOf(s._else) : tgtText(s.else)}` : s.type === "wait" ? OB.days(s.days) : s.type === "wait_accept" ? `höchstens ${OB.days(s.maxDays)}` :
   s.type === "invite" ? (s.note ? s.note : "ohne Notiz") : s.type === "message" ? s.text : s.type === "email" ? s.subject : STEP[s.type]?.label ?? "";
 let detailTab = "contacts", leftTab = "steps";
 async function showDetail(id) {
@@ -254,7 +303,7 @@ async function showDetail(id) {
   const c = campaigns.find((x) => x.id === id);
   if (!c) { $("#top").hidden = false; $("#view").innerHTML = `<div class="card"><div class="empty"><b>Kampagne nicht gefunden</b><a class="btn sec" href="#">Zur Liste</a></div></div>`; return; }
   const steps = stepsOf(c);
-  const [rows, ins] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`)]);
+  const [rows, ins, ab] = await Promise.all([api(`/api/campaigns/${id}/enrollments`), api(`/api/insights?days=30&campaign=${id}`), api(`/api/campaigns/${id}/ab`).catch(() => null)]);
   $("#topActions").innerHTML = "";
   const count = (s) => rows.filter((r) => r.state === s).length;
   const atStep = (i) => rows.filter((r) => r.state === "active" && r.step_index === i).length;
@@ -280,7 +329,7 @@ async function showDetail(id) {
   const leftHtml = () => leftTab === "steps"
     ? `<div class="flow">${steps.map((s, i) => `${i ? '<div class="flow-link"></div>' : ""}<button type="button" class="flow-step ${STEP[s.type]?.ch ?? ""}" data-step="${i}" aria-pressed="false">
           <span class="ico">${icon(STEP[s.type]?.icon ?? "clock")}</span>
-          <span class="txt"><b>${esc(STEP[s.type]?.label ?? s.type)}</b><span>${esc(String(stepText(s)).slice(0, 80))}</span></span>
+          <span class="txt"><b>${esc(STEP[s.type]?.label ?? s.type)}${hasAB(s) ? '<span class="ab-tag">A/B</span>' : ""}</b><span>${esc(String(stepText(s)).slice(0, 80))}</span></span>
           <span class="n ${atStep(i) ? "" : "zero"}" title="Aktive Kontakte in diesem Schritt">${atStep(i)}</span></button>`).join("")}</div>
         <p class="hint" id="stepHint"></p>
         <p class="hint">Bestehende Sequenzen lassen sich noch nicht ändern. Dupliziere die Kampagne, um eine geänderte Fassung anzulegen.</p>`
@@ -296,6 +345,7 @@ async function showDetail(id) {
         <h1>${esc(c.name)}</h1>
         <span class="spill ${c.active ? "" : "off"}">${c.active ? icon("play") + "Läuft" : icon("pause") + "Gestoppt"}</span>
         <div class="seqbox"><span>Verwendete Sequenz</span><b style="color:var(--accent)">${esc(OB.seqSummary(steps))}</b></div>
+        ${ab ? `<span class="spill ${ab.winner && ab.winner !== "none" ? "" : "off"}">A/B: ${ab.winner === "A" || ab.winner === "B" ? `${ab.winner} gewinnt` : ab.winner === "none" ? "kein Unterschied" : "läuft"}</span>` : ""}
       </div>
       <div class="r2">
         <div class="rr"><div class="lbl">Antwortquote<b class="num">${OB.num(100 * replyQ, 1)} %</b></div><div class="meter"><i style="width:${Math.min(100, 100 * replyQ)}%"></i></div></div>
@@ -324,7 +374,7 @@ async function showDetail(id) {
         <div class="table-wrap"><table><thead><tr><th>Name</th><th>Aktueller Schritt</th><th>Status</th><th>Nächste Aktion</th><th>Hinweis</th></tr></thead><tbody id="enrollBody"></tbody></table></div>
       </div>
     </div>
-    <div id="tabStats" class="card" hidden><div class="card-head"><h2>Analytik</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div><div id="ins"></div></div>`;
+    <div id="tabStats" class="card" hidden><div class="card-head"><h2>Analytik</h2><span class="spacer"></span><span class="muted">letzte 30 Tage</span></div><div id="abBox"></div><div id="ins"></div></div>`;
   const drawLeft = () => {
     $("#leftBody").innerHTML = leftHtml();
     document.querySelectorAll("#leftTabs button").forEach((b) => b.classList.toggle("on", b.dataset.l === leftTab));
@@ -339,6 +389,16 @@ async function showDetail(id) {
     document.querySelectorAll("#detailTabs button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-selected", b.dataset.t === t); });
   };
   document.querySelectorAll("#detailTabs button").forEach((b) => b.onclick = () => showTab(b.dataset.t));
+  if (ab) {
+    const pc = (x) => x === null ? "–" : `${OB.num(100 * x, 1)} %`;
+    const what = ab.metric === "accepted" ? "angenommen" : "geantwortet";
+    const msg = ab.winner === "A" || ab.winner === "B" ? `<b class="ab-win">Variante ${ab.winner} gewinnt</b> (mehr haben ${what}).`
+      : ab.winner === "none" ? "Beide Varianten liegen gleichauf, es gibt keinen klaren Gewinner."
+      : `Noch zu wenig Daten: Je Variante braucht es mindestens ${ab.minSample} Kontakte (A ${ab.a.reached}, B ${ab.b.reached}).`;
+    $("#abBox").innerHTML = `<h3 style="margin:0 0 4px">A/B-Test, Schritt ${ab.stepIndex + 1}: ${esc(STEP[steps[ab.stepIndex].type].label)}</h3>
+      <div class="table-wrap"><table class="abtable"><thead><tr><th>Variante</th><th>Kontakte</th><th>${esc(what[0].toUpperCase() + what.slice(1))}</th><th>Quote</th></tr></thead><tbody>
+      ${[ab.a, ab.b].map((x) => `<tr><td><b>${x.variant}</b>${ab.winner === x.variant ? ' <span class="ab-win">★</span>' : ""}</td><td>${x.reached}</td><td>${x.success}</td><td>${pc(x.rate)}</td></tr>`).join("")}</tbody></table></div><p class="muted">${msg}</p>`;
+  }
   OB.drawInsights($("#ins"), ins, steps.some((s) => s.type === "invite") ? "invite" : "email");
   showTab(detailTab);
   document.querySelectorAll("#stateTabs button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
@@ -361,7 +421,7 @@ async function showEditor(fromId, presetKey) {
   let src = null;
   if (fromId) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromId); }
   const pk = PRESETS[presetKey] ? presetKey : "li";
-  draft = src ? { name: `${src.name} (Kopie)`, steps: stepsOf(src), preset: null } : { name: "", steps: structuredClone(PRESETS[pk].steps), preset: pk };
+  draft = src ? { name: `${src.name} (Kopie)`, steps: hydrate(stepsOf(src)), preset: null } : { name: "", steps: hydrate(structuredClone(PRESETS[pk].steps)), preset: pk };
   $("#title").innerHTML = `<a href="#" class="muted" style="text-decoration:none">Kampagnen</a> <span class="muted">/</span> ${src ? "Kampagne duplizieren" : "Neue Kampagne"}`;
   $("#topActions").innerHTML = `<div class="row"><a class="btn ghost" href="#">Abbrechen</a><button class="btn" id="save">${icon("check")}Kampagne anlegen</button></div>`;
   selected = null;
@@ -389,21 +449,37 @@ async function showEditor(fromId, presetKey) {
     </div>`;
   $("#cName").oninput = (e) => { draft.name = e.target.value; };
   document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
-    draft.preset = b.dataset.p; draft.steps = structuredClone(PRESETS[b.dataset.p].steps); selected = null;
+    draft.preset = b.dataset.p; draft.steps = hydrate(structuredClone(PRESETS[b.dataset.p].steps)); selected = null;
     document.querySelectorAll("[data-p]").forEach((x) => x.classList.toggle("on", x === b)); drawSteps();
   });
   $("#save").onclick = guard(saveDraft);
   drawSteps();
 }
 
-const EDITABLE = ["invite", "message", "email"];
+const EDITABLE = ["invite", "message", "email", "if"];
+const SECOND = { invite: ["noteB"], message: ["textB"], email: ["subjectB", "textB"] };
+const hasB = (s) => (SECOND[s.type] ?? []).some((k) => s[k] !== undefined);
+const tgtOptions = (i, cur) => `<option value="next" ${cur === "next" ? "selected" : ""}>nächster Schritt</option><option value="end" ${cur === "end" ? "selected" : ""}>Sequenz beenden</option>` +
+  draft.steps.map((x, j) => j > i ? `<option value="s${j}" ${cur === x ? "selected" : ""}>Schritt ${j + 1}: ${esc(STEP[x.type].label)}</option>` : "").join("");
 function stepBody(s, i) {
   const f = (k, v, tag = "textarea", extra = "") => tag === "textarea"
     ? `<textarea data-i="${i}" data-k="${k}" ${extra}>${esc(v)}</textarea>` : `<input data-i="${i}" data-k="${k}" value="${esc(v)}" ${extra}>`;
+  const ab = (inner, innerB) => hasB(s)
+    ? `<div class="varhead"><b>Variante A</b></div>${inner}<div class="varblock"><div class="varhead"><b>Variante B</b><span class="spacer"></span><button type="button" class="btn ghost sm" id="rmB">${icon("x")}Entfernen</button></div>${innerB}</div>
+       <p class="hint">Der Bot verteilt die Kontakte gleichmäßig auf A und B und zeigt dir in der Kampagne, welche Fassung besser ankommt.</p>`
+    : `${inner}<button type="button" class="btn ghost sm" id="addB" style="margin-top:12px">${icon("plus")}Zweite Fassung für A/B-Test</button>`;
   switch (s.type) {
-    case "invite": return `<label class="f">Notiz (optional)</label>${f("note", s.note ?? "", "textarea", 'maxlength="300"')}<div class="counter" data-count="${i}"></div>`;
-    case "message": return `<label class="f">Nachricht</label>${f("text", s.text)}${draft.steps.slice(0, i).some((x) => x.type === "wait_accept") ? "" : '<div class="hint">Nachrichten erreichen nur Kontakte, mit denen du schon vernetzt bist. Für neue Kontakte vorher „Einladung senden“ und „Warten bis angenommen“ einfügen.</div>'}`;
-    case "email": return `<label class="f">Betreff</label>${f("subject", s.subject, "input")}<label class="f">Text</label>${f("text", s.text)}`;
+    case "invite": return ab(`<label class="f">Notiz (optional)</label>${f("note", s.note ?? "", "textarea", 'maxlength="300"')}<div class="counter" data-count="${i}"></div>`,
+      `<label class="f">Notiz</label>${f("noteB", s.noteB ?? "", "textarea", 'maxlength="300"')}<div class="counter" data-count="${i}" data-kk="noteB"></div>`);
+    case "message": return ab(`<label class="f">Nachricht</label>${f("text", s.text)}`, `<label class="f">Nachricht</label>${f("textB", s.textB ?? "")}`)
+      + (draft.steps.slice(0, i).some((x) => x.type === "wait_accept") ? "" : '<div class="hint">Nachrichten erreichen nur Kontakte, mit denen du schon vernetzt bist. Für neue Kontakte vorher „Einladung senden“ und „Warten bis angenommen“ einfügen.</div>');
+    case "email": return ab(`<label class="f">Betreff</label>${f("subject", s.subject, "input")}<label class="f">Text</label>${f("text", s.text)}`,
+      `<label class="f">Betreff</label>${f("subjectB", s.subjectB ?? "", "input")}<label class="f">Text</label>${f("textB", s.textB ?? "")}`);
+    case "if": return `<label class="f" for="ifCond">Bedingung</label>
+      <select id="ifCond">${Object.entries(COND).map(([k, v]) => `<option value="${k}" ${s.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <div class="condrow"><b>Trifft zu</b><select id="ifThen" aria-label="Wenn die Bedingung zutrifft">${tgtOptions(i, s._then)}</select></div>
+      <div class="condrow"><b>Sonst</b><select id="ifElse" aria-label="Sonst">${tgtOptions(i, s._else)}</select></div>
+      <p class="hint">Antwortet jemand, endet die Sequenz für ihn ohnehin. Sprünge gehen nur nach vorn. Mit „Sequenz beenden“ oder dem Schritt „Sequenz beenden“ endet ein Zweig.${draft.steps[i - 1]?.type === "wait_accept" ? " Steht die Bedingung hinter „Warten bis angenommen“, entscheidet sie auch nach Ablauf der Frist." : ""}</p>`;
   }
   return "";
 }
@@ -417,14 +493,22 @@ function drawEdit() {
   }
   $("#stepEdit").innerHTML = `<div class="card-head"><h2>${STEP[s.type].label}</h2><span class="spacer"></span><button class="btn ghost icon" id="rmStep" aria-label="Schritt entfernen">${icon("x")}</button></div>
     ${stepBody(s, i)}
-    <h3 style="margin-top:16px">Platzhalter</h3>
+    ${s.type === "if" ? "" : `<h3 style="margin-top:16px">Platzhalter</h3>
     <p class="hint" style="margin-top:0">Klick fügt ihn an der Cursorposition ein.</p>
-    <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`;
+    <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`}`;
+  if (s.type === "if") {
+    const back = (v) => v.startsWith("s") ? draft.steps[+v.slice(1)] : v;
+    $("#ifCond").onchange = (e) => { s.cond = e.target.value; drawFlow(); };
+    $("#ifThen").onchange = (e) => { s._then = back(e.target.value); drawFlow(); };
+    $("#ifElse").onchange = (e) => { s._else = back(e.target.value); drawFlow(); };
+  }
+  $("#addB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) s[k] = ""; drawEdit(); });
+  $("#rmB")?.addEventListener("click", () => { for (const k of SECOND[s.type]) delete s[k]; drawEdit(); drawPreview(); drawFlow(); });
   document.querySelectorAll("#stepEdit [data-k]").forEach((el) => {
     el.onfocus = () => { focusedField = el; };
     el.oninput = () => { s[el.dataset.k] = el.value; updateCounters(); drawPreview(); drawFlow(); };
   });
-  $("#rmStep").onclick = () => { draft.steps.splice(i, 1); selected = null; drawSteps(); };
+  $("#rmStep").onclick = () => { removeStep(i); selected = null; drawSteps(); };
   document.querySelectorAll("#stepEdit [data-var]").forEach((b) => b.onmousedown = (e) => {
     e.preventDefault();
     const el = focusedField; if (!el || !el.isConnected) { toast("Klick zuerst in ein Textfeld"); return; }
@@ -442,6 +526,10 @@ function drawFlow() {
   $("#stepCount").textContent = n ? `${n} Schritte` : "";
   const item = (s, i) => {
     const m = STEP[s.type];
+    if (s.type === "end") {
+      return `<div class="fx wait end" draggable="true" data-i="${i}">${icon("x")}<span>Sequenz beenden</span>
+        <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
+    }
     if (m.ch === "wait") {
       const k = s.type === "wait" ? "days" : "maxDays";
       return `<div class="fx wait" draggable="true" data-i="${i}">${icon("clock")}<span>${s.type === "wait" ? "Warten" : "Warten bis angenommen, höchstens"}</span>
@@ -449,7 +537,7 @@ function drawFlow() {
         <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
     }
     return `<div class="fx card-s ${m.ch} ${s === selected ? "sel" : ""}" draggable="true" data-i="${i}" tabindex="0" role="button" aria-label="${m.label} bearbeiten">
-      <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}</b><span>${esc(String(stepText(s) || "").slice(0, 70))}</span></span>
+      <span class="ico">${icon(m.icon)}</span><span class="txt"><b>${m.label}${hasAB(s) || hasB(s) ? '<span class="ab-tag">A/B</span>' : ""}</b><span>${esc(String(stepText(s) || "").slice(0, 90))}</span></span>
       <button class="btn ghost icon sm" data-rm="${i}" aria-label="Schritt entfernen">${icon("x")}</button></div>`;
   };
   $("#steps").innerHTML = n ? draft.steps.map((s, i) => insMenu(i) + item(s, i)).join("") + insMenu(n)
@@ -457,9 +545,11 @@ function drawFlow() {
   const q = (sel, fn) => document.querySelectorAll("#steps " + sel).forEach(fn);
   q("[data-addat]", (b) => b.onclick = () => {
     const [i, k] = b.dataset.addat.split(":"); const st = NEW_STEP[k]();
-    draft.steps.splice(+i, 0, st); selected = EDITABLE.includes(k) ? st : selected; drawSteps();
+    draft.steps.splice(+i, 0, st); selected = EDITABLE.includes(k) ? st : selected;
+    // Sprünge zeigen auf Schritt-Objekte und bleiben dadurch beim Einfügen richtig
+    drawSteps();
   });
-  q("[data-rm]", (b) => b.onclick = (e) => { e.stopPropagation(); const i = +b.dataset.rm; if (draft.steps[i] === selected) selected = null; draft.steps.splice(i, 1); drawSteps(); });
+  q("[data-rm]", (b) => b.onclick = (e) => { e.stopPropagation(); const i = +b.dataset.rm; if (draft.steps[i] === selected) selected = null; removeStep(i); drawSteps(); });
   q("[data-wi]", (el) => {
     el.onclick = (e) => e.stopPropagation();
     el.oninput = () => { draft.steps[+el.dataset.wi][el.dataset.wk] = Math.max(1, +el.value || 1); drawPreview(); };
@@ -482,17 +572,24 @@ function drawFlow() {
   });
 }
 
+/** Entfernt einen Schritt; Bedingungen, die auf ihn zeigten, gehen dann zum nächsten Schritt. */
+function removeStep(i) {
+  const gone = draft.steps[i];
+  draft.steps.splice(i, 1);
+  for (const x of draft.steps) { if (x._then === gone) x._then = "next"; if (x._else === gone) x._else = "next"; }
+}
 function drawSteps() { drawFlow(); drawEdit(); drawPreview(); }
 function updateCounters() {
   document.querySelectorAll("[data-count]").forEach((el) => {
-    const s = draft.steps[+el.dataset.count]; if (!s) return; const len = longest(s.note, sample).length;
+    const s = draft.steps[+el.dataset.count]; if (!s) return; const len = longest(s[el.dataset.kk ?? "note"], sample).length;
     el.textContent = `${len} / 300 Zeichen (längste Variante, Platzhalter ersetzt)`; el.classList.toggle("over", len > 300);
   });
 }
 function drawPreview() {
   const items = draft.steps.filter((s) => ["invite", "message", "email"].includes(s.type));
-  $("#preview").innerHTML = items.length ? items.map((s) => `<div style="margin-bottom:12px"><div class="hint" style="margin-bottom:4px">${STEP[s.type].label}</div>
-    <div class="preview">${s.type === "email" ? `<b>${esc(render(s.subject, sample)) || '<span class="muted">Kein Betreff</span>'}</b>\n\n` : ""}${esc(render(s.type === "invite" ? s.note : s.text, sample)) || '<span class="muted">' + (s.type === "invite" ? "Einladung ohne Notiz" : "Noch kein Text") + "</span>"}</div></div>`).join("")
+  const one = (s, B) => `<div class="preview">${s.type === "email" ? `<b>${esc(render(B ? s.subjectB : s.subject, sample)) || '<span class="muted">Kein Betreff</span>'}</b>\n\n` : ""}${esc(render(s.type === "invite" ? (B ? s.noteB : s.note) : (B ? s.textB : s.text), sample)) || '<span class="muted">' + (s.type === "invite" ? "Einladung ohne Notiz" : "Noch kein Text") + "</span>"}</div>`;
+  $("#preview").innerHTML = items.length ? items.map((s) => `<div style="margin-bottom:12px"><div class="hint" style="margin-bottom:4px">${STEP[s.type].label}${hasB(s) ? " · Variante A" : ""}</div>
+    ${one(s, false)}${hasB(s) ? `<div class="hint" style="margin:8px 0 4px">${STEP[s.type].label} · Variante B</div>${one(s, true)}` : ""}</div>`).join("")
     : `<p class="muted">Diese Sequenz enthält noch keine Texte.</p>`;
 }
 function problems() {
@@ -502,6 +599,11 @@ function problems() {
   draft.steps.forEach((s, i) => {
     if (s.type === "message" && !s.text.trim()) p.push(`Schritt ${i + 1}: Die LinkedIn-Nachricht ist leer.`);
     if (s.type === "email" && (!s.subject.trim() || !s.text.trim())) p.push(`Schritt ${i + 1}: Betreff oder Text der E-Mail fehlt.`);
+    if (s.type === "message" && hasB(s) && !s.textB.trim()) p.push(`Schritt ${i + 1}: Variante B der Nachricht ist leer.`);
+    if (s.type === "email" && hasB(s) && (!s.subjectB.trim() || !s.textB.trim())) p.push(`Schritt ${i + 1}: Betreff oder Text von Variante B fehlt.`);
+    if (s.type === "invite" && hasB(s) && longest(s.noteB, sample).length > 300) p.push(`Schritt ${i + 1}: Notiz B wird mit Platzhaltern länger als 300 Zeichen.`);
+    if (s.type === "invite" && hasB(s) && !s.noteB.trim()) p.push(`Schritt ${i + 1}: Notiz B ist leer.`);
+    if (s.type === "if") for (const t of [s._then, s._else]) if (t && typeof t === "object" && draft.steps.indexOf(t) <= i) p.push(`Schritt ${i + 1}: Ein Sprung zeigt nach hinten. Wähle einen späteren Schritt.`);
     if (s.type === "invite" && longest(s.note, sample).length > 300) p.push(`Schritt ${i + 1}: Die Notiz wird mit Platzhaltern länger als 300 Zeichen. LinkedIn erlaubt nicht mehr.`);
   });
   return p;
@@ -513,7 +615,7 @@ async function saveDraft() {
   if (btn.disabled) return;
   btn.disabled = true;
   let r;
-  try { r = await post("/api/campaigns", { name: draft.name.trim(), steps: draft.steps }); } finally { btn.disabled = false; }
+  try { r = await post("/api/campaigns", { name: draft.name.trim(), steps: exportSteps(draft.steps) }); } finally { btn.disabled = false; }
   toast("Kampagne angelegt. Füge jetzt Kontakte hinzu.");
   location.hash = `k${r.id}`;
 }
@@ -526,7 +628,7 @@ const route = guard(async () => {
   document.body.classList.toggle("ob-mini", /^k\d+$/.test(h));
   $("#top").hidden = /^k\d+$/.test(h);
   if (h === "neu") return showEditor();
-  if (/^neu-(li|multi|mail|invite)$/.test(h)) return showEditor(null, h.slice(4));
+  if (/^neu-(li|multi|mail|invite|cond|ab)$/.test(h)) return showEditor(null, h.slice(4));
   if (/^dup\d+$/.test(h)) return showEditor(Number(h.slice(3)));
   if (/^k\d+$/.test(h)) return showDetail(Number(h.slice(1)));
   return showList();

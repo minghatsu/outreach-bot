@@ -2,6 +2,7 @@ import express from "express";
 import { db, getSetting } from "../db.ts";
 import { dailyQuota, getLimits, isWorkingTime, usage } from "../limits.ts";
 import { guardStatus } from "../protection.ts";
+import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
 import { APP_VERSION } from "../version.ts";
@@ -17,6 +18,14 @@ CREATE TABLE IF NOT EXISTS reply_handled (
 );
 `);
 
+/** Bedingungen und A/B-Stand je Kampagne für die Handy-Ansicht. */
+function withAb<T extends { id: number; steps_json: string }>(k: T) {
+  let steps: { type: string }[] = [];
+  try { steps = JSON.parse(k.steps_json); } catch { /* defekte Sequenz: ohne Zusatzinfo */ }
+  const ab = abStats(k.id);
+  return { ...k, conditions: steps.filter((x) => x.type === "if").length, ab: ab ? { winner: ab.winner, a: ab.a, b: ab.b, minSample: ab.minSample, metric: ab.metric } : null };
+}
+
 export const mobileRouter = express.Router();
 
 const wrap =
@@ -31,7 +40,7 @@ const wrap =
 
 mobileRouter.get("/overview", wrap(() => {
   const cfg = getLimits();
-  const types: ActionType[] = ["visit", "invite", "message", "email"];
+  const types: ActionType[] = ["visit", "invite", "message", "email", "follow", "like", "endorse"];
   return {
     pause: isPaused(),
     guard: guardStatus(),
@@ -50,7 +59,7 @@ mobileRouter.get("/overview", wrap(() => {
        LEFT JOIN reply_handled h ON h.enrollment_id = e.id
        WHERE e.state = 'replied'
        ORDER BY e.step_started_at DESC LIMIT 200`).all(),
-    campaigns: db.prepare(
+    campaigns: (db.prepare(
       `SELECT k.id, k.name, k.active, k.steps_json,
               COUNT(e.id) AS enrolled,
               SUM(e.state = 'active') AS running,
@@ -58,7 +67,7 @@ mobileRouter.get("/overview", wrap(() => {
               SUM(e.state = 'done') AS done,
               SUM(e.state = 'failed') AS failed
        FROM campaigns k LEFT JOIN enrollments e ON e.campaign_id = k.id
-       GROUP BY k.id ORDER BY k.active DESC, k.id DESC`).all(),
+       GROUP BY k.id ORDER BY k.active DESC, k.id DESC`).all() as { id: number; steps_json: string }[]).map(withAb),
     recent: db.prepare(
       `SELECT a.at, a.type, a.ok, c.first_name, c.last_name FROM actions a
        LEFT JOIN contacts c ON c.id = a.contact_id ORDER BY a.at DESC, a.id DESC LIMIT 12`).all(),

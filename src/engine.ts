@@ -10,10 +10,12 @@ import * as mail from "./email.ts";
 import { loadAccounts } from "./email/accounts.ts";
 import * as inboxHooks from "./inbox/hooks.ts";
 import { getProtection, noteAllowed, openInviteCapReached, withdrawCandidates, withdrawnToday } from "./protection.ts";
+import { assignVariant, evalCondition, hasVariants, pick, targetIndex } from "./sequences.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
 import { sleep } from "./util.ts";
 
 const DAY = 24 * 3600 * 1000;
+const COND_TEXT = { accepted: "Einladung angenommen", has_email: "E-Mail vorhanden", has_linkedin: "LinkedIn-Profil vorhanden" };
 
 export function isPaused(): { paused: boolean; reason?: string } {
   return getSetting("pause", { paused: false });
@@ -32,6 +34,10 @@ export function actionTypeOf(step: Step): ActionType | null {
     case "visit":
     case "wait_accept": // prüft das Profil, zählt wie ein Besuch
       return "visit";
+    case "follow":
+    case "like":
+    case "endorse":
+      return step.type;
     case "invite":
       return "invite";
     case "message":
@@ -118,7 +124,21 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
     return { kind: "skip", detail: "Schon in einer anderen Kampagne angeschrieben" };
   }
   if (step.type === "message" && c.messaged_at) return { kind: "skip", detail: "Schon angeschrieben" };
-  const needsLinkedIn = ["visit", "invite", "wait_accept", "message"].includes(step.type);
+  // Wiederholungen der neuen Aktionen sind sinnlos: einmal je Kontakt reicht
+  if ((step.type === "follow" || step.type === "like" || step.type === "endorse") &&
+      db.prepare("SELECT 1 FROM actions WHERE contact_id = ? AND type = ? AND ok = 1 LIMIT 1").get(c.id, step.type)) {
+    return { kind: "done", detail: "Schon erledigt", counts: false };
+  }
+  if (step.type === "end") return { kind: "jump", toIndex: steps.length, detail: "Ende der Sequenz", counts: false };
+  // Bedingung: braucht kein LinkedIn und keine Pause
+  if (step.type === "if") {
+    const yes = evalCondition(step.cond, c);
+    const to = targetIndex(yes ? step.then : step.else, e.step_index, steps.length);
+    return { kind: "jump", toIndex: to, detail: `${COND_TEXT[step.cond]}: ${yes ? "ja" : "nein"}`, counts: false };
+  }
+  // A/B-Test: die Variante steht pro Kontakt fest
+  const variant = hasVariants(step) ? assignVariant(e) : undefined;
+  const needsLinkedIn = ["visit", "invite", "wait_accept", "message", "follow", "like", "endorse"].includes(step.type);
   if (needsLinkedIn && !c.linkedin_url) {
     // Multichannel: ohne LinkedIn-Profil direkt zum nächsten E-Mail-Schritt
     const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
@@ -131,11 +151,18 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
   switch (step.type) {
     case "wait":
       return { kind: "done" };
+    case "follow":
+      return li.followProfile(c.linkedin_url!);
+    case "like":
+      return li.likeLatestPost(c.linkedin_url!);
+    case "endorse":
+      return li.endorseSkill(c.linkedin_url!);
     case "visit":
       return li.visitProfile(c.linkedin_url!);
     case "invite": {
-      const withNote = !!step.note && noteAllowed();
-      const r = await li.sendInvite(c.linkedin_url!, withNote ? render(step.note!, c) : undefined);
+      const note = pick(variant, step.note, step.noteB);
+      const withNote = !!note && noteAllowed();
+      const r = await li.sendInvite(c.linkedin_url!, withNote ? render(note!, c) : undefined);
       // Für den Notiz-Zähler festhalten, ob wirklich eine Notiz mitging
       if (r.kind === "done" && r.counts !== false && !r.detail) r.detail = withNote ? "mit Notiz" : "ohne Notiz";
       return r;
@@ -144,7 +171,10 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       const r = await li.isConnected(c.linkedin_url!);
       if (r.kind !== "done") return r;
       if (r.connected) return { kind: "done", detail: "Einladung angenommen" };
+      // Folgt eine Bedingung, entscheidet sie, wie es bei Nichtannahme weitergeht
+      const ifNext = steps[e.step_index + 1]?.type === "if";
       if (c.connection === "withdrawn") {
+        if (ifNext) return { kind: "done", detail: "Einladung zurückgezogen, Bedingung entscheidet", counts: true };
         const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
         if (emailIdx > 0 && c.email) return { kind: "jump", toIndex: emailIdx, detail: "Einladung zurückgezogen, weiter per E-Mail" };
         return { kind: "skip", detail: "Einladung nach Frist zurückgezogen", counts: true };
@@ -152,6 +182,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       const maxDays = step.maxDays || 14;
       const started = new Date(e.step_started_at.replace(" ", "T") + "Z").getTime();
       if (Date.now() - started > maxDays * DAY) {
+        if (ifNext) return { kind: "done", detail: `Nicht angenommen nach ${maxDays} Tagen, Bedingung entscheidet`, counts: true };
         // Multichannel: Wenn später ein E-Mail-Schritt kommt, dorthin springen statt abzubrechen.
         const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
         if (emailIdx > 0 && c.email) {
@@ -168,7 +199,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (sentBefore && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
-      const text = render(step.text, c);
+      const text = render(pick(variant, step.text, step.textB), c);
       const r = await li.sendMessage(c.linkedin_url!, text, fullName(c));
       if (r.kind === "done") recordSafely(() => inboxHooks.recordCampaignLinkedIn(c, text));
       return r;
@@ -180,8 +211,8 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }
-      const subject = render(step.subject, c);
-      const text = render(step.text, c);
+      const subject = render(pick(variant, step.subject, step.subjectB), c);
+      const text = render(pick(variant, step.text, step.textB), c);
       const r = await mail.sendEmail(c.email, subject, text);
       if (r.kind === "done") recordSafely(() => inboxHooks.recordCampaignEmail(c, subject, text));
       return r;
@@ -240,7 +271,11 @@ async function withdrawOne(): Promise<boolean> {
 }
 
 /** Führt höchstens eine Aktion aus. Gibt true zurück, wenn etwas getan wurde. */
+/** true, wenn der letzte Durchlauf nur einen kostenlosen Schritt (Bedingung, Ende, Warten) erledigt hat. */
+let freeStep = false;
+
 export async function tick(): Promise<boolean> {
+  freeStep = false;
   if (isPaused().paused) return false;
   if (!isWorkingTime(getLimits())) return false;
   const job = nextDue();
@@ -300,7 +335,8 @@ export async function tick(): Promise<boolean> {
       later(e, 60, r.detail);
       break;
   }
-  return step.type !== "wait";
+  freeStep = step.type === "wait" || step.type === "if" || step.type === "end";
+  return !freeStep;
 }
 
 /** Prüft das IONOS-Postfach auf Antworten und stoppt die betroffenen Sequenzen. */
@@ -359,7 +395,8 @@ export async function startLoop(): Promise<void> {
       }
       if (!running) break;
       const did = await track(tick());
-      await sleep(did ? randomDelayMs(getLimits()) : 60_000);
+      // Bedingungen und Enden sind kostenlos: gleich den nächsten Kontakt prüfen, statt eine Minute zu warten
+      await sleep(did ? randomDelayMs(getLimits()) : freeStep ? 200 : 60_000);
     } catch (err) {
       console.error("[Planer]", err);
       await sleep(60_000);

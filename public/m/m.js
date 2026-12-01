@@ -7,7 +7,7 @@
 (() => {
   const { api, post, esc, rel, icon, initials, isLinkedIn, num } = OB;
   const $ = (s) => document.querySelector(s);
-  const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"] };
+  const ACT = { visit: ["Profilbesuch", "Profilbesuche"], invite: ["Einladung", "Einladungen"], message: ["Nachricht", "Nachrichten"], email: ["E-Mail", "E-Mails"], follow: ["Folgen", "Folgen"], like: ["Like", "Likes"], endorse: ["Bestätigung", "Bestätigungen"] };
   // sun, monitor, chevron, logout liegen mit den übrigen Lucide-Icons in shell.js
   const micon = (n, cls = "") => OB.icon(n, cls);
   // Neu seit dem letzten Öffnen: Punkt an der Zeile
@@ -81,6 +81,14 @@
       </button></li>`;
   }
 
+  /** Kurzstand eines A/B-Tests für die Kampagnenzeile. */
+  function abNote(ab) {
+    if (!ab) return "";
+    const pc = (x) => (x.rate === null ? "–" : `${Math.round(100 * x.rate)} %`);
+    if (ab.winner === "A" || ab.winner === "B") return `A/B: ${ab.winner} gewinnt (A ${pc(ab.a)}, B ${pc(ab.b)})`;
+    if (ab.winner === "none") return "A/B: kein Unterschied";
+    return `A/B läuft (A ${ab.a.reached}, B ${ab.b.reached} von ${ab.minSample})`;
+  }
   function renderCampaigns() {
     const list = data.campaigns;
     $("#campaigns").innerHTML = list.length ? list.map((k) => {
@@ -91,6 +99,8 @@
         k.running && k.active ? `${num(k.running)} laufen` : "",
         k.replied ? plural(k.replied, ["Antwort", "Antworten"]) : "",
         k.done ? `${num(k.done)} fertig` : "",
+        k.conditions ? "mit Bedingung" : "",
+        abNote(k.ab),
         k.failed ? `${num(k.failed)} Fehler` : "",
       ].filter(Boolean);
       return `<li class="m-camp ${k.active ? "" : "off"}">

@@ -17,6 +17,7 @@ import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
 import { db, getSetting, setSetting } from "./db.ts";
 import { parseCsv, mapContact } from "./csv.ts";
+import { validateSteps, abStats } from "./sequences.ts";
 import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
 import { isPaused, pause, resume, startLoop, stopLoop } from "./engine.ts";
 import { timingSafeEqual } from "node:crypto";
@@ -27,7 +28,7 @@ import { mailRouter } from "./mailclient/routes.ts";
 import { startOutbox } from "./mailclient/outbox.ts";
 import { startMailWatch } from "./mailclient/watch.ts";
 import { startNotifications, notificationsAfter, lastNotificationId, notifySettings, saveNotifySettings } from "./notify.ts";
-import type { ActionType, Step } from "./types.ts";
+import type { ActionType } from "./types.ts";
 import { integrationsRouter } from "./integrations/routes.ts";
 import { finderRouter } from "./finder/routes.ts";
 import { aiRouter } from "./ai/routes.ts";
@@ -86,7 +87,7 @@ app.use("/api/backup", backupRouter(() => void shutdown("Wiederherstellen aus Si
 app.get("/api/status", wrap(async () => {
   const cfg = getLimits();
   const session = await li.sessionStatus().catch(() => ({ loggedIn: null }));
-  const types: ActionType[] = ["visit", "invite", "message", "email"];
+  const types: ActionType[] = ["visit", "invite", "message", "email", "follow", "like", "endorse"];
   return {
     pause: isPaused(),
     guard: guardStatus({ loggedIn: session.loggedIn }),
@@ -200,17 +201,6 @@ app.delete("/api/contacts/:id", wrap((req) => {
 }));
 
 // ---- Kampagnen ----
-function validateSteps(steps: unknown): Step[] {
-  if (!Array.isArray(steps) || steps.length === 0) throw new Error("Mindestens ein Schritt nötig");
-  for (const s of steps as Step[]) {
-    if (!["visit", "invite", "wait_accept", "message", "email", "wait"].includes(s.type)) {
-      throw new Error(`Unbekannter Schritt: ${(s as { type: string }).type}`);
-    }
-    if (s.type === "invite" && s.note && s.note.length > 300) throw new Error("Einladungsnotiz max. 300 Zeichen");
-  }
-  return steps as Step[];
-}
-
 app.get("/api/campaigns", wrap(() =>
   db.prepare(
     `SELECT k.*, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id = k.id) AS enrolled,
@@ -226,6 +216,8 @@ app.post("/api/campaigns", wrap((req) => {
     name, JSON.stringify(validateSteps(steps)));
   return { id: Number(r.lastInsertRowid) };
 }));
+
+app.get("/api/campaigns/:id/ab", wrap((req) => abStats(Number(req.params.id))));
 
 app.post("/api/campaigns/:id/active", wrap((req) => {
   db.prepare("UPDATE campaigns SET active = ? WHERE id = ?").run(req.body?.active ? 1 : 0, Number(req.params.id));
