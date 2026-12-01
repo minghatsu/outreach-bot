@@ -386,3 +386,6 @@ body.m {
 /* Antippfläche der eigenen Reaktion mindestens 44 pt */
 .m-chip.me::after { content: ""; position: absolute; inset: -10px -6px; }
 .m-remove { margin-top: 8px; color: var(--err); }
+
+/* Platzhalter gut lesbar (Standard der Browser ist zu blass) */
+.m input::placeholder, .m textarea::placeholder { color: var(--muted); opacity: 1; }
