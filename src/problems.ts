@@ -247,7 +247,7 @@ const yesNo = (b: boolean) => (b ? "ja" : "nein");
 export function buildDiagnosis(now = new Date(), accountId = currentAccountId()): string {
   const L: string[] = [];
   const count = (sql: string, ...a: unknown[]) => { try { return (db.prepare(sql).get(...(a as never[])) as { n: number }).n; } catch { return 0; } };
-  L.push("Outreach-Bot Diagnose");
+  L.push("Tria Diagnose");
   L.push(`Erstellt: ${now.toISOString()}`);
   L.push("Diese Datei enthält keine Namen, Adressen, Passwörter, Schlüssel oder Nachrichtentexte. Sie wurde nicht gesendet.");
   L.push("");
@@ -305,7 +305,7 @@ problemsRouter.post("/api/problems/clear", (_req, res) => { clearProblems(); res
 problemsRouter.get("/api/problems/diagnosis", (_req, res) => {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="Outreach-Bot-Diagnose-${stamp}.txt"`);
+  res.setHeader("Content-Disposition", `attachment; filename="Tria-Diagnose-${stamp}.txt"`);
   res.setHeader("Cache-Control", "no-store");
   res.send(buildDiagnosis());
 });

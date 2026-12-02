@@ -1,4 +1,4 @@
-# Outreach-Bot
+# Tria
 
 Persönliches Tool für LinkedIn- und E-Mail-Kampagnen, als eigener Ersatz für Waalaxy. Es läuft lokal auf deinem Windows-Rechner und bedient LinkedIn über einen sichtbaren Browser, in dem du selbst angemeldet bist.
 

@@ -56,8 +56,8 @@
     .bar{display:none;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid #e5e7eb;font-size:13px;color:#1f2937}
     .bar select,.bar input{flex:1 1 120px;width:auto;min-width:0}.bar input[type=number]{flex:0 0 70px}.bar .m,.bar .t{flex:1 1 100%}
   </style>
-  <button class="fab" id="fab" title="Outreach-Bot öffnen">OB</button>
-  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Outreach-Bot</span><span class="sp"></span><button id="bmin" title="Minimieren">–</button><button id="bclose" title="Schließen">×</button></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div>`;
+  <button class="fab" id="fab" title="Tria öffnen">OB</button>
+  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Tria</span><span class="sp"></span><button id="bmin" title="Minimieren">–</button><button id="bclose" title="Schließen">×</button></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div>`;
   const $ = (id) => root.getElementById(id);
   // Fenster: verschiebbar, minimierbar, schließbar; Lage und Zustand werden gemerkt
   const ui = (() => { try { return JSON.parse(localStorage.getItem("ob_ui") || "{}"); } catch { return {}; } })();
@@ -460,7 +460,7 @@
       body.replaceChildren();
       if (!ping.ok) {
         body.append(el("div", { className: "err", textContent: ping.error || "Keine Verbindung zum Bot" }));
-        if (ping.offline) body.append(el("div", { className: "m", textContent: "Bitte den Outreach-Bot starten." }));
+        if (ping.offline) body.append(el("div", { className: "m", textContent: "Bitte Tria starten." }));
         return;
       }
       if (!campaigns.length) { const c = await send("campaigns"); if (c.ok) { campaigns = c.data.campaigns; lists = c.data.lists || []; } }

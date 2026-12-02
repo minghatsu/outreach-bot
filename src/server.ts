@@ -420,7 +420,7 @@ let stopping = false;
 async function shutdown(why: string) {
   if (stopping) return;
   stopping = true;
-  console.log(`Outreach-Bot wird beendet (${why})`);
+  console.log(`Tria wird beendet (${why})`);
   // Laufende LinkedIn- oder E-Mail-Aktion fertig werden lassen, damit sie gespeichert ist
   await stopLoop(60_000);
   // Browser schließen, damit das LinkedIn-Profil nicht gesperrt bleibt
@@ -483,7 +483,7 @@ captureProblems();
 applyStoredKeys();
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
-  console.log(`Outreach-Bot läuft: http://localhost:${port}`);
+  console.log(`Tria läuft: http://localhost:${port}`);
   try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
   startSleepWatch();
   void startLoop();

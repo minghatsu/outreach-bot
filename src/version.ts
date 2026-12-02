@@ -82,7 +82,7 @@ export const CHANGES: { version: string; items: string[] }[] = [
   {
     version: "0.4.83",
     items: [
-      "Outreach-Bot meldet sich vollständiger bei Windows an, damit es unter „Standard-Apps“ für MAILTO auswählbar ist",
+      "Tria meldet sich vollständiger bei Windows an, damit es unter „Standard-Apps“ für MAILTO auswählbar ist",
     ],
   },
   {
@@ -98,7 +98,7 @@ export const CHANGES: { version: string; items: string[] }[] = [
     items: [
       "Windows-Benachrichtigungen bei neuen Mails und LinkedIn-Nachrichten (Klick öffnet sie), einstellbar je Kanal und Postfach unter Einstellungen",
       "Neue Mails erscheinen sofort (IMAP IDLE) statt erst nach Minuten",
-      "Outreach-Bot ist als Mailprogramm in Windows eingetragen: Tray-Menü „Als Standard-Mailprogramm festlegen“, dann öffnen mailto-Links das Schreibfenster",
+      "Tria ist als Mailprogramm in Windows eingetragen: Tray-Menü „Als Standard-Mailprogramm festlegen“, dann öffnen mailto-Links das Schreibfenster",
     ],
   },
   {

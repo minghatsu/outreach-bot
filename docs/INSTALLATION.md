@@ -1,4 +1,4 @@
-# Outreach-Bot installieren
+# Tria installieren
 
 Zwei Teile: das **Programm auf dem PC** (macht die eigentliche Arbeit) und die **App auf dem Handy**
 (Fernbedienung). Du brauchst weder Node.js noch git oder die Eingabeaufforderung.
@@ -19,7 +19,7 @@ Zwei Teile: das **Programm auf dem PC** (macht die eigentliche Arbeit) und die *
 3. Im Installer die Häkchen lassen:
    - **Symbol auf dem Desktop**
    - **Beim Anmelden an Windows automatisch starten** (damit Kampagnen nach einem Neustart weiterlaufen)
-4. **Installieren**, dann **Fertigstellen**. Der Outreach-Bot startet und öffnet sich in seinem eigenen Programmfenster.
+4. **Installieren**, dann **Fertigstellen**. Tria startet und öffnet sich in seinem eigenen Programmfenster.
 
 Administratorrechte sind nicht nötig. Google Chrome sollte installiert sein, denn darüber steuert
 der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
@@ -38,7 +38,7 @@ der Bot LinkedIn. Fehlt es, sagt dir der Installer Bescheid.
     Danach speichern und **Neu starten** wählen.
   - *Protokoll anzeigen*: was der Bot zuletzt gemacht hat, hilfreich bei Fehlern.
   - *Datenordner öffnen*, *Neu starten*, *Beenden*.
-- Im Startmenü gibt es außerdem „Outreach-Bot“ und „Outreach-Bot beenden“.
+- Im Startmenü gibt es außerdem „Tria“ und „Tria beenden“.
 - Stürzt der Server ab, startet er von selbst neu (bis zu dreimal in zehn Minuten).
 
 ### Einrichtung beim ersten Start
@@ -94,7 +94,7 @@ sie würden sich um Port 3000 streiten.
 
 ### Updates
 
-Ab Version 0.3.0 aktualisiert sich der Outreach-Bot **automatisch**. Zwei Minuten nach dem Start und
+Ab Version 0.3.0 aktualisiert sich Tria **automatisch**. Zwei Minuten nach dem Start und
 danach alle sechs Stunden schaut er bei GitHub nach einer neuen Version. Gibt es eine, lädt er
 sie herunter, prüft die Prüfsumme und installiert sie still im Hintergrund. Eine gerade laufende
 LinkedIn- oder E-Mail-Aktion wird vorher noch fertig. Danach startet der Bot von selbst neu, das
@@ -110,7 +110,7 @@ dauert etwa eine Minute. Deine Daten bleiben erhalten.
 
 ### Deinstallieren
 
-Windows-Einstellungen > Apps > Installierte Apps > **Outreach-Bot** > Deinstallieren. Deine Daten
+Windows-Einstellungen > Apps > Installierte Apps > **Tria** > Deinstallieren. Deine Daten
 in `%LOCALAPPDATA%\OutreachBot` bleiben liegen. Wenn du sie nicht mehr brauchst, löschst du den
 Ordner von Hand.
 
@@ -135,7 +135,7 @@ Einmalig, etwa zehn Minuten:
    Wichtig ist **3001**, nicht 3000. Tailscale zeigt eine Adresse wie
    `https://mein-pc.tail1234.ts.net/`. Die Freigabe bleibt auch nach einem Neustart bestehen.
    **Nicht** `tailscale funnel` benutzen, das würde die App öffentlich machen.
-4. **Adresse eintragen:** Rechtsklick auf das Outreach-Bot-Symbol, *Zugangsdaten (.env) bearbeiten*,
+4. **Adresse eintragen:** Rechtsklick auf Tria-Symbol, *Zugangsdaten (.env) bearbeiten*,
    die Adresse ohne `https://` und ohne `/` am Ende eintragen:
    ```
    REMOTE_HOST=mein-pc.tail1234.ts.net
@@ -160,10 +160,10 @@ Wie du die Handy-App bedienst und was bei Verlust des Handys zu tun ist, steht i
 | Problem | Lösung |
 |---|---|
 | Doppelklick auf das Symbol öffnet nichts | Ein paar Sekunden warten, der Server startet noch. Sonst Rechtsklick > *Protokoll anzeigen*. |
-| Kein Symbol neben der Uhr | Über das Startmenü „Outreach-Bot“ starten. |
+| Kein Symbol neben der Uhr | Über das Startmenü „Tria“ starten. |
 | Protokoll zeigt „EADDRINUSE“ | Port 3000 ist belegt, meist durch ein noch offenes `npm start`-Fenster. Das schließen und *Neu starten*. |
 | LinkedIn-Fenster öffnet sich nicht | Prüfen, ob Google Chrome installiert ist. |
-| Handy zeigt „Dein PC ist gerade nicht erreichbar“ | PC an? Tailscale auf beiden Geräten verbunden? Outreach-Bot-Symbol neben der Uhr vorhanden? |
+| Handy zeigt „Dein PC ist gerade nicht erreichbar“ | PC an? Tailscale auf beiden Geräten verbunden? Tria-Symbol neben der Uhr vorhanden? |
 
 ## Für später: einen neuen Installer bauen
 

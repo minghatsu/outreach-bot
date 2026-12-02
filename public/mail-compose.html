@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Neue Mail · Outreach-Bot</title>
+<title>Neue Mail · Tria</title>
 <link rel="stylesheet" href="/ui/app.css">
 <link rel="stylesheet" href="/mail/mail.css">
 </head>
@@ -46,7 +46,7 @@
   const init = await MB.get("/api/mail/compose-init", { account: p.account, mode: mode === "bulk" ? "new" : mode, folder: p.folder, uid: p.uid, to: p.to, cc: p.cc, subject: p.subject, body: p.body }).catch((e) => { MB.fail(e); return {}; });
   const bulk = mode === "bulk";
   const st = { uploads: [], forwardOf: init.forwardOf, replyTo: init.replyTo, inReplyTo: init.inReplyTo ?? "", references: init.references ?? [], fwdAtts: init.attachments ?? [] };
-  document.title = (bulk ? "Serienmail" : init.subject || "Neue Mail") + " · Outreach-Bot";
+  document.title = (bulk ? "Serienmail" : init.subject || "Neue Mail") + " · Tria";
 
   $("#grid").innerHTML = `
     <label>Von</label><select id="from">${accounts.map((a) => `<option value="${esc(a.user)}" ${a.user === (init.account || p.account) ? "selected" : ""}>${esc(a.fromName ? `${a.fromName} <${a.user}>` : a.user)}</option>`).join("")}</select>
@@ -192,7 +192,7 @@
 
   // ---- Signatur & Vorlagen ----
   function prefsUi() {
-    document.title = "Signatur & Vorlagen · Outreach-Bot";
+    document.title = "Signatur & Vorlagen · Tria";
     $("#cmp").innerHTML = `<div class="cmp-top"><b style="font-size:15px">Signatur &amp; Vorlagen</b></div><div style="padding:16px;overflow:auto;flex:1;max-width:760px">
       <h3>Signatur je Postfach</h3><div id="sigs"></div><h3 style="margin-top:20px">Vorlagen</h3><div id="tpls"></div>
       <button class="btn sm sec" id="addT">+ Vorlage</button><div style="margin-top:20px"><button class="btn" id="save">Speichern</button></div></div>`;

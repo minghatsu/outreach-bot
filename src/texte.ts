@@ -37,8 +37,8 @@ export function klartext(e: unknown): string {
   if (/UNIQUE constraint failed/i.test(msg)) return "Das gibt es schon. Bitte wähle einen anderen Namen oder Eintrag.";
   if (/constraint failed/i.test(msg)) return "Diese Eingabe passt nicht zu den vorhandenen Daten. Bitte prüfe sie und lade die Seite neu.";
   if (/^SQLITE_FULL|ENOSPC|no space left|database or disk is full/i.test(code + msg)) return "Auf dem Rechner ist kein Speicherplatz mehr frei. Bitte räume etwas Platz frei und versuche es noch einmal.";
-  if (/^SQLITE|^ERR_SQLITE|readonly database|database disk image/i.test(code + msg)) return "Die Daten lassen sich gerade nicht lesen. Bitte starte den Outreach-Bot neu. Hilft das nicht, stelle unter Einstellungen → Datensicherung eine Sicherung wieder her.";
-  if (/^(EACCES|EPERM|EROFS)$/.test(code)) return "Auf diesen Ordner darf der Outreach-Bot nicht zugreifen. Bitte wähle einen anderen Ordner.";
+  if (/^SQLITE|^ERR_SQLITE|readonly database|database disk image/i.test(code + msg)) return "Die Daten lassen sich gerade nicht lesen. Bitte starte Tria neu. Hilft das nicht, stelle unter Einstellungen → Datensicherung eine Sicherung wieder her.";
+  if (/^(EACCES|EPERM|EROFS)$/.test(code)) return "Auf diesen Ordner darf Tria nicht zugreifen. Bitte wähle einen anderen Ordner.";
   if (code === "ENOENT") return "Diese Datei oder dieser Ordner wurde nicht gefunden. Bitte wähle sie noch einmal aus.";
   if (/^SyntaxError|Unexpected token|in JSON at position|is not valid JSON/i.test(msg)) return "Die Antwort oder die Datei war nicht lesbar. Bitte versuche es noch einmal.";
   if (status === 401 || status === 403) return "Der Zugang wurde abgelehnt. Bitte prüfe den Schlüssel unter Einstellungen → Zugänge.";
@@ -56,6 +56,6 @@ export function antwortFehler(status: number): string {
   if (status === 401) return "Bitte melde dich an.";
   if (status === 404) return "Das gibt es nicht mehr. Bitte lade die Seite neu.";
   if (status === 429) return "Es wurden zu viele Anfragen gestellt. Bitte warte ein paar Minuten.";
-  if (status >= 500) return "Im Outreach-Bot ist etwas schiefgelaufen. Bitte versuche es noch einmal.";
+  if (status >= 500) return "In Tria ist etwas schiefgelaufen. Bitte versuche es noch einmal.";
   return "Die Anfrage war nicht lesbar. Bitte lade die Seite neu und versuche es noch einmal.";
 }

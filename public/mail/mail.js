@@ -4,7 +4,7 @@
   async function api(path, opts = {}) {
     let res;
     try { res = await fetch(path, { ...opts, headers: { ...(opts.body && !(opts.body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(opts.headers ?? {}), "X-Outreach": "1" } }); }
-    catch { throw new TypeError("Der Outreach-Bot antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
+    catch { throw new TypeError("Tria antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && data.login) { location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error("Bitte melde dich an."); }
     if (!res.ok) throw Object.assign(new Error(data.error || "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal."), { status: res.status });
@@ -206,7 +206,7 @@
     icon(m.flagged ? "★" : "☆", m.flagged ? "Markierung entfernen" : "Mit Stern markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }); done("flags", "Gespeichert"); });
     if (!ctx.standalone) icon("⧉", "In eigenem Fenster öffnen", () => openView(p));
     icon("🖨", "Drucken", () => { const f = box.querySelector("iframe"); f.contentWindow.focus(); f.contentWindow.print(); });
-    document.title = `${m.subject || "Mail"} · Outreach-Bot`;
+    document.title = `${m.subject || "Mail"} · Tria`;
     return m;
   }
 

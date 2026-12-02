@@ -30,7 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 /**
- * Schlanke Hülle um die Handy-Oberfläche des Outreach-Bots (https://DEIN-PC.tailnet.ts.net/m/).
+ * Schlanke Hülle um die Handy-Oberfläche von Tria (https://DEIN-PC.tailnet.ts.net/m/).
  * Die ganze App liegt auf dem PC; hier läuft nur ein WebView, unabhängig vom Chrome-Browser.
  * Die Adresse wird beim ersten Start einmal abgefragt.
  */
@@ -203,7 +203,7 @@ public class MainActivity extends Activity {
             + "<p style='color:#555'>Adresse: <b>" + esc(host) + "</b><br>Fehler: " + esc(detail) + "</p>"
             + hint
             + "<p>Bitte prüfen:</p><ul><li>Tailscale auf dem Handy ist verbunden</li>"
-            + "<li>Der PC ist an und der Outreach-Bot läuft</li></ul>"
+            + "<li>Der PC ist an und Tria läuft</li></ul>"
             + "<p><a href='app://retry' style='font-size:18px'>Erneut versuchen</a></p>"
             + "<p><a href='app://host' style='font-size:18px'>Adresse ändern</a></p></body>";
         web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
