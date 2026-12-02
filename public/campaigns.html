@@ -162,6 +162,7 @@
   .cl-row .more summary::-webkit-details-marker { display: none; }
   .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
   @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) 40px; } .cl-prog, .cl-num { display: none; } }
+  @media (max-width: 560px) { .cl-name { flex-wrap: wrap; row-gap: 8px; } .cl-name .body { flex-basis: calc(100% - 60px); } .cl-name .body a { white-space: normal; overflow: visible; } .cl-name .spill { margin-left: 54px; } }
   .ab-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
   .varblock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
   .varhead { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

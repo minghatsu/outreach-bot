@@ -472,6 +472,7 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 - [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein
 **Abteilungen:** Produkt, Support, Betrieb
 
+
 ## Runde 9 (Schritte 54 bis 58): aufräumen, Feinschliff, Dauerlauf
 
 ### 54. Offene Pull Requests aufräumen (Betrieb, Qualität)
