@@ -12,6 +12,14 @@ Node ≥ 22.13, TypeScript (tsx), node:sqlite, Express, Playwright. Läuft auf S
 - Bilder/Screenshots nur von geänderten Seiten.
 - Verhalten beim Aufräumen unverändert lassen; Sascha wünscht keine Technik-Erklärungen und keine Aufforderungen zu eigenen Schritten.
 
+## Sparsam arbeiten
+- Kurze Antworten ohne Füllsätze (Skill `caveman`); Zahlen, Befehle und Fehlermeldungen wörtlich.
+- Kleinste Lösung (Skill `ponytail`): nur ändern, was die Aufgabe braucht, keine neuen Abhängigkeiten ohne Grund.
+- Änderungen nur als Diff nennen, nie ganze Dateien wiederholen. Gezielt lesen statt ganze Ordner.
+- Terminalausgaben kurz halten (`| tail`, `| head`); RTK kürzt automatisch, wenn installiert.
+- Skills nur als geprüfte Texte unter `.claude/skills/` (Herkunft in `QUELLEN.md`); fremde Skripte/Hooks nie ungeprüft übernehmen.
+- Ehrlich melden, was getestet ist und was nicht. Commit-/PR-Texte bleiben deutsch, Zusatzzeilen (Co-Authored-By u. a.) bleiben.
+
 ## Befehle
 - `npm start` / `npm run dev`: Server  ·  `npm run typecheck`  ·  `npm test`  ·  `npm run bundle`
 - `npm run test:bild`: Bildvergleich; `npm run bild-referenz`: Referenzbilder bewusst neu erzeugen (nur nach gewollter Design-Änderung).
