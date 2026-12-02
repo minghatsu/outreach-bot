@@ -341,7 +341,7 @@ body.m {
 
 .m-airow { flex-basis: 100%; display: flex; gap: 8px; }
 .m-airow .m-ai { flex: 1; }
-.m-ai { flex-basis: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.m-ai { flex-basis: 100%; white-space: nowrap; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 .m-ai svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-ai:disabled { opacity: .6; }
 

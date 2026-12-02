@@ -18,3 +18,16 @@ test("Meldungen: Kanal und Postfach lassen sich abschalten", () => {
   assert.equal(notifySettings().windows, false);
   saveNotifySettings({ windows: true, linkedin: true });
 });
+
+test("Vorschau aus: Windows-Meldung ohne Namen und Text", () => {
+  saveNotifySettings({ windows: true, email: true, linkedin: true, mutedAccounts: [], showPreview: false });
+  const a = notifyInbound({ channel: "linkedin", conversationId: 5, name: "Anna Geheim", preview: "Vertraulicher Text" });
+  assert.ok(a);
+  assert.equal(a!.title, "Neue Nachricht");
+  assert.ok(!JSON.stringify(a).includes("Anna") && !JSON.stringify(a).includes("Vertraulich"));
+  saveNotifySettings({ showPreview: true });
+  assert.match(notifyInbound({ channel: "linkedin", conversationId: 5, name: "Anna", preview: "Hi" })!.title, /Anna/);
+  // ungültiger Wert ändert nichts
+  saveNotifySettings({ showPreview: "nein" as unknown as boolean });
+  assert.equal(notifySettings().showPreview, true);
+});

@@ -1,6 +1,7 @@
 /** Zusätzliche Tabellen für das E-Mail-Modul (nur additiv zur Haupt-Datenbank). */
 import { randomBytes } from "node:crypto";
 import { db, getSetting, setSetting } from "../db.ts";
+import { getLimits, limitDayStart } from "../limits.ts";
 import { unsubscribeToken, type ThreadParent } from "./compose.ts";
 
 db.exec(`
@@ -111,10 +112,9 @@ export function lastSentTo(to: string): (ThreadParent & { account: string }) | n
   };
 }
 
-/** Mails, die ein Postfach seit Mitternacht (Ortszeit) gesendet hat. */
+/** Mails, die ein Postfach im heutigen Limit-Tag gesendet hat (seit Mitternacht, bei Nachtschichten seit deren Ende). */
 export function sentTodayBy(account: string, now = new Date()): number {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
+  const start = limitDayStart(getLimits(), now);
   const iso = start.toISOString().replace("T", " ").slice(0, 19);
   const r = db
     .prepare("SELECT COUNT(*) AS n FROM email_messages WHERE account = ? AND at >= ?")

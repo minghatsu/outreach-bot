@@ -6,6 +6,7 @@ import { guardStatus } from "../protection.ts";
 import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
 import { klartext } from "../texte.ts";
 
@@ -50,7 +51,7 @@ mobileRouter.get("/overview", wrap(() => {
     workingHours: cfg.workingHours,
     linkedinName: getAccountSetting("linkedinName", ""),
     version: APP_VERSION,
-    usage: Object.fromEntries(types.map((t) => [t, { today: usage(t).today, quota: dailyQuota(cfg, t) }])),
+    usage: Object.fromEntries(types.map((t) => [t, { today: usage(t, new Date(), cfg).today, quota: dailyQuota(cfg, t) }])),
     replies: db.prepare(
       `SELECT e.id, e.state, e.step_started_at AS at, e.campaign_id, k.name AS campaign,
               c.id AS contact_id, c.first_name, c.last_name, c.position, c.company, c.linkedin_url, c.email,
@@ -109,6 +110,14 @@ mobileRouter.get("/notify", wrap((req) => {
      LEFT JOIN contacts k ON k.id = c.contact_id
      WHERE m.id > ? AND c.account_id = ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
      ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+  // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
+  if (!previewOn()) {
+    if (!rows.length) return { latest, total: 0, items: [] };
+    // Die App setzt den Titel aus „name“ (eine Nachricht) bzw. aus der Anzahl und den Namen (mehrere)
+    const first = { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel };
+    const item = rows.length === 1 ? { ...first, name: NEUTRAL_TITLE, text: NEUTRAL_HINT } : { ...first, name: NEUTRAL_HINT, text: "" };
+    return { latest, total: rows.length, items: [item] };
+  }
   return {
     latest,
     total: rows.length,

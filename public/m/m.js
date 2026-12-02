@@ -370,9 +370,16 @@
       ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("Headline", k?.headline)}${row("Region", k?.region)}${row("Telefon", k?.phone)}${row("Geburtstag", k?.birthday)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
       ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
     </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>
+      ${k?.id ? `<button class="m-big m-remove" type="button" id="cvDnc">${icon("x", "m-ico")}${k.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>` : ""}
       <button class="m-big m-remove" type="button" id="cvRemove">${icon("trash", "m-ico")}${conv.channel === "email" ? "E-Mail löschen" : "Aus der Inbox entfernen"}</button>`;
     notesBox($("#cvInfo"), k?.id);
     // gleiche Aktion wie Nach-links-Wischen, für alle, die nicht wischen können oder wollen
+    const dnc = $("#cvDnc");
+    if (dnc) dnc.onclick = async () => {
+      const on = !k.do_not_contact;
+      try { await api(`/api/contacts/${k.id}`, { method: "PATCH", body: JSON.stringify({ do_not_contact: on }) }); k.do_not_contact = on ? 1 : 0; dnc.lastChild.textContent = on ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"; toast(on ? "Gesperrt. Diese Person bekommt keine Nachricht mehr." : "Wieder freigegeben"); }
+      catch (e) { toast(e.message, { err: true }); }
+    };
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
@@ -849,6 +856,7 @@
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
+      restricted() ? "" : `<button type="button" data-act="preview">${micon("eye")}Name und Text in Meldungen<small id="previewNow"></small></button>`,
       `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
       remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
       `<p class="m-foot-hint" id="mVer">${data?.version ? `Version ${esc(data.version)}` : ""}</p>`,
@@ -875,6 +883,20 @@
     }).catch(() => {});
     pushState().then((st) => { const el = $("#pushNow"); if (el) el.textContent = st; });
     $("#menu").querySelector('[data-act="push"]').onclick = togglePush;
+    const pv = $("#menu").querySelector('[data-act="preview"]');
+    if (pv) {
+      const show = (on) => { $("#previewNow").textContent = on ? "Sichtbar" : "Versteckt"; };
+      api("/api/notify/settings").then((n) => show(n.showPreview)).catch(() => {});
+      pv.onclick = async () => {
+        try {
+          // aktuellen Stand vom Server holen: unbekannt gilt nie als „aus“
+          const cur = await api("/api/notify/settings");
+          const n = await post("/api/notify/settings", { showPreview: !cur.showPreview });
+          show(n.showPreview);
+          toast(n.showPreview ? "Meldungen zeigen Name und Text" : "Meldungen zeigen nur „Neue Nachricht“");
+        } catch (e) { toast(e.message, { err: true }); }
+      };
+    }
     $("#menu").querySelector('[data-act="tpl"]')?.addEventListener("click", tplList);
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}

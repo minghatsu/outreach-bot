@@ -9,7 +9,11 @@ export interface LimitConfig {
   weekly: Record<ActionType, number>;
   /** Bis zu diesem Datum (YYYY-MM-DD) gelten halbe Werte. */
   warmupUntil: string | null;
-  /** Arbeitszeiten in Ortszeit des Rechners. Tage: 0 = Sonntag … 6 = Samstag. */
+  /**
+   * Arbeitszeiten in Ortszeit des Rechners. Tage: 0 = Sonntag … 6 = Samstag.
+   * Liegt das Ende vor dem Anfang (z. B. 20–3 Uhr), läuft die Schicht über Mitternacht;
+   * als Arbeitstag zählt dann der Tag, an dem die Schicht beginnt.
+   */
   workingHours: { start: number; end: number; days: number[] };
   /** Zufällige Pause zwischen zwei Aktionen in Minuten. */
   delayMinutes: { min: number; max: number };
@@ -49,7 +53,11 @@ export function sanitizeLimits(input: unknown): LimitConfig {
   }
   const wh = obj(raw.workingHours);
   const start = clampInt(wh.start, 0, 23, DEFAULT_LIMITS.workingHours.start);
-  const end = Math.max(start + 1, clampInt(wh.end, 1, 24, DEFAULT_LIMITS.workingHours.end));
+  // Ende 0 Uhr heißt Mitternacht (= 24); Ende vor dem Anfang ist eine Schicht über Mitternacht;
+  // gleicher Anfang und Ende wären 0 oder 24 Stunden und werden zu einer Stunde.
+  let end = clampInt(wh.end, 0, 24, DEFAULT_LIMITS.workingHours.end);
+  if (end === start) end = start + 1;
+  else if (end === 0) end = 24;
   const validDays = Array.isArray(wh.days)
     ? [...new Set(wh.days.filter((d) => typeof d === "number" || (typeof d === "string" && d.trim() !== "")).map(Number)
         .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
@@ -66,6 +74,25 @@ export function sanitizeLimits(input: unknown): LimitConfig {
 export function getLimits(): LimitConfig {
   return sanitizeLimits(getAccountSetting<Partial<LimitConfig>>("limits", {}));
 }
+
+/** Läuft die Arbeitszeit über Mitternacht (Ende vor Anfang)? */
+export const isOvernight = (wh: { start: number; end: number }): boolean => wh.end < wh.start;
+
+/**
+ * Wann beginnt der „Limit-Tag“, in dem `now` liegt? Bei normalen Arbeitszeiten um Mitternacht.
+ * Bei Schichten über Mitternacht zur Endzeit der Schicht (z. B. 3 Uhr): So liegt jede Schicht
+ * ganz in einem Limit-Tag, das Tageslimit gilt für die ganze Nacht und wird nicht um 0 Uhr
+ * noch einmal frei. Der Tag zählt zu dem Datum, an dem die Schicht beginnt.
+ */
+export function limitDayStart(cfg: Pick<LimitConfig, "workingHours">, now = new Date()): Date {
+  const hour = isOvernight(cfg.workingHours) ? cfg.workingHours.end : 0;
+  const at = (dayOffset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, hour, 0, 0, 0);
+  const today = at(0);
+  return today <= now ? today : at(-1);
+}
+
+/** Datum (YYYY-MM-DD) des Limit-Tags, in dem `now` liegt; bei Nachtschichten das Datum des Schichtbeginns. */
+export const limitDayKey = (cfg: Pick<LimitConfig, "workingHours">, now = new Date()): string => localDateKey(limitDayStart(cfg, now));
 
 function localDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -88,7 +115,7 @@ export function dailyJitter(dateKey: string, type: string): number {
 const brakes = (type: ActionType) => type === "invite" || type === "follow" || type === "like" || type === "endorse";
 
 export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {
-  const key = localDateKey(now);
+  const key = localDateKey(limitDayStart(cfg, now));
   let max = cfg.daily[type];
   if (cfg.warmupUntil && key <= cfg.warmupUntil) max = Math.floor(max / 2);
   const factor = 0.8 + 0.2 * dailyJitter(key, type);
@@ -99,7 +126,7 @@ export function dailyQuota(cfg: LimitConfig, type: ActionType, now = new Date())
 }
 
 export function weeklyQuota(cfg: LimitConfig, type: ActionType, now = new Date()): number {
-  const key = localDateKey(now);
+  const key = localDateKey(limitDayStart(cfg, now));
   const max = cfg.weekly[type];
   const base = cfg.warmupUntil && key <= cfg.warmupUntil ? Math.floor(max / 2) : max;
   return brakes(type) && base > 0 ? Math.max(1, Math.floor(base * inviteFactor(now))) : base;
@@ -107,11 +134,10 @@ export function weeklyQuota(cfg: LimitConfig, type: ActionType, now = new Date()
 
 export function isWorkingTime(cfg: LimitConfig, now = new Date()): boolean {
   const h = now.getHours() + now.getMinutes() / 60;
-  return (
-    cfg.workingHours.days.includes(now.getDay()) &&
-    h >= cfg.workingHours.start &&
-    h < cfg.workingHours.end
-  );
+  const { start, end, days } = cfg.workingHours;
+  if (!isOvernight(cfg.workingHours)) return days.includes(now.getDay()) && h >= start && h < end;
+  // Schicht über Mitternacht: abends zählt der heutige Tag, nach Mitternacht der gestrige
+  return (days.includes(now.getDay()) && h >= start) || (days.includes((now.getDay() + 6) % 7) && h < end);
 }
 
 function countSince(type: ActionType, sinceIso: string): number {
@@ -126,9 +152,8 @@ export function toSqlUtc(d: Date): string {
   return d.toISOString().replace("T", " ").slice(0, 19);
 }
 
-export function usage(type: ActionType, now = new Date()) {
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
+export function usage(type: ActionType, now = new Date(), cfg: Pick<LimitConfig, "workingHours"> = getLimits()) {
+  const startOfDay = limitDayStart(cfg, now);
   // rollierendes 7-Tage-Fenster, so wie LinkedIn zählt
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
   return {
@@ -139,7 +164,7 @@ export function usage(type: ActionType, now = new Date()) {
 
 export function canDo(type: ActionType, cfg = getLimits(), now = new Date()): boolean {
   if (type === "invite" && openInviteCapReached()) return false;
-  const u = usage(type, now);
+  const u = usage(type, now, cfg);
   return u.today < dailyQuota(cfg, type, now) && u.week < weeklyQuota(cfg, type, now);
 }
 

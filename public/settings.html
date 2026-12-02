@@ -20,6 +20,10 @@
   .days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .savebar { position: static; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .risk { font-size: 12px; }
+  .bk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  #remoteState .badge { white-space: normal; }
+  .bk-main { flex: 1 1 220px; min-width: 0; }
+  @media (max-width: 520px) { .bk-row .btn { flex: 1 1 100%; } }
   @media (max-width: 860px) { .savebar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
   .devices { list-style: none; padding: 0; margin: 8px 0 0; }
   .devices li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -183,6 +187,8 @@
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nWin"> Windows-Benachrichtigungen insgesamt</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nMail"> Neue E-Mails</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nLi"> LinkedIn-Nachrichten und Antworten</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nPreview"> Absender und Nachrichtentext in Meldungen zeigen</label>
+    <p class="muted" style="margin:2px 0 0 26px">Aus: Windows und Handy melden nur „Neue Nachricht“, ohne Namen und Text. Praktisch, wenn der Bildschirm oder das Handy von anderen gesehen wird.</p>
     <h3 style="margin-top:12px">Pro Postfach</h3>
     <div id="nAcc"></div>
   </div>
@@ -227,10 +233,11 @@
     <div class="days" id="days"></div>
     <div class="grid g4" style="gap:12px">
       <div><label class="f" for="whStart">von (Uhr)</label><input type="number" id="whStart" min="0" max="23"></div>
-      <div><label class="f" for="whEnd">bis (Uhr)</label><input type="number" id="whEnd" min="1" max="24"></div>
+      <div><label class="f" for="whEnd">bis (Uhr)</label><input type="number" id="whEnd" min="0" max="24"></div>
       <div><label class="f" for="dMin">Pause mindestens (Min.)</label><input type="number" id="dMin" min="1"></div>
       <div><label class="f" for="dMax">Pause höchstens (Min.)</label><input type="number" id="dMax" min="1"></div>
     </div>
+    <p class="hint" id="whHint" aria-live="polite" style="margin-top:10px"></p>
   </div>
 
   <div class="card">
@@ -266,7 +273,7 @@ function fill(s) {
     <td><input type="number" min="0" id="w_${t}" value="${L.weekly[t]}" aria-label="${label} pro Woche"></td>
     <td id="r_${t}">${risk(t, L.daily[t])}</td></tr>`).join("");
   $("#days").innerHTML = DAYNAMES.map(([d, n]) => `<label><input type="checkbox" value="${d}" ${L.workingHours.days.includes(d) ? "checked" : ""}>${n}</label>`).join("");
-  $("#whStart").value = L.workingHours.start; $("#whEnd").value = L.workingHours.end;
+  $("#whStart").value = L.workingHours.start; $("#whEnd").value = L.workingHours.end; hoursHint();
   $("#dMin").value = L.delayMinutes.min; $("#dMax").value = L.delayMinutes.max;
   drawWarmup(L.warmupUntil);
   document.querySelectorAll("#limitRows input").forEach((el) => el.oninput = () => { const t = el.id.slice(2); if (el.id.startsWith("d_")) $("#r_" + t).innerHTML = risk(t, +el.value); markDirty(); });
@@ -281,7 +288,16 @@ function drawWarmup(until) {
   $("#warmupBadge").innerHTML = warm ? `<span class="badge warn">Aufwärmphase bis ${esc(deDate(until))}</span>` : "";
   $("#warmupInfo").textContent = warm ? "Läuft gerade; ein erneuter Klick verlängert sie ab heute." : "";
 }
-const markDirty = () => { $("#dirty").textContent = "Ungespeicherte Änderungen"; };
+const markDirty = () => { $("#dirty").textContent = "Ungespeicherte Änderungen"; hoursHint(); };
+/** Erklärt die Regel für Arbeitszeiten über Mitternacht, sobald das Ende vor dem Anfang liegt. */
+function hoursHint() {
+  const s = +$("#whStart").value, e = +$("#whEnd").value;
+  const night = Number.isInteger(s) && Number.isInteger(e) && e > 0 && e < s;
+  $("#whHint").textContent = night
+    ? `Nachtschicht: von ${s} Uhr bis ${e} Uhr am Morgen. Das Tageslimit gilt für die ganze Nacht und zählt zum Tag, an dem sie beginnt.`
+    : e === 0 ? "Bis 0 Uhr heißt bis Mitternacht (24 Uhr)."
+    : "Tipp: Liegt das Ende vor dem Beginn (zum Beispiel 20 bis 3 Uhr), arbeitet der Planer über Mitternacht.";
+}
 
 function collect() {
   const daily = {}, weekly = {};
@@ -290,7 +306,7 @@ function collect() {
   const start = +$("#whStart").value, end = +$("#whEnd").value, min = +$("#dMin").value, max = +$("#dMax").value;
   const errs = [];
   for (const t of Object.keys(ACTIONS)) if (weekly[t] < daily[t]) errs.push(`${ACTIONS[t]}: Das Wochenlimit ist kleiner als das Tageslimit.`);
-  if (!(start >= 0 && end <= 24 && start < end)) errs.push("Die Arbeitszeit muss vor dem Ende beginnen (0 bis 24 Uhr). Über Mitternacht geht nicht, wähle z. B. 20 bis 24 Uhr.");
+  if (!(Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= 23 && end >= 0 && end <= 24 && start !== end)) errs.push("Beginn und Ende der Arbeitszeit müssen verschiedene volle Stunden sein (0 bis 24 Uhr).");
   if (!days.length) errs.push("Wähle mindestens einen Arbeitstag.");
   if (!(min >= 1 && max >= min)) errs.push("Die längste Pause muss mindestens so lang sein wie die kürzeste (ab 1 Minute).");
   return { errs, body: { linkedinName: $("#liName").value.trim(), limits: { daily, weekly, workingHours: { start, end, days }, delayMinutes: { min, max } } } };
@@ -348,10 +364,10 @@ loadCare();
 async function loadNotify() {
   try {
     const [n, acc] = await Promise.all([OB.api("/api/notify/settings"), OB.api("/api/mail/accounts")]);
-    $("#nWin").checked = n.windows; $("#nMail").checked = n.email; $("#nLi").checked = n.linkedin;
+    $("#nWin").checked = n.windows; $("#nMail").checked = n.email; $("#nLi").checked = n.linkedin; $("#nPreview").checked = n.showPreview;
     $("#nAcc").innerHTML = acc.accounts.map((a) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-acc="${OB.esc(a.user)}" ${n.mutedAccounts.includes(a.user) ? "" : "checked"}> ${OB.esc(a.user)}</label>`).join("") || '<span class="muted">Noch kein Postfach.</span>';
     const save = OB.guard(async () => {
-      await OB.post("/api/notify/settings", { windows: $("#nWin").checked, email: $("#nMail").checked, linkedin: $("#nLi").checked,
+      await OB.post("/api/notify/settings", { windows: $("#nWin").checked, email: $("#nMail").checked, linkedin: $("#nLi").checked, showPreview: $("#nPreview").checked,
         mutedAccounts: [...document.querySelectorAll("[data-acc]")].filter((c) => !c.checked).map((c) => c.dataset.acc) });
       OB.toast("Gespeichert");
     });
@@ -423,8 +439,8 @@ async function loadBackup() {
       + (b.lastError ? ` <span class="badge err">${esc(b.lastError)}</span>` : "")
       + (b.extraReachable === false ? ' <span class="badge err">Zweiter Ordner nicht erreichbar</span>' : "");
     if (document.activeElement !== $("#bkExtra")) $("#bkExtra").value = b.settings.extraDir;
-    $("#bkList").innerHTML = b.backups.length ? `<table><tbody>${b.backups.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString("de-DE"))}${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}</td><td>${x.contacts} Kontakte</td><td>${fmtBytes(x.bytes)}</td><td>${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</td>
-      <td><button class="btn ghost" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></td></tr>`).join("")}</tbody></table>` : "Noch keine Sicherung vorhanden.";
+    $("#bkList").innerHTML = b.backups.length ? `<div class="bk-list">${b.backups.map((x) => `<div class="bk-row"><div class="bk-main"><b>${esc(new Date(x.at).toLocaleString("de-DE"))}</b>${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}<div class="muted small">${x.contacts} Kontakte · ${fmtBytes(x.bytes)} · ${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</div></div>
+      <button class="btn sec" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></div>`).join("")}</div>` : "Noch keine Sicherung vorhanden.";
     $("#bkList").querySelectorAll("[data-n]").forEach((btn) => btn.onclick = guard(async () => {
       if (!(await OB.confirm("Stand vom " + btn.dataset.at + " wiederherstellen?", "Der aktuelle Stand wird vorher selbst gesichert. Danach startet der Bot kurz neu.", { ok: "Wiederherstellen", danger: true }))) return;
       await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n });

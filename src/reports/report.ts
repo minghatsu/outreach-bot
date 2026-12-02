@@ -167,7 +167,7 @@ export function compare(from: string, to: string): CampaignRow[] {
 export function quotas(now = new Date()) {
   const cfg = getLimits();
   return TYPES.map((type) => {
-    const u = usage(type, now);
+    const u = usage(type, now, cfg);
     return { type, today: u.today, dailyQuota: dailyQuota(cfg, type, now), week: u.week, weeklyQuota: weeklyQuota(cfg, type, now) };
   });
 }
@@ -222,9 +222,9 @@ export async function ensureWeeklyReport(now = new Date(), notify = true): Promi
     const many = (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
     const name = (db.prepare("SELECT name FROM accounts WHERE id = ?").get(acc) as { name: string } | undefined)?.name ?? "";
     const title = many && name ? `Wochenbericht · ${name}`.slice(0, 60) : "Wochenbericht";
-    pushNotification({ channel: "system", title, text, url: "/reports.html" });
+    pushNotification({ channel: "system", title, text, url: "/reports.html", neutral: { title: "Wochenbericht", text } });
     if (reportSettings().push) {
-      await sendPush({ title, body: text, url: "/m/#bericht", tag: `weekly-report-${acc}` })
+      await sendPush({ title, body: text, url: "/m/#bericht", tag: `weekly-report-${acc}`, neutral: { title: "Wochenbericht", body: text } })
         .catch((e) => console.error("Wochenbericht-Push:", (e as Error).message));
     }
   }
