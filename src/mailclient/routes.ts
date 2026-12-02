@@ -177,6 +177,11 @@ mailRouter.post("/api/mail/bulk", wrap(async (req) => {
 
 mailRouter.get("/api/mail/outbox", wrap(() => ({ items: outbox.list() })));
 mailRouter.post("/api/mail/outbox/:id/cancel", wrap((req) => ({ canceled: outbox.cancel(Number(req.params.id), req.body?.batch === true) })));
+mailRouter.post("/api/mail/outbox/:id/reschedule", wrap((req) => {
+  const ok = outbox.reschedule(Number(req.params.id), Date.parse(String(req.body?.sendAt)));
+  if (!ok) throw new Error("Die Mail ist schon unterwegs oder abgebrochen");
+  return { ok };
+}));
 mailRouter.post("/api/mail/outbox/:id/now", wrap((req) => ({ ok: outbox.sendNow(Number(req.params.id)) })));
 
 // ---- Signaturen und Vorlagen (lokal gespeichert) ----

@@ -377,8 +377,18 @@
     const lbl = { queued: "geplant", sending: "wird gesendet", sent: "gesendet", failed: "Fehler", canceled: "abgebrochen" };
     rows.innerHTML = r.items.length ? `<div class="mb-out">${r.items.map((i) => `<div class="it"><div><b>${MB.esc(i.subject || "(kein Betreff)")}</b><br><small>An ${MB.esc(i.recipients)} · von ${MB.esc(i.account)}</small>${i.error ? `<br><small style="color:var(--err)">${MB.esc(i.error)}</small>` : ""}</div>
       <div style="text-align:right;max-width:210px"><span class="badge ${i.status === "failed" ? "err" : i.status === "sent" ? "ok" : "info"}">${lbl[i.status] ?? i.status}</span><br><small>${i.status === "queued" ? MB.esc(MB.fmtFull(new Date(i.send_at).toISOString())) : ""}</small>
-      ${i.status === "queued" ? `<br><button class="btn sm sec" data-now="${i.id}">Jetzt senden</button> <button class="btn sm sec" data-cx="${i.id}" data-batch="${i.batch ?? ""}">Abbrechen</button>` : i.status === "failed" ? `<br><button class="btn sm sec" data-now="${i.id}">Erneut senden</button>` : ""}</div></div>`).join("")}</div>` : `<div class="mb-empty">Der Postausgang ist leer.</div>`;
+      ${i.status === "queued" ? `<br><button class="btn sm sec" data-now="${i.id}">Jetzt senden</button> <button class="btn sm sec" data-when="${i.id}" data-at="${i.send_at}">Zeit ändern</button> <button class="btn sm sec" data-cx="${i.id}" data-batch="${i.batch ?? ""}">Abbrechen</button>` : i.status === "failed" ? `<br><button class="btn sm sec" data-now="${i.id}">Erneut senden</button>` : ""}</div></div>`).join("")}</div>` : `<div class="mb-empty">Der Postausgang ist leer.</div>`;
     rows.querySelectorAll("[data-now]").forEach((b) => b.onclick = async () => { await MB.post(`/api/mail/outbox/${b.dataset.now}/now`).catch(MB.fail); setTimeout(showOutbox, 1500); });
+    rows.querySelectorAll("[data-when]").forEach((b) => b.onclick = () => {
+      const d = new Date(Math.max(Number(b.dataset.at), Date.now() + 60000));
+      const el = document.createElement("div");
+      el.innerHTML = `<label style="font-size:13px">Senden am</label><input type="datetime-local" id="dt" value="${new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)}"><br><button class="btn sm" style="margin-top:8px" id="dtOk">Speichern</button>`;
+      MB.popup(b, el);
+      el.querySelector("#dtOk").onclick = async () => {
+        const v = el.querySelector("#dt").value; if (!v) return;
+        el.remove(); await MB.post(`/api/mail/outbox/${b.dataset.when}/reschedule`, { sendAt: new Date(v).toISOString() }).catch(MB.fail); showOutbox();
+      };
+    });
     rows.querySelectorAll("[data-cx]").forEach((b) => b.onclick = async () => {
       const all = b.dataset.batch && confirm("Zu dieser Serienmail gehören mehrere Mails. Alle noch nicht gesendeten abbrechen?\n(Abbrechen = nur diese eine)");
       await MB.post(`/api/mail/outbox/${b.dataset.cx}/cancel`, { batch: !!all }).catch(MB.fail); showOutbox();

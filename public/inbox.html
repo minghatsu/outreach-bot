@@ -8,6 +8,7 @@
 <script src="/ui/shell.js"></script>
 <script src="/ui/notes.js"></script>
 <script src="/ui/library.js"></script>
+<script src="/ui/scheduled.js"></script>
 <script src="/mail/mail.js"></script>
 <script src="/ui/tabs.js"></script>
 <style>
@@ -198,6 +199,7 @@
         <button class="btn sec" type="button" id="fbtn" aria-label="Filter" aria-expanded="false"><span id="fico"></span></button>
       </div>
     </div>
+    <button class="il-sched" type="button" id="schedLink" hidden></button>
     <div id="list" aria-label="Unterhaltungen"><span class="sr-only">Lädt …</span><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:55%"></span><span class="skel" style="width:80%;margin-top:8px"></span></span></div><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:40%"></span><span class="skel" style="width:70%;margin-top:8px"></span></span></div><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:60%"></span><span class="skel" style="width:50%;margin-top:8px"></span></span></div></div>
   </div>
   <div class="card inbox-detail" id="detail"></div>
@@ -245,6 +247,11 @@ const noReply = (addr) => NO_REPLY.test(String(addr ?? "").trim());
 const chIcon = (ch) => icon(ch === "linkedin" ? "msg" : "mail");
 const chLabel = (ch) => (ch === "linkedin" ? "LinkedIn" : "E-Mail");
 
+async function loadSched() {
+  const n = await OB.scheduled.count(), b = $("#schedLink");
+  b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
+}
+$("#schedLink").onclick = () => OB.scheduled.openList({ onChange: (l) => { const b = $("#schedLink"); b.hidden = !l.length; b.innerHTML = `${icon("clock")}${l.length} geplante Nachricht${l.length === 1 ? "" : "en"}`; } });
 async function loadStatus() {
   status = await api("/api/inbox/status");
   const s = status.sync;
@@ -257,6 +264,7 @@ async function loadStatus() {
   $("#syncInfo").innerHTML = `${status.settings.linkedin ? part("LinkedIn", s.linkedin, liExtra) : "LinkedIn-Import aus"}`;
   $("#sum").textContent = "";
   const un = $("#unreadN"); un.hidden = !status.unreadLinkedin; un.textContent = status.unreadLinkedin;
+  loadSched().catch(() => {});
 }
 
 // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
@@ -360,6 +368,7 @@ function drawDetail(conv, messages, row) {
       </div>
     </div>
     <div id="msgs" aria-live="polite" ${conv.channel === "email" ? 'style="background:var(--surface-2)"' : ""}>${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
+    <div id="schedHost" class="ob-sched" hidden></div>
     <form class="composer" id="composer">
       ${canReply ? `<div class="cbar">
         <button class="ib" type="button" id="tplBtn" title="Vorlage einfügen" aria-label="Vorlage">${icon("file")}</button>
@@ -369,6 +378,7 @@ function drawDetail(conv, messages, row) {
         <button class="ib" type="button" disabled title="GIFs kann der LinkedIn-Versand noch nicht senden" aria-label="GIF"><span class="gif">GIF</span></button>
         <textarea id="text" rows="1" placeholder="Nachricht eingeben" aria-label="Antwort"></textarea>
         <button class="ib" type="button" id="emoBtn" title="Emoji" aria-label="Emoji">${icon("smile")}</button>
+        <button class="ib" type="button" id="schedBtn" title="Später senden" aria-label="Später senden">${icon("clock")}</button>
         <button class="ib send" type="submit" id="send" title="Senden (Strg+Enter)" aria-label="Senden">${icon("send")}</button>
       </div>
       <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet, Umschalt+Strg+Enter schreibt eine KI-Antwort.</span>
@@ -395,6 +405,16 @@ function drawDetail(conv, messages, row) {
     } finally { aiBtn.disabled = false; aiBtn.textContent = old; }
   });
   const form = $("#composer");
+  const sched = OB.scheduled.mount($("#schedHost"), conv.id, { onChange: () => loadSched().catch(() => {}) });
+  if ($("#schedBtn")) $("#schedBtn").onclick = guard(async () => {
+    const tx = $("#text");
+    const r = await OB.scheduled.pick({ text: tx.value, hint: conv.channel === "linkedin" ? "Geht im Rahmen deiner Arbeitszeiten und Limits raus. Ist das nicht möglich, wartet die Nachricht und zeigt den Grund." : "" });
+    if (!r) return;
+    await post(`/api/inbox/conversations/${conv.id}/schedule`, r);
+    tx.value = ""; grow(tx);
+    toast(`Geplant für ${new Date(r.at).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}`);
+    sched.reload();
+  });
   const ins = (t) => { const x = $("#text"); const a = x.selectionStart ?? x.value.length; x.value = x.value.slice(0, a) + t + x.value.slice(x.selectionEnd ?? a); x.focus(); x.selectionStart = x.selectionEnd = a + t.length; };
   if ($("#emoBtn")) {
     $("#emoBtn").onclick = () => MB.emojiPicker($("#emoBtn"), ins);

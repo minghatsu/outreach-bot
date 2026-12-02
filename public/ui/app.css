@@ -607,3 +607,24 @@ dialog.ob-lib .dlg-foot .spacer { flex: 1; }
 .ob-pal-l li[aria-selected="true"] > span svg { color: currentColor; }
 .ob-pal-l mark { background: none; color: inherit; font-weight: 650; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .ob-pal-h kbd { font: 500 11px var(--font); padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: var(--surface-2); }
+
+/* Zeitversetzt senden (ui/scheduled.js) */
+.ob-sched { padding: 0 20px; }
+.ob-sched[hidden] { display: none; }
+.ob-sched-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ob-sched-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; }
+.ob-sched-row.failed { background: var(--err-soft); }
+.ob-sched-main { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; font-size: 13px; }
+.ob-sched-main b { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; }
+.ob-sched-main svg, .il-sched svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-sched-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.ob-sched-err { color: var(--err); }
+.ob-sched-acts { display: flex; flex: none; gap: 2px; }
+dialog.ob-sched-dlg .dlg-body { display: grid; gap: 12px; }
+.ob-sched-l { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.ob-sched-l textarea { min-height: 90px; resize: vertical; font-weight: 400; }
+.ob-sched-q { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-sched-hint { margin: 0; font-size: 13px; }
+.il-sched { display: flex; align-items: center; gap: 6px; margin: 0 16px 8px; padding: 6px 10px; border: 0; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.il-sched[hidden] { display: none; }
+@media (pointer: coarse) { dialog.ob-sched-dlg textarea, dialog.ob-sched-dlg input { font-size: 16px; } .ob-sched { padding: 0 12px; } }

@@ -16,6 +16,7 @@ import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
 import { calendarRouter, startCalendar } from "./calendar/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
+import { startScheduled } from "./inbox/scheduled.ts";
 import path from "node:path";
 import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
@@ -414,6 +415,7 @@ app.listen(port, "127.0.0.1", () => {
   try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
   void startLoop();
   startInboxSync();
+  startScheduled();
   startMerge();
   startCalendar();
   startOutbox();
