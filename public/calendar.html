@@ -95,7 +95,7 @@ const { api, post, esc, toast, guard, toDate } = OB;
 const $ = (s) => document.querySelector(s);
 const DOW = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const SRC = { manual: "", linkedin: "aus LinkedIn", email: "aus E-Mail", website: "von der Homepage" };
-let myLink = "", mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null;
+let myLink = "", mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null, kontakteGeladen = Promise.resolve();
 cursor.setHours(0, 0, 0, 0);
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -200,6 +200,7 @@ function contactFor(text) {
 }
 
 async function save() {
+  await kontakteGeladen;
   const start = $("#fStart").value ? new Date($("#fStart").value) : null;
   const c = contactFor($("#fContact").value);
   const body = {
@@ -242,12 +243,13 @@ $("#auto").onchange = () => { autoSt(); post("/api/calendar/settings", { auto: $
   try {
     const st = await api("/api/calendar/settings");
     $("#auto").checked = st.auto; autoSt(); $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
-    contacts = await api("/api/contacts");
-    fillContactList("");
+    // Die Kontaktliste (bis 20.000) wird erst gebraucht, wenn jemand einen Namen tippt: der Kalender erscheint ohne Warten darauf
+    kontakteGeladen = api("/api/contacts").then((k) => { contacts = k; fillContactList($("#fContact").value); }).catch(() => {});
     await load();
     // Aus Kontakt/Inbox: /calendar.html#neu=<Kontakt-ID>
     const m = /neu=(\d+)/.exec(location.hash);
-    if (m) { const c = contacts.find((x) => x.id === Number(m[1])); openDlg(null, { contact: c ? `${c.first_name} ${c.last_name}`.trim() : "", title: c ? `Gespräch mit ${c.first_name} ${c.last_name}`.trim() : "" }); history.replaceState(null, "", location.pathname); }
+    if (m) {
+      await kontakteGeladen; const c = contacts.find((x) => x.id === Number(m[1])); openDlg(null, { contact: c ? `${c.first_name} ${c.last_name}`.trim() : "", title: c ? `Gespräch mit ${c.first_name} ${c.last_name}`.trim() : "" }); history.replaceState(null, "", location.pathname); }
   } catch (e) { toast(e.message); }
 })();
 </script>
