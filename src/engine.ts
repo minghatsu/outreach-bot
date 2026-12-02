@@ -458,6 +458,7 @@ export async function startLoop(): Promise<void> {
   running = true;
   beatAt = Date.now();
   let lastImap = 0;
+  let imapRunning = false;
   // Jedes Konto hat seinen eigenen Takt (zufällige Pause nach jeder Aktion, nach den eigenen Limits)
   const nextAt = new Map<number, number>();
   console.log("[Planer] gestartet");
@@ -468,11 +469,16 @@ export async function startLoop(): Promise<void> {
       if (Date.now() - lastImap > 15 * 60_000) {
         lastImap = Date.now();
         // Nach dem Ruhezustand kann eine Postfach-Verbindung tot sein: nie länger als 5 Minuten warten
-        const n = await track(withTimeout(checkEmailReplies(), 5 * 60_000, "Postfach")).catch((err) => {
-          console.error("[IMAP]", (err as Error).message);
-          return 0;
-        });
-        if (n) console.log(`[IMAP] ${n} Antwort(en) erkannt`);
+        // Läuft die alte Abfrage noch, startet keine zweite (sonst würden Antworten doppelt verarbeitet)
+        if (!imapRunning) {
+          imapRunning = true;
+          const work = checkEmailReplies().finally(() => { imapRunning = false; });
+          const n = await track(withTimeout(work, 5 * 60_000, "Postfach")).catch((err) => {
+            console.error("[IMAP]", (err as Error).message);
+            return 0;
+          });
+          if (n) console.log(`[IMAP] ${n} Antwort(en) erkannt`);
+        }
       }
       if (!running) break;
       const accounts = (db.prepare("SELECT id FROM accounts WHERE active = 1 ORDER BY id").all() as { id: number }[]).map((a) => a.id);
