@@ -135,7 +135,7 @@ function draw(doc: PDFKit.PDFDocument, d: ReportData) {
   // Kopf
   doc.font("Helvetica-Bold").fontSize(22).fillColor(C.text).text("Bericht", M, M);
   doc.font("Helvetica").fontSize(11).fillColor(C.muted)
-    .text(`${dmy(d.from)} bis ${dmy(d.to)}${d.account ? ` · ${d.account}` : ""}`, M, doc.y + 2);
+    .text(`${dmy(d.from)} bis ${dmy(d.to)}${d.account ? ` · ${latin(d.account)}` : ""}`, M, doc.y + 2);
   doc.moveDown(1);
 
   // Kennzahlen
