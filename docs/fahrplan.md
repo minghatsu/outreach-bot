@@ -424,3 +424,50 @@ Rückblick Runde 6: 37 Gesamt-Design-Audit, 38 Tiefentests, 39 Diagnose, 40 Wied
 - [ ] Alle Meldungen folgen dem Muster, Textdatei vorhanden
 - [ ] Test schlägt bei technischen Rohmeldungen an
 **Abteilungen:** Produkt (Texter), Entwicklung, Qualität, Design
+
+# Runde 8 (2.12.2026, Produkt & Planung)
+
+Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht (#233, #236), 46 Bedienbarkeit (#237, #238), 47 Fehlertexte (#239, #240), 45 Abnahmelauf 87/87 (#241) und 42 Handbuch/Videos (#234) sind in main. Offen nur am echten Laptop: Windows-Installer, Starter-Neustart, Anleitung „Neuer Laptop“; dazu 31 Echtlauf Teil 2 (wartet auf Saschas Freigabe). Priorität: Design und Fehlerfreiheit. Runde 8 ist bewusst klein und festigt den Stand.
+
+### 48. Laptop-Abnahme (Betrieb)
+**Auftrag:** Am echten Laptop (Fernsteuerung nur nach Saschas einmaliger Zustimmung, einmal gebündelt gefragt): Windows-Installer auf frischem Benutzerprofil, Starter-Neustart nach Update, „Neuer Laptop“-Anleitung mit Wiederherstellung aus der Sicherung. Abweichungen beheben.
+**Abnahme:**
+- [ ] Installer läuft ohne Rückfrage durch, Starter öffnet das Programmfenster
+- [ ] Wiederherstellung auf frischem Profil, Zahlen identisch
+- [ ] Alle Funde dokumentiert und behoben
+**Abteilungen:** Betrieb (Leitung run), Qualität, Support
+
+### 49. Bild-Vergleichstests gegen Design-Rückschritte (Qualität, Design)
+**Auftrag:** Bildvergleich (Playwright-Screenshots) der Hauptseiten in Hell und Dunkel, Handy und PC, als Test im CI: schon kleine unbeabsichtigte Layoutänderungen fallen auf. Referenzbilder liegen außerhalb des Hauptordners oder klein gehalten im Repo; Schwellen so gewählt, dass kein Dauerrauschen entsteht.
+**Abnahme:**
+- [ ] Mindestens 12 Seiten mal 4 Ansichten geprüft, CI stabil (kein Flackern über 20 Läufe)
+- [ ] Anleitung, wie man Referenzbilder bewusst erneuert
+**Abteilungen:** Qualität (Leitung code-review), Design, Betrieb
+
+### 50. Bewegung und Interaktion prüfen (Design)
+**Auftrag:** Alle Animationen und Übergänge der App mit den Skills review-animations und improve-animations prüfen: Dauer, Beschleunigungskurve, Ruckeln bei langen Listen, reduzierte Bewegung, Touch-Rückmeldung. Weniger ist mehr, nichts darf bremsen.
+**Abnahme:**
+- [ ] Liste aller Animationen mit Urteil (behalten, ändern, entfernen)
+- [ ] Reduzierte Bewegung wird überall beachtet, Test dazu
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Entwicklung, Qualität
+
+### 51. Chaos-Tests (Qualität)
+**Auftrag:** Fehler provozieren: Netz fällt aus, Festplatte voll, Datenbank gesperrt, Dateien beschädigt, Uhr springt, Server wird mitten in einer Aktion beendet, Postfach antwortet nicht. Erwartung: nichts geht verloren, nichts wird doppelt gesendet, Fehler erscheinen in Klartext.
+**Abnahme:**
+- [ ] Mindestens 15 Chaos-Fälle automatisiert, alle grün oder behoben
+- [ ] Jeder Fall nennt die erwartete Meldung für Sascha
+**Abteilungen:** Qualität, Entwicklung, Betrieb
+
+### 52. Abhängigkeiten und Sicherheit pflegen (Sicherheit, Betrieb)
+**Auftrag:** Paket-Prüfung (npm audit, Lizenzen), Updates von Node-Paketen, Playwright und Android-App-Bausteinen in kleinen, getesteten Schritten; Automatik, die wöchentlich auf bekannte Lücken prüft und nur meldet.
+**Abnahme:**
+- [ ] Keine bekannten schweren Lücken, Lizenzliste liegt vor
+- [ ] Wöchentliche Prüfung läuft und meldet in Klartext
+**Abteilungen:** Sicherheit & Datenschutz (Leitung security-review), Betrieb, Entwicklung
+
+### 53. Release 1.0 vorbereiten (Produkt)
+**Auftrag:** Versionsnummer, Änderungsprotokoll in einfachem Deutsch (Was ist neu), Release-Notizen, Handbuch-Version. Nichts wird nach außen veröffentlicht, der Eigengebrauch ist die erste Freigabe. Veröffentlichung, Preise und Vertrieb bleiben Saschas Entscheidung.
+**Abnahme:**
+- [ ] Änderungsprotokoll vollständig, ohne Fachwörter
+- [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein
+**Abteilungen:** Produkt, Support, Betrieb
