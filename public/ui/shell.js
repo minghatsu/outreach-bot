@@ -163,7 +163,10 @@
   // ausgegraut, solange es die Datei noch nicht gibt.
   const NAV = [
     { id: "dashboard", href: "/", label: "Übersicht", icon: "home" },
-    { id: "contacts", href: "/contacts.html", label: "Kontakte", icon: "users" },
+    { label: "Kontakte", icon: "users", sub: [
+      { id: "contacts", href: "/contacts.html", label: "Alle Kontakte" },
+      { id: "blocklist", href: "/blocklist.html", label: "Sperrliste" },
+    ] },
     { label: "Kampagnen", icon: "rocket", sub: [
       { id: "campaigns", href: "/campaigns.html", label: "Alle Kampagnen" },
       { id: "queue", href: "/queue.html", label: "Warteschlange" },
@@ -179,7 +182,7 @@
     { id: "settings", href: "/settings.html", label: "Einstellungen", icon: "gear" },
     { id: "help", href: "/help.html", label: "Hilfe", icon: "help" },
   ];
-  const SUBICON = { campaigns: "rocket", queue: "calendar", reports: "file" };
+  const SUBICON = { contacts: "users", blocklist: "x", campaigns: "rocket", queue: "calendar", reports: "file" };
   const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
   const MINI_PAGES = [];

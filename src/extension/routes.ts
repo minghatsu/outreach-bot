@@ -9,6 +9,7 @@ import { parseProfileText } from "../inbox/profile.ts";
 import { APP_VERSION } from "../version.ts";
 import { parseCardText, splitName } from "./parse.ts";
 import { SOURCES, sourceKey, sourceTag, isMemberId, sameCompany } from "./sources.ts";
+import { matcher as blockMatcher } from "../blocklist/store.ts";
 
 /**
  * Schnittstelle für die Chrome-Erweiterung (Ordner extension/).
@@ -193,6 +194,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, headline, region, avatar_url, tags, enriched_at, source, account_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const isBlocked = blockMatcher();
   const enrollStmt = db.prepare(
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at) VALUES (?, ?, datetime('now', ? || ' minutes'))`);
   let created = 0, updated = 0, enrolled = 0, skipped = 0, duplicates = 0;
@@ -249,7 +251,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
         c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(c.id) as ContactRow;
       }
       // Kontakte anderer Konten werden nie in diese Kampagne eingetragen
-      if (campaignId != null && c.account_id === accountId) {
+      if (campaignId != null && c.account_id === accountId && !isBlocked(c)) {
         enrolled += Number(enrollStmt.run(campaignId, c.id, String(Math.floor(Math.random() * 120))).changes);
       }
       cards.push(cardOf(c));
