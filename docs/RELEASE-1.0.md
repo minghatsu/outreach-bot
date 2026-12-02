@@ -61,27 +61,27 @@ Grundlage: `docs/lueckenliste.md` (Schritt 12) und der Fahrplan. „Gebaut“ he
 
 | Waalaxy-Business-Funktion | Stand | Echt geprüft |
 |---|---|---|
-| Kontaktlisten, Tags, Import (CSV, Waalaxy, Suche) | gebaut | ja (Import) |
-| Profilbesuch, Einladung mit und ohne Notiz, Nachricht | gebaut | ja |
+| Kontaktlisten, Tags, Import (CSV, Waalaxy, Suche) | gebaut | zu bestätigen |
+| Profilbesuch, Einladung mit und ohne Notiz, Nachricht | gebaut | zu bestätigen |
 | Folgen, Beitrag liken, Fähigkeit bestätigen | gebaut, nur Trockenlauf | **nein** (Schritt 31) |
 | Sales-Navigator-Import | gebaut, nur Trockenlauf | **nein** (Schritt 31) |
-| Kampagnen mit Schritten, Wartezeiten, Verzweigung | gebaut | ja |
-| Texte gegeneinander testen (A/B) | gebaut | ja |
-| Kampagnenliste, Duplizieren, Kennzahlen je Kampagne | gebaut | ja |
-| Warteschlange mit Limits ansehen | gebaut | ja |
-| Inbox für LinkedIn und Mail, Antworten | gebaut | ja |
-| Antwort stoppt die Kampagne | gebaut | ja |
-| E-Mail-Schritte, mehrere Postfächer, Abmeldung, Bounces | gebaut | ja |
+| Kampagnen mit Schritten, Wartezeiten, Verzweigung | gebaut | zu bestätigen |
+| Texte gegeneinander testen (A/B) | gebaut | zu bestätigen |
+| Kampagnenliste, Duplizieren, Kennzahlen je Kampagne | gebaut | zu bestätigen |
+| Warteschlange mit Limits ansehen | gebaut | zu bestätigen |
+| Inbox für LinkedIn und Mail, Antworten | gebaut | zu bestätigen |
+| Antwort stoppt die Kampagne | gebaut | zu bestätigen |
+| E-Mail-Schritte, mehrere Postfächer, Abmeldung, Bounces | gebaut | zu bestätigen |
 | E-Mail-Adressen finden | gebaut (Anbieter Dropcontact oder Hunter) | Anbieterwahl offen |
-| Notizen und Nachrichtenvorlagen | gebaut | ja |
-| Zeitversetztes Senden | gebaut | ja |
-| Berichte und Export | gebaut | ja |
+| Notizen und Nachrichtenvorlagen | gebaut | zu bestätigen |
+| Zeitversetztes Senden | gebaut | zu bestätigen |
+| Berichte und Export | gebaut | zu bestätigen |
 | Anbindungen (Webhooks, Zapier, HubSpot, Pipedrive) | gebaut | nein, nur getestet mit Attrappen |
-| Mehrere Konten, Team mit Rollen | gebaut | ja |
-| Chrome-Erweiterung | gebaut | ja |
+| Mehrere Konten, Team mit Rollen | gebaut | zu bestätigen |
+| Chrome-Erweiterung | gebaut | zu bestätigen |
 | Credits, Tarife, Botschafterprogramm | bewusst nicht gebaut (Geschäftsmodell von Waalaxy) | – |
 
-Die Spalte „Echt geprüft“ stammt aus dem Fahrplan und der Lückenliste. Die Geschäftsführung bestätigt sie nach dem Laptop-Check noch einmal.
+Bei „zu bestätigen“ liegt noch kein ausdrücklicher Nachweis aus einem Echtlauf vor. Die Geschäftsführung bestätigt diese Zeilen beim Laptop-Check.
 
 Abnahme für Schritt 53:
 - [x] Änderungsprotokoll vollständig, ohne Fachwörter (Abschnitt 2)
