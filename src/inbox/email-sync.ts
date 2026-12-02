@@ -3,6 +3,7 @@
  * und schickt Antworten aus der Inbox im selben Verlauf.
  */
 import { ImapFlow } from "imapflow";
+import { blockReasonForEmail } from "../blocklist/store.ts";
 import nodemailer from "nodemailer";
 import { simpleParser, type ParsedMail, type AddressObject } from "mailparser";
 import { randomBytes } from "node:crypto";
@@ -246,6 +247,8 @@ export async function replyByEmail(conv: store.Conversation, text: string): Prom
   const account = accounts.find((a) => a.user === conv.account) ?? accounts[0];
   if (!account) throw new Error("Kein E-Mail-Postfach eingerichtet (MAIL_USER/MAIL_PASSWORD in .env)");
   if (!conv.counterpart_address) throw new Error("Keine Empfängeradresse");
+  const why = blockReasonForEmail(conv.counterpart_address);
+  if (why) throw new Error(`Nicht gesendet, die Person ist gesperrt: ${why}`);
   const msgs = store.messagesOf(conv.id);
   const ids = msgs.map((m) => m.message_id).filter((x): x is string => !!x);
   const lastIn = [...msgs].reverse().find((m) => m.direction === "in" && m.message_id) ?? [...msgs].reverse().find((m) => m.message_id);

@@ -71,9 +71,9 @@ export async function processDue(now = Date.now()): Promise<number> {
     for (;;) {
       const row = db.prepare("SELECT * FROM mail_outbox WHERE status='queued' AND send_at <= ? ORDER BY send_at, id LIMIT 1").get(now) as unknown as (OutboxRow & { envelope: string; reply_to: string | null }) | undefined;
       if (!row) break;
-      // Serienmails prüfen die Sperrliste erst beim Senden, damit auch ein späterer Eintrag noch greift
+      // Jede Mail (Serie, direkt, zeitversetzt) prüft die Sperrliste erst beim Senden, damit auch ein späterer Eintrag noch greift
       let blockedTo: string | null | undefined = null;
-      try { if (row.batch) blockedTo = (JSON.parse(row.envelope) as string[]).map((a) => blockReasonForEmail(a)).find(Boolean); } catch { /* unlesbarer Umschlag: normal weiter, der Versand meldet den Fehler */ }
+      try { blockedTo = (JSON.parse(row.envelope) as string[]).map((a) => blockReasonForEmail(a)).find(Boolean); } catch { /* unlesbarer Umschlag: normal weiter, der Versand meldet den Fehler */ }
       if (blockedTo) {
         db.prepare("UPDATE mail_outbox SET status='canceled', error=?, done_at=? WHERE id=?").run(`Gesperrt: ${blockedTo}`, Date.now(), row.id);
         rmSync(file(row.id), { force: true });

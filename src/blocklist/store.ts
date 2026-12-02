@@ -111,12 +111,23 @@ export function matcher(): (c: Person) => string | null {
 
 export const blockReason = (c: Person): string | null => matcher()(c);
 
-/** Für Versand an eine reine Adresse (z. B. Serienmail): gibt es dazu einen Kontakt, gelten auch dessen Firma und Stichwörter. */
+/** Für Versand an eine reine Adresse (Serienmail, direkter Versand, Antwort): gibt es dazu Kontakte, gilt die Sperre, sobald einer davon gesperrt ist. */
 export function blockReasonForEmail(email: string): string | null {
   const e = email.trim().toLowerCase();
-  // Nur bei genau einem Kontakt zur Adresse gelten dessen Firma und Stichwörter, sonst nur die Adresse selbst
-  const found = db.prepare("SELECT * FROM contacts WHERE lower(email) = ? LIMIT 2").all(e) as unknown as Person[];
-  return matcher()(found.length === 1 ? found[0]! : { email: e });
+  const m = matcher();
+  const found = db.prepare("SELECT * FROM contacts WHERE lower(email) = ?").all(e) as unknown as Person[];
+  return m({ email: e }) ?? found.map((c) => m(c)).find(Boolean) ?? null;
+}
+
+/** Für Antworten in einer LinkedIn-Unterhaltung: verknüpfter Kontakt, sonst nur der Name der Gegenseite. */
+export function blockReasonForConversation(contactId: number | null | undefined, counterpartName?: string | null): string | null {
+  const m = matcher();
+  if (contactId) {
+    const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(contactId) as unknown as Person | undefined;
+    if (c) return m(c);
+  }
+  const [first = "", ...rest] = (counterpartName ?? "").trim().split(/\s+/);
+  return rest.length ? m({ first_name: first, last_name: rest.join(" ") }) : null;
 }
 
 /** Nach dem Entfernen einer Sperre: Teilnahmen, die nur deswegen beendet wurden und jetzt frei sind, laufen wieder an. */
