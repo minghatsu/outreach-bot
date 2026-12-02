@@ -37,6 +37,7 @@
 
 <div class="card">
   <div class="table-wrap"><table id="list"></table></div>
+  <p class="muted" id="listEmpty" style="margin:0" hidden></p>
 </div>
 
 <script>
@@ -65,7 +66,10 @@ function draw() {
   $("#list").innerHTML = rows.length
     ? `<tr><th>${K.one}</th><th>Seit</th><th><span class="sr-only">Aktion</span></th></tr>` + rows.map((r) =>
       `<tr><td class="bl-val">${esc(r.label || r.value)}</td><td class="muted">${esc(fmtDate(r.created_at))}</td><td style="text-align:right"><button class="btn ghost sm" data-id="${r.id}" aria-label="${esc(r.label || r.value)} entfernen">Entfernen</button></td></tr>`).join("")
-    : `<tr><td class="muted">Noch keine ${K.tab} gesperrt.</td></tr>`;
+    : "";
+  $("#list").parentElement.hidden = !rows.length;
+  $("#listEmpty").hidden = !!rows.length;
+  $("#listEmpty").textContent = `Noch keine ${K.tab} gesperrt.`;
   document.querySelectorAll("#list button[data-id]").forEach((b) => b.onclick = guard(async () => {
     const ok = await OB.confirm("Sperre aufheben?", "Diese Person oder Firma kann danach wieder angeschrieben werden. Nur machen, wenn es ausdrücklich gewünscht ist.", { ok: "Aufheben", danger: true });
     if (!ok) return;
