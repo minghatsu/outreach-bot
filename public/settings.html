@@ -34,13 +34,23 @@
   .set-nav a { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; text-decoration: none; transition: border-color .12s var(--ease), color .12s var(--ease); }
   .set-nav a:hover { border-color: var(--accent); color: var(--accent); }
   .stack > .card { scroll-margin-top: 64px; }
+  .pb-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .pb-list li { padding: 12px 0; border-top: 1px solid var(--line); }
+  .pb-list li:first-child { border-top: 0; }
+  .pb-list .when { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pb-list .what { font-weight: 600; margin-top: 2px; }
+  .pb-list .tip { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .pb-help { margin-top: 12px; font-size: 14px; }
+  .pb-help summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  .pb-help ol { margin: 4px 0 0; padding-left: 20px; color: var(--muted); }
+  .pb-help li { margin: 4px 0; }
 </style>
 </head>
 <body data-page="settings">
 <div class="ob-top"><h1>Einstellungen</h1></div>
 
 <nav class="set-nav" aria-label="Bereiche">
-  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#care">Kontaktpflege</a><a href="#watchdog">Selbsttest</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
+  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#care">Kontaktpflege</a><a href="#watchdog">Selbsttest</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#problems">Probleme</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
 </nav>
 
 <div class="stack">
@@ -133,6 +143,26 @@
     <div style="display:flex;gap:6px;max-width:560px;margin-top:6px"><input id="bkExtra" placeholder="Ordnerpfad" spellcheck="false" style="flex:1"><button class="btn sec" id="bkSave" type="button">Speichern</button></div>
     <h3 style="margin-top:16px">Vorhandene Sicherungen</h3>
     <div id="bkList" class="small"></div>
+  </div>
+
+  <div class="card" id="problems">
+    <div class="card-head"><h2>Probleme</h2><span class="spacer"></span><span id="pbBadge" role="status"></span></div>
+    <p class="muted" style="margin-top:-6px">Wenn etwas nicht geklappt hat, steht es hier in einfachen Worten. Der Bot versucht fast alles von selbst noch einmal. Nichts davon wird irgendwohin gesendet.</p>
+    <ul id="pbList" class="pb-list"></ul>
+    <div class="row" style="margin-top:12px">
+      <a class="btn" id="pbSave" href="/api/problems/diagnosis" download>Diagnose speichern</a>
+      <button class="btn ghost" id="pbClear" type="button" hidden>Liste leeren</button>
+    </div>
+    <div class="hint">Die Diagnose ist eine Textdatei in deinem Download-Ordner. Sie enthält keine Namen, Adressen, Passwörter, Schlüssel oder Nachrichten. Du entscheidest, ob und wem du sie gibst.</div>
+    <details class="pb-help">
+      <summary>Was kann ich tun?</summary>
+      <ol>
+        <li>Meist nichts: Der Bot versucht es später von selbst wieder.</li>
+        <li>Prüfe, ob der Laptop Internet hat und ob LinkedIn im Bot-Fenster angemeldet ist.</li>
+        <li>Bleibt ein Hinweis über Stunden, starte den Outreach-Bot einmal neu.</li>
+        <li>Hilft das nicht: Diagnose speichern und die Datei weitergeben.</li>
+      </ol>
+    </details>
   </div>
 
   <div class="card" id="privacy">
@@ -401,6 +431,23 @@ async function loadBackup() {
     }));
   } catch (e) { $("#bkState").textContent = e.message; }
 }
+// ---- Probleme (src/problems.ts) ----
+async function loadProblems() {
+  try {
+    const d = await api("/api/problems");
+    $("#pbBadge").innerHTML = d.items.length === 0 ? '<span class="badge ok">Alles in Ordnung</span>'
+      : d.recent ? `<span class="badge warn">${d.recent} ${d.recent === 1 ? "Hinweis" : "Hinweise"} in den letzten 24 Stunden</span>` : '<span class="badge">Nichts Neues in den letzten 24 Stunden</span>';
+    $("#pbList").innerHTML = d.items.length ? d.items.slice(0, 30).map((i) => `<li>
+      <div class="when">${esc(OB.fmtDate(i.at, true))} · ${esc(i.area)}${i.n > 1 ? ` · ${i.n} Mal` : ""}</div>
+      <div class="what">${esc(i.text)}</div><div class="tip">${esc(i.hint)}</div></li>`).join("") : '<li class="muted">Es ist nichts aufgefallen.</li>';
+    $("#pbClear").hidden = !d.items.length;
+  } catch (e) { $("#pbList").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+}
+$("#pbClear").onclick = guard(async () => {
+  if (!(await OB.confirm("Liste leeren?", "Die Hinweise verschwinden aus dieser Liste. An deinen Kontakten und Kampagnen ändert sich nichts.", { ok: "Leeren" }))) return;
+  await post("/api/problems/clear", {}); toast("Liste geleert"); loadProblems();
+});
+loadProblems();
 async function loadPrivacy(preview) {
   try {
     const d = await api("/api/privacy" + (preview !== undefined ? `?months=${preview}` : ""));

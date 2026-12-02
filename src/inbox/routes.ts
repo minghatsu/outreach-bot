@@ -1,5 +1,6 @@
 import express from "express";
 import { db, setSetting, getSetting, logAction } from "../db.ts";
+import { recordActionFailure } from "../problems.ts";
 import { MAIN_ACCOUNT, currentAccountId } from "../scope.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
@@ -218,6 +219,7 @@ inboxRouter.post("/conversations/:id/messages/:mid/react", wrap(async (req) => {
   if (on && !canDo("react")) throw new Error("Tageslimit für Reaktionen erreicht. Bitte später noch einmal versuchen.");
   const r = await li.reactToMessage(conv.thread_url, { text: msg.body, fromEnd: store.laterSameText(msg) }, emoji, on);
   if (on || r.kind !== "done") logAction("react", r.kind === "done", r.kind === "done" ? `Reaktion ${emoji}` : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
+  if (r.kind === "fail") recordActionFailure("react", r.detail);
   if (r.kind === "pause") pause(r.detail);
   if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Reaktion fehlgeschlagen");
   store.setReaction(msg.id, "me", emoji, on);

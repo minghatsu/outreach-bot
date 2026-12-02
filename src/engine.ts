@@ -3,6 +3,7 @@
  * Pro Durchlauf wird höchstens EINE Aktion ausgeführt, danach folgt eine zufällige Pause.
  */
 import { blockReason as listBlockReason } from "./blocklist/store.ts";
+import { recordActionFailure } from "./problems.ts";
 import { db, getSetting, setSetting, getAccountSetting, setAccountSetting, logAction } from "./db.ts";
 import { currentAccountId, withAccount } from "./scope.ts";
 import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limits.ts";
@@ -310,6 +311,7 @@ async function withdrawOne(): Promise<boolean> {
     logAction("withdraw", true, r.detail ?? "Einladung zurückgezogen", c.id);
   } else {
     logAction("withdraw", false, ("detail" in r && r.detail) || "Zurückziehen fehlgeschlagen", c.id);
+    if (r.kind === "fail") recordActionFailure("withdraw", "detail" in r ? r.detail : null);
   }
   return true;
 }
@@ -378,6 +380,7 @@ function handleResult(e: Enrollment, step: Step, steps: Step[], c: Contact, camp
   if (t && step.type !== "wait") {
     const counted = r.counts ?? (r.kind === "done" || r.kind === "jump");
     logAction(t, counted, r.detail ?? step.type, c.id, campaignId);
+    if (r.kind === "fail") recordActionFailure(t, r.detail);
   }
 
   if (r.kind === "done") recordConnection(step, c, r);
