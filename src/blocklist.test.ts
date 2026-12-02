@@ -201,3 +201,12 @@ test("Team: Mitarbeiter und Leser kommen nicht an die Sperrliste", async () => {
   }
   assert.equal(allowed("owner", "GET", "/api/blocklist"), true);
 });
+
+test("Stichwörter gelten nur als ganzes Wort, Firmennamen mit Umlauten bleiben unterscheidbar", () => {
+  bl.addRule("keyword", "CTO");
+  const m = bl.matcher();
+  assert.match(m({ position: "CTO & Gründer" })!, /Stichwort/);
+  assert.equal(m({ position: "Director of Sales" }), null);
+  assert.equal(m({ position: "Doktor" }), null);
+  assert.notEqual(bl.normCompany("Käse GmbH"), bl.normCompany("Kä AG"));
+});

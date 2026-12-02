@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS blocklist (
   UNIQUE (kind, value)
 );`);
 
-const LEGAL = /\b(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt)\b/g;
+const LEGAL = /(?<![\p{L}\p{N}])(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt)(?![\p{L}\p{N}])/gu;
 
 /** Firmennamen vergleichbar machen: ohne Rechtsform, Satzzeichen und Groß-/Kleinschreibung. */
 export function normCompany(s: string): string {
@@ -85,7 +85,7 @@ export function matcher(): (c: Person) => string | null {
   const persons = new Set(all.filter((r) => r.kind === "person").map((r) => r.value));
   const companies = new Set(all.filter((r) => r.kind === "company").map((r) => r.value));
   const domains = all.filter((r) => r.kind === "domain").map((r) => r.value);
-  const keywords = all.filter((r) => r.kind === "keyword").map((r) => r.value);
+  const keywords = all.filter((r) => r.kind === "keyword").map((r) => ({ k: r.value, re: new RegExp(`(?<![\\p{L}\\p{N}])${r.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u") }));
   const unsub = new Set((db.prepare("SELECT email FROM unsubscribes").all() as { email: string }[]).map((r) => r.email.toLowerCase()));
   return (c) => {
     if (c.do_not_contact) return "Nicht kontaktieren";
@@ -102,8 +102,8 @@ export function matcher(): (c: Person) => string | null {
     if (dom) for (const d of domains) if (dom === d || dom.endsWith("." + d)) return "Domain auf der Sperrliste";
     if (keywords.length) {
       const hay = [c.company, c.position, c.headline, c.tags].map((x) => (x ?? "").toLowerCase()).join(" \n ");
-      const hit = keywords.find((k) => hay.includes(k));
-      if (hit) return `Stichwort „${hit}“ auf der Sperrliste`;
+      const hit = keywords.find((x) => x.re.test(hay));
+      if (hit) return `Stichwort „${hit.k}“ auf der Sperrliste`;
     }
     return null;
   };
