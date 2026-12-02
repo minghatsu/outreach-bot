@@ -6,6 +6,7 @@
 <title>Berichte · Outreach-Bot</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
+<script src="/ui/charts.js"></script>
 <style>
   .rp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
   .rp-head select { width: auto; min-width: 210px; background: var(--surface); font-weight: 500; }
@@ -26,6 +27,17 @@
   .rp-q .rp-bar { grid-column: 1 / -1; margin: 0; }
   .rp-switch { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .rp-switch input { width: auto; }
+  .rp-chart { min-height: 170px; }
+  .rp-dates { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rp-dates input { width: auto; background: var(--surface); }
+  .rp-dl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .rp-ab { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rp-ab:last-child { border-bottom: 0; padding-bottom: 0; }
+  .rp-ab .rp-abrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-top: 8px; font-size: 14px; }
+  .rp-ab .rp-abrow b { font-weight: 600; }
+  .rp-ab .rp-bar { margin: 0; height: 8px; }
+  .rp-ab .rp-bar.b i { background: var(--muted); }
+  .rp-ab .rp-win { color: var(--ok); font-weight: 600; }
   @media (max-width: 900px) { .rp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rp-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -43,6 +55,7 @@
     <select id="weekSel" aria-label="Woche"></select>
     <span class="muted" id="weekNote"></span>
     <span class="spacer" style="flex:1"></span>
+    <span class="rp-dl" id="weekDl"></span>
     <label class="rp-switch"><input type="checkbox" id="pushSw"> Jeden Montag aufs Handy melden</label>
   </div>
   <div id="weekBody"><span class="skel" style="width:50%"></span></div>
@@ -51,9 +64,14 @@
 <section id="pCompare" role="tabpanel" hidden>
   <div class="rp-head">
     <select id="daysSel" aria-label="Zeitraum">
-      <option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option>
+      <option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option><option value="custom">Eigener Zeitraum …</option>
     </select>
+    <span class="rp-dates" id="dates" hidden>
+      <input type="date" id="dFrom" aria-label="Von"> <span class="muted">bis</span> <input type="date" id="dTo" aria-label="Bis">
+    </span>
     <span class="muted" id="cmpNote"></span>
+    <span class="spacer" style="flex:1"></span>
+    <span class="rp-dl" id="cmpDl"></span>
   </div>
   <div id="cmpBody"><span class="skel" style="width:50%"></span></div>
 </section>
@@ -97,6 +115,7 @@ const NOTE = "Je Person einmal gezählt. Die Antwortquote ist aussagekräftig ab
 
 function drawWeek(r) {
   const c = r.current, p = r.previous;
+  $("#weekDl").innerHTML = dl(r.from, r.to);
   $("#weekNote").textContent = `${dmy(r.from)} bis ${dmy(r.to)}${r.partial ? " (läuft noch)" : ""}`;
   const tile = (label, big, sub) => `<div class="card rp-tile"><div class="label">${label}</div><div class="big num">${big}</div><div class="sub">${sub}</div></div>`;
   const total = (m) => m.sent.visit + m.sent.invite + m.sent.message + m.sent.email;
@@ -132,6 +151,15 @@ function errorList(r) {
     : `<p class="muted" style="margin:0">Keine Fehler in diesem Zeitraum.</p>`;
 }
 
+const DL_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>`;
+/** Download-Knöpfe für den Zeitraum von..bis (PDF, CSV je Kampagne, CSV je Tag). */
+function dl(from, to) {
+  const q = `from=${from}&to=${to}`;
+  return `<a class="btn sec sm" href="/api/reports/export.pdf?${q}" download>${DL_ICON} PDF</a>
+    <a class="btn sec sm" href="/api/reports/export.csv?${q}&art=kampagnen" download>${DL_ICON} CSV Kampagnen</a>
+    <a class="btn sec sm" href="/api/reports/export.csv?${q}&art=tage" download>${DL_ICON} CSV Tage</a>`;
+}
+
 let weeks = null;
 const loadWeek = guard(async () => {
   const sel = $("#weekSel");
@@ -148,12 +176,45 @@ $("#pushSw").onchange = guard(async (e) => {
   catch (err) { e.target.checked = !e.target.checked; throw err; }
 });
 
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const daysAgo = (n) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return dayKey(d); };
+
+function abCard(list) {
+  if (!list.length) return "";
+  const rows = list.map(({ name, result: r }) => {
+    const what = r.metric === "accepted" ? "angenommen" : "geantwortet";
+    const verdict = r.winner === "A" || r.winner === "B" ? `<span class="rp-win">Variante ${r.winner} gewinnt</span>`
+      : r.winner === "none" ? "kein klarer Unterschied" : `noch zu wenig Daten (ab ${r.minSample} je Variante)`;
+    const side = (s, cls) => `<div class="rp-abrow"><b>${s.variant}</b><span class="rp-bar ${cls}" aria-hidden="true"><i style="width:${100 * (s.rate || 0)}%"></i></span>
+      <span class="num">${s.rate === null ? "–" : pct(s.rate)} <span class="muted">· ${num(s.success)} von ${num(s.reached)}</span></span></div>`;
+    return `<div class="rp-ab"><b>${esc(name)}</b> <span class="muted">· Schritt ${r.stepIndex + 1}, gemessen an „${what}“ · ${verdict}</span>${side(r.a, "a")}${side(r.b, "b")}</div>`;
+  }).join("");
+  return `<div class="card" style="margin-top:20px"><div class="card-head"><h2>A/B-Tests <span class="muted" style="font-weight:400">· gesamte Laufzeit der Kampagne</span></h2></div>${rows}</div>`;
+}
+
+let cmpSeq = 0;
 const loadCompare = guard(async () => {
-  const r = await api(`/api/reports/compare?days=${$("#daysSel").value}`);
+  const seq = ++cmpSeq;
+  const v = $("#daysSel").value, custom = v === "custom";
+  $("#dates").hidden = !custom;
+  let from, to;
+  if (custom) {
+    $("#dFrom").max = $("#dTo").max = daysAgo(0);
+    if (!$("#dTo").value) { $("#dTo").value = daysAgo(0); $("#dFrom").value = daysAgo(29); }
+    from = $("#dFrom").value; to = $("#dTo").value;
+    if (!from || !to || from > to) { $("#cmpBody").innerHTML = `<div class="card"><p class="muted" style="margin:0">Bitte ein Startdatum vor dem Enddatum wählen.</p></div>`; $("#cmpDl").innerHTML = ""; return; }
+  } else { to = daysAgo(0); from = daysAgo(+v - 1); }
+  const r = await api(`/api/reports/range?from=${from}&to=${to}`);
+  if (seq !== cmpSeq) return; // eine neuere Auswahl läuft schon
   $("#cmpNote").textContent = `${dmy(r.from)} bis ${dmy(r.to)}`;
-  $("#cmpBody").innerHTML = `<div class="card">${campTable(r.campaigns, NOTE)}</div>`;
+  $("#cmpDl").innerHTML = dl(r.from, r.to);
+  $("#cmpBody").innerHTML = `
+    <div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Gesendete Aktionen pro Tag</h2><span class="spacer"></span><span class="muted">${num(r.daily.reduce((s, d) => s + d.sent, 0))} gesamt</span></div><div class="rp-chart" id="chart"></div></div>
+    <div class="card">${campTable(r.campaigns, NOTE)}</div>${abCard(r.ab)}`;
+  OBCharts.bars($("#chart"), r.daily.map((d) => ({ day: d.day, value: d.sent })));
 });
 $("#daysSel").onchange = loadCompare;
+$("#dFrom").onchange = $("#dTo").onchange = loadCompare;
 
 function tab(t) {
   document.querySelectorAll("#tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-selected", String(b.dataset.t === t)); });

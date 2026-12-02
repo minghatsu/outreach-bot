@@ -132,6 +132,10 @@
     const txt = rate ? `${num(Math.abs(100 * d), 1)} Pkt.` : num(Math.abs(d));
     return `<small class="${d > 0 ? "up" : "down"} ${bad ? (d > 0 ? "bad" : "good") : ""}">${d > 0 ? "▲" : "▼"} ${txt} zur Vorwoche</small>`;
   }
+  const dayAgo = (n) => {
+    const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - n);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  };
   const mondayOf = (offset) => {
     const t = new Date(); t.setHours(12, 0, 0, 0);
     t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + 7 * offset);
@@ -141,7 +145,7 @@
     if (!force && Date.now() - rpAt < 60_000 && rpMonday === mondayOf(rpWeek === "cur" ? 0 : -1)) return;
     const start = mondayOf(rpWeek === "cur" ? 0 : -1);
     try {
-      const [r, cmp] = await Promise.all([api(`/api/reports/week?start=${start}`), api("/api/reports/compare?days=30")]);
+      const [r, cmp] = await Promise.all([api(`/api/reports/week?start=${start}`), api(`/api/reports/range?from=${dayAgo(29)}&to=${dayAgo(0)}`)]);
       rpAt = Date.now(); rpMonday = start;
       const c = r.current, p = r.previous;
       $("#rpRange").textContent = `${rpDay(r.from)} bis ${rpDay(r.to)}${r.partial ? " · läuft noch" : ""}`;
@@ -164,6 +168,9 @@
         ].filter(Boolean).join(" · "))}</span>
         <span class="m-bar" aria-hidden="true"><i class="b-prog" style="width:${100 * k.replyRate}%"></i></span></li>`).join("")
         : `<li class="m-empty">Noch keine Kampagne.</li>`;
+      OBCharts.bars($("#rpChart"), cmp.daily.map((d) => ({ day: d.day, value: d.sent })), { height: 150 });
+      const q = `from=${cmp.from}&to=${cmp.to}`;
+      $("#rpDl").innerHTML = `<a href="/api/reports/export.pdf?${q}" download>PDF laden</a><a href="/api/reports/export.csv?${q}&art=kampagnen" download>CSV laden</a>`;
     } catch (e) { $("#rpTiles").innerHTML = `<p class="m-foot-hint">${esc(e.message)}</p>`; }
   }
   $("#rpTog").addEventListener("click", (e) => {

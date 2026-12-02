@@ -3,6 +3,7 @@ package de.outreachbot.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -10,6 +11,7 @@ import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Message;
 import android.text.InputType;
 import android.view.View;
@@ -19,11 +21,13 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
 /**
  * Schlanke Hülle um die Handy-Oberfläche des Outreach-Bots (https://DEIN-PC.tailnet.ts.net/m/).
@@ -54,6 +58,28 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         s.setSupportMultipleWindows(true);
         web.addJavascriptInterface(new Bridge(), "OutreachApp");
+        // Berichte als PDF/CSV: Datei mit der Anmeldung der App in den Downloads-Ordner laden
+        web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
+            // Android 9 und älter brauchen zum Speichern in Downloads eine Erlaubnis
+            if (Build.VERSION.SDK_INT <= 28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, 2);
+                Toast.makeText(this, "Bitte erlauben und dann nochmal tippen.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            try {
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null) req.addRequestHeader("Cookie", cookie);
+                req.setMimeType(mime);
+                String name = URLUtil.guessFileName(url, disposition, mime);
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
+                Toast.makeText(this, "Wird geladen: " + name, Toast.LENGTH_SHORT).show();
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "Der Download hat nicht geklappt.", Toast.LENGTH_LONG).show();
+            }
+        });
         // Links mit target=_blank (z. B. in E-Mails) im Standard-Browser öffnen, nicht in der App
         web.setWebChromeClient(new WebChromeClient() {
             @Override
