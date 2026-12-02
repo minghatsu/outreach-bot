@@ -27,7 +27,7 @@ window.OBCharts = (() => {
       for (let v = 0; v <= yMax; v += step) {
         const y = top + ch - (v / yMax) * ch;
         g += `<line x1="${left}" x2="${W - right}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`
-          + `<text x="${left - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(v)}</text>`;
+          + `<text x="${left - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${fmt(v)}</text>`;
       }
       const every = Math.ceil(rows.length / Math.max(2, Math.floor(cw / 56)));
       let lastX = -99;
@@ -42,7 +42,7 @@ window.OBCharts = (() => {
         // Beschriftung: regelmäßig und der letzte Tag, wenn er nicht an den vorigen stößt (am Rand rechtsbündig)
         if ((i % every === 0 || last) && cx - lastX >= 48 && (last || cx <= W - right - 24)) {
           const end = cx > W - right - 22;
-          g += `<text x="${end ? W - right : cx}" y="${H - 6}" text-anchor="${end ? "end" : "middle"}" font-size="11" fill="var(--muted)">${dm(r.day)}</text>`;
+          g += `<text x="${end ? W - right : cx}" y="${H - 6}" text-anchor="${end ? "end" : "middle"}" font-size="12" fill="var(--muted)">${dm(r.day)}</text>`;
           lastX = cx;
         }
       });
