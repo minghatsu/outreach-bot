@@ -13,6 +13,7 @@ export const db = new DatabaseSync(path.join(DATA_DIR, "outreach.db"));
 
 db.exec(`
 PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 3000;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS contacts (
