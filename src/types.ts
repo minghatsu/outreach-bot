@@ -72,6 +72,12 @@ export type StepResult = (
    * false wenn eine Einladung gar nicht gesendet wurde (schon vernetzt).
    */
   counts?: boolean;
+  /** Unklar, ob die Nachricht rausging (Verbindung brach beim Senden ab): nie automatisch wiederholen. */
+  unsure?: boolean;
+  /** Die Aktion ist erledigt, aber danach kam eine Warnung (z. B. Captcha): erst als erledigt buchen, dann anhalten. */
+  delivered?: boolean;
+  /** Nur eine Wartezeit (z. B. kein Internet): nicht als Fehler ins Protokoll schreiben. */
+  silent?: boolean;
 };
 
 // ---- E-Mail-Finder ----

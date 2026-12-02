@@ -19,6 +19,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { randomBytes } from "node:crypto";
 import { db } from "./db.ts";
+import { isNetworkError } from "./ausfall.ts";
 import type { StepResult } from "./types.ts";
 import { formatFrom, pickAccount, requireAccounts, type MailAccount } from "./email/accounts.ts";
 import { buildHtml, buildText, footerInfoFromEnv, isValidEmail, threadHeaders, unsubscribeMailto } from "./email/compose.ts";
@@ -182,7 +183,7 @@ function newMessageId(a: MailAccount): string {
 
 /** Ordnet SMTP-Fehler ein: vorübergehend, Empfänger unbekannt, oder Problem mit dem eigenen Postfach (dann Planer anhalten). */
 export function smtpErrorResult(e: unknown, to: string): StepResult {
-  const err = e as { message?: string; code?: string; responseCode?: number; response?: string };
+  const err = e as { message?: string; code?: string; command?: string; responseCode?: number; response?: string };
   const msg = (err.response || err.message || String(e)).slice(0, 300);
   const code = err.responseCode ?? Number(msg.match(/\b([45]\d\d)\b/)?.[1] ?? NaN);
   if (err.code === "EAUTH" || code === 535 || code === 534) {
@@ -200,8 +201,13 @@ export function smtpErrorResult(e: unknown, to: string): StepResult {
     store.suppress(to, "bounce");
     return { kind: "skip", detail: `Adresse existiert nicht: ${msg}` };
   }
-  if ((code >= 400 && code < 500) || ["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "ECONNRESET"].includes(err.code ?? "")) {
-    return { kind: "retry_later", minutes: 60, detail: msg };
+  const connLevel = ["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "ECONNRESET", "EPIPE"].includes(err.code ?? "");
+  // Brach die Verbindung ab, während der Text übertragen wurde, ist unklar, ob die Mail noch ankam: nicht wiederholen
+  if (connLevel && /^(DATA|SEND|API)/i.test(err.command ?? "")) {
+    return { kind: "fail", unsure: true, detail: "Unklar, ob die E-Mail noch angekommen ist, weil die Verbindung beim Senden abbrach. Bitte im Postfach unter „Gesendet“ nachsehen, es wurde nichts doppelt gesendet." };
+  }
+  if ((code >= 400 && code < 500) || connLevel) {
+    return { kind: "retry_later", minutes: 60, detail: err.code && !/^E[A-Z]+/.test(msg) ? `${err.code}: ${msg}` : msg };
   }
   return { kind: "fail", detail: msg };
 }
@@ -217,7 +223,9 @@ export function withFailureLimit(account: string, r: StepResult): StepResult {
   if (r.kind !== "retry_later") return r;
   const n = (failures.get(account) ?? 0) + 1;
   failures.set(account, n);
-  const max = Math.max(1, Number(process.env.EMAIL_MAX_TEMP_FAILURES ?? 3) || 3);
+  // Fehlendes Internet ist kein Fehler der Einstellungen: dafür gilt ein höheres Limit (der Planer wartet dann von selbst)
+  const net = isNetworkError(r.detail) || isNetworkError(String(r.detail).split(":")[0]);
+  const max = net ? Math.max(1, Number(process.env.EMAIL_MAX_NET_FAILURES ?? 48) || 48) : Math.max(1, Number(process.env.EMAIL_MAX_TEMP_FAILURES ?? 3) || 3);
   if (n >= max) {
     failures.delete(account);
     return { kind: "pause", detail: `${n} Versandfehler in Folge bei ${account}, bitte prüfe Postfach-Angaben und Internet unter Einstellungen → E-Mail-Postfächer. Letzter Fehler: ${r.detail ?? ""}` };
@@ -288,14 +296,19 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
     return withFailureLimit(plan.account.user, smtpErrorResult(e, to));
   }
   failures.delete(plan.account.user);
-  store.recordSent({
-    account: plan.account.user,
-    to,
-    messageId,
-    subject: plan.subject,
-    rootSubject: plan.rootSubject,
-    references: plan.references ?? [],
-  });
+  // Die Mail ist raus. Lässt sich der Verlauf nicht speichern (Datenbank gesperrt, Platte voll), ist das kein Grund, sie noch einmal zu senden
+  try {
+    store.recordSent({
+      account: plan.account.user,
+      to,
+      messageId,
+      subject: plan.subject,
+      rootSubject: plan.rootSubject,
+      references: plan.references ?? [],
+    });
+  } catch (err) {
+    console.error("[E-Mail] Verlauf nicht gespeichert:", (err as Error).message);
+  }
   return { kind: "done", detail: `von ${plan.account.user}${plan.inReplyTo ? " (im Verlauf)" : ""}` };
 }
 

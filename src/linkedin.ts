@@ -374,7 +374,7 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
     const left = await box.innerText({ timeout: 1000 }).then((t) => t.trim(), () => null);
     if (left === "") return null;
   }
-  return { kind: "fail", detail: "Es ist unklar, ob die Nachricht angekommen ist. Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest." };
+  return { kind: "fail", unsure: true, detail: "Es ist unklar, ob die Nachricht angekommen ist. Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest." };
 }
 
 export type ConnectionState = "connected" | "pending" | "not_connected" | "unknown";
@@ -514,7 +514,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
   await human(2000, 4000);
 
   const danger = await detectDanger(page);
-  if (danger) return { kind: "pause", detail: danger };
+  if (danger) return { kind: "pause", detail: danger, delivered: true };
   if (!note) return { kind: "done" };
   return { kind: "done", detail: noteUsed ? "mit Notiz" : "ohne Notiz (LinkedIn erlaubt gerade keine Notiz)" };
 }
@@ -709,14 +709,21 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
   }
   await typeHuman(box, text);
   await human();
-  const failed = await submitTypedMessage(chat, box);
-  if (failed) return failed;
-  await human(1500, 3000);
-  await closeAllChats(page);
-
-  const danger = await detectDanger(page);
-  if (danger) return { kind: "pause", detail: danger };
-  return { kind: "done" };
+  // Ab hier kann die Nachricht schon raus sein: ein Fehler danach darf nie zu einem zweiten Versuch führen
+  let afterSend = "";
+  try {
+    const failed = await submitTypedMessage(chat, box);
+    if (failed) return failed;
+    afterSend = "gesendet";
+    await human(1500, 3000);
+    await closeAllChats(page);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger, delivered: true };
+    return { kind: "done" };
+  } catch (err) {
+    if (afterSend) return { kind: "done", detail: "Gesendet, danach gab es einen Fehler beim Aufräumen" };
+    return { kind: "fail", unsure: true, detail: `Es ist unklar, ob die Nachricht angekommen ist (${(err as Error).message.split("\n")[0].slice(0, 120)}). Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest.` };
+  }
 }
 
 /**

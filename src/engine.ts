@@ -17,12 +17,16 @@ import { getProtection, noteAllowed, openInviteCapReached, withdrawCandidates, w
 import { assignVariant, evalCondition, hasVariants, pick, targetIndex } from "./sequences.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
 import { sleep, withTimeout } from "./util.ts";
+import * as ausfall from "./ausfall.ts";
 
 const DAY = 24 * 3600 * 1000;
 const COND_TEXT = { accepted: "Einladung angenommen", has_email: "E-Mail vorhanden", has_linkedin: "LinkedIn-Profil vorhanden" };
 
 /** Pause gilt je LinkedIn-Konto: ein Captcha beim einen Konto hält das andere nicht an. */
 export function isPaused(): { paused: boolean; reason?: string } {
+  // Streikt der Speicher (Platte voll, Datenbank gesperrt), steht der Planer, auch wenn die Pause nicht gespeichert werden konnte
+  const storage = ausfall.storageProblem();
+  if (storage) return { paused: true, reason: storage };
   return getAccountSetting("pause", { paused: false });
 }
 export function pause(reason: string) {
@@ -316,6 +320,24 @@ async function withdrawOne(): Promise<boolean> {
   return true;
 }
 
+/** Führt fn in einem Zug aus: entweder alles wird gespeichert oder nichts (auch nicht bei Absturz oder voller Platte). */
+let txDepth = 0;
+function inTx<T>(fn: () => T): T {
+  const own = txDepth === 0 && !db.isTransaction;
+  if (own) db.exec("BEGIN IMMEDIATE");
+  txDepth++;
+  try {
+    const out = fn();
+    if (own) db.exec("COMMIT");
+    return out;
+  } catch (err) {
+    if (own) { try { db.exec("ROLLBACK"); } catch { /* war schon zurückgerollt */ } }
+    throw err;
+  } finally {
+    txDepth--;
+  }
+}
+
 /**
  * Merkt sich vor jeder Aktion, die etwas nach außen schickt, welcher Eintrag gerade dran ist.
  * Bricht der Rechner dabei ab (Absturz, Akku leer), steht der Vermerk beim Neustart noch da:
@@ -327,13 +349,24 @@ type StepType = Step["type"];
 export function recoverInflight(): boolean {
   const f = getSetting<{ enrollmentId: number; stepIndex: number } | null>(INFLIGHT, null);
   if (!f) return false;
-  setSetting(INFLIGHT, null);
-  const e = db.prepare("SELECT * FROM enrollments WHERE id = ?").get(f.enrollmentId) as unknown as Enrollment | undefined;
-  if (!e || e.state !== "active" || e.step_index !== f.stepIndex) return false;
-  setState(e, "failed", "Unklar, ob dieser Schritt vor dem Neustart noch gesendet wurde. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.");
-  console.warn(`[Planer] Eintrag ${e.id}: Unterbrechung während des Sendens, zur Sicherheit angehalten`);
-  return true;
+  return inTx(() => {
+    setSetting(INFLIGHT, null);
+    const e = db.prepare("SELECT * FROM enrollments WHERE id = ?").get(f.enrollmentId) as unknown as Enrollment | undefined;
+    if (!e || e.state !== "active" || e.step_index !== f.stepIndex) return false;
+    setState(e, "failed", "Unklar, ob dieser Schritt vor dem Neustart noch gesendet wurde. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.");
+    // Zur Sicherheit für das Tageslimit mitzählen: lieber einmal zu früh bremsen als über das Limit gehen
+    const steps = JSON.parse((db.prepare("SELECT steps_json FROM campaigns WHERE id = ?").get(e.campaign_id) as { steps_json: string } | undefined)?.steps_json ?? "[]") as Step[];
+    const type = steps[f.stepIndex] ? actionTypeOf(steps[f.stepIndex]) : null;
+    if (type) {
+      const acc = (db.prepare("SELECT account_id FROM campaigns WHERE id = ?").get(e.campaign_id) as { account_id: number } | undefined)?.account_id ?? 1;
+      withAccount(acc, () => logAction(type, true, "Unklar, ob gesendet (zählt zur Sicherheit für das Limit)", e.contact_id, e.campaign_id));
+    }
+    console.warn(`[Planer] Eintrag ${e.id}: Unterbrechung während des Sendens, zur Sicherheit angehalten`);
+    return true;
+  });
 }
+/** Nach dem Start muss erst nachgesehen werden, ob beim letzten Mal etwas mitten im Senden stehen blieb. */
+let needsRecovery = false;
 
 /** Führt höchstens eine Aktion aus. Gibt true zurück, wenn etwas getan wurde. */
 /** true, wenn der letzte Durchlauf nur einen kostenlosen Schritt (Bedingung, Ende, Warten) erledigt hat. */
@@ -341,35 +374,171 @@ let freeStep = false;
 /** Für den Zeitraffer-Test: war der letzte Durchlauf ein kostenloser Schritt? */
 export const lastTickWasFree = (): boolean => freeStep;
 
+/** Wie lange ein einzelner Schritt höchstens dauern darf (Einstellung nur für Tests). */
+const stepTimeoutMs = (): number => Number(process.env.STEP_TIMEOUT_MS) || 5 * 60_000;
+/** Pause zwischen zwei Versuchen, ein Ergebnis zu speichern, wenn die Datenbank kurz gesperrt ist. */
+const retryMs = (): number => Number(process.env.DB_RETRY_MS) || 150;
+
+interface Pending { accountId: number; e: Enrollment; step: Step; steps: Step[]; c: Contact; campaignId: number; t: ActionType | null; r: StepResult; after?: string }
+/**
+ * Eine Aktion ist nach außen gegangen, aber das Ergebnis ließ sich nicht speichern (Platte voll, Datenbank gesperrt).
+ * Der Planer steht dann still und versucht nur noch, genau dieses Ergebnis zu speichern. So wird nie dasselbe noch einmal gesendet.
+ */
+let pending: Pending | null = null;
+
+/** Bucht das Ergebnis in einem Zug: entweder alles oder nichts (nie halb gespeichert, auch nicht bei Absturz). */
+function settle(p: Pending): boolean {
+  return inTx(() => {
+    const out = handleResult(p.e, p.step, p.steps, p.c, p.campaignId, p.t, p.r);
+    if (p.after) pause(p.after);
+    return out;
+  });
+}
+
+/** Merkt sich einen Speicher-Fehler. Gibt false zurück, wenn es ein anderer Fehler ist (der dann weitergereicht wird). */
+function noteStorageError(err: unknown): boolean {
+  const kind = ausfall.storageKind(err);
+  if (!kind) return false;
+  ausfall.noteStorage(kind);
+  console.warn(`[Planer] Speicher: ${(err as Error).message}`);
+  return true;
+}
+
+function clearInflight(): void {
+  try { setSetting(INFLIGHT, null); } catch { /* bleibt stehen: beim Neustart wird zur Sicherheit nachgesehen */ }
+}
+
+/** Versucht, ein liegengebliebenes Ergebnis zu speichern. true, wenn der Planer weiterarbeiten darf. */
+function trySettlePending(): boolean {
+  if (!pending) return true;
+  const p = pending;
+  try {
+    withAccount(p.accountId, () => settle(p));
+  } catch (err) {
+    if (!noteStorageError(err)) throw err;
+    return false;
+  }
+  pending = null;
+  ausfall.clearStorage();
+  clearInflight();
+  return true;
+}
+
+/** Nur für Tests: tut so, als wäre das Programm abgestürzt und neu gestartet worden. */
+export function __simulateRestart(): void {
+  pending = null;
+  ausfall.__reset();
+  freeStep = false;
+  needsRecovery = true;
+  try { recoverInflight(); needsRecovery = false; } catch { /* Datenbank noch gesperrt: tick versucht es weiter */ }
+}
+
 export async function tick(): Promise<boolean> {
   freeStep = false;
+  if (needsRecovery) {
+    try { recoverInflight(); needsRecovery = false; }
+    catch (err) { if (!noteStorageError(err)) throw err; return false; }
+  }
+  if (pending) return trySettlePending(); // nur das liegengebliebene Ergebnis speichern, dann zählt dieser Durchlauf als Aktion
+  // Streikte der Speicher vorher: erst prüfen, ob er wieder geht (die Meldung verschwindet dann von selbst)
+  if (ausfall.storageProblem()) {
+    try { inTx(() => setSetting("storage_probe", new Date().toISOString())); ausfall.clearStorage(); }
+    catch (err) { if (!noteStorageError(err)) throw err; return false; }
+  }
   if (isPaused().paused) return false;
   if (!isWorkingTime(getLimits())) return false;
-  const job = nextDue();
-  // Alte Einladungen zurückziehen: wenn sonst nichts ansteht, oder sofort, wenn das Limit offener Einladungen erreicht ist
-  if (!job || openInviteCapReached()) {
-    if (await withdrawOne()) return true;
+  if (ausfall.offlineHold()) return false;
+  let job: ReturnType<typeof nextDue>;
+  try {
+    job = nextDue();
+    // Alte Einladungen zurückziehen: wenn sonst nichts ansteht, oder sofort, wenn das Limit offener Einladungen erreicht ist
+    if (!job || openInviteCapReached()) {
+      if (await withdrawOne()) return true;
+    }
+  } catch (err) {
+    if (!noteStorageError(err)) throw err;
+    return false;
   }
   if (!job) return false;
   const { e, step, steps, c, campaignId } = job;
   const t = actionTypeOf(step);
 
   let r: StepResult;
+  let pauseAfter: string | undefined;
+  let timedOut = false;
   const sending = SENDING.includes(step.type);
-  if (sending) setSetting(INFLIGHT, { enrollmentId: e.id, stepIndex: e.step_index });
+  // Erst der Vermerk, dann die Aktion: geht der Vermerk nicht (Datenbank gesperrt), wird gar nichts gesendet
+  if (sending) {
+    try { setSetting(INFLIGHT, { enrollmentId: e.id, stepIndex: e.step_index }); }
+    catch (err) { if (!noteStorageError(err)) throw err; return false; }
+  }
   try {
-    r = await runStep(e, step, c, steps);
+    r = await withTimeout(runStep(e, step, c, steps), stepTimeoutMs(), "Schritt");
   } catch (err) {
-    r = { kind: "fail", detail: (err as Error).message };
+    const msg = (err as Error).message;
+    if (/Zeitüberschreitung/.test(msg)) {
+      timedOut = true; // der Schritt läuft im Hintergrund vielleicht noch: der Vermerk bleibt stehen, bis der Neustart nachgesehen hat
+      // Hängt eine Antwort (Postfach, Browser), ist unklar, ob etwas rausging: nicht wiederholen, anhalten, melden
+      const who = step.type === "email" ? "Das Postfach" : "LinkedIn";
+      pauseAfter = `${who} hat nicht rechtzeitig geantwortet. Der Bot hat zur Sicherheit angehalten. Prüfe die Internetverbindung und starte ihn dann wieder.`;
+      r = sending
+        ? { kind: "fail", unsure: true, detail: `Unklar, ob dieser Schritt noch gesendet wurde, weil ${who === "LinkedIn" ? "LinkedIn" : "das Postfach"} nicht rechtzeitig geantwortet hat. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.` }
+        : { kind: "retry_later", minutes: 30, detail: `${who} hat nicht rechtzeitig geantwortet.`, silent: true };
+    } else {
+      r = { kind: "fail", detail: msg };
+    }
   }
-  try {
-    return handleResult(e, step, steps, c, campaignId, t, r);
-  } finally {
-    if (sending) setSetting(INFLIGHT, null);
+  // Kein Internet: nichts ging raus (die Verbindung kam gar nicht zustande), also weder Fehlversuch noch Fehlerprotokoll
+  // Bei LinkedIn-Nachrichten und -Einladungen nur, wenn schon das Öffnen der Seite scheiterte (danach wäre unklar, ob etwas rausging)
+  const preSend = !(step.type === "message" || step.type === "invite") || /page\.goto/.test(r.detail ?? "");
+  if ((r.kind === "fail" || r.kind === "retry_later") && !r.unsure && preSend && ausfall.isNetworkError(r.detail)) {
+    const { minutes, first } = ausfall.noteOffline();
+    if (first) { try { recordActionFailure(t ?? step.type, r.detail); } catch { /* Meldung ist nur eine Zugabe */ } }
+    r = { kind: "retry_later", minutes, detail: "Keine Internetverbindung, der Bot probiert es von selbst wieder.", silent: true };
+  } else if (r.kind === "done" && t) {
+    ausfall.noteOnline();
   }
+
+  const p: Pending = { accountId: currentAccountId(), e, step, steps, c, campaignId, t, r, after: pauseAfter };
+  for (let i = 0; ; i++) {
+    try {
+      const out = settle(p);
+      ausfall.clearStorage();
+      if (sending && !timedOut) clearInflight();
+      return out;
+    } catch (err) {
+      if (!noteStorageError(err)) {
+        // Ein Fehler beim Buchen, nachdem vielleicht gesendet wurde: nicht noch einmal senden, den Schritt zur Sicherheit anhalten
+        if (!sending) throw err;
+        console.error("[Planer] Buchen fehlgeschlagen:", (err as Error).message);
+        try { inTx(() => setState(e, "failed", "Unklar, ob dieser Schritt gesendet wurde, weil das Speichern fehlschlug. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.")); } catch { /* bleibt aktiv, der Vermerk fängt es beim Neustart ab */ }
+        return false;
+      }
+      if (i >= 2) break;
+      await sleep(retryMs() * (i + 1)); // kurz gesperrt? Dann gleich noch einmal, bevor der Planer anhält
+    }
+  }
+  // Gesendet, aber nicht gespeichert: das Ergebnis bleibt im Speicher und wird nachgeholt, sobald es geht
+  pending = p;
+  return false;
 }
 
 function handleResult(e: Enrollment, step: Step, steps: Step[], c: Contact, campaignId: number, t: ActionType | null, r: StepResult): boolean {
+  // Unklar, ob es gesendet wurde: einmal nachsehen lassen statt es noch einmal zu senden
+  if (r.kind === "fail" && r.unsure) {
+    // Zählt zur Sicherheit für das Limit mit: es kann ja rausgegangen sein
+    if (t) logAction(t, true, r.detail, c.id, campaignId);
+    setState(e, "failed", r.detail);
+    return true;
+  }
+  // Gesendet, danach kam eine Warnung: den Schritt als erledigt buchen und dann anhalten (sonst ginge er nach der Pause noch einmal raus)
+  if (r.kind === "pause" && r.delivered) {
+    if (t) logAction(t, true, r.detail, c.id, campaignId);
+    recordConnection(step, c, { kind: "done" });
+    advance(e, steps, r.detail);
+    pause(r.detail);
+    return true;
+  }
   if (r.kind === "replied") {
     stopEverywhere(c.id, r.detail);
     logAction("reply_detected", true, r.detail, c.id, campaignId);
@@ -377,7 +546,7 @@ function handleResult(e: Enrollment, step: Step, steps: Step[], c: Contact, camp
   }
 
   // Nur echte Aktionen zählen für die Limits
-  if (t && step.type !== "wait") {
+  if (t && step.type !== "wait" && !r.silent) {
     const counted = r.counts ?? (r.kind === "done" || r.kind === "jump");
     logAction(t, counted, r.detail ?? step.type, c.id, campaignId);
     if (r.kind === "fail") recordActionFailure(t, r.detail);
@@ -465,7 +634,7 @@ export async function startLoop(): Promise<void> {
   // Jedes Konto hat seinen eigenen Takt (zufällige Pause nach jeder Aktion, nach den eigenen Limits)
   const nextAt = new Map<number, number>();
   console.log("[Planer] gestartet");
-  try { recoverInflight(); } catch (err) { console.error("[Planer]", (err as Error).message); }
+  needsRecovery = true; // gleich im ersten Durchlauf nachsehen, auch wenn die Datenbank gerade gesperrt ist
   while (running) {
     beatAt = Date.now();
     try {
