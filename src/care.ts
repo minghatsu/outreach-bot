@@ -204,7 +204,7 @@ careRouter.get("/api/contacts/duplicates", (_req, res) => res.json({ pairs: find
 
 careRouter.post("/api/contacts/duplicates/merge", (req, res) => {
   const { keep, drop } = (req.body ?? {}) as { keep?: unknown; drop?: unknown };
-  if (!ownContact(keep) || !ownContact(drop) || keep === drop) return res.status(400).json({ error: "Diese Kontakte gibt es nicht." });
+  if (!ownContact(keep) || !ownContact(drop) || keep === drop) return res.status(400).json({ error: "Diese Kontakte gibt es nicht mehr. Bitte lade die Seite neu." });
   if (!mergeContacts(keep as number, drop as number)) return res.status(400).json({ error: "Das Zusammenführen hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal." });
   audit(String(res.locals.who?.name ?? "Inhaber"), "care", `Konto ${currentAccountId()}: Kontakt ${drop} in Kontakt ${keep} zusammengeführt`);
   res.json({ ok: true });
@@ -212,7 +212,7 @@ careRouter.post("/api/contacts/duplicates/merge", (req, res) => {
 
 careRouter.post("/api/contacts/duplicates/ignore", (req, res) => {
   const { a, b } = (req.body ?? {}) as { a?: unknown; b?: unknown };
-  if (!ownContact(a) || !ownContact(b) || a === b) return res.status(400).json({ error: "Diese Kontakte gibt es nicht." });
+  if (!ownContact(a) || !ownContact(b) || a === b) return res.status(400).json({ error: "Diese Kontakte gibt es nicht mehr. Bitte lade die Seite neu." });
   const list = [...ignored(), pairKey(a as number, b as number)].slice(-2000);
   setAccountSetting("careIgnored", [...new Set(list)]);
   res.json({ ok: true });

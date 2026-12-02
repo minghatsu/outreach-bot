@@ -159,7 +159,7 @@ const state = (preview?: number) => {
 privacyRouter.get("/", (req, res) => res.json(state(req.query.months === undefined ? undefined : Number(req.query.months))));
 privacyRouter.post("/retention", (req, res) => {
   const m = Number(req.body?.months);
-  if (m !== 0 && !RETENTION_OPTIONS.includes(m)) return res.status(400).json({ error: "Ungültige Frist" });
+  if (m !== 0 && !RETENTION_OPTIONS.includes(m)) return res.status(400).json({ error: "Diese Aufbewahrungsfrist gibt es nicht. Bitte wähle eine Frist aus der Liste." });
   setSetting("retention_months", m);
   audit(String(res.locals.who?.name ?? "Inhaber"), "privacy", m ? `Automatisches Löschen nach ${m} Monaten eingeschaltet` : "Automatisches Löschen ausgeschaltet");
   res.json(state());

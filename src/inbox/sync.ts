@@ -95,7 +95,7 @@ export function linkedInBlocker(_now = new Date()): string | null {
 
 export async function runLinkedInSync({ manual = false } = {}): Promise<{ imported: number; opened: number; backlog: number }> {
   const block = linkedInBlocker();
-  if (block) throw new Error(`Die LinkedIn-Nachrichten lassen sich gerade nicht abrufen: ${block}`);
+  if (block) throw new Error(`Die LinkedIn-Nachrichten lassen sich gerade nicht abrufen: ${block}. Bitte versuche es später noch einmal.`);
   if (liRunning) throw new Error("Die LinkedIn-Nachrichten werden gerade schon abgerufen. Bitte warte einen Moment.");
   const last = store.syncStatus().linkedin.lastRun;
   if (manual && last && Date.now() - new Date(last).getTime() < LI_MANUAL_GAP_MS) {
