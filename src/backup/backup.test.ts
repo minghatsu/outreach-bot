@@ -101,3 +101,20 @@ test("Alte Sicherung ohne Verschlüsselung lässt sich weiter wiederherstellen",
   await prepareRestore("lokal", "sicherung-2020-01-01_00-00-00");
   assert.equal(readFileSync(path.join(DATA_DIR, PENDING, "dateien", "linkedin-session.json"), "utf8"), "{\"alt\":true}");
 });
+
+test("Rückfall ohne Zugangsdaten: Daten kommen zurück, Zugänge und Anmeldung nicht; alte Klartext-Sicherungen verschwinden", async () => {
+  const keyFile = path.join(DATA_DIR, "sicherung-schluessel.txt");
+  await warte();
+  const enc = await runBackup();
+  assert.ok(!existsSync(path.join(DATA_DIR, "Sicherungen", "sicherung-2020-01-01_00-00-00")), "alte Klartext-Sicherung gelöscht");
+  rmSync(keyFile);
+  rmSync(path.join(DATA_DIR, PENDING), { recursive: true, force: true });
+  await warte();
+  await prepareRestore("lokal", enc.name, undefined, true);
+  const c = new DatabaseSync(path.join(DATA_DIR, PENDING, "outreach.db"), { readOnly: true });
+  assert.equal(c.prepare("SELECT value FROM settings WHERE key = 'mailAccounts'").get(), undefined);
+  assert.ok((c.prepare("SELECT COUNT(*) AS n FROM contacts").get() as { n: number }).n >= 1);
+  c.close();
+  assert.ok(!existsSync(path.join(DATA_DIR, PENDING, "dateien", "linkedin-session.json")));
+  assert.ok(!existsSync(path.join(DATA_DIR, PENDING, "dateien", "linkedin-session.json.enc")));
+});

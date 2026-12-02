@@ -124,6 +124,14 @@ function build(tmp: string): { contacts: number } {
   return { contacts };
 }
 
+/** Alte Sicherungen ohne Verschlüsselung (Klartext-Zugangsdaten) löschen, sobald eine verschlüsselte da ist. */
+function dropPlain(dir: string): void {
+  const names = readdirSync(dir).filter((n) => NAME_RE.test(n));
+  const plain = (n: string) => !existsSync(path.join(dir, n, "zugang.enc"));
+  if (!names.some((n) => !plain(n) && !n.endsWith("-vorher"))) return;
+  for (const n of names) if (plain(n)) rmSync(path.join(dir, n), { recursive: true, force: true });
+}
+
 function prune(dir: string, keep: number): void {
   const names = readdirSync(dir).filter((n) => NAME_RE.test(n) && !n.endsWith("-vorher")).sort();
   for (const n of names.slice(0, Math.max(0, names.length - keep))) rmSync(path.join(dir, n), { recursive: true, force: true });
@@ -146,6 +154,7 @@ export async function runBackup(suffix = ""): Promise<{ name: string; errors: st
     build(tmp);
     renameSync(tmp, path.join(ld, name));
     prune(ld, backupSettings().keep);
+    if (!suffix) dropPlain(ld);
     const extra = targetDir("extra");
     if (extra) {
       try {
@@ -155,6 +164,7 @@ export async function runBackup(suffix = ""): Promise<{ name: string; errors: st
         cpSync(path.join(ld, name), t2, { recursive: true });
         renameSync(t2, path.join(extra, name));
         prune(extra, backupSettings().keep);
+        if (!suffix) dropPlain(extra);
       } catch (e) { errors.push(`Zweiter Ordner: ${(e as Error).message}`); }
     }
     // Der lokale Teil hat geklappt; ein Fehler im zweiten Ordner wird extra gemeldet
@@ -186,11 +196,11 @@ export function listBackups(): BackupInfo[] {
 export function backupStatus() {
   const s = state();
   const extra = backupSettings().extraDir;
-  return { settings: backupSettings(), localDir: LOCAL_DIR(), extraReachable: extra ? existsSync(extra) : null, lastOk: s.lastOk ?? null, lastError: s.lastError ?? null, backups: listBackups() };
+  return { keyShown: getSetting<boolean>("backupKeyShown", false), settings: backupSettings(), localDir: LOCAL_DIR(), extraReachable: extra ? existsSync(extra) : null, lastOk: s.lastOk ?? null, lastError: s.lastError ?? null, backups: listBackups() };
 }
 
 /** Bereitet die Wiederherstellung vor. Eingespielt wird sie beim nächsten Start (restore-pending.ts). */
-export async function prepareRestore(target: TargetId, name: string, keyText?: string): Promise<void> {
+export async function prepareRestore(target: TargetId, name: string, keyText?: string, ohneZugang = false): Promise<void> {
   if (!NAME_RE.test(name) || (target !== "lokal" && target !== "extra")) throw new Error("Diese Sicherung gibt es nicht. Bitte wähle eine aus der Liste.");
   const dir = targetDir(target);
   if (!dir) throw new Error("Diese Sicherung gibt es nicht. Bitte wähle eine aus der Liste.");
@@ -199,7 +209,8 @@ export async function prepareRestore(target: TargetId, name: string, keyText?: s
   checkDb(path.join(src, "outreach.db"));
   // Geschützte Sicherung: Schlüssel von diesem Laptop oder der eingegebene vom alten Laptop. Alte Sicherungen ohne Schutz gehen wie bisher.
   let key: Buffer | null = null;
-  if (existsSync(path.join(src, "zugang.enc"))) {
+  const geschuetzt = existsSync(path.join(src, "zugang.enc"));
+  if (geschuetzt && !ohneZugang) {
     const typed = keyText?.trim() ? parseKey(keyText) : null;
     if (keyText?.trim() && !typed) throw new KeyNeededError(true);
     key = typed ?? loadKey();
@@ -214,6 +225,7 @@ export async function prepareRestore(target: TargetId, name: string, keyText?: s
   mkdirSync(pend, { recursive: true });
   if (existsSync(path.join(src, "dateien"))) cpSync(path.join(src, "dateien"), path.join(pend, "dateien"), { recursive: true });
   cpSync(path.join(src, "outreach.db"), path.join(pend, "outreach.db.tmp"));
+  if (geschuetzt && ohneZugang) dropLockedFiles(path.join(pend, "dateien")); // Rückfall: Zugänge und LinkedIn-Anmeldung neu eintragen
   if (key) {
     restoreSecrets(key, path.join(src, "zugang.enc"), path.join(pend, "outreach.db.tmp"));
     unlockFiles(key, path.join(pend, "dateien"));
@@ -231,6 +243,15 @@ function restoreSecrets(key: Buffer, encFile: string, dbFile: string): void {
   } finally { c.close(); }
 }
 
+function dropLockedFiles(dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) dropLockedFiles(p);
+    else if (e.name.endsWith(".enc")) rmSync(p);
+  }
+}
+
 /** Entschlüsselt die geschützten Dateien (LinkedIn-Anmeldungen) im Zwischenordner. */
 function unlockFiles(key: Buffer, dir: string): void {
   if (!existsSync(dir)) return;
@@ -245,7 +266,10 @@ function unlockFiles(key: Buffer, dir: string): void {
 }
 
 /** Wiederherstellungs-Schlüssel dieses Laptops (für den Umzug auf einen neuen Rechner). */
-export const recoveryKey = (): string => formatKey(ensureKey());
+export function recoveryKey(): string {
+  setSetting("backupKeyShown", true);
+  return formatKey(ensureKey());
+}
 
 const DAY = 24 * 3600_000;
 export function startBackup(): void {

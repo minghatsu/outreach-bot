@@ -441,13 +441,20 @@ async function loadBackup() {
     const last = b.lastOk ? new Date(b.lastOk).toLocaleString("de-DE") : null;
     $("#bkState").innerHTML = (last ? `<span class="badge ok">Letzte Sicherung: ${esc(last)}</span>` : '<span class="badge warn">Noch keine Sicherung</span>')
       + (b.lastError ? ` <span class="badge err">${esc(b.lastError)}</span>` : "")
+      + (b.keyShown ? "" : ' <span class="badge warn">Bitte Wiederherstellungs-Schlüssel aufschreiben (weiter unten)</span>')
       + (b.extraReachable === false ? ' <span class="badge err">Zweiter Ordner nicht erreichbar</span>' : "");
     if (document.activeElement !== $("#bkExtra")) $("#bkExtra").value = b.settings.extraDir;
     $("#bkList").innerHTML = b.backups.length ? `<div class="bk-list">${b.backups.map((x) => `<div class="bk-row"><div class="bk-main"><b>${esc(new Date(x.at).toLocaleString("de-DE"))}</b>${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}<div class="muted small">${x.contacts} Kontakte · ${fmtBytes(x.bytes)} · ${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</div></div>
       <button class="btn sec" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></div>`).join("")}</div>` : "Noch keine Sicherung vorhanden.";
     $("#bkList").querySelectorAll("[data-n]").forEach((btn) => btn.onclick = guard(async () => {
       if (!(await OB.confirm("Stand vom " + btn.dataset.at + " wiederherstellen?", "Der aktuelle Stand wird vorher selbst gesichert. Danach startet der Bot kurz neu.", { ok: "Wiederherstellen", danger: true }))) return;
-      await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n, schluessel: $("#bkKeyIn").value });
+      try { await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n, schluessel: $("#bkKeyIn").value }); }
+      catch (e) {
+        if (!/Schlüssel/.test(e.message)) throw e;
+        // Schlüssel fehlt oder passt nicht: Rückfall ohne Zugangsdaten anbieten
+        if (!(await OB.confirm("Ohne Zugangsdaten wiederherstellen?", e.message + " Kontakte, Kampagnen und Nachrichten kommen trotzdem zurück. Postfächer, Schlüssel und die LinkedIn-Anmeldung trägst du danach neu ein.", { ok: "Ohne Zugangsdaten" }))) return;
+        await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n, ohneZugang: true });
+      }
       toast("Wiederherstellung läuft, der Bot startet neu …");
       setTimeout(() => location.reload(), 8000);
     }));

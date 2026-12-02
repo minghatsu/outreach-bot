@@ -375,7 +375,7 @@ Unter **Einstellungen → Datensicherung** kannst du:
 
 So holst du alles auf einen neuen Rechner. Du brauchst nur die Sicherung, am besten vom zweiten Speicherort (Synology oder USB-Stick). Die Wiederherstellung wird regelmäßig automatisch geübt: Auf einer leeren Installation kommen Kontakte, Kampagnen, Notizen, Einstellungen, Zugänge, LinkedIn-Anmeldungen (auch weitere Konten), eigene Designs und der Postausgang identisch zurück. Bei 2000 Kontakten dauert das Einspielen unter einer Sekunde.
 
-0. Halte den **Wiederherstellungs-Schlüssel** von deinem alten Laptop bereit (Einstellungen, Datensicherung). Ohne ihn kommen Kontakte und Kampagnen zurück, aber die Zugänge (Postfächer, Schlüssel, LinkedIn-Anmeldung) musst du neu eintragen.
+0. Halte den **Wiederherstellungs-Schlüssel** von deinem alten Laptop bereit (Einstellungen, Datensicherung). Ohne ihn fragt der Bot, ob er **ohne Zugangsdaten** wiederherstellen soll: Kontakte, Kampagnen und Nachrichten kommen dann zurück, die Zugänge (Postfächer, Schlüssel, Handy-Passwort, LinkedIn-Anmeldung) trägst du neu ein.
 1. Den Bot auf dem neuen Rechner installieren und einmal starten (Anleitung Installation). Danach beenden: Rechtsklick auf das Symbol neben der Uhr, *Beenden*.
 2. Im Explorer `%LOCALAPPDATA%\OutreachBot\data` öffnen und dort den Ordner `Sicherungen` anlegen, falls er fehlt.
 3. Aus der Sicherung den **neuesten Ordner** (er heißt `sicherung-Datum_Uhrzeit`) komplett in diesen Ordner `Sicherungen` kopieren.
@@ -384,7 +384,7 @@ So holst du alles auf einen neuen Rechner. Du brauchst nur die Sicherung, am bes
 6. LinkedIn: Das Programmfenster öffnen. Die Anmeldung kommt aus der Sicherung. Fragt LinkedIn trotzdem nach der Anmeldung, einmal normal anmelden.
 7. Am Handy: Tailscale auf dem neuen Rechner mit demselben Konto anmelden und die neue Adresse eintragen, wie in der Installationsanleitung unter „Handy“ beschrieben (Schritte 3 bis 6). Die Adresse ändert sich auf dem neuen Rechner, die Handy-App danach einmal neu öffnen.
 
-**Nicht gesichert** wird die Datei `.env`. Steht dort noch etwas, das nicht unter Einstellungen, Zugänge eingetragen ist, hebe es bitte selbst auf. Die Zugangsdaten in der Sicherung sind verschlüsselt. Ältere Sicherungen aus der Zeit davor sind es noch nicht und lassen sich trotzdem wiederherstellen; lege sie nur in einen privaten Ordner. Der Schlüssel selbst liegt nie in der Sicherung.
+**Nicht gesichert** wird die Datei `.env`. Steht dort noch etwas, das nicht unter Einstellungen, Zugänge eingetragen ist, hebe es bitte selbst auf. Die Zugangsdaten in der Sicherung sind verschlüsselt. Ältere Sicherungen aus der Zeit davor sind es noch nicht und lassen sich trotzdem wiederherstellen. Der Bot löscht sie automatisch, sobald die erste verschlüsselte Sicherung da ist. Der Schlüssel selbst liegt nie in der Sicherung.
 
 ## 15. Wenn etwas nicht klappt
 

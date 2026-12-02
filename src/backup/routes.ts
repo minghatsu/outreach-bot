@@ -11,11 +11,12 @@ export function backupRouter(restart: () => void): Router {
       try { res.json(await fn(req)); } catch (e) { res.status(400).json({ error: klartext(e) }); }
     };
   r.get("/status", wrap(() => backupStatus()));
+  r.get("/schluessel", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   r.get("/schluessel", wrap(() => ({ key: recoveryKey() })));
   r.post("/run", wrap(async () => ({ ...(await runBackup()), ...backupStatus() })));
   r.post("/settings", wrap((req) => { saveBackupSettings(req.body ?? {}); return backupStatus(); }));
   r.post("/restore", wrap(async (req) => {
-    await prepareRestore(req.body?.target as TargetId, String(req.body?.name ?? ""), typeof req.body?.schluessel === "string" ? req.body.schluessel : undefined);
+    await prepareRestore(req.body?.target as TargetId, String(req.body?.name ?? ""), typeof req.body?.schluessel === "string" ? req.body.schluessel : undefined, req.body?.ohneZugang === true);
     // Antwort rausschicken, dann neu starten (das Windows-Programm startet den Bot automatisch wieder)
     setTimeout(restart, 300);
     return { ok: true };
