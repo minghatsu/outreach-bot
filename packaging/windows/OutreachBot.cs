@@ -964,6 +964,8 @@ static class Program
                 {
                     string json = PostJson("/api/app/notifications", "{\"token\":\"" + token + "\",\"after\":" + after + "}");
                     errors = 0;
+                    Match un = Regex.Match(json, "\"unread\":(\\d+)");
+                    SetBadge(un.Success ? int.Parse(un.Groups[1].Value) : 0);
                     Match last = Regex.Match(json, "\"last\":(\\d+)");
                     long newLast = last.Success ? long.Parse(last.Groups[1].Value) : after;
                     if (after == 0) { after = newLast; continue; }   // beim Start nichts Altes zeigen
@@ -983,6 +985,62 @@ static class Program
         });
         t.IsBackground = true;
         t.Start();
+    }
+
+    // Zahl der ungelesenen Nachrichten als rotes Kennzeichen auf dem Taskleisten-Symbol des Programmfensters
+    static int badgeShown = -1;
+    static IntPtr badgeWindow = IntPtr.Zero;
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090"), ClassInterface(ClassInterfaceType.None)] class TaskbarListCom { }
+    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList3
+    {
+        void HrInit();
+        void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h);
+        void MarkFullscreenWindow(IntPtr h, [MarshalAs(UnmanagedType.Bool)] bool f);
+        void SetProgressValue(IntPtr h, ulong c, ulong t); void SetProgressState(IntPtr h, int s);
+        void RegisterTab(IntPtr a, IntPtr b); void UnregisterTab(IntPtr a); void SetTabOrder(IntPtr a, IntPtr b);
+        void SetTabActive(IntPtr a, IntPtr b, uint r);
+        void ThumbBarAddButtons(IntPtr h, uint c, IntPtr b); void ThumbBarUpdateButtons(IntPtr h, uint c, IntPtr b);
+        void ThumbBarSetImageList(IntPtr h, IntPtr i);
+        void SetOverlayIcon(IntPtr h, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string desc);
+    }
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+    static void SetBadge(int n)
+    {
+        try
+        {
+            IntPtr h = FindAppWindow();
+            if (h == IntPtr.Zero) { badgeShown = -1; badgeWindow = IntPtr.Zero; return; }
+            if (n == badgeShown && h == badgeWindow) return;
+            ITaskbarList3 tb = (ITaskbarList3)new TaskbarListCom();
+            tb.HrInit();
+            if (n <= 0) { tb.SetOverlayIcon(h, IntPtr.Zero, ""); }
+            else
+            {
+                string t = n > 99 ? "99+" : n.ToString();
+                using (Bitmap bmp = new Bitmap(32, 32))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        g.FillEllipse(Brushes.Crimson, 0, 0, 31, 31);
+                        using (Font f = new Font("Segoe UI", t.Length > 2 ? 11f : t.Length > 1 ? 14f : 18f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        {
+                            StringFormat sf = new StringFormat();
+                            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                            g.DrawString(t, f, Brushes.White, new RectangleF(0, 1, 32, 32), sf);
+                        }
+                    }
+                    IntPtr hi = bmp.GetHicon();
+                    try { using (Icon ic = Icon.FromHandle(hi)) tb.SetOverlayIcon(h, ic.Handle, n + " ungelesen"); }
+                    finally { DestroyIcon(hi); }
+                }
+            }
+            badgeShown = n; badgeWindow = h;
+        }
+        catch (Exception) { }
     }
 
     static string JsonField(string obj, string name)

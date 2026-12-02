@@ -139,6 +139,7 @@ public class MainActivity extends Activity {
             boolean ok = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
             return ok && ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "on" : "off";
         }
+        @JavascriptInterface public void badge(int unread) { PollJob.syncBadge(MainActivity.this, unread); }
         @JavascriptInterface public void notifToggle() {
             runOnUiThread(() -> {
                 PollJob.schedule(MainActivity.this);
@@ -247,5 +248,5 @@ public class MainActivity extends Activity {
     protected void onResume() { super.onResume(); web.onResume(); Updater.checkAndInstall(this); }
 
     @Override
-    protected void onPause() { CookieManager.getInstance().flush(); web.onPause(); super.onPause(); }
+    protected void onPause() { CookieManager.getInstance().flush(); web.onPause(); PollJob.pollNow(this); super.onPause(); }
 }

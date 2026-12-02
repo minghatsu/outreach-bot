@@ -27,7 +27,7 @@
   const VIEWS = ["overview", "messages", "campaigns", "contacts", "appts"];
   const TITLES = { overview: "Übersicht", messages: "Inbox", campaigns: "Kampagnen", contacts: "Kontakte", appts: "Termine" };
   const TABS = { overview: ["home", "Übersicht"], contacts: ["users", "Kontakte"], messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
-  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
+  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}`;
 
   // ---- Laden ----
   async function load({ quiet = false } = {}) {
@@ -246,6 +246,7 @@
     try {
       const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
       convs = list;
+      window.OutreachApp?.badge?.(st.unread | 0);
       renderConvs(st);
       setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
@@ -311,7 +312,7 @@
     const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
     sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
     if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
-    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
     OB.scrollFade($("#convSources"));
     bindSourceDrag();
     // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
@@ -1222,6 +1223,14 @@
   window.addEventListener("scroll", () => $(".m-head").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true }); });
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
+  // Zahl am App-Symbol (Android-Hülle): sofort beim Öffnen, beim Verlassen und nach jeder Änderung
+  async function syncBadge() {
+    if (!window.OutreachApp?.badge) return;
+    try { window.OutreachApp.badge((await api("/api/inbox/status")).unread | 0); } catch { /* nächstes Mal */ }
+  }
+  syncBadge();
+  setInterval(syncBadge, 30000);
+  document.addEventListener("visibilitychange", syncBadge);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
   OB.team.then((t) => {

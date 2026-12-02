@@ -517,10 +517,10 @@
       const [a, b] = name.split(/\s+/);
       who.innerHTML = name ? `<span class="avatar">${esc(initials(a, b))}</span>${esc(name)}` : `<a href="/settings.html">LinkedIn verbinden</a>`;
     }
-    const replied = (lastStatus.enrollments ?? []).find((e) => e.state === "replied")?.n ?? 0;
+    const replied = lastStatus.unread ?? 0;
     for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"]')) {
       inbox.querySelector(".count")?.remove();
-      if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied}</span>`);
+      if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied > 99 ? "99+" : replied}</span>`);
     }
   }
   const DAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
