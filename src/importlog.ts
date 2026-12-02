@@ -21,8 +21,6 @@ CREATE TABLE IF NOT EXISTS import_batch_contacts (
 );
 `);
 
-try { db.exec("ALTER TABLE import_batches ADD COLUMN source TEXT NOT NULL DEFAULT 'csv'"); } catch { /* Spalte gibt es schon */ }
-
 export interface Problem { row: number; reason: string; skipped: boolean }
 
 export function recordBatch(accountId: number, filename: string, createdIds: number[], counts: { updated: number; skipped: number; source?: "csv" | "waalaxy" }): number {
@@ -45,8 +43,8 @@ export function recordBatch(accountId: number, filename: string, createdIds: num
 
 /** Der letzte Import, der etwas Neues angelegt hat und noch nicht rückgängig gemacht wurde. */
 export function lastBatch(accountId: number) {
-  const b = db.prepare("SELECT id, filename, created, updated, skipped, created_at AS at, undone_at, source FROM import_batches WHERE account_id = ? AND undone_at IS NULL AND created > 0 ORDER BY id DESC LIMIT 1")
-    .get(accountId) as { id: number; filename: string; created: number; updated: number; skipped: number; at: string; undone_at: string | null; source: string } | undefined;
+  const b = db.prepare("SELECT id, filename, created, updated, skipped, created_at AS at, source FROM import_batches WHERE account_id = ? AND undone_at IS NULL AND created > 0 ORDER BY id DESC LIMIT 1")
+    .get(accountId) as { id: number; filename: string; created: number; updated: number; skipped: number; at: string; source: string } | undefined;
   return b ?? null;
 }
 
