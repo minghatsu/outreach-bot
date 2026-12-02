@@ -64,7 +64,7 @@ test("Einladung: einmal nutzbar, Name und Rolle stehen fest, Link wird nicht ges
   const user = acceptInvite(inv.token, "ein-langes-passwort");
   assert.equal(user.role, "member");
   assert.equal(verifyUser(name, "ein-langes-passwort")?.id, user.id);
-  assert.throws(() => acceptInvite(inv.token, "ein-langes-passwort"), /abgelaufen oder schon benutzt/);
+  assert.throws(() => acceptInvite(inv.token, "ein-langes-passwort"), /gilt nicht mehr/);
   assert.throws(() => createInvite({ name, role: "member" }), /gibt es schon/);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM invites WHERE token_hash = ?").get(inv.token) as { n: number }).n, 0, "Link steht nie im Klartext in der Datenbank");
 });

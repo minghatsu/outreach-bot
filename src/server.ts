@@ -53,6 +53,7 @@ import { startSleepWatch } from "./sleepwatch.ts";
 import { captureProblems, problemsRouter } from "./problems.ts";
 import { backupRouter } from "./backup/routes.ts";
 import { runBackup, startBackup } from "./backup/backup.ts";
+import { klartext, antwortFehler } from "./texte.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -105,7 +106,7 @@ const wrap =
       const out = await fn(req, res);
       if (!res.headersSent) res.json(out ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
@@ -188,8 +189,8 @@ app.post("/api/contacts/import", wrap((req) => {
   // Eigene Spaltenzuordnung aus dem Import-Assistenten: {"first_name":"Spaltenname", …}
   let map: Record<string, unknown> | null = null;
   if (typeof req.query.map === "string") {
-    try { map = JSON.parse(req.query.map); } catch { throw new Error("Die Spaltenzuordnung ist ungültig"); }
-    if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Die Spaltenzuordnung ist ungültig");
+    try { map = JSON.parse(req.query.map); } catch { throw new Error("Die Zuordnung der Spalten passt nicht. Bitte ordne die Spalten beim Import noch einmal zu."); }
+    if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Die Zuordnung der Spalten passt nicht. Bitte ordne die Spalten beim Import noch einmal zu.");
   }
   const filename = typeof req.query.name === "string" ? req.query.name : "";
   const isBlocked = blockMatcher();
@@ -279,16 +280,16 @@ app.post("/api/contacts/import", wrap((req) => {
 const EDITABLE: Record<string, number> = { first_name: 100, last_name: 100, company: 200, position: 200, email: 200, phone: 50, region: 200, headline: 300, birthday: 40, gender: 20, tags: 300 };
 app.patch("/api/contacts/:id", wrap((req) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(id, currentAccountId())) throw new Error("Kontakt nicht gefunden");
+  if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(id, currentAccountId())) throw new Error("Diesen Kontakt gibt es nicht mehr. Bitte lade die Seite neu.");
   const b = (req.body ?? {}) as Record<string, unknown>;
   const sets: string[] = [], args: (string | null)[] = [];
   for (const [k, max] of Object.entries(EDITABLE)) {
     if (!(k in b)) continue;
     const v = String(b[k] ?? "").trim();
-    if (v.length > max) throw new Error(`${k}: höchstens ${max} Zeichen`);
+    if (v.length > max) throw new Error(`Der Text im Feld „${k}“ ist zu lang. Bitte kürze ihn auf höchstens ${max} Zeichen.`);
     if (k === "email" && v) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
-      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Die E-Mail-Adresse sieht nicht richtig aus. Bitte prüfe sie noch einmal.");
+      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt. Bitte führe die beiden unter Kontakte → Dubletten zusammen.");
     }
     // Tags einheitlich speichern: "a, b" ohne Leerstellen vor dem Komma und ohne Doppelte
     const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
@@ -296,12 +297,12 @@ app.patch("/api/contacts/:id", wrap((req) => {
   }
   if ("status" in b) {
     const st = String(b.status ?? "");
-    if (!["", "interested", "later_interested", "not_interested", "replied", "finalized"].includes(st)) throw new Error("Unbekannter Status");
+    if (!["", "interested", "later_interested", "not_interested", "replied", "finalized"].includes(st)) throw new Error("Diesen Status gibt es nicht. Bitte wähle einen aus der Liste.");
     sets.push("status = ?"); args.push(st);
   }
   if ("do_not_contact" in b) { sets.push("do_not_contact = ?"); args.push(b.do_not_contact ? "1" : "0"); }
   if ("custom" in b) {
-    if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Höchstens 20 eigene Felder");
+    if (!Array.isArray(b.custom) || b.custom.length > 20) throw new Error("Das sind zu viele eigene Felder. Bitte lösche ein altes, es sind höchstens 20 möglich.");
     const list = b.custom.map((x) => ({ name: String((x as { name?: unknown })?.name ?? "").trim().slice(0, 60), value: String((x as { value?: unknown })?.value ?? "").trim().slice(0, 500) })).filter((x) => x.name);
     sets.push("custom_json = ?"); args.push(JSON.stringify(list));
   }
@@ -311,13 +312,13 @@ app.patch("/api/contacts/:id", wrap((req) => {
 
 // Löschen entfernt alles zum Kontakt (Unterhaltungen, Termine, Protokoll), siehe privacy.ts
 app.delete("/api/contacts/:id", wrap((req) => {
-  if (!eraseContact(Number(req.params.id), currentAccountId())) throw new Error("Kontakt nicht gefunden");
+  if (!eraseContact(Number(req.params.id), currentAccountId())) throw new Error("Diesen Kontakt gibt es nicht mehr. Bitte lade die Seite neu.");
 }));
 
 // Auskunft/Export aller Daten zu einem Kontakt als JSON-Datei
 app.get("/api/contacts/:id/export", (req, res) => {
   const data = exportContact(Number(req.params.id), currentAccountId());
-  if (!data) return res.status(404).json({ error: "Kontakt nicht gefunden" });
+  if (!data) return res.status(404).json({ error: "Diesen Kontakt gibt es nicht mehr. Bitte lade die Seite neu." });
   res.setHeader("Content-Disposition", `attachment; filename="kontakt-${Number(req.params.id)}.json"`);
   res.setHeader("Cache-Control", "no-store");
   res.type("application/json").send(JSON.stringify(data, null, 2));
@@ -335,7 +336,7 @@ app.get("/api/campaigns", wrap(() =>
 app.post("/api/campaigns", wrap((req) => {
   const { name: rawName, steps } = req.body ?? {};
   const name = typeof rawName === "string" || typeof rawName === "number" ? String(rawName).trim().slice(0, 200) : "";
-  if (!name) throw new Error("Name fehlt");
+  if (!name) throw new Error("Bitte gib einen Namen ein.");
   const r = db.prepare("INSERT INTO campaigns (name, steps_json, account_id) VALUES (?, ?, ?)").run(
     name, JSON.stringify(validateSteps(steps)), currentAccountId());
   return { id: Number(r.lastInsertRowid) };
@@ -345,7 +346,7 @@ app.post("/api/campaigns", wrap((req) => {
 function ownCampaign(idParam: unknown): number {
   const id = Number(idParam);
   if (!Number.isInteger(id) || !db.prepare("SELECT 1 FROM campaigns WHERE id = ? AND account_id = ?").get(id, currentAccountId())) {
-    throw new Error("Kampagne nicht gefunden");
+    throw new Error("Diese Kampagne gibt es nicht mehr. Bitte lade die Seite neu.");
   }
   return id;
 }
@@ -429,7 +430,7 @@ function appAuthed(req: express.Request, res: express.Response): boolean {
   const given = Buffer.from(String(req.body?.token ?? ""));
   const want = Buffer.from(shutdownToken);
   if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
-    res.status(404).json({ error: "Nicht gefunden" });
+    res.status(404).json({ error: "Das gibt es nicht mehr. Bitte lade die Seite neu." });
     return false;
   }
   return true;
@@ -467,7 +468,7 @@ app.use((err: Error & { status?: number }, _req: express.Request, res: express.R
   if (res.headersSent) return next(err);
   const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
   if (status === 500) console.error(err); // Ursache für die Fehlersuche im Protokoll behalten
-  res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? "Die Anfrage war nicht lesbar" : "Interner Fehler" });
+  res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? antwortFehler(status) : "Interner Fehler" });
 });
 
 captureProblems();
@@ -494,7 +495,7 @@ app.listen(port, "127.0.0.1", () => {
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)
 if (remoteHosts().length) {
   const rport = remotePort();
-  if (rport === port) throw new Error("REMOTE_PORT muss sich von PORT unterscheiden");
+  if (rport === port) throw new Error("Der Handy-Zugang braucht einen anderen Anschluss als der PC. Bitte ändere die Zahl für den Handy-Zugang.");
   app.listen(rport, "127.0.0.1", () => {
     console.log(`Zugriff vom Handy: https://${remoteHosts()[0]} (Tunnel auf Port ${rport})`);
   });

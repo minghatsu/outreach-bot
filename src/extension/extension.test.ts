@@ -127,7 +127,7 @@ test("Tageslimit fürs Nachladen schützt das Konto", async () => {
     for (let i = 0; i < 2; i++) assert.equal((await call("/api/ext/import", { body: { profiles: [p(i)], source: "search", pages: 15 } })).status, 200);
     const over = await call("/api/ext/import", { body: { profiles: [p(9)], source: "search", pages: 1 } });
     assert.equal(over.status, 400);
-    assert.match(over.json.error, /Tageslimit/);
+    assert.match(over.json.error, /Seiten zum automatischen Blättern/);
     assert.equal(db.prepare("SELECT 1 FROM contacts WHERE first_name = 'Limit' AND last_name = 'Person9'").get(), undefined);
     db.exec("DELETE FROM import_runs");
   });

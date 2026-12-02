@@ -2,10 +2,12 @@
 (function () {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   async function api(path, opts = {}) {
-    const res = await fetch(path, { ...opts, headers: { ...(opts.body && !(opts.body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(opts.headers ?? {}), "X-Outreach": "1" } });
+    let res;
+    try { res = await fetch(path, { ...opts, headers: { ...(opts.body && !(opts.body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(opts.headers ?? {}), "X-Outreach": "1" } }); }
+    catch { throw new TypeError("Der Outreach-Bot antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && data.login) { location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error("Bitte anmelden"); }
-    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    if (res.status === 401 && data.login) { location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error("Bitte melde dich an."); }
+    if (!res.ok) throw Object.assign(new Error(data.error || "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal."), { status: res.status });
     return data;
   }
   const q = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""))).toString();

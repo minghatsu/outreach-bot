@@ -24,7 +24,7 @@ test("Termin anlegen, ändern, Erinnerung und Löschen", () => {
   assert.equal(a.linked_name, "Anna Muster");
   assert.throws(() => cal.create({ title: "", starts_at: "2099-01-01 10:00:00" }), /Titel/);
   assert.throws(() => cal.create({ title: "x" }), /Datum/);
-  assert.throws(() => cal.create({ title: "x", starts_at: "morgen" }), /Zeit/);
+  assert.throws(() => cal.create({ title: "x", starts_at: "morgen" }), /Uhrzeit/);
   assert.equal(cal.create({ title: "Anfrage", status: "request" }).starts_at, null);
   assert.equal(cal.openRequests(), 1);
 

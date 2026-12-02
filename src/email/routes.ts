@@ -8,6 +8,7 @@ import { loadAccounts, saveStoredAccounts, storedAccounts, type MailAccount, typ
 import { PROVIDERS, guessProvider, providerById } from "./providers.ts";
 import { buildHtml, buildText, footerInfoFromEnv, isValidEmail, threadHeaders, unsubscribeMailto } from "./compose.ts";
 import * as store from "./store.ts";
+import { klartext } from "../texte.ts";
 
 export const emailRouter = express.Router();
 
@@ -17,7 +18,7 @@ const wrap =
     try {
       res.json((await fn(req)) ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
@@ -112,7 +113,7 @@ emailRouter.post("/api/email/preview", wrap((req) => {
     return { to, from: "du@deine-domain.de", subject: threadHeaders(sub, null).subject, inThread: false, text: buildText(body, f, mailto), html: buildHtml(body, f, mailto) };
   }
   const plan = mail.planSend(to, sub, body, accounts);
-  if (!plan) return { to, error: "Tageslimit der Absender-Postfächer erreicht" };
+  if (!plan) return { to, error: "Alle Postfächer haben heute ihr Limit erreicht. Morgen geht es weiter." };
   return { to, from: plan.account.user, subject: plan.subject, inThread: !!plan.inReplyTo, text: plan.text, html: plan.html ?? "" };
 }));
 
@@ -133,11 +134,11 @@ emailRouter.get("/api/email/accounts", wrap(() => {
 function accountFromBody(b: Record<string, unknown>, old?: StoredAccount): StoredAccount {
   const typedUser = String(b.user ?? "").trim();
   const user = typedUser.toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user)) throw new Error("Bitte eine gültige E-Mail-Adresse eingeben");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user)) throw new Error("Die E-Mail-Adresse sieht nicht richtig aus. Bitte prüfe sie noch einmal.");
   // Beim Einfügen rutschen oft Leerzeichen, Zeilenumbrüche oder unsichtbare Zeichen am Rand mit hinein (Leerzeichen mitten im Passwort bleiben erhalten)
   const typed = typeof b.pass === "string" ? b.pass.replace(/^[\s\u200b-\u200d\u2060\ufeff]+|[\s\u200b-\u200d\u2060\ufeff]+$/g, "") : "";
   const pass = typed || old?.pass || "";
-  if (!pass) throw new Error("Bitte das Passwort eingeben");
+  if (!pass) throw new Error("Bitte trage das Passwort des Postfachs ein.");
   const provider = providerById(String(b.provider ?? ""))?.id ?? guessProvider(user).id;
   const limit = Math.round(Number(b.dailyLimit));
   const acc: StoredAccount = {
@@ -149,7 +150,7 @@ function accountFromBody(b: Record<string, unknown>, old?: StoredAccount): Store
     const port = (v: unknown, d: number) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 65536 ? Number(v) : d);
     acc.smtpHost = String(b.smtpHost ?? "").trim();
     acc.imapHost = String(b.imapHost ?? "").trim();
-    if (!/^[a-z0-9.-]+$/i.test(acc.smtpHost) || !/^[a-z0-9.-]+$/i.test(acc.imapHost)) throw new Error("Bitte SMTP- und IMAP-Server eintragen");
+    if (!/^[a-z0-9.-]+$/i.test(acc.smtpHost) || !/^[a-z0-9.-]+$/i.test(acc.imapHost)) throw new Error("Bitte trage die Server für Senden und Empfangen ein. Du findest sie in der Hilfe deines Mail-Anbieters.");
     acc.smtpPort = port(b.smtpPort, 587);
     acc.imapPort = port(b.imapPort, 993);
   }
@@ -163,7 +164,7 @@ emailRouter.post("/api/email/accounts/test", wrap(async (req) => {
   const user = String(req.body?.user ?? "").trim().toLowerCase();
   const old = storedAccounts().find((a) => a.user === user);
   const a = toAccount(accountFromBody(req.body ?? {}, old));
-  if (!a) throw new Error("Bitte alle Felder ausfüllen");
+  if (!a) throw new Error("Bitte fülle alle Felder aus.");
   await (await mailMod()).testAccount(a);
   return { ok: true };
 }));
@@ -173,8 +174,8 @@ emailRouter.post("/api/email/accounts", wrap(async (req) => {
   const list = storedAccounts();
   const user = String(req.body?.user ?? "").trim().toLowerCase();
   const old = list.find((a) => a.user === user);
-  if (!old && loadAccounts().length >= 20) throw new Error("Mehr als 20 Postfächer sind nicht vorgesehen");
-  if (!old && loadAccounts().some((a) => a.user === user)) throw new Error("Diese Adresse ist schon in der .env-Datei eingetragen");
+  if (!old && loadAccounts().length >= 20) throw new Error("Es sind höchstens 20 Postfächer möglich. Bitte entferne ein altes.");
+  if (!old && loadAccounts().some((a) => a.user === user)) throw new Error("Dieses Postfach ist schon eingerichtet.");
   const acc = accountFromBody(req.body ?? {}, old);
   const m = await mailMod();
   const ok = await m.testAccount(toAccount(acc));
@@ -188,7 +189,7 @@ emailRouter.post("/api/email/accounts", wrap(async (req) => {
 emailRouter.delete("/api/email/accounts", wrap(async (req) => {
   const user = String(req.body?.user ?? req.query.user ?? "").trim().toLowerCase();
   const list = storedAccounts();
-  if (!list.some((a) => a.user === user)) throw new Error("Dieses Postfach steht nicht in den Einstellungen (Einträge aus der .env bitte dort löschen)");
+  if (!list.some((a) => a.user === user)) throw new Error("Dieses Postfach lässt sich hier nicht löschen, weil es von der Einrichtung kommt. Bitte melde dich beim Support.");
   saveStoredAccounts(list.filter((a) => a.user !== user));
   (await mailMod()).resetTransports();
   return { ok: true };

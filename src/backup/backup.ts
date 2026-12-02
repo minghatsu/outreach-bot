@@ -25,11 +25,11 @@ export function saveBackupSettings(p: Partial<BackupSettings>): BackupSettings {
   if (p.keep !== undefined) next.keep = Math.min(60, Math.max(3, Math.round(Number(p.keep)) || 14));
   if (typeof p.extraDir === "string") {
     const d = p.extraDir.trim().replace(/^"|"$/g, "");
-    if (d && !path.isAbsolute(d)) throw new Error("Bitte einen vollständigen Pfad angeben, z. B. \\\\DS218\\backup oder D:\\Sicherung");
+    if (d && !path.isAbsolute(d)) throw new Error("Bitte gib den ganzen Ordnerpfad an, mit dem Laufwerksbuchstaben am Anfang.");
     if (d) {
       const probe = path.join(d, `.test-${process.pid}`);
       try { mkdirSync(d, { recursive: true }); writeFileSync(probe, "ok"); rmSync(probe, { force: true }); }
-      catch { throw new Error("In diesen Ordner kann nicht geschrieben werden. Ist das Netzlaufwerk erreichbar?"); }
+      catch { throw new Error("In diesen Ordner lässt sich nichts speichern. Bitte prüfe, ob das Laufwerk angeschlossen ist, oder wähle einen anderen Ordner."); }
     }
     next.extraDir = d;
   }
@@ -53,7 +53,7 @@ function checkDb(file: string): number {
   const c = new DatabaseSync(file, { readOnly: true });
   try {
     const r = c.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
-    if (r.integrity_check !== "ok") throw new Error("Datenbank in der Sicherung ist beschädigt");
+    if (r.integrity_check !== "ok") throw new Error("Diese Sicherung ist beschädigt. Bitte wähle eine ältere Sicherung.");
     return (c.prepare("SELECT COUNT(*) AS n FROM contacts").get() as { n: number }).n;
   } finally { c.close(); }
 }
@@ -104,7 +104,7 @@ function prune(dir: string, keep: number): void {
 
 let running = false;
 export async function runBackup(suffix = ""): Promise<{ name: string; errors: string[] }> {
-  if (running) throw new Error("Eine Sicherung läuft gerade schon");
+  if (running) throw new Error("Es läuft gerade schon eine Sicherung. Bitte warte, bis sie fertig ist.");
   running = true;
   const name = `sicherung-${stamp()}${suffix}`;
   const errors: string[] = [];
@@ -160,11 +160,11 @@ export function backupStatus() {
 
 /** Bereitet die Wiederherstellung vor. Eingespielt wird sie beim nächsten Start (restore-pending.ts). */
 export async function prepareRestore(target: TargetId, name: string): Promise<void> {
-  if (!NAME_RE.test(name) || (target !== "lokal" && target !== "extra")) throw new Error("Unbekannte Sicherung");
+  if (!NAME_RE.test(name) || (target !== "lokal" && target !== "extra")) throw new Error("Diese Sicherung gibt es nicht. Bitte wähle eine aus der Liste.");
   const dir = targetDir(target);
-  if (!dir) throw new Error("Unbekannte Sicherung");
+  if (!dir) throw new Error("Diese Sicherung gibt es nicht. Bitte wähle eine aus der Liste.");
   const src = path.join(dir, name);
-  if (!existsSync(path.join(src, "outreach.db"))) throw new Error("Sicherung nicht gefunden");
+  if (!existsSync(path.join(src, "outreach.db"))) throw new Error("Diese Sicherung gibt es nicht mehr. Bitte lade die Liste neu.");
   checkDb(path.join(src, "outreach.db"));
   // Sicherheitsnetz: aktuellen Stand vorher sichern
   await runBackup("-vorher");

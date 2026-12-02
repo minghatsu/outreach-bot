@@ -8,6 +8,7 @@ import { db, getSetting, setSetting } from "./db.ts";
 import { MAIN_ACCOUNT, currentAccountId } from "./scope.ts";
 import { render } from "./templates.ts";
 import type { Contact } from "./types.ts";
+import { klartext } from "./texte.ts";
 
 export const MAX_TEMPLATE = 8000;
 const MAX_TEMPLATES = 200;
@@ -16,7 +17,7 @@ export interface Template { id: number; name: string; subject: string; body: str
 
 const idOf = (v: unknown): number => {
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new Error("Ungültige Nummer");
+  if (!Number.isInteger(n) || n < 1) throw new Error("Diese Vorlage gibt es nicht. Bitte lade die Seite neu.");
   return n;
 };
 
@@ -32,19 +33,19 @@ export function getTemplate(id: number): Template | undefined {
 
 function cleanName(v: unknown): string {
   const name = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
-  if (!name) throw new Error("Bitte einen Namen für die Vorlage eingeben");
-  if (name.length > 80) throw new Error("Der Name darf höchstens 80 Zeichen haben");
+  if (!name) throw new Error("Bitte gib der Vorlage einen Namen.");
+  if (name.length > 80) throw new Error("Der Name ist zu lang. Bitte kürze ihn auf höchstens 80 Zeichen.");
   return name;
 }
 function cleanSubject(v: unknown): string {
   const s = typeof v === "string" ? v.trim() : "";
-  if (s.length > 200) throw new Error("Der Betreff darf höchstens 200 Zeichen haben");
+  if (s.length > 200) throw new Error("Der Betreff ist zu lang. Bitte kürze ihn auf höchstens 200 Zeichen.");
   return s;
 }
 function cleanText(v: unknown): string {
   const t = typeof v === "string" ? v.trim() : "";
-  if (!t) throw new Error("Bitte einen Text für die Vorlage eingeben");
-  if (t.length > MAX_TEMPLATE) throw new Error(`Der Text ist zu lang (höchstens ${MAX_TEMPLATE} Zeichen)`);
+  if (!t) throw new Error("Bitte schreibe einen Text für die Vorlage.");
+  if (t.length > MAX_TEMPLATE) throw new Error(`Der Text ist zu lang. Bitte kürze ihn auf höchstens ${MAX_TEMPLATE} Zeichen.`);
   return t;
 }
 function nameTaken(name: string, exceptId = 0): boolean {
@@ -65,7 +66,7 @@ export function renderTemplate(t: Pick<Template, "subject" | "body">, who: { fir
 
 export const libraryRouter = express.Router();
 const wrap = (fn: (req: express.Request) => unknown) => (req: express.Request, res: express.Response) => {
-  try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: klartext(e) }); }
 };
 
 /** Zu lange Angaben aus dem Mailprogramm kürzen statt verwerfen. */
@@ -112,8 +113,8 @@ libraryRouter.get("/api/templates", wrap(() => { importMailTemplatesOnce(); retu
 
 libraryRouter.post("/api/templates", wrap((req) => {
   const name = cleanName(req.body?.name), subject = cleanSubject(req.body?.subject), body = cleanText(req.body?.body);
-  if (listTemplates().length >= MAX_TEMPLATES) throw new Error(`Höchstens ${MAX_TEMPLATES} Vorlagen`);
-  if (nameTaken(name)) throw new Error("Eine Vorlage mit diesem Namen gibt es schon");
+  if (listTemplates().length >= MAX_TEMPLATES) throw new Error(`Es gibt schon ${MAX_TEMPLATES} Vorlagen. Bitte lösche eine alte, bevor du eine neue anlegst.`);
+  if (nameTaken(name)) throw new Error("Eine Vorlage mit diesem Namen gibt es schon. Bitte wähle einen anderen Namen.");
   const id = Number(db.prepare("INSERT INTO message_templates (account_id, name, subject, body) VALUES (?, ?, ?, ?)").run(currentAccountId(), name, subject, body).lastInsertRowid);
   return { template: getTemplate(id) };
 }));
@@ -121,18 +122,18 @@ libraryRouter.post("/api/templates", wrap((req) => {
 libraryRouter.patch("/api/templates/:id", wrap((req) => {
   const id = idOf(req.params.id);
   const cur = getTemplate(id);
-  if (!cur) throw new Error("Vorlage nicht gefunden");
+  if (!cur) throw new Error("Diese Vorlage gibt es nicht mehr. Bitte lade die Seite neu.");
   const b = (req.body ?? {}) as Record<string, unknown>;
   const name = "name" in b ? cleanName(b.name) : cur.name;
   const subject = "subject" in b ? cleanSubject(b.subject) : cur.subject;
   const body = "body" in b ? cleanText(b.body) : cur.body;
-  if (nameTaken(name, id)) throw new Error("Eine Vorlage mit diesem Namen gibt es schon");
+  if (nameTaken(name, id)) throw new Error("Eine Vorlage mit diesem Namen gibt es schon. Bitte wähle einen anderen Namen.");
   db.prepare("UPDATE message_templates SET name = ?, subject = ?, body = ?, updated_at = datetime('now') WHERE id = ? AND account_id = ?").run(name, subject, body, id, currentAccountId());
   return { template: getTemplate(id) };
 }));
 
 libraryRouter.delete("/api/templates/:id", wrap((req) => {
   const id = idOf(req.params.id);
-  if (!getTemplate(id)) throw new Error("Vorlage nicht gefunden");
+  if (!getTemplate(id)) throw new Error("Diese Vorlage gibt es nicht mehr. Bitte lade die Seite neu.");
   db.prepare("DELETE FROM message_templates WHERE id = ? AND account_id = ?").run(id, currentAccountId());
 }));

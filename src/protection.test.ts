@@ -179,7 +179,7 @@ test("Wächter nennt den Grund", () => {
   assert.match(prot.guardStatus().reason, /Pausiert: Test/);
   engine.resume();
   setSetting("limits", { workingHours: { start: 0, end: 0.001, days: [] } });
-  assert.match(prot.guardStatus({ loggedIn: false }).reason, /Planer ist nicht gestartet|nicht angemeldet/);
+  assert.match(prot.guardStatus({ loggedIn: false }).reason, /Planer läuft nicht|nicht bei LinkedIn angemeldet/);
   void DEFAULT_LIMITS;
 });
 

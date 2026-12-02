@@ -85,7 +85,7 @@ test("Route: setzt und nimmt zurück, Limit und Fehler werden gemeldet", async (
   assert.equal(used, 1, "Zurücknehmen zählt nicht mit");
   db.prepare("UPDATE inbox_conversations SET thread_url = NULL").run();
   r = await post(`/conversations/${cid}/messages/${mid}/react`, { emoji: "👍" });
-  assert.match(r.json.error, /noch nicht von LinkedIn abgerufen/);
+  assert.match(r.json.error, /noch nicht geladen/);
 });
 
 test("Route: LinkedIn meldet einen Fehler, dann bleibt die Anzeige unverändert", async () => {

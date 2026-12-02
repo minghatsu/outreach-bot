@@ -456,7 +456,7 @@ forAll("Zeitversetzt: Zufallsabläufe – jede Nachricht geht höchstens einmal 
   // Höchstgrenze und Eingaben
   assert.throws(() => sched.schedule(conv("email"), "", at(10), base));
   assert.throws(() => sched.schedule(conv("email"), "x", "kein Datum", base));
-  assert.throws(() => sched.schedule(conv("email"), "x", at(-120), base), /Vergangenheit/);
+  assert.throws(() => sched.schedule(conv("email"), "x", at(-120), base), /schon vorbei/);
   assert.throws(() => sched.schedule(conv("email"), "x", at(60 * 24 * 400), base), /Jahr/);
   assert.throws(() => sched.schedule(conv("email"), "y".repeat(8001), at(10), base));
 });
@@ -467,7 +467,7 @@ test("Zeitversetzt: höchstens 50 wartende Nachrichten pro Konto, und LinkedIn w
   const base = new Date(2026, 11, 2, 10, 0, 0);
   const c = conv("email");
   for (let i = 0; i < sched.MAX_PENDING; i++) sched.schedule(c, "t" + i, new Date(base.getTime() + 60_000 * (i + 5)).toISOString(), base);
-  assert.throws(() => sched.schedule(c, "zu viel", new Date(base.getTime() + 3_600_000).toISOString(), base), /höchstens/);
+  assert.throws(() => sched.schedule(c, "zu viel", new Date(base.getTime() + 3_600_000).toISOString(), base), /schon 50 Nachrichten/);
   db.exec("DELETE FROM inbox_scheduled");
   sentLi.length = 0;
   const l = conv("linkedin");

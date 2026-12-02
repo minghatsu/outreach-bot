@@ -37,10 +37,10 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 function stopOnHttp(provider: string, status: number, body: string): never {
-  if (status === 401 || status === 403) throw new ProviderStopError(`${provider}: API-Key ungültig oder ohne Rechte`);
-  if (status === 402) throw new ProviderStopError(`${provider}: Guthaben aufgebraucht`);
-  if (status === 429) throw new ProviderStopError(`${provider}: zu viele Anfragen, später erneut versuchen`);
-  throw new Error(`${provider}: HTTP ${status} ${body.slice(0, 200)}`);
+  if (status === 401 || status === 403) throw new ProviderStopError(`${provider} nimmt den Schlüssel nicht an. Bitte prüfe ihn unter Einstellungen → Zugänge.`);
+  if (status === 402) throw new ProviderStopError(`Das Guthaben bei ${provider} ist aufgebraucht. Bitte lade es dort wieder auf.`);
+  if (status === 429) throw new ProviderStopError(`${provider} hat gerade zu viele Anfragen. Bitte versuche es in ein paar Minuten noch einmal.`);
+  throw new Error(`${provider} hat gerade ein Problem. Bitte versuche es später noch einmal.`);
 }
 
 /** Hunter.io Email Finder: https://hunter.io/api-documentation/v2#email-finder (1 Credit pro Treffer). */
@@ -117,7 +117,7 @@ export function dropcontact(
           success?: boolean; error?: boolean; reason?: string;
           data?: { email?: { email: string; qualification?: string }[] }[];
         };
-        if (out.error) throw new Error(`Dropcontact: ${out.reason ?? "Fehler"}`);
+        if (out.error) throw new Error("Dropcontact konnte die Adresse nicht suchen. Bitte versuche es später noch einmal.");
         if (!out.success) continue; // noch in Arbeit
         const emails = out.data?.[0]?.email ?? [];
         // Nur personenbezogene Geschäftsadressen: keine info@-Sammeladressen, keine privaten Postfächer (@perso).
@@ -128,7 +128,7 @@ export function dropcontact(
         if (!best) return { email: null, score: null, status: "not_found", provider: "dropcontact" };
         return { email: best.email, score: best.score, status: best.qualification ?? "unknown", provider: "dropcontact" };
       }
-      throw new Error("Dropcontact: Zeitüberschreitung beim Abholen des Ergebnisses");
+      throw new Error("Dropcontact hat zu lange gebraucht. Bitte versuche es später noch einmal.");
     },
   };
 }

@@ -11,6 +11,7 @@ import { collectEvents, EVENT_LABELS } from "./events.ts";
 import { isoToSql, type WebhookRow } from "./store.ts";
 import type { Contact, IntegrationEvent, IntegrationEventType } from "../types.ts";
 import { escapeHtml } from "../util.ts";
+import { klartext } from "../texte.ts";
 
 export interface EventPayload {
   source: "outreach-bot";
@@ -140,11 +141,17 @@ async function postJson(url: string, body: string, headers: Record<string, strin
       signal: AbortSignal.timeout(15_000),
     });
     if (res.ok) return { ok: true, code: res.status };
-    const text = (await res.text().catch(() => "")).slice(0, 300);
-    return { ok: false, code: res.status, error: `HTTP ${res.status} ${text}`.trim() };
+    return { ok: false, code: res.status, error: gegenstelleFehler(res.status) };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: klartext(e) };
   }
+}
+
+/** Antwort der Gegenstelle abgelehnt: sagt, was zu prüfen ist (nicht „Zugänge“, die Adresse steht in der Verbindung). */
+function gegenstelleFehler(status: number): string {
+  if (status === 429) return klartext({ status });
+  if (status >= 500) return klartext({ status });
+  return `Das andere Programm hat die Daten nicht angenommen (Status ${status}). Bitte prüfe die Internetadresse und den Zugangsschlüssel in dieser Verbindung.`;
 }
 
 export function sign(secret: string, body: string): string {
@@ -152,7 +159,7 @@ export function sign(secret: string, body: string): string {
 }
 
 async function sendWebhook(h: WebhookRow, payload: EventPayload): Promise<SendResult> {
-  if (!h.url) return { ok: false, error: "Keine URL hinterlegt" };
+  if (!h.url) return { ok: false, error: "Es fehlt die Internetadresse. Bitte trage sie ein." };
   const body = JSON.stringify(payload);
   const headers: Record<string, string> = { "X-Outreach-Event": payload.event };
   if (h.secret) headers["X-Outreach-Signature"] = sign(h.secret, body);
@@ -181,9 +188,9 @@ async function hubspot(token: string, path: string, body: unknown): Promise<{ ok
  * und hängt eine Notiz mit dem Ereignis an. Kontakte ohne E-Mail werden übersprungen.
  */
 async function sendHubspot(h: WebhookRow, p: EventPayload): Promise<SendResult> {
-  if (!h.secret) return { ok: false, error: "Kein HubSpot-Token hinterlegt" };
+  if (!h.secret) return { ok: false, error: "Es fehlt der Zugangsschlüssel für HubSpot. Bitte trage ihn ein." };
   const email = p.contact.email?.trim().toLowerCase();
-  if (!email) return { ok: true, error: "übersprungen: Kontakt hat keine E-Mail-Adresse" };
+  if (!email) return { ok: true, error: "Übersprungen: Der Kontakt hat keine E-Mail-Adresse." };
   try {
     const props: Record<string, string> = { email };
     if (p.contact.first_name) props.firstname = p.contact.first_name;
@@ -193,9 +200,9 @@ async function sendHubspot(h: WebhookRow, p: EventPayload): Promise<SendResult> 
     const up = await hubspot(h.secret, "/crm/v3/objects/contacts/batch/upsert", {
       inputs: [{ idProperty: "email", id: email, properties: props }],
     });
-    if (!up.ok) return { ok: false, code: up.code, error: `HubSpot Kontakt: HTTP ${up.code} ${up.text}` };
+    if (!up.ok) return { ok: false, code: up.code, error: `HubSpot hat den Kontakt nicht angenommen. ${gegenstelleFehler(up.code)}` };
     const contactId = up.json?.results?.[0]?.id;
-    if (!contactId) return { ok: false, code: up.code, error: "HubSpot lieferte keine Kontakt-ID" };
+    if (!contactId) return { ok: false, code: up.code, error: "HubSpot hat den Kontakt nicht angelegt. Bitte versuche es später noch einmal." };
 
     const lines = [
       `<b>${p.event_label}</b>`,
@@ -209,10 +216,10 @@ async function sendHubspot(h: WebhookRow, p: EventPayload): Promise<SendResult> 
       // 202 = Notiz → Kontakt
       associations: [{ to: { id: contactId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 202 }] }],
     });
-    if (!note.ok) return { ok: false, code: note.code, error: `HubSpot Notiz: HTTP ${note.code} ${note.text}` };
+    if (!note.ok) return { ok: false, code: note.code, error: `HubSpot hat die Notiz nicht angenommen. ${gegenstelleFehler(note.code)}` };
     return { ok: true, code: note.code };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: klartext(e) };
   }
 }
 
@@ -224,9 +231,9 @@ export async function testHubspotToken(token: string): Promise<SendResult> {
       signal: AbortSignal.timeout(15_000),
     });
     if (res.ok) return { ok: true, code: res.status };
-    return { ok: false, code: res.status, error: `HTTP ${res.status} ${(await res.text()).slice(0, 300)}` };
+    return { ok: false, code: res.status, error: gegenstelleFehler(res.status) };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: klartext(e) };
   }
 }
 

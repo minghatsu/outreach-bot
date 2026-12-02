@@ -99,7 +99,7 @@ export function loadAccounts(env: NodeJS.ProcessEnv = process.env, stored: Store
 
 export function requireAccounts(env: NodeJS.ProcessEnv = process.env): MailAccount[] {
   const a = loadAccounts(env);
-  if (a.length === 0) throw new Error("Kein E-Mail-Postfach eingerichtet (Einstellungen > E-Mail-Postfächer)");
+  if (a.length === 0) throw new Error("Es ist noch kein E-Mail-Postfach eingerichtet. Bitte lege eines unter Einstellungen → E-Mail-Postfächer an.");
   return a;
 }
 

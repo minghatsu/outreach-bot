@@ -244,8 +244,8 @@ test("Beim Start werden schon gespeicherte Doppel-Bilder entfernt", () => {
 test("E-Mail endgültig löschen: nur E-Mail, unbekanntes Postfach lässt alles unverändert", async () => {
   const { trashEmailConversation } = await import("./inbox/email-sync.ts");
   const li = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, counterpart_name, subject, last_at) VALUES ('linkedin', 'li:trash-test', 'X', '', datetime('now'))").run();
-  await assert.rejects(trashEmailConversation(store.getConversation(Number(li.lastInsertRowid))!), /Nur für E-Mail/);
+  await assert.rejects(trashEmailConversation(store.getConversation(Number(li.lastInsertRowid))!), /nur bei E-Mail/);
   const em = db.prepare("INSERT INTO inbox_conversations (channel, thread_key, account, counterpart_name, subject, last_at) VALUES ('email', 'email:trash-test', 'weg@nirgends.de', 'Y', '', datetime('now'))").run();
-  await assert.rejects(trashEmailConversation(store.getConversation(Number(em.lastInsertRowid))!), /nicht mehr eingerichtet/);
+  await assert.rejects(trashEmailConversation(store.getConversation(Number(em.lastInsertRowid))!), /gibt es nicht mehr/);
   assert.ok(store.getConversation(Number(em.lastInsertRowid)));
 });

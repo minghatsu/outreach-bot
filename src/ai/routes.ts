@@ -4,6 +4,7 @@ import { AI_MODEL, AiFatalError, AiRateLimitError, generateVariants, isConfigure
 import { maxChars } from "./prompt.ts";
 import * as store from "./store.ts";
 import { sleep } from "../util.ts";
+import { klartext } from "../texte.ts";
 
 export const aiRouter = express.Router();
 
@@ -14,12 +15,12 @@ const wrap =
       const out = await fn(req, res);
       if (!res.headersSent) res.json(out ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
 function kindOf(v: unknown): AiKind {
-  if (!store.isKind(v)) throw new Error(`Unbekannte Art: ${String(v)}`);
+  if (!store.isKind(v)) throw new Error("Diese Art von Text gibt es nicht. Bitte wähle eine aus der Liste.");
   return v;
 }
 
@@ -29,7 +30,7 @@ async function generateFor(contactId: number, kind: AiKind, n?: number, autoChoo
   const limit = maxChars(kind, profile);
   // Zu lange Varianten verwerfen, damit nichts gesendet wird, was LinkedIn abschneidet
   const ok = variants.filter((v) => v.text.length <= limit);
-  if (ok.length === 0) throw new Error(`Alle Vorschläge waren länger als ${limit} Zeichen. Bitte erneut versuchen.`);
+  if (ok.length === 0) throw new Error(`Alle Vorschläge waren zu lang (mehr als ${limit} Zeichen). Bitte versuche es noch einmal.`);
   const ids = store.addSuggestions(contactId, kind, ok);
   if (autoChoose && !store.getChosen(contactId, kind)) store.chooseSuggestion(ids[0]);
   return { dropped: variants.length - ok.length, suggestions: store.listSuggestions(contactId) };
@@ -42,7 +43,7 @@ aiRouter.post("/settings", wrap((req) => store.saveProfile(req.body ?? {})));
 // ---- Kontakte ----
 aiRouter.get("/contacts", wrap(() => store.contactOverview()));
 aiRouter.post("/contacts/:id/context", wrap((req) => {
-  if (typeof req.body?.notes !== "string") throw new Error("notes fehlt");
+  if (typeof req.body?.notes !== "string") throw new Error("Bitte schreibe ein paar Stichworte zum Kontakt, damit die KI etwas hat, worauf sie aufbauen kann.");
   store.setContext(Number(req.params.id), req.body.notes);
 }));
 aiRouter.get("/contacts/:id/suggestions", wrap((req) => store.listSuggestions(Number(req.params.id))));
@@ -58,8 +59,8 @@ aiRouter.post("/generate", wrap((req) =>
 // ---- Vorschläge bearbeiten ----
 function checkLength(kind: AiKind, text: string) {
   const limit = maxChars(kind, store.getProfile());
-  if (text.trim().length === 0) throw new Error("Text ist leer");
-  if (text.length > limit) throw new Error(`Text ist ${text.length} Zeichen lang, erlaubt sind ${limit}`);
+  if (text.trim().length === 0) throw new Error("Der Text ist leer. Bitte schreibe zuerst etwas.");
+  if (text.length > limit) throw new Error(`Der Text ist zu lang (${text.length} Zeichen). Bitte kürze ihn auf höchstens ${limit} Zeichen.`);
 }
 
 aiRouter.post("/suggestions/:id/choose", wrap((req) => {
@@ -85,8 +86,8 @@ const job: BatchJob = { running: false, kind: null, total: 0, done: 0, failed: 0
 aiRouter.get("/batch", wrap(() => job));
 aiRouter.post("/batch/stop", wrap(() => { job.stopRequested = true; }));
 aiRouter.post("/batch", wrap((req) => {
-  if (job.running) throw new Error("Es läuft bereits eine Stapelverarbeitung");
-  if (!isConfigured()) throw new Error("Für den KI-Assistenten fehlt der Zugang (Einstellungen, Zugänge)");
+  if (job.running) throw new Error("Die KI arbeitet schon an einer Liste. Bitte warte, bis sie fertig ist.");
+  if (!isConfigured()) throw new Error("Für den KI-Assistenten fehlt der Schlüssel. Bitte trage ihn unter Einstellungen → Zugänge ein.");
   const kind = kindOf(req.body?.kind);
   const ids: number[] = req.body?.contactIds === "missing" || !req.body?.contactIds
     ? store.contactsWithout(kind)

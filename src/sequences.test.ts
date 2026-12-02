@@ -43,7 +43,7 @@ async function drain(n = 12) { for (let i = 0; i < n; i++) { db.exec("UPDATE enr
 test("Prüfung beim Speichern: nur Sprünge nach vorn", () => {
   assert.throws(() => validateSteps([{ type: "if", cond: "accepted", then: 0, else: "end" }, { type: "visit" }]), /späteren Schritt/);
   assert.throws(() => validateSteps([{ type: "if", cond: "komisch", then: "next", else: "end" }]), /Bedingung/);
-  assert.throws(() => validateSteps([{ type: "like2" }]), /Unbekannter/);
+  assert.throws(() => validateSteps([{ type: "like2" }]), /gibt es nicht/);
   assert.equal(validateSteps([{ type: "if", cond: "accepted", then: "next", else: 2 }, { type: "visit" }]).length, 2);
   assert.equal(targetIndex(0, 3, 5), 4, "ungültiger Sprung geht zum nächsten Schritt");
   assert.equal(targetIndex("end", 1, 5), 5);

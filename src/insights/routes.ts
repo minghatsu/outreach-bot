@@ -3,6 +3,7 @@ import { db } from "../db.ts";
 import { currentAccountId } from "../scope.ts";
 import { byNewest, noteHistory, type HistoryItem } from "../notes.ts";
 import type { Step } from "../types.ts";
+import { klartext } from "../texte.ts";
 
 /**
  * Auswertungen (Übersicht und Kampagnen-Detail) und die Warteschlange der geplanten Aktionen.
@@ -14,7 +15,7 @@ const wrap =
   (fn: (req: express.Request) => unknown) =>
   async (req: express.Request, res: express.Response) => {
     try { res.json((await fn(req)) ?? { ok: true }); }
-    catch (e) { res.status(400).json({ error: (e as Error).message }); }
+    catch (e) { res.status(400).json({ error: klartext(e) }); }
   };
 
 const TYPES = ["visit", "invite", "message", "email"] as const;

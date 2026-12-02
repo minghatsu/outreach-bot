@@ -87,8 +87,8 @@ export function contactsMissingEmail(retry = false): Contact[] {
 }
 
 export function startBulk(contacts: Contact[], opts: { delayMs?: number; max?: number } = {}): BulkJob {
-  if (job.running) throw new Error("Es läuft bereits eine Suche");
-  if (!currentProvider()) throw new Error("Kein E-Mail-Finder eingerichtet: API-Key in .env eintragen");
+  if (job.running) throw new Error("Es läuft schon eine Suche. Bitte warte, bis sie fertig ist.");
+  if (!currentProvider()) throw new Error("Für die Suche nach E-Mail-Adressen fehlt der Zugang. Bitte trage ihn unter Einstellungen → Zugänge ein.");
   const list = contacts.filter((c) => !c.email).slice(0, opts.max ?? Infinity);
   Object.assign(job, { running: true, total: list.length, done: 0, found: 0, saved: 0, failed: 0, lastFailure: null, error: null,
     startedAt: new Date().toISOString() });

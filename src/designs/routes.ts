@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from "node:fs";
 import path from "node:path";
 import { DATA_DIR, getSetting, setSetting } from "../db.ts";
+import { klartext } from "../texte.ts";
 
 /**
  * Eigene Designs (z. B. Gratis-Bilder von Freepik) für die leeren Seiten der Oberfläche.
@@ -69,7 +70,7 @@ const wrap =
   (fn: (req: express.Request) => unknown) =>
   async (req: express.Request, res: express.Response) => {
     try { res.json((await fn(req)) ?? { ok: true }); }
-    catch (e) { res.status(400).json({ error: (e as Error).message }); }
+    catch (e) { res.status(400).json({ error: klartext(e) }); }
   };
 
 designsRouter.get("/api/designs", wrap(() => {
@@ -89,10 +90,10 @@ designsRouter.post("/api/designs/:slot",
   express.raw({ type: Object.keys(EXT_OF), limit: "8mb" }),
   wrap((req) => {
     const slot = String(req.params.slot);
-    if (!isSlot(slot)) throw new Error("Unbekannter Platz");
+    if (!isSlot(slot)) throw new Error("Für diesen Platz gibt es kein Bild. Bitte wähle einen Platz aus der Liste.");
     const type = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     const ext = EXT_OF[type];
-    if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) throw new Error("Bitte eine Bilddatei wählen (PNG, JPG, WebP oder SVG).");
+    if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) throw new Error("Das war keine Bilddatei. Bitte wähle ein Bild als PNG, JPG, WebP oder SVG.");
     removeSlot(slot);
     writeFileSync(path.join(ensureDir(), `${SLOTS[slot].file}.${ext}`), req.body);
     return { ok: true, files: listDesigns() };
@@ -100,7 +101,7 @@ designsRouter.post("/api/designs/:slot",
 
 designsRouter.delete("/api/designs/:slot", wrap((req) => {
   const slot = String(req.params.slot);
-  if (!isSlot(slot)) throw new Error("Unbekannter Platz");
+  if (!isSlot(slot)) throw new Error("Für diesen Platz gibt es kein Bild. Bitte wähle einen Platz aus der Liste.");
   removeSlot(slot);
   return { ok: true };
 }));
@@ -113,7 +114,7 @@ designsRouter.post("/api/designs-credit", wrap((req) => {
 
 /** Ordner im Windows-Explorer öffnen (nur am PC selbst, nicht vom Handy). */
 designsRouter.post("/api/designs-open", (req, res) => {
-  if (res.locals.remote) return res.status(403).json({ error: "Nur am PC möglich" });
+  if (res.locals.remote) return res.status(403).json({ error: "Das geht nur am PC. Bitte öffne die Einstellungen dort." });
   const dir = ensureDir();
   if (process.platform !== "win32") return res.json({ ok: false, folder: dir });
   const p = spawn("explorer.exe", [dir], { detached: true, stdio: "ignore", windowsHide: false });

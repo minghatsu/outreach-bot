@@ -42,8 +42,8 @@ let emailRunning = false;
 let liRunning = false;
 
 export async function runEmailSync(): Promise<{ imported: number }> {
-  if (emailRunning) throw new Error("E-Mail-Abruf läuft bereits");
-  if (!loadAccounts().length) throw new Error("Kein E-Mail-Postfach eingerichtet");
+  if (emailRunning) throw new Error("Die E-Mails werden gerade schon abgerufen. Bitte warte einen Moment.");
+  if (!loadAccounts().length) throw new Error("Es ist noch kein E-Mail-Postfach eingerichtet. Bitte lege eines unter Einstellungen → E-Mail-Postfächer an.");
   emailRunning = true;
   const started = new Date().toISOString();
   store.setSyncStatus("email", { lastRun: started });
@@ -88,18 +88,18 @@ export function linkedInBlocker(_now = new Date()): string | null {
   const p = isPaused();
   // Von Hand pausiert heißt: der Planer schickt nichts von selbst. Lesen und deine eigenen Antworten gehen weiter.
   // Bei einer Warnung von LinkedIn (Prüfung, Limit) bleibt auch das Lesen aus.
-  if (p.paused && p.reason !== MANUAL_PAUSE) return `Planer pausiert${p.reason ? `: ${p.reason}` : ""}`;
+  if (p.paused && p.reason !== MANUAL_PAUSE) return `Der Planer ist angehalten${p.reason ? ` (${p.reason})` : ""}. Bitte schau auf der Übersicht nach dem Grund.`;
   // Uhrzeit und Arbeitstage gelten nur für den Planer, nicht für den Abruf der Inbox (Wunsch von Sascha)
   return null;
 }
 
 export async function runLinkedInSync({ manual = false } = {}): Promise<{ imported: number; opened: number; backlog: number }> {
   const block = linkedInBlocker();
-  if (block) throw new Error(`LinkedIn-Abruf nicht möglich: ${block}`);
-  if (liRunning) throw new Error("LinkedIn-Abruf läuft bereits");
+  if (block) throw new Error(`Die LinkedIn-Nachrichten lassen sich gerade nicht abrufen: ${block}`);
+  if (liRunning) throw new Error("Die LinkedIn-Nachrichten werden gerade schon abgerufen. Bitte warte einen Moment.");
   const last = store.syncStatus().linkedin.lastRun;
   if (manual && last && Date.now() - new Date(last).getTime() < LI_MANUAL_GAP_MS) {
-    throw new Error("LinkedIn wurde gerade erst abgerufen. Zum Schutz deines Kontos frühestens 15 Minuten später erneut.");
+    throw new Error("LinkedIn wurde gerade erst abgerufen. Zum Schutz deines Kontos geht das erst in 15 Minuten wieder.");
   }
   liRunning = true;
   let ok = false;
@@ -110,7 +110,7 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
     // (weitere Konten brauchen eine bestätigte Anmeldung: ohne sie würde ein leerer Browser LinkedIn öffnen)
     const login = (await li.sessionStatus()).loggedIn;
     if (currentAccountId() === MAIN_ACCOUNT ? login === false : login !== true) {
-      throw new Error("Nicht bei LinkedIn angemeldet. Bitte in den Einstellungen anmelden.");
+      throw new Error("Du bist nicht bei LinkedIn angemeldet. Bitte melde dich unter Einstellungen an.");
     }
     store.setSyncStatus("linkedin", { lastRun: started });
     const r = await syncLinkedIn({ onDanger: (reason) => pause(reason) });

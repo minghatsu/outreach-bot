@@ -205,7 +205,7 @@ careRouter.get("/api/contacts/duplicates", (_req, res) => res.json({ pairs: find
 careRouter.post("/api/contacts/duplicates/merge", (req, res) => {
   const { keep, drop } = (req.body ?? {}) as { keep?: unknown; drop?: unknown };
   if (!ownContact(keep) || !ownContact(drop) || keep === drop) return res.status(400).json({ error: "Diese Kontakte gibt es nicht." });
-  if (!mergeContacts(keep as number, drop as number)) return res.status(400).json({ error: "Zusammenführen nicht möglich." });
+  if (!mergeContacts(keep as number, drop as number)) return res.status(400).json({ error: "Das Zusammenführen hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal." });
   audit(String(res.locals.who?.name ?? "Inhaber"), "care", `Konto ${currentAccountId()}: Kontakt ${drop} in Kontakt ${keep} zusammengeführt`);
   res.json({ ok: true });
 });

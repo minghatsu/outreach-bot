@@ -162,7 +162,7 @@ test("Antworten aus der Inbox und LinkedIn-Unterhaltungen prüfen die Sperrliste
   assert.match(bl.blockReasonForConversation(null, "Max  Mustermann")!, /Person/);
   assert.equal(bl.blockReasonForConversation(null, "Einzelname"), null);
   const sync = await import("./inbox/email-sync.ts");
-  await assert.rejects(sync.replyByEmail({ id: 1, channel: "email", account: "sascha@example.de", counterpart_address: "lena@frei.de" } as any, "Hallo"), /gesperrt/);
+  await assert.rejects(sync.replyByEmail({ id: 1, channel: "email", account: "sascha@example.de", counterpart_address: "lena@frei.de" } as any, "Hallo"), /Sperrliste/);
 });
 
 test("Sperre aufheben: beendete Teilnahmen laufen wieder an", () => {

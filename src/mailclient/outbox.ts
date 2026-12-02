@@ -63,7 +63,7 @@ export function sendNow(id: number): boolean {
 
 /** Sendezeit einer noch wartenden Mail ändern. Gesendet wird frühestens in 2 Sekunden. */
 export function reschedule(id: number, sendAt: number, now = Date.now()): boolean {
-  if (!Number.isFinite(sendAt) || sendAt > now + 366 * 86400_000) throw new Error("Ungültiger Sendezeitpunkt");
+  if (!Number.isFinite(sendAt) || sendAt > now + 366 * 86400_000) throw new Error("Die Uhrzeit zum Senden ist nicht gültig. Bitte wähle sie noch einmal.");
   return db.prepare("UPDATE mail_outbox SET send_at=? WHERE id=? AND status='queued'").run(Math.max(sendAt, now + 2000), id).changes > 0;
 }
 
@@ -127,7 +127,7 @@ export async function processDue(now = Date.now()): Promise<number> {
       db.prepare("UPDATE mail_outbox SET status='sending' WHERE id=?").run(row.id);
       try {
         const a = loadAccounts().find((x) => x.user === row.account);
-        if (!a) throw new Error("Postfach nicht mehr vorhanden");
+        if (!a) throw new Error("Das Postfach dieser Mail gibt es nicht mehr. Bitte lege es unter Einstellungen → E-Mail-Postfächer neu an.");
         // Datum erst jetzt setzen, nicht beim Planen
         const raw = withNowDate(readFileSync(file(row.id)));
         const r = await im.deliverRaw(a, raw, JSON.parse(row.envelope));
@@ -182,7 +182,7 @@ export function parseRecipientLines(text: string): Recipient[] {
         r.name = `${r.vorname} ${r.nachname}`.trim();
       }
     }
-    if (!r) throw new Error(`Zeile ohne gültige Adresse: ${l.slice(0, 60)}`);
+    if (!r) throw new Error(`In dieser Zeile fehlt eine E-Mail-Adresse: ${l.slice(0, 60)}. Bitte ergänze sie oder lösche die Zeile.`);
     const key = r.email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -197,7 +197,7 @@ export function fill(tpl: string, r: Recipient): string {
 }
 
 export async function enqueueBulk(a: ReturnType<typeof loadAccounts>[number], base: im.OutMail, recipients: Recipient[], startAt: number, intervalSec: number): Promise<{ queued: number; skipped: number; batch: string }> {
-  if (recipients.length > 500) throw new Error("Höchstens 500 Empfänger pro Serienmail");
+  if (recipients.length > 500) throw new Error("Das sind zu viele Empfänger. Bitte schicke höchstens 500 pro Serienmail und teile die Liste auf.");
   const batch = `b${Date.now().toString(36)}`;
   const gap = Math.max(2, Math.min(3600, intervalSec)) * 1000;
   let queued = 0, skipped = 0;

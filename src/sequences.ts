@@ -12,15 +12,15 @@ const validTarget = (t: unknown, i: number, n: number): boolean =>
 
 /** Prüft eine Sequenz beim Speichern. Sprünge gehen nur nach vorn, damit nie eine Schleife entsteht. */
 export function validateSteps(steps: unknown): Step[] {
-  if (!Array.isArray(steps) || steps.length === 0) throw new Error("Mindestens ein Schritt nötig");
-  if (steps.length > 50) throw new Error("Höchstens 50 Schritte");
+  if (!Array.isArray(steps) || steps.length === 0) throw new Error("Die Kampagne braucht mindestens einen Schritt. Bitte füge einen hinzu.");
+  if (steps.length > 50) throw new Error("Das sind zu viele Schritte. Bitte nimm höchstens 50.");
   (steps as Step[]).forEach((s, i, all) => {
-    if (!s || !TYPES.includes(s.type)) throw new Error(`Unbekannter Schritt: ${(s as { type?: string })?.type}`);
+    if (!s || !TYPES.includes(s.type)) throw new Error(`Schritt ${i + 1} gibt es nicht. Bitte lösche ihn und füge ihn neu hinzu.`);
     // Texte müssen Text sein und Zahlen echte Zahlen, sonst stürzt der Planer erst beim Ausführen ab
     for (const f of ["note", "noteB", "text", "textB", "subject", "subjectB"] as const) {
       const v = (s as unknown as Record<string, unknown>)[f];
-      if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`Schritt ${i + 1}: „${f}“ muss Text sein`);
-      if (typeof v === "string" && v.length > (f.startsWith("subject") ? 500 : 20000)) throw new Error(`Schritt ${i + 1}: „${f}“ ist zu lang`);
+      if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`Schritt ${i + 1}: „${f}“ muss ein Text sein`);
+      if (typeof v === "string" && v.length > (f.startsWith("subject") ? 500 : 20000)) throw new Error(`Schritt ${i + 1}: „${f}“ ist zu lang. Bitte kürze ihn.`);
     }
     if (s.type === "wait" && !(Number.isFinite(s.days) && s.days >= 0 && s.days <= 365)) {
       throw new Error(`Schritt ${i + 1}: Wartezeit muss zwischen 0 und 365 Tagen liegen`);
@@ -29,14 +29,14 @@ export function validateSteps(steps: unknown): Step[] {
       throw new Error(`Schritt ${i + 1}: Wartezeit auf die Annahme muss zwischen 0 und 365 Tagen liegen`);
     }
     if (s.type === "invite") {
-      if (s.note && s.note.length > 300) throw new Error("Einladungsnotiz max. 300 Zeichen");
-      if (s.noteB && s.noteB.length > 300) throw new Error("Einladungsnotiz (Variante B) max. 300 Zeichen");
+      if (s.note && s.note.length > 300) throw new Error("Die Einladungsnotiz ist zu lang. Bitte kürze sie auf höchstens 300 Zeichen.");
+      if (s.noteB && s.noteB.length > 300) throw new Error("Die Einladungsnotiz für Variante B ist zu lang. Bitte kürze sie auf höchstens 300 Zeichen.");
     }
-    if ((s as { again?: unknown }).again !== undefined && (s.type !== "message" || typeof s.again !== "boolean")) throw new Error(`Schritt ${i + 1}: „again“ gibt es nur bei Nachrichten (ja/nein)`);
+    if ((s as { again?: unknown }).again !== undefined && (s.type !== "message" || typeof s.again !== "boolean")) throw new Error(`Schritt ${i + 1}: „Noch einmal senden“ gibt es nur bei Nachrichten. Bitte stelle es aus.`);
     if (s.type === "if") {
-      if (!CONDITIONS.includes(s.cond)) throw new Error(`Schritt ${i + 1}: Unbekannte Bedingung`);
+      if (!CONDITIONS.includes(s.cond)) throw new Error(`Schritt ${i + 1}: Diese Bedingung gibt es nicht. Bitte wähle eine aus der Liste.`);
       if (!validTarget(s.then, i, all.length + 1) || !validTarget(s.else, i, all.length + 1)) {
-        throw new Error(`Schritt ${i + 1}: Ein Sprung muss auf einen späteren Schritt zeigen`);
+        throw new Error(`Schritt ${i + 1}: Der Sprung muss zu einem späteren Schritt gehen. Bitte wähle einen weiter unten.`);
       }
     }
   });

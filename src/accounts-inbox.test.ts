@@ -122,7 +122,7 @@ test("Kalender: Termine, Anfragen, Einstellungen und Verknüpfungen je Konto", (
   assert.deepEqual(withAccount(B, () => cal.upcoming()).map((x) => x.title), ["Termin B"]);
   // fremde Termine lassen sich weder lesen noch ändern noch löschen
   assert.equal(cal.get(tb.id), undefined);
-  assert.throws(() => cal.update(tb.id, { title: "Hack" }), /nicht gefunden/);
+  assert.throws(() => cal.update(tb.id, { title: "Hack" }), /gibt es nicht mehr/);
   cal.remove(tb.id);
   assert.equal(withAccount(B, () => cal.get(tb.id))?.title, "Termin B");
   assert.equal(withAccount(B, () => cal.get(ta.id)), undefined);

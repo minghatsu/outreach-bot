@@ -10,6 +10,7 @@ import { getLimits, isWorkingTime, toSqlUtc, usage, dailyQuota } from "./limits.
 import { isPaused, loopInfo } from "./engine.ts";
 import { guardNotes } from "./watchdog.ts";
 import type { Contact } from "./types.ts";
+import { klartext } from "./texte.ts";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -164,20 +165,20 @@ export function guardStatus(opts: { loggedIn?: boolean | null; now?: Date } = {}
   if (inv.today >= dailyQuota(cfg, "invite", now)) notes.push(`Einladungen: Tageslimit erreicht (${inv.today} von ${dailyQuota(cfg, "invite", now)}).`);
 
   const p = isPaused();
-  if (p.paused) return { level: "stop", reason: `Pausiert: ${p.reason ?? "von dir angehalten"}`, notes };
+  if (p.paused) return { level: "stop", reason: `Pausiert: ${p.reason ?? "von dir angehalten. Zum Weiterlaufen auf „Planer starten“ tippen"}`, notes };
   const loop = loopInfo();
-  if (!loop.running) return { level: "stop", reason: "Der Planer ist nicht gestartet. Bitte den Outreach-Bot neu starten.", notes };
-  if (Date.now() - Math.max(loop.beatAt, lastWake()) > 20 * 60_000) return { level: "stop", reason: "Der Planer reagiert seit über 20 Minuten nicht. Bitte den Outreach-Bot neu starten.", notes };
-  if (opts.loggedIn === false) return { level: "stop", reason: "LinkedIn ist nicht angemeldet. Bitte unter Einstellungen einmal anmelden.", notes };
+  if (!loop.running) return { level: "stop", reason: "Der Planer läuft nicht. Bitte schließe den Outreach-Bot und öffne ihn noch einmal.", notes };
+  if (Date.now() - Math.max(loop.beatAt, lastWake()) > 20 * 60_000) return { level: "stop", reason: "Der Planer reagiert seit über 20 Minuten nicht. Bitte schließe den Outreach-Bot und öffne ihn noch einmal.", notes };
+  if (opts.loggedIn === false) return { level: "stop", reason: "Du bist nicht bei LinkedIn angemeldet. Bitte melde dich unter Einstellungen einmal an.", notes };
   if (!isWorkingTime(cfg, now)) return { level: "wait", reason: `Außerhalb der Arbeitszeit, weiter ${nextStart(now)}.`, notes };
   const active = (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1 AND account_id = ?").get(currentAccountId()) as { n: number }).n;
-  if (!active) return { level: "wait", reason: "Keine Kampagne aktiv, es gibt nichts zu tun.", notes };
+  if (!active) return { level: "wait", reason: "Es läuft keine Kampagne, deshalb gibt es nichts zu tun. Starte eine unter Kampagnen.", notes };
   return { level: "ok", reason: "Der Planer arbeitet.", notes };
 }
 
 export const protectionRouter = express.Router();
 const wrap = (fn: (req: express.Request) => unknown) => (req: express.Request, res: express.Response) => {
-  try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: klartext(e) }); }
 };
 
 function overview() {
@@ -198,7 +199,7 @@ protectionRouter.post("/api/protection", wrap((req) => {
   const num = (k: keyof ProtectionConfig, min: number, max: number, int = true) => {
     if (b[k] === undefined) return undefined;
     const v = Number(b[k]);
-    if (!Number.isFinite(v) || v < min || v > max) throw new Error(`Ungültiger Wert für ${k}`);
+    if (!Number.isFinite(v) || v < min || v > max) throw new Error(`Dieser Wert passt nicht: ${k}. Bitte trage eine Zahl ein.`);
     return int ? Math.round(v) : v;
   };
   const patch: Partial<ProtectionConfig> = {};
