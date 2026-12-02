@@ -145,6 +145,15 @@
   .more .menu-pop button, .more .menu-pop a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--text); text-decoration: none; border-radius: 8px; cursor: pointer; text-align: left; }
   .more .menu-pop button:hover, .more .menu-pop a:hover { background: var(--surface-2); }
   .more .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .camp-grid > .card + .card { margin-top: 0; }
+  .camp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .camp-card2 { display: flex; flex-direction: column; gap: 14px; }
+  .camp-card2 .cc-top { display: flex; align-items: center; gap: 10px; }
+  .camp-card2 .cc-top .more { margin-left: auto; }
+  .camp-card2 .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cc-name { font-size: 17px; font-weight: 620; color: var(--text); text-decoration: none; }
+  .cc-name:hover { color: var(--accent); }
+  .cc-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
   .camp-list { padding: 0; overflow: visible; }
   .cl-head, .cl-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 110px 110px 120px; gap: 16px; align-items: center; padding: 14px 20px; }
   .cl-head { font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -159,9 +168,13 @@
   .cl-num b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
   .cl-act { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
   .cl-row .more { position: relative; }
+  .camp-card2 .more { position: relative; }
   .cl-row .more summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 8px; color: var(--muted); }
+  .camp-card2 .more summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 8px; color: var(--muted); }
   .cl-row .more summary::-webkit-details-marker { display: none; }
+  .camp-card2 .more summary::-webkit-details-marker { display: none; }
   .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
+  .camp-card2 .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
   @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) auto; } .cl-prog, .cl-num { display: none; } }
   @media (max-width: 560px) { .cl-name { flex-wrap: wrap; row-gap: 8px; } .cl-name .body { flex-basis: calc(100% - 60px); } .cl-name .body a { white-space: normal; overflow: visible; } .cl-name .spill { margin-left: 54px; } }
   .ab-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
@@ -302,17 +315,17 @@ async function showList() {
   const shown = campaigns.filter((c) => listFilter === "all" || (listFilter === "on") === !!c.active);
   $("#view").innerHTML = `<div class="pillbar" id="listTabs" role="tablist">${Object.entries(TABS).map(([k, [l, n, ic]]) => `<button role="tab" aria-selected="${k === listFilter}" data-f="${k}" class="${k === listFilter ? "on" : ""}">${icon(ic)}${l}<span class="n">${n}</span></button>`).join("")}</div>
   ${shown.length ? "" : `<div class="card"><div class="empty"><b>${listFilter === "on" ? "Gerade läuft keine Kampagne" : "Keine gestoppte Kampagne"}</b>${listFilter === "on" ? "Starte eine Kampagne über ihr Menü oder lege eine neue an." : ""}</div></div>`}
-  <div class="card camp-list"><div class="cl-head"><span>Kampagne</span><span>Fortschritt</span><span>Kontakte</span><span>Antworten</span><span></span></div>
-  ${shown.map((c) => { const pc = c.enrolled ? Math.round(100 * c.finished_n / c.enrolled) : 0; return `<div class="cl-row">
-      <div class="cl-name">${avatar(c, "sm")}<div class="body"><a href="#k${c.id}">${esc(c.name)}</a><span class="muted small">${esc(OB.seqSummary(stepsOf(c)))}</span></div>
-        <span class="spill ${c.active ? "" : "off"}">${c.active ? "Läuft" : "Gestoppt"}</span></div>
-      <div class="cl-prog" title="${c.finished_n} von ${c.enrolled} abgeschlossen"><div class="meter"><i style="width:${pc}%"></i></div><span class="muted small">${pc} %</span></div>
-      <div class="cl-num"><b>${OB.num(c.enrolled)}</b><span class="muted small">${c.active_n} aktiv</span></div>
-      <div class="cl-num"><b>${OB.num(c.replied)}</b><span class="muted small">${c.enrolled ? OB.num(100 * c.replied / c.enrolled, 1) : 0} %</span></div>
-      <div class="cl-act"><button class="btn sec sm" data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
-      <details class="menu more"><summary aria-label="Weitere Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
-        <div class="menu-pop"><a href="#k${c.id}">${icon("eye")}Details</a>
-          <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details></div>
+  <div class="camp-grid">
+  ${shown.map((c) => { const pc = c.enrolled ? Math.round(100 * c.finished_n / c.enrolled) : 0; return `<div class="card camp-card2">
+      <div class="cc-top">${avatar(c, "sm")}<span class="spill ${c.active ? "" : "off"}">${c.active ? "Läuft" : "Gestoppt"}</span>
+        <details class="menu more"><summary aria-label="Weitere Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
+          <div class="menu-pop"><a href="#k${c.id}">${icon("eye")}Details</a>
+            <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details></div>
+      <div class="body"><a class="cc-name" href="#k${c.id}">${esc(c.name)}</a><span class="muted small">${esc(OB.seqSummary(stepsOf(c)))}</span></div>
+      <div class="cl-prog" title="${c.finished_n} von ${c.enrolled} abgeschlossen"><div class="meter"><i style="width:${pc}%"></i></div>
+        <span class="muted small">${OB.num(c.enrolled)} Kontakte (${c.active_n} aktiv) · ${OB.num(c.replied)} Antworten · ${pc} %</span></div>
+      <div class="cc-act"><button class="btn sec" data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
+        <a class="btn ghost" href="#k${c.id}">${icon("pencil")}Öffnen</a></div>
     </div>`; }).join("")}</div>`;
   document.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = guard(async () => {
     await post(`/api/campaigns/${b.dataset.toggle}/active`, { active: b.dataset.active === "1" });

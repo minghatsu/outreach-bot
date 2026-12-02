@@ -15,48 +15,48 @@
 /* Ruhige, neutrale Fläche mit genau einem Akzent (Indigo). Gilt für PC und Handy gleich.
    Faustregel: Daten tragen das Layout, Linien statt Kästen, Schatten nur für Schwebendes. */
 :root {
-  --bg: #f7f7f9;
+  --bg: #f6f6f3;
   --surface: #ffffff;
-  --surface-2: #f3f4f7;
+  --surface-2: #efefeb;
   --text: #16181d;
   --muted: #5d6270;
-  --line: #e3e5eb;
+  --line: #e4e4de;
   --card-line: var(--line);
   --accent: #3f56e8;
   --accent-2: #6a7cf5;
   --accent-soft: #eceffd;
   --accent-text: #ffffff;
-  --side: #f7f7f9;
+  --side: #f6f6f3;
   --side-text: #2a2d36;
   --side-muted: #6b7080;
-  --side-hover: #eceef3;
+  --side-hover: #ecece7;
   --side-on: #e8ebfb;
-  --bar: #f7f7f9;
+  --bar: #f6f6f3;
   --ok: #0f7a47; --ok-soft: #e3f6ec;
   --warn: #a64b08; --warn-soft: #fdf3e3;
   --err: #c9303f; --err-soft: #fdebed;
   --info: #3f56e8; --info-soft: #eceffd;
-  --radius: 10px;
+  --radius: 14px;
   --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --shadow: none;
+  --shadow: 0 1px 2px rgba(20, 20, 30, .04), 0 4px 16px rgba(20, 20, 30, .05);
   --shadow-hi: 0 12px 32px rgba(16, 18, 28, .14), 0 2px 6px rgba(16, 18, 28, .06);
   --ease: cubic-bezier(.23, 1, .32, 1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101116; --surface: #181a21; --surface-2: #1e2028; --text: #e9eaee; --muted: #9a9eab;
+    --bg: #101116; --surface: #181a21; --surface-2: #1e2028; --text: #e9eaee; --muted: #b9bece;
     --line: #2a2d37; --card-line: #2a2d37; --accent: #8a9bff; --accent-2: #a7b4ff; --accent-soft: #232a5a; --accent-text: #0d1030;
-    --side: #101116; --side-text: #d9dbe2; --side-muted: #8d92a1; --side-hover: #1c1e26; --side-on: #232a5a; --bar: #101116;
+    --side: #101116; --side-text: #d9dbe2; --side-muted: #b0b5c4; --side-hover: #1c1e26; --side-on: #232a5a; --bar: #101116;
     --ok: #4ade80; --ok-soft: #12321f; --warn: #fbbf24; --warn-soft: #33270e;
     --err: #ff7a86; --err-soft: #3d1820; --info: #8a9bff; --info-soft: #232a5a;
     --shadow: none; --shadow-hi: 0 12px 32px rgba(0, 0, 0, .5); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #101116; --surface: #181a21; --surface-2: #1e2028; --text: #e9eaee; --muted: #9a9eab;
+  --bg: #101116; --surface: #181a21; --surface-2: #1e2028; --text: #e9eaee; --muted: #b9bece;
   --line: #2a2d37; --card-line: #2a2d37; --accent: #8a9bff; --accent-2: #a7b4ff; --accent-soft: #232a5a; --accent-text: #0d1030;
-  --side: #101116; --side-text: #d9dbe2; --side-muted: #8d92a1; --side-hover: #1c1e26; --side-on: #232a5a; --bar: #101116;
+  --side: #101116; --side-text: #d9dbe2; --side-muted: #b0b5c4; --side-hover: #1c1e26; --side-on: #232a5a; --bar: #101116;
   --ok: #4ade80; --ok-soft: #12321f; --warn: #fbbf24; --warn-soft: #33270e;
   --err: #ff7a86; --err-soft: #3d1820; --info: #8a9bff; --info-soft: #232a5a;
   --shadow: none; --shadow-hi: 0 12px 32px rgba(0, 0, 0, .5); color-scheme: dark;
@@ -194,7 +194,7 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
 
 
 /* ---------- Bausteine ---------- */
-.card { background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius); padding: 20px; }
+.card { background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
 .card + .card, .stack > * + * { margin-top: 16px; }
 .grid > .card + .card { margin-top: 0; }
 .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -702,3 +702,10 @@ select.ob-account:hover, .ob-bar select:hover { background-color: var(--surface-
   body.inboxpage .ob-top .spacer, body.inboxpage .ob-top #sum { display: none; }
   body.inboxpage .sync { font-size: 12px; margin: 0 0 8px; color: var(--muted); }
 }
+
+/* Tria-Design: aktiver Menüpunkt als helle Karte, Knöpfe etwas größer und runder, Ungelesen-Punkte gut sichtbar */
+.ob-nav a.on, .ob-nav details.on > summary { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ob-nav a, .ob-nav summary { border: 1px solid transparent; }
+.btn { border-radius: 12px; min-height: 40px; }
+.ob-bar .btn { border-radius: 12px; }
+.pill, .chip { border-radius: 99px; }

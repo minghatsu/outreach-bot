@@ -16,7 +16,7 @@
   .cal-month .dow { font-size: 12px; font-weight: 500; color: var(--muted); padding: 0 6px 2px; }
   .day { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-height: 112px; padding: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
   .day.out { background: var(--surface-2); }
-  .day.today { outline: 2px solid var(--accent); }
+  .day.today { background: var(--accent-soft); border-color: transparent; }
   .day .n { font-size: 13px; font-weight: 700; color: var(--muted); }
   .day.today .n { color: var(--accent); }
   .ev { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 4px 7px; font: inherit; font-size: 12.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -24,7 +24,9 @@
   .ev.auto::after { content: " ✦"; }
   .more { font-size: 12px; color: var(--muted); }
   .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-  .cal-week .day { min-height: 300px; }
+  .cal-week .day { min-height: 300px; border-radius: var(--radius); padding: 12px; }
+  .cal-week .ev { white-space: normal; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 8px 10px; border-radius: 12px; }
+  .cal-week .day.today .n, .cal-week .day .n { font-size: 14px; }
   .cal-list { display: grid; gap: 10px; }
   .item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
   .item .when { font-weight: 800; font-size: 15px; }
@@ -95,7 +97,7 @@ const { api, post, esc, toast, guard, toDate } = OB;
 const $ = (s) => document.querySelector(s);
 const DOW = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const SRC = { manual: "", linkedin: "aus LinkedIn", email: "aus E-Mail", website: "von der Homepage" };
-let myLink = "", mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null, kontakteGeladen = Promise.resolve();
+let myLink = "", mode = localStorage.getItem("calMode") || "week", cursor = new Date(), items = [], contacts = [], editing = null, kontakteGeladen = Promise.resolve();
 cursor.setHours(0, 0, 0, 0);
 
 const pad = (n) => String(n).padStart(2, "0");
