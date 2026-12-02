@@ -28,6 +28,7 @@ import org.json.JSONObject;
 public class PollJob extends JobService {
     private static final int JOB_ID = 1;
     private static final String CHANNEL = "nachrichten";
+    private static final String CHANNEL_COUNT = "zahl";
 
     static void schedule(Context ctx) {
         JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -92,11 +93,11 @@ public class PollJob extends JobService {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (unread <= 0) { nm.cancel(1); return; }
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Nachrichten", NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL_COUNT, "Zahl am App-Symbol", NotificationManager.IMPORTANCE_LOW));
         }
         PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL_COUNT) : new Notification.Builder(ctx);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(unread + " ungelesen").setNumber(unread)
             .setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(false);
         nm.notify(1, b.build());
