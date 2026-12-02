@@ -30,7 +30,13 @@ export function parseCsv(text: string): Record<string, string>[] {
 
   const [header, ...data] = rows;
   if (!header) return [];
-  const keys = header.map((h) => h.trim());
+  // Doppelte Spaltennamen unterscheidbar machen, damit keine Spalte die andere überschreibt
+  const seen = new Map<string, number>();
+  const keys = header.map((h) => {
+    const k = h.trim(), n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return n > 1 ? `${k} (${n})` : k;
+  });
   return data.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
 }
 
@@ -43,12 +49,30 @@ const ALIASES: Record<string, string[]> = {
   email: ["email", "e-mail", "mail", "email address", "e-mail-adresse"],
 };
 
+export const IMPORT_FIELDS = Object.keys(ALIASES) as (keyof typeof ALIASES)[];
+
+/**
+ * Eigene Spaltenzuordnung (Feld → Spaltenname aus der Datei): baut für jede Zeile einen Datensatz,
+ * der nur die gewählten Spalten enthält. Fehlt eine Zuordnung, bleibt das Feld leer (nichts wird erraten).
+ */
+export function applyMapping(rows: Record<string, string>[], map: Record<string, unknown>): Record<string, string>[] {
+  const columns = new Set(Object.keys(rows[0] ?? {}));
+  return rows.map((r) => Object.fromEntries(IMPORT_FIELDS.map((f) => {
+    const col = map[f];
+    return [f, typeof col === "string" && columns.has(col) ? r[col] ?? "" : ""];
+  })));
+}
+
+const lowerKeys = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
+const pick = (lower: Record<string, string>, field: string) => (ALIASES[field] ?? []).map((n) => lower[n]).find((v) => v) ?? "";
+
+/** Rohwert eines Feldes, so wie er in der Datei steht (für Hinweise im Fehlerbericht). */
+export const rawField = (rec: Record<string, string>, field: string) => pick(lowerKeys(rec), field);
+
 export function mapContact(rec: Record<string, string>) {
-  const lower = Object.fromEntries(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
+  const lower = lowerKeys(rec);
   const out: Record<string, string> = {};
-  for (const [field, names] of Object.entries(ALIASES)) {
-    out[field] = names.map((n) => lower[n]).find((v) => v) ?? "";
-  }
+  for (const field of Object.keys(ALIASES)) out[field] = pick(lower, field);
   if (out.linkedin_url) out.linkedin_url = normalizeLinkedInUrl(out.linkedin_url);
   return out as {
     first_name: string; last_name: string; company: string;
