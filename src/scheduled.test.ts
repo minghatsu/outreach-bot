@@ -160,6 +160,44 @@ test("höchstens 50 geplante Nachrichten gleichzeitig", () => {
   db.prepare("DELETE FROM inbox_scheduled").run();
   for (let i = 0; i < sched.MAX_PENDING; i++) sched.schedule(c, `m${i}`, at(WORK, 5), WORK);
   assert.throws(() => sched.schedule(c, "zu viel", at(WORK, 5), WORK), /höchstens/);
+  db.prepare("DELETE FROM inbox_scheduled").run();
 });
 
 function __setPacingOff() { sched.__resetPacing(); }
+
+test("überfällige wartende Nachricht: Text lässt sich ändern, Zeit bleibt; Gescheitertes braucht neue Zeit", async () => {
+  __setPacingOff();
+  const c = conv("linkedin");
+  const s = sched.schedule(c, "Tippfehler", at(WORK, -1), WORK);
+  assert.equal(await sched.runDue(NIGHT), 0);
+  sched.update(s.id, { text: "Korrigiert" }, NIGHT);
+  assert.equal(sched.list(c.id)[0].body, "Korrigiert");
+  assert.equal(await sched.runDue(new Date(2026, 11, 3, 9, 30)), 1);
+  assert.equal(sentLi.at(-1), "Korrigiert");
+  const m = conv("email");
+  const f = sched.schedule(m, "x", at(WORK, -1), WORK);
+  db.prepare("UPDATE inbox_scheduled SET status = 'failed', done_at = datetime('now') WHERE id = ?").run(f.id);
+  assert.throws(() => sched.update(f.id, { text: "y" }, WORK), /neue Zeit/);
+  sched.update(f.id, { at: at(WORK, 60) }, WORK);
+  assert.equal((db.prepare("SELECT done_at FROM inbox_scheduled WHERE id = ?").get(f.id) as { done_at: string | null }).done_at, null);
+});
+
+test("Zeitüberschreitung beim Mailversand wird nicht wiederholt (Mail könnte schon angenommen sein)", async () => {
+  const c = conv("email");
+  __setReplyTransport(() => ({ sendMail: async () => { throw Object.assign(new Error("Timeout"), { code: "ETIMEDOUT" }); } }));
+  const s = sched.schedule(c, "Hi", at(WORK, -1), WORK);
+  await sched.runDue(WORK);
+  assert.equal(status(s.id).status, "failed");
+  __setReplyTransport(() => ({ sendMail: async (m: Record<string, unknown>) => { sentMail.push(m); return {} as never; } }));
+});
+
+test("LinkedIn: Fehler nach dem Senden wird nicht wiederholt", async () => {
+  __setPacingOff();
+  const c = conv("linkedin");
+  __setLinkedInReply(async () => { throw new Error("Browser abgestürzt"); });
+  try {
+    const s = sched.schedule(c, "Hi", at(WORK, -1), WORK);
+    await sched.runDue(WORK);
+    assert.equal(status(s.id).status, "failed");
+  } finally { __setLinkedInReply(async (_u, text) => { sentLi.push(text); return { kind: "done" }; }); }
+});

@@ -11,6 +11,9 @@ import { MANUAL_PAUSE } from "./sync.ts";
 let liReply: typeof li.replyInThread = li.replyInThread;
 export function __setLinkedInReply(f: typeof li.replyInThread | null): void { liReply = f ?? li.replyInThread; }
 
+/** Sicher nichts gesendet (gesperrt, nicht möglich oder von LinkedIn abgelehnt): ein neuer Versuch kann nicht doppelt senden. */
+export class NotSentError extends Error {}
+
 /** Warum eine LinkedIn-Antwort gerade nicht rausgehen darf (oder null). Gilt für Direktsenden und Geplantes. */
 export function linkedInReplyBlocker(conv: store.Conversation): string | null {
   if (!conv.thread_url) return "Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen";
@@ -26,11 +29,11 @@ export function linkedInReplyBlocker(conv: store.Conversation): string | null {
 export async function sendReply(conv: store.Conversation, text: string, note = "Antwort aus der Inbox"): Promise<void> {
   if (conv.channel === "email") return replyByEmail(conv, text);
   const block = linkedInReplyBlocker(conv);
-  if (block) throw new Error(block);
+  if (block) throw new NotSentError(block);
   const r = await liReply(conv.thread_url!, text);
   logAction("message", r.kind === "done", r.kind === "done" ? note : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
   if (r.kind === "pause") pause(r.detail);
-  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Senden fehlgeschlagen");
+  if (r.kind !== "done") throw new NotSentError((r as { detail?: string }).detail ?? "Senden fehlgeschlagen");
   store.addMessage(conv.id, {
     externalId: `li:reply:${conv.id}:${store.sha(text)}:${Date.now()}`,
     direction: "out",

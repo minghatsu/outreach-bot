@@ -27,11 +27,12 @@
       d.className = "ob-sched-dlg";
       d.setAttribute("aria-label", title);
       const first = at ? new Date(at) : quick()[1][1];
+      const initial = at ? local(first) : null; // unveränderte Zeit einer bestehenden Nachricht wird nicht auf „Vergangenheit“ geprüft
       d.innerHTML = `<form class="dlg-body" method="dialog">
           <h2>${esc(title)}</h2>
           <label class="ob-sched-l">Nachricht<textarea rows="4" maxlength="8000" required></textarea></label>
           <div class="ob-sched-q" role="group" aria-label="Schnellauswahl">${quick().map(([l, t]) => `<button class="btn sec sm" type="button" data-t="${local(t)}">${esc(l)}</button>`).join("")}</div>
-          <label class="ob-sched-l">Senden am<input type="datetime-local" required min="${local(new Date())}" value="${local(first)}"></label>
+          <label class="ob-sched-l">Senden am<input type="datetime-local" required ${at ? "" : `min="${local(new Date())}"`} value="${local(first)}"></label>
           ${hint ? `<p class="muted ob-sched-hint">${esc(hint)}</p>` : ""}
         </form>
         <div class="dlg-foot"><button class="btn sec" type="button" data-no>Abbrechen</button><button class="btn" type="button" data-ok>${esc(ok)}</button></div>`;
@@ -44,8 +45,8 @@
         if (!ta.value.trim()) { ta.focus(); return; }
         const t = new Date(dt.value);
         if (!dt.value || Number.isNaN(t.getTime())) { dt.focus(); return; }
-        if (t.getTime() < Date.now() - 60000) { toast("Die gewählte Zeit liegt in der Vergangenheit", { err: true }); return; }
-        result = { text: ta.value.trim(), at: t.toISOString() };
+        if (dt.value !== initial && t.getTime() < Date.now() - 60000) { toast("Die gewählte Zeit liegt in der Vergangenheit", { err: true }); return; }
+        result = { text: ta.value.trim(), at: t.toISOString(), changed: dt.value !== initial };
         d.close();
       };
       d.querySelector("[data-ok]").onclick = done;
@@ -85,7 +86,7 @@
         } else {
           const r = await pick({ title: j.status === "failed" ? "Neu planen" : "Geplante Nachricht ändern", ok: "Speichern", text: j.body, at: j.status === "failed" ? null : stamp(j) });
           if (!r) return;
-          await post(`/api/inbox/scheduled/${id}`, r);
+          await post(`/api/inbox/scheduled/${id}`, { text: r.text, ...(r.changed ? { at: r.at } : {}) });
           toast("Gespeichert");
         }
       } catch (err) { toast(err.message, { err: true }); }
@@ -95,20 +96,26 @@
 
   /** Banner mit den geplanten Nachrichten einer Unterhaltung. Aktualisiert sich selbst, solange er auf der Seite ist. */
   function mount(el, convId, { onChange } = {}) {
-    let items = [], timer = 0;
+    let items = [];
+    // Der Banner-Platz wird beim Wechsel der Unterhaltung wiederverwendet: alten Takt beenden, damit er nichts Fremdes zeichnet
+    clearInterval(el._schedTimer);
+    const mine = Symbol();
+    el._schedMine = mine;
     const draw = () => {
       el.hidden = !items.length;
       el.className = "ob-sched";
       el.innerHTML = items.length ? `<ul class="ob-sched-list" aria-label="Geplante Nachrichten">${rows(items, false)}</ul>` : "";
     };
     const reload = async () => {
-      if (!el.isConnected) { clearInterval(timer); return; }
-      try { items = await api(`/api/inbox/scheduled?conversation=${convId}`); } catch { return; }
+      if (!el.isConnected || el._schedMine !== mine) { clearInterval(el._schedTimer); return; }
+      let got; try { got = await api(`/api/inbox/scheduled?conversation=${convId}`); } catch { return; }
+      if (el._schedMine !== mine) return; // inzwischen eine andere Unterhaltung
+      items = got;
       draw();
       try { onChange?.(items); } catch { /* nur Hinweis an die Seite */ }
     };
     wire(el, () => items, reload);
-    timer = setInterval(reload, 30000);
+    el._schedTimer = setInterval(reload, 30000);
     reload();
     return { reload };
   }
