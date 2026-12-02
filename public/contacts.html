@@ -511,10 +511,10 @@ async function readFile(f) {
   const text = await f.text();
   const rows = splitCsv(text);
   const seen = {};
-  const header = (rows[0] ?? []).map((h) => { const k = h.trim(); seen[k] = (seen[k] ?? 0) + 1; return seen[k] > 1 ? `${k} (${seen[k]})` : k; }); // wie auf dem Server
+  const header = (rows[0] ?? []).map((h, i) => { const k = h.trim() || `Spalte ${i + 1}`; seen[k] = (seen[k] ?? 0) + 1; return seen[k] > 1 ? `${k} (${seen[k]})` : k; }); // wie auf dem Server
   const data = rows.slice(1);
   const lower = header.map((h) => h.toLowerCase());
-  const waalaxy = lower.includes("linkedinurl") && (lower.includes("profilestatus") || lower.includes("prospectlist"));
+  const waalaxy = header.includes("linkedinUrl") && (header.includes("profileStatus") || header.includes("prospectList")); // genau wie auf dem Server
   // Vorbelegung aus den bekannten Spaltennamen; jede Spalte nur einmal
   const map = {}, used = new Set();
   for (const k of IMP_ORDER) {
@@ -545,7 +545,7 @@ function impMapping() {
     impStep().innerHTML = fileBar + `<div class="imp-note ok">${icon("check")}Waalaxy-Export erkannt. Listen, Status und frühere Nachrichten werden automatisch übernommen, wer schon angeschrieben wurde, bekommt nichts doppelt.</div>`;
   } else {
     const first = data[0] ?? [];
-    const opts = (sel) => `<option value="">– nicht importieren –</option>` + header.map((h) => `<option value="${esc(h)}"${h === sel ? " selected" : ""}>${esc(h || "(ohne Namen)")}</option>`).join("");
+    const opts = (sel) => `<option value="">– nicht importieren –</option>` + header.map((h) => `<option value="${esc(h)}"${h === sel ? " selected" : ""}>${esc(h)}</option>`).join("");
     impStep().innerHTML = fileBar + `
       <div class="imp-map" role="group" aria-label="Spalten zuordnen">${IMP_ORDER.map((k) => `
         <div class="imp-row"><label for="m_${k}">${FIELD_LABEL[k]}</label><select id="m_${k}" data-k="${k}">${opts(map[k])}</select><span class="ex" id="ex_${k}"></span></div>`).join("")}</div>
@@ -579,6 +579,7 @@ async function runImport() {
     if (!imp.waalaxy) q.set("map", JSON.stringify(imp.map));
     const r = await api("/api/contacts/import?" + q, { method: "POST", headers: { "Content-Type": "text/csv" }, body: imp.text });
     imp.result = r;
+    imp.text = ""; imp.data = []; imp.header = []; // große Datei nicht weiter im Speicher halten
     impResult();
     load();
   } catch (e) { go.disabled = false; go.textContent = "Importieren"; throw e; }
@@ -591,10 +592,10 @@ function impResult() {
   impStep().innerHTML = `<div class="imp-done"><div class="big">${r.created} neue Kontakte</div><p>${parts.length ? esc(parts.join(" · ")) : "Alles wurde übernommen."}</p></div>
     ${r.problems?.length ? `<ul class="imp-problems" aria-label="Hinweise zu einzelnen Zeilen">${r.problems.slice(0, 50).map((p) => `<li><b>Zeile ${p.row}</b><span>${esc(p.reason)}</span></li>`).join("")}</ul>
       ${r.problemsTotal > 50 ? `<p class="muted" style="margin:6px 0 0">Es gibt insgesamt ${r.problemsTotal} Hinweise, der Fehlerbericht enthält die ersten ${r.problems.length}.</p>` : ""}` : ""}`;
-  impFoot().innerHTML = (r.created ? dlButton("impUndo", "Rückgängig") : "") + (r.problems?.length ? dlButton("impReport", `${icon("download")}Fehlerbericht`) : "") + dlButton("impDone", "Fertig", "btn");
+  impFoot().innerHTML = (r.created && r.batch ? dlButton("impUndo", "Rückgängig") : "") + (r.problems?.length ? dlButton("impReport", `${icon("download")}Fehlerbericht`) : "") + dlButton("impDone", "Fertig", "btn");
   $("#impDone").onclick = () => $("#dlgImport").close();
   if (r.problems?.length) $("#impReport").onclick = downloadReport;
-  if (r.created) $("#impUndo").onclick = guard(() => undoImport());
+  if (r.created && r.batch) $("#impUndo").onclick = guard(() => undoImport());
 }
 
 function downloadReport() {
@@ -608,7 +609,10 @@ function downloadReport() {
 }
 
 async function undoImport() {
-  const batch = imp?.result?.batch || lastImport?.id;
+  const batch = imp?.result ? imp.result.batch : lastImport?.id;
+  if (!batch) return;
+  const n = imp?.result ? imp.result.created : lastImport?.created;
+  if (!(await OB.confirm("Import rückgängig machen?", `${n} neue Kontakte werden entfernt. Wer schon Nachrichten, Aktionen oder einen Termin hat, bleibt erhalten.`, { ok: "Rückgängig machen", danger: true }))) return;
   const r = await api("/api/contacts/import/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ batch }) });
   toast(`${r.removed} Kontakte entfernt${r.kept ? `. ${r.kept} bleiben, weil es schon Nachrichten oder Aktionen zu ihnen gibt` : ""}`);
   lastImport = null; imp = null;

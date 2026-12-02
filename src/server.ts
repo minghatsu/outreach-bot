@@ -177,7 +177,7 @@ app.get("/api/contacts", wrap(() => {
 
 const MAX_PROBLEMS = 1000;
 app.get("/api/contacts/import/last", wrap(() => lastBatch(currentAccountId())));
-app.post("/api/contacts/import/undo", wrap((req) => undoLastImport(currentAccountId(), Number.isInteger(req.body?.batch) ? req.body.batch : undefined)));
+app.post("/api/contacts/import/undo", wrap((req) => undoLastImport(currentAccountId(), req.body?.batch)));
 app.post("/api/contacts/import", wrap((req) => {
   let rows = parseCsv(String(req.body ?? ""));
   // Eigene Spaltenzuordnung aus dem Import-Assistenten: {"first_name":"Spaltenname", …}
@@ -188,15 +188,15 @@ app.post("/api/contacts/import", wrap((req) => {
   }
   const filename = typeof req.query.name === "string" ? req.query.name : "";
   const isBlocked = blockMatcher();
-  const finish = (res: { createdIds: number[]; problems: Problem[]; skipped: number; updated: number }) => {
+  const finish = (res: { createdIds: number[]; problems: Problem[]; skipped: number; updated: number }, source: "csv" | "waalaxy" = "csv") => {
     let batch = 0;
-    try { batch = recordBatch(currentAccountId(), filename, res.createdIds, { updated: res.updated, skipped: res.skipped }); } catch (e) { console.error("Import-Protokoll nicht gespeichert", e); }
+    try { batch = recordBatch(currentAccountId(), filename, res.createdIds, { updated: res.updated, skipped: res.skipped, source }); } catch (e) { console.error("Import-Protokoll nicht gespeichert", e); }
     return { batch, created: res.createdIds.length, problems: res.problems.slice(0, MAX_PROBLEMS), problemsTotal: res.problems.length };
   };
   if (!map && isWaalaxyExport(rows)) {
     const blocked = rows.filter((r) => isBlocked({ first_name: r.firstName, last_name: r.lastName, linkedin_url: r.linkedinUrl, email: r.linkedinEmail || r.proEmail, company: r.company_name, position: r.occupation, headline: r.job_title, tags: r.prospectList })).length;
     const { createdIds, problems, ...stats } = importWaalaxy(rows);
-    return { ...stats, blocked, ...finish({ createdIds, problems, skipped: stats.skipped, updated: stats.updated }) };
+    return { ...stats, blocked, ...finish({ createdIds, problems, skipped: stats.skipped, updated: stats.updated }, "waalaxy") };
   }
   if (map) rows = applyMapping(rows, map);
   const ins = db.prepare(
