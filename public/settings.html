@@ -20,6 +20,10 @@
   .days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .savebar { position: static; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); margin-top: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); }
   .risk { font-size: 12px; }
+  .bk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  #remoteState .badge { white-space: normal; }
+  .bk-main { flex: 1 1 220px; min-width: 0; }
+  @media (max-width: 520px) { .bk-row .btn { flex: 1 1 100%; } }
   @media (max-width: 860px) { .savebar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
   .devices { list-style: none; padding: 0; margin: 8px 0 0; }
   .devices li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -435,8 +439,8 @@ async function loadBackup() {
       + (b.lastError ? ` <span class="badge err">${esc(b.lastError)}</span>` : "")
       + (b.extraReachable === false ? ' <span class="badge err">Zweiter Ordner nicht erreichbar</span>' : "");
     if (document.activeElement !== $("#bkExtra")) $("#bkExtra").value = b.settings.extraDir;
-    $("#bkList").innerHTML = b.backups.length ? `<table><tbody>${b.backups.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString("de-DE"))}${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}</td><td>${x.contacts} Kontakte</td><td>${fmtBytes(x.bytes)}</td><td>${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</td>
-      <td><button class="btn ghost" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></td></tr>`).join("")}</tbody></table>` : "Noch keine Sicherung vorhanden.";
+    $("#bkList").innerHTML = b.backups.length ? `<div class="bk-list">${b.backups.map((x) => `<div class="bk-row"><div class="bk-main"><b>${esc(new Date(x.at).toLocaleString("de-DE"))}</b>${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}<div class="muted small">${x.contacts} Kontakte · ${fmtBytes(x.bytes)} · ${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</div></div>
+      <button class="btn sec" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></div>`).join("")}</div>` : "Noch keine Sicherung vorhanden.";
     $("#bkList").querySelectorAll("[data-n]").forEach((btn) => btn.onclick = guard(async () => {
       if (!(await OB.confirm("Stand vom " + btn.dataset.at + " wiederherstellen?", "Der aktuelle Stand wird vorher selbst gesichert. Danach startet der Bot kurz neu.", { ok: "Wiederherstellen", danger: true }))) return;
       await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n });
