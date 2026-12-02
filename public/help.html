@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hilfe · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .hp-wrap { max-width: 720px; }
+  .hp-search { max-width: 100%; margin-bottom: 4px; }
+  .hp-wrap details.fold { margin-top: 10px; }
+  .hp-wrap .fold-body p { margin: 8px 0 0; }
+  .hp-wrap .fold-body ul { margin: 8px 0 0; padding-left: 20px; }
+  .hp-wrap .fold-body li { margin-top: 4px; }
+  .hp-foot { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #hpNone { display: none; }
+</style>
+</head>
+<body data-page="help">
+<div class="ob-top"><h1>Hilfe</h1><span class="spacer"></span><a class="btn sec" href="/start.html">Erste Schritte</a></div>
+<div class="hp-wrap">
+  <input class="hp-search" id="hpQ" type="search" placeholder="Suchen, zum Beispiel „Limit“ oder „Postfach“" aria-label="In der Hilfe suchen" autocomplete="off">
+
+  <details class="fold" id="verbinden"><summary><span>LinkedIn und Postfach verbinden</span></summary><div class="fold-body">
+    <p>Unter <a href="/settings.html#connections">Einstellungen, Verbindungen</a> öffnest du den Browser des Bots und meldest dich bei LinkedIn an. Das ist nur einmal nötig.</p>
+    <p>Trage darunter deinen Namen genau wie im Profil ein. So erkennt der Bot deine eigenen Nachrichten.</p>
+    <p>Beim Postfach brauchen GMX und WEB.DE ein App-Passwort. Bei IONOS gilt das normale Passwort des Postfachs.</p></div></details>
+
+  <details class="fold" id="limits"><summary><span>Warum sind die Limits so niedrig?</span></summary><div class="fold-body">
+    <p>LinkedIn beobachtet, wie viel ein Konto täglich tut. Wer plötzlich viel schickt, wird gebremst oder gesperrt. Darum sind die Werte vorsichtig und die Tagesquote schwankt zufällig zwischen 80 und 100 Prozent.</p>
+    <p>Ein neues oder lange ruhendes Konto beginnt mit der <b>Aufwärmphase</b>: wenige Aktionen, jeden Tag etwas mehr. Erhöhe die Limits nur mit gutem Grund. <a href="/settings.html#limits">Zu den Limits</a></p></div></details>
+
+  <details class="fold" id="stopp"><summary><span>Der Bot hat angehalten (Sicherheitsstopp)</span></summary><div class="fold-body">
+    <p>Zeigt LinkedIn eine Warnung oder ein Captcha, hält der Bot von selbst an. Das schützt dein Konto.</p>
+    <ul><li>Öffne unter <a href="/settings.html#connections">Verbindungen</a> den Browser des Bots und schau, was LinkedIn anzeigt.</li>
+      <li>Löse das Captcha oder melde dich neu an.</li>
+      <li>Drücke auf der <a href="/">Übersicht</a> auf <b>Fortsetzen</b>. Der Bot startet nicht von allein.</li></ul></div></details>
+
+  <details class="fold" id="quote"><summary><span>Der Bot lädt weniger ein als sonst</span></summary><div class="fold-body">
+    <p>Nehmen weniger als 25 Prozent der Einladungen an (gerechnet ab 20 ausgewerteten), bremst der Bot die Einladungen selbst. Der Grund steht auf der Übersicht.</p>
+    <p>Hilfreich: ein klarerer Einladungstext, bessere Zielgruppe, Einladung ohne Notiz. Unbeantwortete Einladungen zieht der Bot nach 14 Tagen zurück.</p></div></details>
+
+  <details class="fold" id="ki"><summary><span>KI-Vorschläge einschalten</span></summary><div class="fold-body">
+    <p>Trage unter <a href="/settings.html#keys">Einstellungen, Zugänge</a> den Schlüssel von Anthropic ein. Er bleibt auf diesem Rechner. Ohne Schlüssel funktioniert alles andere weiter.</p></div></details>
+
+  <details class="fold" id="handy"><summary><span>Der Bot am Handy</span></summary><div class="fold-body">
+    <p>Auf dem Handy und auf dem Laptop muss Tailscale an sein, und der Bot muss laufen (Symbol neben der Uhr). Sonst steht dort „Dein PC ist gerade nicht erreichbar“.</p></div></details>
+
+  <details class="fold" id="probleme"><summary><span>Wenn etwas nicht klappt</span></summary><div class="fold-body">
+    <ul><li><b>Doppelklick öffnet nichts:</b> ein paar Sekunden warten. Sonst Rechtsklick auf das Symbol, <b>Protokoll anzeigen</b>.</li>
+      <li><b>LinkedIn-Fenster öffnet sich nicht:</b> prüfen, ob Google Chrome installiert ist.</li>
+      <li><b>Postfach lässt sich nicht speichern:</b> bei GMX und WEB.DE ein App-Passwort verwenden.</li>
+      <li><b>Der Bot steht still:</b> der Grund steht auf der <a href="/">Übersicht</a>. Meist Arbeitszeit, Pause oder Sicherheitsstopp.</li></ul>
+    <p>Bleibt das Problem, schick das Protokoll und beschreibe, was du zuletzt getan hast.</p></div></details>
+
+  <p id="hpNone" class="muted">Dazu gibt es keinen Eintrag. <a href="/handbuch.pdf">Im Handbuch nachlesen</a>.</p>
+  <div class="hp-foot"><a class="btn sec" href="/handbuch.pdf" target="_blank" rel="noopener">Ganzes Handbuch (PDF)</a></div>
+</div>
+<script>
+const items = [...document.querySelectorAll("details.fold")];
+const openHash = () => { const d = document.getElementById(location.hash.slice(1)); if (d?.matches("details")) { d.open = true; d.scrollIntoView({ block: "start" }); } };
+openHash(); window.addEventListener("hashchange", openHash);
+document.getElementById("hpQ").addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  let n = 0;
+  for (const d of items) { const hit = !q || d.textContent.toLowerCase().includes(q); d.hidden = !hit; if (hit) n++; d.open = !!q && hit && n <= 3; }
+  document.getElementById("hpNone").style.display = n ? "none" : "block";
+});
+</script>
+</body>
+</html>

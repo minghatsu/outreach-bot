@@ -265,18 +265,10 @@ td a.row-link:hover { color: var(--accent); text-decoration: underline; text-und
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .ob-skip { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; transform: translateY(-200%); }
 .ob-skip:focus { transform: none; }
-.onboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; padding: 0; margin-bottom: 16px; }
-.onboard .ob-step { display: flex; gap: 12px; padding: 16px 18px; align-items: flex-start; }
-.onboard .ob-step + .ob-step { border-left: 1px solid var(--line); }
-.onboard .ob-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; border: 2px solid var(--line); color: var(--muted); }
-.onboard .ob-step.done .ob-num { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.onboard .ob-num svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.onboard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 16px 18px; margin-bottom: 16px; }
+.onboard .ob-step { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .onboard .ob-step b { display: block; font-size: 14px; }
-.onboard .ob-close { position: absolute; top: 8px; right: 8px; border: 0; background: none; cursor: pointer; font-size: 16px; color: var(--muted); }
-.onboard { position: relative; }
-.onboard .ob-step a { font-size: 13px; }
-@media (max-width: 1000px) { .onboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } .onboard .ob-step:nth-child(3) { border-left: 0; } .onboard .ob-step:nth-child(n+3) { border-top: 1px solid var(--line); } }
-@media (max-width: 560px) { .onboard { grid-template-columns: minmax(0, 1fr); } .onboard .ob-step + .ob-step { border-left: 0; border-top: 1px solid var(--line); } }
+@media (max-width: 560px) { .onboard .ob-step, .onboard .btn { width: 100%; } .onboard .ob-step { margin-top: 8px; } }
 
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 9px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
 .badge.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
