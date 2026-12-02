@@ -558,7 +558,7 @@
     addHead("meta", { name: "theme-color", content: "#f7f7f9" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
-    addHead("meta", { name: "apple-mobile-web-app-title", content: "Outreach" });
+    addHead("meta", { name: "apple-mobile-web-app-title", content: "Tria" });
     addHead("meta", { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" });
     // Bildschirmränder (Notch, Home-Balken) per CSS berücksichtigen
     const vp = document.head.querySelector('meta[name="viewport"]');
