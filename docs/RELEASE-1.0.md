@@ -1,6 +1,8 @@
-# Release 1.0 vorbereiten (Schritt 53)
+# Release 1.0 vorbereiten (Schritt 53 und Schritt 61)
 
-Stand: 2. Dezember 2026, Abteilungen Produkt und Support. **Nichts davon ist veröffentlicht.** Es gibt kein Release, keinen Tag und keine Außenwirkung. Der Eigengebrauch ist die erste Freigabe. Veröffentlichung, Preise und Vertrieb bleiben Saschas Entscheidung.
+Stand: 2. Dezember 2026, nach Dauerlauf (Schritt 58) und den Runden 9 und 10. **Nichts davon ist veröffentlicht.** Es gibt kein Release, keinen Tag und keine Außenwirkung. Der Eigengebrauch ist die erste Freigabe. Veröffentlichung, Preise und Vertrieb bleiben Saschas Entscheidung.
+
+Kurz gesagt: Das Programm ist bereit für den Laptop-Check und den Echtlauf. Die Versionsnummer bleibt bis dahin unverändert.
 
 ## 1. Versionsnummer
 
@@ -22,12 +24,14 @@ Stand: 2. Dezember 2026, Abteilungen Produkt und Support. **Nichts davon ist ver
 - Schutz für dein Konto: Bei sinkender Annahmequote bremst der Bot, und bei Auffälligkeiten stoppt er und sagt dir den Grund.
 - Folgen, Beitrag liken, Fähigkeit bestätigen und Reaktionen auf Nachrichten sind gebaut (noch nicht am echten Konto geprüft, siehe Abschnitt 4).
 - Nachrichten lassen sich für später einplanen.
+- Wartet ein LinkedIn-Schritt zu lange, wird er nicht mehr nachträglich gesendet.
 
 **Kontakte**
 - Kontakte importieren: CSV, Waalaxy-Dateien, LinkedIn-Suche und Sales Navigator. Der Import-Assistent ordnet die Spalten zu, zeigt einen Fehlerbericht und lässt sich rückgängig machen.
 - Listen, Tags, Notizen, Dubletten zusammenführen, E-Mail-Adressen finden.
 - Sperrlisten für Personen, Firmen, Internetadressen und Stichwörter. Wer sich abmeldet, wird nie wieder angeschrieben.
 - Automatische Kontaktpflege: Der Bot meldet doppelte und veraltete Kontakte.
+- Große Listen (10.000 Kontakte und mehr) bleiben flüssig. Übersicht, Kalender und Editor laden nicht mehr die ganze Liste.
 
 **Postfach und Inbox**
 - Ein eigenes Mailprogramm mit mehreren Postfächern (IONOS, GMX und andere), Ordnern, Suche, Vorlagen und Senden für später.
@@ -44,6 +48,7 @@ Stand: 2. Dezember 2026, Abteilungen Produkt und Support. **Nichts davon ist ver
 - Das Programm hat ein eigenes Fenster, eine eigene Handy-Oberfläche und eine Android-App. Das Handy braucht dafür Tailscale.
 - Der Bot aktualisiert sich selbst und geht bei einem Fehler auf die letzte gute Version zurück. Vor jedem Update macht er eine Sicherung.
 - Jeden Tag gibt es eine Datensicherung. Auf einem neuen Laptop spielst du sie mit der Anleitung „Neuer Laptop“ wieder ein.
+- Nach einem Stromausfall oder Absturz wird eine Nachricht, die gerade gesendet wurde, nicht doppelt verschickt. Ist unklar, ob sie raus ist, steht sie auf „Unklar, ob gesendet“.
 
 **Aussehen und Bedienung**
 - Helles und dunkles Aussehen, volle Breite, ruhige Bewegung (wer „weniger Bewegung“ eingestellt hat, sieht keine).
@@ -55,7 +60,35 @@ Stand: 2. Dezember 2026, Abteilungen Produkt und Support. **Nichts davon ist ver
 - Du kannst die Daten zu einem Kontakt ansehen, exportieren und vollständig löschen. Löschfristen laufen automatisch.
 - Eine Datei für Probleme enthält keine Namen und keine Zugangsdaten.
 
-## 3. Abnahme-Checkliste gegen Waalaxy Business
+## 3. Ergebnisse der Runden 9 und 10
+
+| Schritt | Was | Stand |
+|---|---|---|
+| 54 Offene Pull Requests aufräumen | Alte PRs geprüft | #190 und #245, #246, #234 sind gemergt. #209, #178, #180 sind geschlossen, ihre Reste übernimmt **#252** (noch offen). Ursache für saubere, aber nicht gemergte PRs noch nicht geklärt. |
+| 55 Design mit frischen Augen | Zehn Unruhen beheben | Umgesetzt in **#250** (gemergt). |
+| 56 Ladezeit | Hauptseiten messen | Umgesetzt in **#255** (gemergt). Grenzwert-Test in `src/ladezeit.test.ts`. |
+| 57 Code aufräumen | Doppelten Code entfernen, CLAUDE.md | Umgesetzt in **#256** (gemergt). Verhalten unverändert. |
+| 58 Dauerlauf im Testmodus | 72 Stunden, nichts gesendet | Ergebnis unten. |
+| 59 bis 61 | Runde 10 | Plan in **#257** (offen). Dieser PR (Schritt 61) bereitet das Release-Dokument vor. |
+
+**Dauerlauf (Schritt 58)**
+
+Aufruf: `npm run dauerlauf -- --hours 72 --contacts 3000`. Nur Attrappen, nichts ging nach außen. Dauer ca. 4 Minuten.
+
+- Doppelsendungen: **0** von 549 Sendungen.
+- Wochenlimits: keine Verletzung.
+- Speicher: 61 MB am Start, 57 MB nach 72 Stunden. Kein Anstieg.
+- Datenbank 2,3 MB, Schreibprotokoll 4,7 MB.
+- Nach dem Aufwachen (Stunde 40): 59 Aktionen in 30 Minuten bei einem Limit von 61. Kein Schub.
+- Programmprotokoll: 3 Zeilen in 72 Stunden.
+- 7.082 Aktionen, 3 Ruhezustand-Pausen.
+- Test `src/dauerlauf.test.ts`: 5 von 5 bestanden.
+
+Einschränkungen:
+- Der Lauf wurde auf dem Stand `e9246da` gemacht. Danach kamen #255 (Ladezeit) und #256 (Aufräumen) dazu. Vor der Freigabe sollte der Lauf auf dem neuen Stand noch einmal laufen (ca. 4 Minuten).
+- Ein echter Chrome und der echte Laptop konnten nicht geprüft werden. Das bleibt für den Echtlauf und den Laptop-Check.
+
+## 4. Abnahme-Checkliste gegen Waalaxy Business
 
 Grundlage: `docs/lueckenliste.md` (Schritt 12) und der Fahrplan. „Gebaut“ heißt: im Programm vorhanden und mit automatischen Tests geprüft. „Echt geprüft“ heißt: am echten Konto ausprobiert.
 
@@ -68,7 +101,7 @@ Grundlage: `docs/lueckenliste.md` (Schritt 12) und der Fahrplan. „Gebaut“ he
 | Kampagnen mit Schritten, Wartezeiten, Verzweigung | gebaut | zu bestätigen |
 | Texte gegeneinander testen (A/B) | gebaut | zu bestätigen |
 | Kampagnenliste, Duplizieren, Kennzahlen je Kampagne | gebaut | zu bestätigen |
-| Warteschlange mit Limits ansehen | gebaut | zu bestätigen |
+| Warteschlange mit Limits ansehen | gebaut | zu bestätigen (Dauerlauf: Limits halten) |
 | Inbox für LinkedIn und Mail, Antworten | gebaut | zu bestätigen |
 | Antwort stoppt die Kampagne | gebaut | zu bestätigen |
 | E-Mail-Schritte, mehrere Postfächer, Abmeldung, Bounces | gebaut | zu bestätigen |
@@ -87,16 +120,22 @@ Abnahme für Schritt 53:
 - [x] Änderungsprotokoll vollständig, ohne Fachwörter (Abschnitt 2)
 - [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein: **vorbereitet**, wird erst beim Freigeben umgesetzt (Abschnitt 1), damit kein Release ausgelöst wird.
 
-## 4. Offene Punkte vor der Freigabe
+Abnahme für Schritt 58:
+- [x] Bericht ohne Absturz, Speicher stabil, nichts doppelt oder verloren (Abschnitt 3)
+- [x] Gefundene Fehler behoben (Stand Runde 9 und 10)
+
+## 5. Offene Punkte vor der Freigabe
 
 | Punkt | Wer | Stand |
 |---|---|---|
-| Laptop-Abnahme (Schritt 48): Installer, Neustart nach Update, „Neuer Laptop“ mit Wiederherstellung | Betrieb | wartet auf Saschas einmalige Zustimmung zur Fernsteuerung |
-| Echtlauf Teil 2 (Schritt 31): Folgen, Liken, Bestätigen, Sales Navigator | Qualität | wartet auf Freigabe, welches Profil dafür genutzt werden darf (Emoji-Test entfällt) |
+| Laptop-Abnahme (Schritt 48): Installer, Neustart nach Update, „Neuer Laptop“ mit Wiederherstellung | Betrieb | wartet auf Saschas Antwort zur Fernsteuerung des Laptops |
+| Echtlauf Teil 2 (Schritt 31): Folgen, Liken, Bestätigen, Sales Navigator | Qualität | wartet auf Saschas Antwort, welches Profil dafür genutzt werden darf |
+| Dauerlauf auf dem neuesten Stand wiederholen (siehe Abschnitt 3) | Betrieb | vor der Freigabe, ca. 4 Minuten |
 | Anwaltsprüfung der Rechtstexte (`docs/recht/`) | Recht | offen, nur nötig, sobald das Programm an Dritte geht |
-| PR #190 (Browser-Tests im CI) und PR #228 (Update-Rückfall-Test im CI) | Betrieb | ändern Workflow-Dateien, brauchen je einmal „Merge“ von Sascha |
-| Offene Pull Requests: #245 (Chaos-Tests), #246 (Abhängigkeiten), #234 (Handbuch und Videos neu), #195, #209, #178, #180 | Qualität, Sicherheit, Support | noch nicht auf main, vor 1.0 prüfen und mergen |
-| Handbuch, PDF und Erklärvideos auf Version 1.0 bringen | Support | nach #234 und der Versionsnummer |
+| PR #228 (Update-Rückfall-Test im CI) | Betrieb | offen, ändert eine Workflow-Datei, Merge durch Sascha |
+| PR #252 (Reste aus #178, #180, #209) und PR #195 (Erster Start) | Produkt, Entwicklung | offen, vor 1.0 prüfen |
+| PR #257 (Fahrplan Runde 10) | Produkt | offen |
+| Handbuch, PDF und Erklärvideos auf Version 1.0 bringen | Support | nach der Versionsnummer (Abschnitt 1). #234 ist gemergt. |
 | E-Mail-Finder: Anbieter wählen | Sascha | Empfehlung Dropcontact |
 
 Nicht Teil von 1.0: Veröffentlichung, Preise, Vertrieb, Werbung, App-Stores. Das entscheidet Sascha später.
