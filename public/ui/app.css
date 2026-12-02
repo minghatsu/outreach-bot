@@ -603,6 +603,7 @@ dialog.ob-lib .dlg-foot .spacer { flex: 1; }
 /* Befehlsleiste: Gruppen, Tastenkürzel, Treffer hervorgehoben */
 .ob-pal-l .ob-pal-g { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); cursor: default; min-height: 0; pointer-events: none; }
 .ob-pal-l li > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ob-pal-t { display: block; min-width: 0; }
 .ob-pal-l li > span svg { width: 16px; height: 16px; flex: none; color: var(--muted); stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ob-pal-l li[aria-selected="true"] > span svg { color: currentColor; }
 .ob-pal-l mark { background: none; color: inherit; font-weight: 650; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -628,3 +629,5 @@ dialog.ob-sched-dlg .dlg-body { display: grid; gap: 12px; }
 .il-sched { display: flex; align-items: center; gap: 6px; margin: 0 16px 8px; padding: 6px 10px; border: 0; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .il-sched[hidden] { display: none; }
 @media (pointer: coarse) { dialog.ob-sched-dlg textarea, dialog.ob-sched-dlg input { font-size: 16px; } .ob-sched { padding: 0 12px; } }
+/* Touch-Geräte haben keine Tasten: Kürzel-Zeile ausblenden */
+@media (pointer: coarse) { .ob-pal-h { display: none; } }

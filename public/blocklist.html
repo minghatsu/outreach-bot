@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sperrliste · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .bl-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .bl-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .bl-add textarea { min-height: 96px; }
+  .bl-result { margin-top: 12px; }
+  @media (max-width: 560px) { #kinds { width: 100%; } #kinds button { flex: 1; justify-content: center; padding: 6px 3px; gap: 4px; font-size: 12.5px; } #kinds .n { padding: 1px 5px; } }
+  .bl-val { word-break: break-word; }
+</style>
+</head>
+<body data-page="blocklist">
+<div class="ob-top">
+  <h1>Sperrliste</h1>
+  <span class="spacer"></span>
+  <label class="btn sec" for="file" style="cursor:pointer"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="upload"></svg>CSV importieren</label>
+  <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" class="sr">
+</div>
+
+<p class="muted" style="margin-top:0;max-width:62ch">Wer hier steht, bekommt nie eine Nachricht, weder auf LinkedIn noch per E-Mail, in keiner Kampagne.</p>
+<div class="bl-sum" id="sum"></div>
+
+<div class="pillbar" id="kinds" role="tablist" aria-label="Art der Sperre"></div>
+
+<div class="card bl-add">
+  <label class="f" for="vals" id="addLabel">Hinzufügen</label>
+  <textarea id="vals" rows="3"></textarea>
+  <div class="row" style="margin-top:12px"><button class="btn" id="btnAdd">Sperren</button><span class="muted" id="addHint"></span></div>
+  <div id="result" class="bl-result" role="status"></div>
+</div>
+
+<div class="card">
+  <div class="table-wrap"><table id="list"></table></div>
+</div>
+
+<script>
+const { api, post, esc, fmtDate, guard, toast } = OB;
+const $ = (s) => document.querySelector(s);
+const KINDS = {
+  person: { tab: "Personen", one: "Person", ph: "anna@firma.de\nlinkedin.com/in/anna-beispiel\nAnna Beispiel", hint: "E-Mail-Adresse, LinkedIn-Profil oder vollständiger Name, eine pro Zeile." },
+  company: { tab: "Firmen", one: "Firma", ph: "Beispiel GmbH\nMuster AG", hint: "Firmenname, eine pro Zeile. Rechtsform und Schreibweise spielen keine Rolle." },
+  domain: { tab: "Domains", one: "Domain", ph: "beispiel.de\nfirma.com", hint: "Alle E-Mail-Adressen dieser Domain und ihrer Unterdomains." },
+  keyword: { tab: "Stichwörter", one: "Stichwort", ph: "Personalvermittlung\nRecruiter", hint: "Trifft, wenn es in Firma, Position, Überschrift oder Tags vorkommt." },
+};
+let data = { items: [] }, kind = "person";
+
+function drawTabs() {
+  $("#kinds").innerHTML = Object.entries(KINDS).map(([k, v]) =>
+    `<button type="button" role="tab" aria-selected="${k === kind}" class="${k === kind ? "on" : ""}" data-k="${k}">${v.tab}<span class="n">${data.items.filter((i) => i.kind === k).length}</span></button>`).join("");
+  document.querySelectorAll("#kinds button").forEach((b) => b.onclick = () => { kind = b.dataset.k; draw(); });
+}
+
+function draw() {
+  drawTabs();
+  const K = KINDS[kind];
+  $("#vals").placeholder = K.ph;
+  $("#addHint").textContent = K.hint;
+  const rows = data.items.filter((i) => i.kind === kind);
+  $("#list").innerHTML = rows.length
+    ? `<tr><th>${K.one}</th><th>Seit</th><th><span class="sr-only">Aktion</span></th></tr>` + rows.map((r) =>
+      `<tr><td class="bl-val">${esc(r.label || r.value)}</td><td class="muted">${esc(fmtDate(r.created_at))}</td><td style="text-align:right"><button class="btn ghost sm" data-id="${r.id}" aria-label="${esc(r.label || r.value)} entfernen">Entfernen</button></td></tr>`).join("")
+    : `<tr><td class="muted">Noch keine ${K.tab} gesperrt.</td></tr>`;
+  document.querySelectorAll("#list button[data-id]").forEach((b) => b.onclick = guard(async () => {
+    const ok = await OB.confirm("Sperre aufheben?", "Diese Person oder Firma kann danach wieder angeschrieben werden. Nur machen, wenn es ausdrücklich gewünscht ist.", { ok: "Aufheben", danger: true });
+    if (!ok) return;
+    const r = await api("/api/blocklist/" + b.dataset.id, { method: "DELETE" });
+    if (r.released) toast(`${r.released} Kontakte laufen in ihren Kampagnen wieder an`);
+    await load();
+  }));
+}
+
+async function load() {
+  data = await api("/api/blocklist");
+  const parts = [`<span><b>${data.contactsBlocked}</b> Kontakte gesperrt</span>`];
+  if (data.individuallyBlocked) parts.push(`<span><b>${data.individuallyBlocked}</b> davon einzeln auf „Nicht kontaktieren“</span>`);
+  if (data.unsubscribed) parts.push(`<span><b>${data.unsubscribed}</b> Abmeldungen per E-Mail (gelten auch auf LinkedIn)</span>`);
+  $("#sum").innerHTML = parts.join("");
+  draw();
+}
+
+function summary(r) {
+  const bits = [`<b>${r.added}</b> neu`, `<b>${r.exists}</b> schon vorhanden`, `<b>${r.invalid}</b> ungültig`];
+  const tail = r.blocked ? ` · ${r.blocked} Kontakte betroffen${r.stopped ? `, ${r.stopped} laufende Kampagnen-Schritte gestoppt` : ""}` : "";
+  $("#result").innerHTML = `<div class="banner ${r.invalid && !r.added ? "warn" : ""}"><div class="grow">${bits.join(" · ")}${tail}</div></div>`;
+}
+
+$("#btnAdd").onclick = guard(async () => {
+  const r = await post("/api/blocklist", { kind, values: $("#vals").value });
+  $("#vals").value = "";
+  summary(r);
+  await load();
+});
+
+$("#file").onchange = guard(async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const r = await api("/api/blocklist/import?kind=" + kind, { method: "POST", headers: { "Content-Type": "text/csv" }, body: await f.text() });
+  summary(r);
+  toast(`${r.added} neu gesperrt`);
+  await load();
+});
+
+guard(load)();
+</script>
+</body>
+</html>

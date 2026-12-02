@@ -166,11 +166,12 @@
     #cpToggle { display: inline-flex; }
   }
   @media (max-width: 900px) {
-    .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .inbox { grid-template-columns: minmax(0, 1fr); height: auto; flex: none; }
     .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: flex; }
     .inbox:not(.nopanel) #cpanel { order: 3; }
     .inbox > .card + .card, .inbox:not(.nopanel) #cpanel { border-left: 0; border-top: 1px solid var(--line); }
     .inbox-list { max-height: 60vh; }
+    #list { flex: 1 1 auto; }
     .inbox-detail { min-height: 60vh; }
     .msg { max-width: 92%; }
   }
@@ -610,13 +611,14 @@ const markFilter = () => $("#fbtn").classList.toggle("on", Object.values(F).some
 let qTimer = 0;
 $("#q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(guard(loadList), 250); };
 
-guard(async () => {
+const firstLoad = () => (async () => {
   await Promise.all([loadList(), loadStatus()]);
   const fromHash = Number((location.hash.match(/^#c(\d+)$/) ?? [])[1]);
   if (fromHash) await openConv(fromHash);
   else if (convs[0]) await openConv(convs[0].id);
   else drawDetail(null);
-})();
+})().catch((e) => { console.error(e); OB.loadFail($("#list"), firstLoad); });
+firstLoad();
 // Umschalt+Strg+Enter erstellt die KI-Antwort, auch wenn der Cursor nicht im Textfeld steht
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && e.target.id !== "text") { e.preventDefault(); document.querySelector("#aiReply")?.click(); }

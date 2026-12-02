@@ -8,6 +8,7 @@ import path from "node:path";
 import { DATA_DIR, db } from "../db.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { isUnsubscribed } from "../email.ts";
+import { blockReasonForEmail } from "../blocklist/store.ts";
 import * as im from "./imap.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS mail_outbox (
@@ -76,6 +77,14 @@ export async function processDue(now = Date.now()): Promise<number> {
     for (;;) {
       const row = db.prepare("SELECT * FROM mail_outbox WHERE status='queued' AND send_at <= ? ORDER BY send_at, id LIMIT 1").get(now) as unknown as (OutboxRow & { envelope: string; reply_to: string | null }) | undefined;
       if (!row) break;
+      // Serienmails prüfen die Sperrliste erst beim Senden, damit auch ein späterer Eintrag noch greift
+      let blockedTo: string | null | undefined = null;
+      try { if (row.batch) blockedTo = (JSON.parse(row.envelope) as string[]).map((a) => blockReasonForEmail(a)).find(Boolean); } catch { /* unlesbarer Umschlag: normal weiter, der Versand meldet den Fehler */ }
+      if (blockedTo) {
+        db.prepare("UPDATE mail_outbox SET status='canceled', error=?, done_at=? WHERE id=?").run(`Gesperrt: ${blockedTo}`, Date.now(), row.id);
+        rmSync(file(row.id), { force: true });
+        continue;
+      }
       db.prepare("UPDATE mail_outbox SET status='sending' WHERE id=?").run(row.id);
       try {
         const a = loadAccounts().find((x) => x.user === row.account);
@@ -154,7 +163,7 @@ export async function enqueueBulk(a: ReturnType<typeof loadAccounts>[number], ba
   const gap = Math.max(2, Math.min(3600, intervalSec)) * 1000;
   let queued = 0, skipped = 0;
   for (const r of recipients) {
-    if (isUnsubscribed(r.email)) { skipped++; continue; }
+    if (isUnsubscribed(r.email) || blockReasonForEmail(r.email)) { skipped++; continue; }
     const m: im.OutMail = { ...base, to: [r.name ? `"${r.name.replace(/"/g, "'")}" <${r.email}>` : r.email], cc: [], bcc: [], subject: fill(base.subject, r), text: fill(base.text, r) };
     enqueue(a.user, m, await im.buildRaw(a, m), startAt + queued * gap, batch);
     queued++;

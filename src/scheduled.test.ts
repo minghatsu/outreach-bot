@@ -201,3 +201,16 @@ test("LinkedIn: Fehler nach dem Senden wird nicht wiederholt", async () => {
     assert.equal(status(s.id).status, "failed");
   } finally { __setLinkedInReply(async (_u, text) => { sentLi.push(text); return { kind: "done" }; }); }
 });
+
+test("Sperrliste gilt beim Senden: Plan vor der Sperre geht nicht mehr raus", async () => {
+  const c = conv("email");
+  const s = sched.schedule(c, "Hi", at(WORK, 30), WORK);
+  const before = sentMail.length;
+  const { addRule } = await import("./blocklist/store.ts");
+  addRule("domain", "kunde.de");
+  assert.equal(await sched.runDue(new Date(WORK.getTime() + 31 * 60_000)), 0);
+  assert.equal(sentMail.length, before);
+  assert.equal(status(s.id).status, "failed");
+  assert.match(status(s.id).reason ?? "", /Sperrliste/);
+  db.prepare("DELETE FROM blocklist").run();
+});

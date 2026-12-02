@@ -5,6 +5,7 @@ import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
 import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
 import { mergeDuplicates, startMerge } from "./merge.ts";
+import { careRouter, startCare } from "./care.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen, importStats } from "./extension/routes.ts";
 import { compress } from "./compress.ts";
@@ -30,6 +31,8 @@ import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
 import { emailRouter } from "./email/routes.ts";
+import { blocklistRouter } from "./blocklist/routes.ts";
+import { matcher as blockMatcher } from "./blocklist/store.ts";
 import { mailRouter } from "./mailclient/routes.ts";
 import { startOutbox } from "./mailclient/outbox.ts";
 import { startMailWatch } from "./mailclient/watch.ts";
@@ -77,6 +80,7 @@ app.use(express.static(path.resolve("public"), {
   },
 }));
 app.use(emailRouter);
+app.use(blocklistRouter);
 app.use(mailRouter);
 app.use(finderRouter);
 // Eigene Designs (z. B. Freepik) aus dem Datenordner, siehe src/designs/routes.ts
@@ -87,6 +91,7 @@ app.use(insightsRouter);
 app.use(notesRouter);
 app.use(libraryRouter);
 app.use(protectionRouter);
+app.use(careRouter);
 mountWatchdog(app, li.withSelfTestPages);
 app.use(reportsRouter);
 
@@ -160,13 +165,21 @@ app.post("/api/settings/warmup", wrap((req) => {
 
 // ---- Kontakte ----
 app.get("/api/import/sources", wrap(() => importStats()));
-app.get("/api/contacts", wrap(() =>
-  db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
-    FROM contacts k WHERE k.account_id = ? ORDER BY k.id DESC LIMIT 20000`).all(currentAccountId())));
+app.get("/api/contacts", wrap(() => {
+  const m = blockMatcher();
+  const rows = db.prepare(`SELECT k.*, (SELECT c.avatar_url FROM inbox_conversations c WHERE c.contact_id = k.id AND c.avatar_url IS NOT NULL AND c.avatar_url != '' ORDER BY c.last_at DESC LIMIT 1) AS avatar_url
+    FROM contacts k WHERE k.account_id = ? ORDER BY k.id DESC LIMIT 20000`).all(currentAccountId()) as unknown as Record<string, unknown>[];
+  // "blocked": Grund, warum dieser Kontakt nie angesprochen wird (Sperrliste, Abmeldung, Nicht kontaktieren)
+  return rows.map((r) => ({ ...r, blocked: m(r as Parameters<typeof m>[0]) ?? "" }));
+}));
 
 app.post("/api/contacts/import", wrap((req) => {
   const rows = parseCsv(String(req.body ?? ""));
-  if (isWaalaxyExport(rows)) return importWaalaxy(rows);
+  const isBlocked = blockMatcher();
+  if (isWaalaxyExport(rows)) {
+    const blocked = rows.filter((r) => isBlocked({ first_name: r.firstName, last_name: r.lastName, linkedin_url: r.linkedinUrl, email: r.linkedinEmail || r.proEmail, company: r.company_name, position: r.occupation, headline: r.job_title, tags: r.prospectList })).length;
+    return { ...importWaalaxy(rows), blocked };
+  }
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email, account_id)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -181,13 +194,16 @@ app.post("/api/contacts/import", wrap((req) => {
   let foreign = 0;
   let n = 0;
   let skipped = 0;
+  let blocked = 0;
   // Alles in einem Zug: bei großen Listen viel schneller, und ein Abbruch lässt keine halbe Liste zurück
   db.exec("BEGIN");
   try {
   for (const r of rows) {
     const c = mapContact(r);
-    if (c.email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email)) c.email = ""; // Tippfehler nicht als Adresse übernehmen
+    if (c.email && (c.email.length > 254 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email))) c.email = ""; // Tippfehler nicht als Adresse übernehmen
     if (!c.linkedin_url && !c.email) { skipped++; continue; }
+    // Gesperrte kommen mit in die Liste (damit sie nicht erneut auftauchen), bekommen aber nie eine Ansprache
+    if (isBlocked(c)) blocked++;
     const existing = c.email ? (findByEmail.get(c.email, accountId) as { id: number } | undefined) : undefined;
     if (existing) {
       // gleiche E-Mail schon vorhanden: nicht doppelt anlegen, nur ergänzen
@@ -216,7 +232,7 @@ app.post("/api/contacts/import", wrap((req) => {
     db.exec("ROLLBACK");
     throw e;
   }
-  return { imported: n, total: rows.length, otherAccount: foreign, skipped };
+  return { imported: n, total: rows.length, otherAccount: foreign, skipped, blocked };
 }));
 
 /** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */
@@ -318,17 +334,22 @@ app.post("/api/campaigns/:id/enroll", wrap((req) => {
   const ins = db.prepare(
     `INSERT OR IGNORE INTO enrollments (campaign_id, contact_id, next_run_at)
      VALUES (?, ?, datetime('now', ? || ' minutes'))`);
+  // Gesperrte (Sperrliste, Abmeldung, Nicht kontaktieren) kommen gar nicht erst in die Kampagne
+  const isBlocked = blockMatcher();
+  const getContact = db.prepare("SELECT * FROM contacts WHERE id = ?");
+  let blocked = 0;
   let n = 0;
   // Eine Transaktion statt Einzelschreibzugriffen: 10.000 Kontakte in unter einer Sekunde
   db.exec("BEGIN");
   try {
     for (const id of ids) {
+      if (isBlocked(getContact.get(id) as Parameters<typeof isBlocked>[0])) { blocked++; continue; }
       // Startzeitpunkte etwas streuen
       n += Number(ins.run(campaignId, id, String(Math.floor(Math.random() * 120))).changes);
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
-  return { enrolled: n };
+  return { enrolled: n, blocked };
 }));
 
 app.get("/api/campaigns/:id/enrollments", wrap((req) =>
@@ -405,6 +426,7 @@ app.post("/api/app/shutdown", (req, res) => {
 app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (res.headersSent) return next(err);
   const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error(err); // Ursache für die Fehlersuche im Protokoll behalten
   res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? "Die Anfrage war nicht lesbar" : "Interner Fehler" });
 });
 
@@ -417,6 +439,7 @@ app.listen(port, "127.0.0.1", () => {
   startInboxSync();
   startScheduled();
   startMerge();
+  startCare();
   startCalendar();
   startOutbox();
   startMailWatch();

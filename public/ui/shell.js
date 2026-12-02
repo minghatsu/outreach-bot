@@ -163,7 +163,10 @@
   // ausgegraut, solange es die Datei noch nicht gibt.
   const NAV = [
     { id: "dashboard", href: "/", label: "Übersicht", icon: "home" },
-    { id: "contacts", href: "/contacts.html", label: "Kontakte", icon: "users" },
+    { label: "Kontakte", icon: "users", sub: [
+      { id: "contacts", href: "/contacts.html", label: "Alle Kontakte" },
+      { id: "blocklist", href: "/blocklist.html", label: "Sperrliste" },
+    ] },
     { label: "Kampagnen", icon: "rocket", sub: [
       { id: "campaigns", href: "/campaigns.html", label: "Alle Kampagnen" },
       { id: "queue", href: "/queue.html", label: "Warteschlange" },
@@ -179,7 +182,7 @@
     { id: "settings", href: "/settings.html", label: "Einstellungen", icon: "gear" },
     { id: "help", href: "/help.html", label: "Hilfe", icon: "help" },
   ];
-  const SUBICON = { campaigns: "rocket", queue: "calendar", reports: "file" };
+  const SUBICON = { contacts: "users", blocklist: "x", campaigns: "rocket", queue: "calendar", reports: "file" };
   const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
   const MINI_PAGES = [];
@@ -290,14 +293,14 @@
       { label: "Neue Mail schreiben", href: "/mail-compose.html", group: "Anlegen", icon: "mail", words: "email verfassen" },
       { label: lastStatus ? (paused ? "Planer fortsetzen" : "Planer pausieren") : "Planer pausieren oder fortsetzen", group: "Aktionen", icon: paused ? "play" : "pause", words: "bot pause pausieren fortsetzen stopp start anhalten",
         run: async () => {
-          await refreshStatus();
-          const now = !!lastStatus?.pause?.paused;
+          const now = !!(await api("/api/status")).pause?.paused; // frischer Stand, sonst wirft api() einen Fehler
           await post(now ? "/api/resume" : "/api/pause");
           toast(now ? "Planer läuft wieder" : "Planer pausiert"); refreshStatus();
         } },
       { label: "Dunkles oder helles Design wechseln", run: () => document.querySelector(".ob-theme")?.click(), group: "Ansicht", icon: "moon", words: "dunkelmodus hell dunkel theme" },
       { label: "Handbuch (PDF)", href: "/handbuch.pdf", group: "Hilfe", icon: "help", words: "anleitung" },
-    ].filter((c, i, all) => !c.href || all.findIndex((x) => x.href === c.href && x.label === c.label) === i);
+    ].filter((c) => !(c.group === "Aktionen" && document.body.classList.contains("ob-readonly"))) // Leser dürfen den Planer nicht steuern
+      .filter((c, i, all) => !c.href || all.findIndex((x) => x.href === c.href && x.label === c.label) === i);
     /** Treffer: Wortanfang schlägt Teilstück; Suchwörter zählen schwächer als die Beschriftung. */
     const score = (c, t) => {
       if (!t) return 1;
@@ -322,7 +325,7 @@
       let last = "", html = "";
       shown.forEach((c, i) => {
         if (!t && c.group !== last) { last = c.group; html += `<li class="ob-pal-g" role="presentation">${esc(c.group)}</li>`; }
-        html += `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${c.icon ? icon(c.icon) : ""}${mark(c.label, t)}</span><small>${t ? esc(c.group) : ""}</small></li>`;
+        html += `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${c.icon ? icon(c.icon) : ""}<span class="ob-pal-t">${mark(c.label, t)}</span></span><small>${t ? esc(c.group) : ""}</small></li>`;
       });
       ul.innerHTML = html || '<li class="ob-pal-none" role="presentation">Nichts gefunden. Versuch ein anderes Wort.</li>';
       if (shown.length) q.setAttribute("aria-activedescendant", `ob-pal-${at}`); else q.removeAttribute("aria-activedescendant");
@@ -360,14 +363,13 @@
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
-  // ---- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----
+  // ---- Schnellstart "Neue Kampagne" (Vorlagen aus public/ui/presets.js) ----
   const QUICK = [
-    ["li", "LinkedIn klassisch", "Besuch, Einladung, 2 Nachrichten"],
-    ["invite", "Nur vernetzen", "Besuch und Einladung"],
-    ["multi", "Multichannel", "LinkedIn, ohne Annahme per E-Mail"],
-    ["mail", "Nur E-Mail", "3 E-Mails mit Abständen"],
-    ["cond", "Mit Bedingung", "Angenommen: Nachricht, sonst E-Mail"],
-    ["ab", "A/B-Test", "Zwei Einladungs-Notizen im Vergleich"],
+    ["kalt", "Kaltkontakt B2B", "Vernetzen, zwei Nachrichten, sonst E-Mail"],
+    ["messe", "Messe nachfassen", "Nach dem Gespräch vernetzen und nachfragen"],
+    ["reaktiv", "Wiederaktivierung", "Stille Kontakte freundlich anschreiben"],
+    ["termin", "Terminvereinbarung", "Gespräch vorschlagen, zweimal erinnern"],
+    ["event", "Veranstaltung einladen", "Interesse erfragen, einmal erinnern"],
   ];
   const newCampaignMenu = (cls = "") => `<details class="menu ${cls}"><summary class="btn">${icon("plus")}Neue Kampagne${icon("down", "caret")}</summary>
     <div class="menu-pop"><div class="menu-label">Schnellstart mit Vorlage</div>
@@ -767,7 +769,15 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { avImg, api, post, esc, toast, scrollFade, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  /** Ladefehler statt endlosem Skelett: kurze Meldung mit "Nochmal versuchen". cols: Spaltenzahl, wenn el eine Tabelle ist. */
+  function loadFail(el, retry, cols) {
+    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Der Server antwortet gerade nicht.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
+    el.innerHTML = cols ? `<tr><td colspan="${cols}">${box}</td></tr>` : el.tagName === "UL" ? `<li>${box}</li>` : box;
+    const b = el.querySelector("button");
+    b.onclick = async () => { b.disabled = true; b.textContent = "Versuche …"; try { await retry(); } catch { loadFail(el, retry, cols); } };
+    b.focus({ preventScroll: true });
+  }
+  window.OB = { loadFail, avImg, api, post, esc, toast, scrollFade, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, team: teamReady, ACCOUNT_KEY, get status() { return lastStatus; } };
 
   loadOwn();

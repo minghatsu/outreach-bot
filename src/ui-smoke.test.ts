@@ -48,7 +48,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "mail.html", "inbox.html", "reports.html", "start.html", "help.html", "calendar.html", "login.html", "offline.html", "m/"];
+const PAGES = ["", "contacts.html", "blocklist.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "mail.html", "inbox.html", "reports.html", "start.html", "help.html", "calendar.html", "login.html", "offline.html", "m/"];
 const SIZES = [["PC", 1440, 900], ["Handy", 390, 844]] as const;
 
 for (const [name, w, h] of SIZES) {
@@ -629,14 +629,17 @@ test("Später senden: planen, ändern und abbrechen (PC), planen (Handy)", async
 test("Befehlsleiste: Suche, Enter öffnet die Seite, Aktion pausiert den Planer", async (t) => {
   if (!br) return t.skip(reason);
   for (const scheme of ["light", "dark"] as const) {
+    await j("/api/pause"); // feste Ausgangslage, unabhängig von früheren Tests
     const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
     const p = await ctx.newPage();
     await p.goto(`${BASE}/contacts.html`, { waitUntil: "networkidle" });
+    await p.waitForSelector(".ob-runner");
     await p.keyboard.press("Control+k");
     await p.keyboard.type("warte");
     await p.keyboard.press("Enter");
     await p.waitForURL(/queue\.html/);
+    await p.waitForSelector(".ob-runner");
     await p.keyboard.press("Control+k");
     // Der Server startet pausiert: erst fortsetzen, dann wieder pausieren (Zustand bleibt für spätere Tests gleich).
     await p.keyboard.type("fortsetz");
@@ -648,4 +651,23 @@ test("Befehlsleiste: Suche, Enter öffnet die Seite, Aktion pausiert den Planer"
     await p.waitForFunction(`document.querySelector(".ob-runner")?.classList.contains("paused")`);
     await ctx.close();
   }
+});
+
+// Ladefehler: kein endloses Skelett, sondern Meldung mit "Nochmal versuchen", das danach wirklich lädt.
+test("Ladefehler zeigt Meldung mit Nochmal versuchen (Inbox, Kontakte)", async (t) => {
+  if (!br) return t.skip(reason);
+  const ctx = await br.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+  const p = await ctx.newPage();
+  for (const [page, api, box] of [["inbox.html", "**/api/inbox/conversations**", "#list"], ["contacts.html", "**/api/contacts", "#rows"]] as const) {
+    const block = (r: { abort: () => Promise<void> }) => r.abort();
+    await p.route(api, block);
+    await p.goto(`${BASE}/${page}`);
+    await p.waitForSelector(`${box} [role=alert]`);
+    assert.equal(await p.locator(`${box} .skel`).count(), 0);
+    await p.unroute(api, block);
+    await p.locator(`${box} button`).click();
+    await p.waitForSelector(`${box} [role=alert]`, { state: "detached" });
+  }
+  await ctx.close();
 });

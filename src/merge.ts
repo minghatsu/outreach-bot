@@ -8,9 +8,10 @@ import { db } from "./db.ts";
  */
 type C = {
   id: number; first_name: string; last_name: string; company: string; email: string | null; phone: string; birthday: string;
-  custom_json: string; tags: string; avatar_url: string; linkedin_url: string | null; do_not_contact: number;
+  custom_json: string; tags: string; avatar_url: string; linkedin_url: string | null; do_not_contact: number; account_id: number;
 };
 const key = (c: { first_name: string; last_name: string }) => `${c.first_name} ${c.last_name}`.replace(/\s+/g, " ").trim().toLowerCase();
+const accKey = (c: C) => key(c); // bisheriges Verhalten der Automatik: Zuordnung nur über den Namen
 const norm = (s: string) => s.toLowerCase().replace(/\b(gmbh|ug|ag|kg|e\.?k\.?|co|mbh|inc|ltd|studio|studios|agentur)\b/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
 
 const RELINK = [
@@ -24,42 +25,57 @@ const RELINK = [
   "UPDATE OR IGNORE enrollments SET contact_id = @w WHERE contact_id = @o",
 ];
 
+/** Führt `o` in `w` zusammen: alles Verknüpfte zieht um, leere Felder von `w` werden aus `o` gefüllt, `o` wird gelöscht. */
+export function mergeContacts(wId: number, oId: number, crossAccount = false): boolean {
+  const get = db.prepare("SELECT * FROM contacts WHERE id = ?");
+  const w = get.get(wId) as unknown as C | undefined, o = get.get(oId) as unknown as C | undefined;
+  if (!w || !o || w.id === o.id || (!crossAccount && w.account_id !== o.account_id)) return false;
+  db.exec("BEGIN");
+  try {
+    for (const sql of RELINK) { try { db.prepare(sql).run({ "@w": w.id, "@o": o.id } as never); } catch (e) { if (!/no such table/.test((e as Error).message)) throw e; } }
+    // Unterhaltungen zeigen künftig auf die Profiladresse des Behaltenen
+    if (w.linkedin_url && o.linkedin_url) db.prepare("UPDATE inbox_conversations SET counterpart_address = ? WHERE contact_id = ? AND counterpart_address = ?").run(w.linkedin_url, w.id, o.linkedin_url);
+    const tags = [...new Set([...w.tags.split(","), ...o.tags.split(",")].map((t) => t.trim()).filter(Boolean))].join(", ");
+    db.prepare("DELETE FROM contacts WHERE id = ?").run(o.id); // vor dem Übertrag, damit die E-Mail frei wird
+    const fill = (col: string, p: string) => `${col} = CASE WHEN ${col} = '' THEN ${p} ELSE ${col} END`;
+    const x = o as unknown as Record<string, string | null>;
+    db.prepare(
+      `UPDATE contacts SET email = COALESCE(NULLIF(email, ''), @email), linkedin_url = COALESCE(linkedin_url, @linkedin_url),
+         custom_json = CASE WHEN custom_json IN ('', '[]') THEN @custom_json ELSE custom_json END, tags = @tags,
+         do_not_contact = MAX(do_not_contact, @do_not_contact),
+         ${["phone", "birthday", "company", "status", "position", "headline", "region", "avatar_url", "connection", "invited_at", "connected_at", "messaged_at", "replied_at", "enriched_at"]
+           .map((c) => fill(c, "@" + c)).join(", ")} WHERE id = @id`,
+    ).run({
+      id: w.id, tags, email: o.email || null, linkedin_url: o.linkedin_url, custom_json: o.custom_json, do_not_contact: o.do_not_contact,
+      ...Object.fromEntries(["phone", "birthday", "company", "status", "position", "headline", "region", "avatar_url", "connection", "invited_at", "connected_at", "messaged_at", "replied_at", "enriched_at"].map((c) => [c, x[c] ?? ""])),
+    });
+    db.exec("COMMIT");
+    return true;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
 export function mergeDuplicates(dryRun = false): { merged: number; skipped: number; ambiguous: number } {
   const wax = db.prepare("SELECT * FROM contacts WHERE source = 'waalaxy'").all() as unknown as C[];
   const byName = new Map<string, C[]>();
-  for (const w of wax) { const k = key(w); if (k) byName.set(k, [...(byName.get(k) ?? []), w]); }
+  for (const w of wax) { const k = key(w); if (k) byName.set(accKey(w), [...(byName.get(accKey(w)) ?? []), w]); }
   const olds = db.prepare("SELECT * FROM contacts WHERE source != 'waalaxy'").all() as unknown as C[];
   let merged = 0, skipped = 0, ambiguous = 0;
   const oldByName = new Map<string, number>();
-  for (const o of olds) oldByName.set(key(o), (oldByName.get(key(o)) ?? 0) + 1);
+  for (const o of olds) oldByName.set(accKey(o), (oldByName.get(accKey(o)) ?? 0) + 1);
 
   for (const o of olds) {
-    const k = key(o);
+    const k = accKey(o);
     const cands = byName.get(k) ?? [];
-    if (!k || !cands.length) continue;
+    if (!key(o) || !cands.length) continue;
     if (cands.length > 1 || (oldByName.get(k) ?? 0) > 1) { ambiguous++; continue; }
     const w = cands[0];
     const conflict = o.company && w.company && norm(o.company) !== norm(w.company) && !(o.avatar_url && o.avatar_url === w.avatar_url);
     if (conflict) { skipped++; continue; }
     if (dryRun) { merged++; continue; }
-    db.exec("BEGIN");
-    try {
-      for (const sql of RELINK) { try { db.prepare(sql).run({ "@w": w.id, "@o": o.id } as never); } catch (e) { if (!/no such table/.test((e as Error).message)) throw e; } }
-      // Unterhaltungen zeigen künftig auf die Profiladresse des Waalaxy-Kontakts
-      if (w.linkedin_url && o.linkedin_url) db.prepare("UPDATE inbox_conversations SET counterpart_address = ? WHERE contact_id = ? AND counterpart_address = ?").run(w.linkedin_url, w.id, o.linkedin_url);
-      const tags = [...new Set([...w.tags.split(","), ...o.tags.split(",")].map((t) => t.trim()).filter(Boolean))].join(", ");
-      db.prepare("DELETE FROM contacts WHERE id = ?").run(o.id); // vor dem Übertrag, damit die E-Mail frei wird
-      db.prepare(
-        `UPDATE contacts SET email = COALESCE(NULLIF(email, ''), ?), phone = CASE WHEN phone = '' THEN ? ELSE phone END,
-           birthday = CASE WHEN birthday = '' THEN ? ELSE birthday END, custom_json = CASE WHEN custom_json IN ('', '[]') THEN ? ELSE custom_json END,
-           company = CASE WHEN company = '' THEN ? ELSE company END, tags = ?, do_not_contact = MAX(do_not_contact, ?) WHERE id = ?`,
-      ).run(o.email || null, o.phone, o.birthday, o.custom_json, o.company, tags, o.do_not_contact, w.id);
-      db.exec("COMMIT");
-      merged++;
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
+    if (mergeContacts(w.id, o.id, true)) merged++;
   }
   return { merged, skipped, ambiguous };
 }

@@ -834,6 +834,7 @@
       me && me.accounts.length > 1 ? `<label class="m-acc">${micon("users")}<span>LinkedIn-Konto</span><select id="accSel" aria-label="LinkedIn-Konto">${me.accounts.map((a) => `<option value="${a.id}" ${a.id === me.accountId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : "",
       me?.canManage ? `<a href="/team.html">${icon("users")}Team und Konten</a>` : "",
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
+      restricted() ? "" : `<a href="/blocklist.html" data-desktop>${icon("x")}Sperrliste<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
       canWrite() ? `<button type="button" data-act="tpl">${micon("file")}Vorlagen verwalten</button>` : "",
       restricted() ? "" : `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
@@ -1062,7 +1063,7 @@
     if (add) add.onclick = async () => {
       if (!(await OB.confirm("Alle neuen Kontakte hinzufügen?", "Alle Kontakte, die noch nicht in dieser Kampagne sind, starten gestreut in den nächsten zwei Stunden.", { ok: "Hinzufügen" }))) return;
       add.disabled = true;
-      try { const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" }); toast(r.enrolled ? `${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt. Sie starten gestreut in den nächsten zwei Stunden.` : "Keine neuen Kontakte vorhanden."); hideSheet(); load({ quiet: true }); }
+      try { const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" }); toast(r.enrolled ? `${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt. Sie starten gestreut in den nächsten zwei Stunden.${r.blocked ? ` ${r.blocked} gesperrte wurden nicht aufgenommen.` : ""}` : r.blocked ? `${r.blocked} gesperrte Kontakte wurden nicht aufgenommen.` : "Keine neuen Kontakte vorhanden."); hideSheet(); load({ quiet: true }); }
       catch (e) { toast(e.message, { err: true }); add.disabled = false; }
     };
     const tog = $("#kaTog");
