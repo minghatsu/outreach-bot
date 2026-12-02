@@ -22,6 +22,22 @@
   table.q td { padding: 10px 16px; }
   table.q tbody tr:hover td { background: var(--surface-2); }
   table.q { min-width: 640px; }
+  /* Handy: jede Aktion als kleine Karte statt abgeschnittener Spalten */
+  @media (max-width: 560px) {
+    table.q { min-width: 0; display: block; }
+    table.q thead { display: none; }
+    table.q tbody { display: block; }
+    table.q tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: center; }
+    table.q tr:first-child { border-top: 0; }
+    table.q td { display: block; padding: 0; border: 0; min-width: 0; }
+    table.q td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    table.q td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
+    table.q td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+    table.q td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; font-size: 13px; }
+    table.q td:nth-child(5) { grid-column: 1 / -1; grid-row: 4; }
+    table.q td:nth-child(5):empty { display: none; }
+    table.q td[colspan] { grid-column: 1 / -1; grid-row: auto; }
+  }
 </style>
 </head>
 <body data-page="queue">
@@ -92,7 +108,7 @@ const load = guard(async () => {
 document.addEventListener("ob:status", (e) => {
   const p = e.detail.pause;
   $("#runBadge").innerHTML = p.paused ? '<span class="badge err">Aus</span>' : '<span class="badge ok">An</span>';
-  $("#banner").innerHTML = p.paused ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> Die Aktionen warten, bis du ihn unten links fortsetzt. ${esc(p.reason ?? "")}</div></div>` : "";
+  $("#banner").innerHTML = p.paused ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> Die Aktionen warten, bis du ihn oben im Planer-Status fortsetzt.${p.reason && !/^Manuell/i.test(p.reason) ? " " + esc(p.reason) : ""}</div></div>` : "";
 });
 load();
 setInterval(() => { if (!document.hidden) load(); }, 60000);
