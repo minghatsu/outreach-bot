@@ -766,7 +766,15 @@
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  window.OB = { avImg, api, post, esc, toast, scrollFade, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
+  /** Ladefehler statt endlosem Skelett: kurze Meldung mit "Nochmal versuchen". cols: Spaltenzahl, wenn el eine Tabelle ist. */
+  function loadFail(el, retry, cols) {
+    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Der Server antwortet gerade nicht.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
+    el.innerHTML = cols ? `<tr><td colspan="${cols}">${box}</td></tr>` : el.tagName === "UL" ? `<li>${box}</li>` : box;
+    const b = el.querySelector("button");
+    b.onclick = async () => { b.disabled = true; b.textContent = "Versuche …"; try { await retry(); } catch { loadFail(el, retry, cols); } };
+    b.focus({ preventScroll: true });
+  }
+  window.OB = { loadFail, avImg, api, post, esc, toast, scrollFade, confirm: confirmDlg, guard, fmtDate, rel, toDate, initials, person, icon, art, loadOwn, fillIcons, newCampaignMenu, seqSummary, drawInsights, ring, pct, stateBadge, STATES, ACTIONS, ACTION, days, dayList,
     isLinkedIn, parseSteps, num, refreshStatus, team: teamReady, ACCOUNT_KEY, get status() { return lastStatus; } };
 
   loadOwn();

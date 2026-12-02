@@ -520,7 +520,8 @@ $("#btnDesignsOpen").onclick = guard(async () => {
 $("#btnCredit").onclick = guard(async () => {
   await post("/api/designs-credit", { credit: $("#designCredit").value }); toast("Gespeichert"); OB.loadOwn();
 });
-guard(loadDesigns)();
+const firstDesigns = () => loadDesigns().catch((e) => { console.error(e); OB.loadFail($("#designRows"), firstDesigns); });
+firstDesigns();
 </script>
 </body>
 </html>
