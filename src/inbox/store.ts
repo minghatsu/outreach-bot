@@ -493,7 +493,7 @@ export function messageIdByExternal(externalId: string): number | null {
 /** Kontaktkarte für die Inbox: Stammdaten, Kampagnen mit Status und die letzten Aktionen. */
 export function contactDetail(contactId: number | null) {
   if (!contactId) return null;
-  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json FROM contacts WHERE id = ? AND account_id = ?").get(contactId, currentAccountId());
+  const contact = db.prepare("SELECT id, first_name, last_name, company, position, linkedin_url, email, created_at, enriched_at, enrich_tries, tags, phone, region, headline, birthday, gender, custom_json, do_not_contact FROM contacts WHERE id = ? AND account_id = ?").get(contactId, currentAccountId());
   if (!contact) return null;
   const campaigns = db.prepare(
     `SELECT k.id, k.name, e.state, k.active FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id
