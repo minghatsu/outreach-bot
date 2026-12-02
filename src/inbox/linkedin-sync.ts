@@ -5,6 +5,7 @@
  * - höchstens 60 geöffnete Unterhaltungen pro Tag
  */
 import { db, getAccountSetting, logAction } from "../db.ts";
+import { getLimits, limitDayKey } from "../limits.ts";
 import { currentAccountId } from "../scope.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
 import * as li from "../linkedin.ts";
@@ -164,9 +165,8 @@ export function importThread(
   return newIn;
 }
 
-function localDay(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/** Tag für das Tageslimit der Unterhaltungs-Abrufe: bei Nachtschichten die ganze Schicht (siehe limitDayKey). */
+const localDay = (d = new Date()): string => limitDayKey(getLimits(), d);
 
 
 /**

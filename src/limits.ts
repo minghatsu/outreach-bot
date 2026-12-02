@@ -91,6 +91,9 @@ export function limitDayStart(cfg: Pick<LimitConfig, "workingHours">, now = new 
   return today <= now ? today : at(-1);
 }
 
+/** Datum (YYYY-MM-DD) des Limit-Tags, in dem `now` liegt; bei Nachtschichten das Datum des Schichtbeginns. */
+export const limitDayKey = (cfg: Pick<LimitConfig, "workingHours">, now = new Date()): string => localDateKey(limitDayStart(cfg, now));
+
 function localDateKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

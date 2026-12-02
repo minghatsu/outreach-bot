@@ -29,6 +29,13 @@ export const APP_VERSION = readVersion();
  */
 export const CHANGES: { version: string; items: string[] }[] = [
   {
+    version: "0.4.307",
+    items: [
+      "Arbeitszeiten über Mitternacht (z. B. 20–3 Uhr) sind möglich; das Tageslimit gilt für die ganze Nacht",
+      "Bereits gespeicherte Zeiten wie 18–9 Uhr gelten jetzt als Nachtschicht, nicht mehr als 18–19 Uhr",
+    ],
+  },
+  {
     version: "0.4.306",
     items: [
       "Mehrere LinkedIn-Konten: jedes mit eigenem Browser-Profil, eigenen Kontakten, Kampagnen, Limits und Kontoschutz (Team und Konten)",
