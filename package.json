@@ -13,7 +13,9 @@
     "dauerlauf": "tsx src/dauerlauf/run.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --import ./src/test-setup.ts --test \"src/**/*.test.ts\"",
-    "bundle": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.mjs"
+    "bundle": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.mjs",
+    "test:bild": "tsx --import ./src/test-setup.ts --test src/visual.test.ts",
+    "bild-referenz": "tsx scripts/bild-referenz.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
