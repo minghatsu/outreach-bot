@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { db, setSetting } from "./db.ts";
+import "./inbox/store.ts"; // legt die Inbox-Tabellen an, die der Diagnose-Test befüllt
 import { buildDiagnosis, captureProblems, clearProblems, explain, listProblems, problemsRouter, recordActionFailure, recordProblem, redact, resetNameCache } from "./problems.ts";
 
 const RUN = Math.random().toString(36).slice(2, 8);
