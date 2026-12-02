@@ -252,6 +252,8 @@ Fokus (Sascha): gutes, minimalistisches Design und kaum Bugs, danach fehlende Wa
 - [ ] Keine Konsolenfehler auf allen Seiten, kein seitliches Scrollen am Handy
 **Abteilungen:** Qualität (Leitung code-review), Betrieb (CI), Entwicklung
 
+**Stand 2.12. (Qualität, Fehlerjagd):** Gefunden und behoben, jeweils mit Test in `src/randfaelle.test.ts` (36 neue Tests): Einstellungen (Tageslimits, Arbeitszeit, Pausen) wurden ungeprüft gespeichert; Aufwärmphase mit Unsinn ergab ein ungültiges Datum; Wartezeit und Texte in Kampagnen-Schritten wurden nicht geprüft; Kampagnenname leer oder falscher Typ; Kontaktimport ohne Sammelbuchung, kaputte E-Mails, echte Datenbankfehler als „anderes Konto“ verschluckt; Adressen `m.linkedin.com`, Profilnamen mit Leerzeichen, CSV mit Tabulator; ungültiges JSON erzeugte Stapelprotokolle. Zufallsprüfung aller 94 Schreib-Routen: keine Serverfehler. **Offen:** Browser-Tests in der CI (PR #190), 4-px-Überstand im Kampagnen-Editor am Handy.
+
 ### 26. Design-Feinschliff (Design)
 **Auftrag:** Zweiter Durchgang mit impeccable und emil-design-eng nach dem Umbau: Dunkelmodus auf allen Seiten gleich ruhig, Abstände und Typografie vereinheitlichen, Leerzustände, Ladezustände (Skelette statt Drehräder), kurze sinnvolle Bewegungen mit Rücksicht auf reduzierte Bewegung, Handy-Vorlagenverwaltung als eigene Seite, Inbox-Wischaktionen, Tastaturkürzel und Befehlsleiste (Strg+K).
 **Abnahme:**
