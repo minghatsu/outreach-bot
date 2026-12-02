@@ -1,6 +1,7 @@
 /**
  * Datenschutz für einzelne Kontakte: Auskunft/Export (Art. 15, 20 DSGVO) und vollständiges Löschen (Art. 17 DSGVO).
  * Löschen entfernt den Kontakt samt Unterhaltungen, Nachrichten, Terminen, Aktionsprotokoll und KI-Notizen.
+ * Mails an den Kontakt im Postausgang und Kopien für Webhooks werden ebenfalls entfernt.
  * Bewusst behalten: die Sperrliste (unsubscribes), damit eine Abmeldung nie verloren geht, und die
  * Versandkennungen (email_messages), damit alte Abmelde-Links weiter funktionieren.
  */
@@ -12,6 +13,9 @@ import "./finder/finder.ts";
 import "./email/store.ts";
 import "./inbox/store.ts";
 import "./calendar/store.ts";
+import "./integrations/store.ts";
+import "./inbox/scheduled.ts";
+import { purgeForEmail, pruneOutbox } from "./mailclient/outbox.ts";
 
 type Row = Record<string, unknown>;
 const all = (sql: string, ...args: unknown[]) => db.prepare(sql).all(...(args as never[])) as Row[];
@@ -56,6 +60,12 @@ export function exportContact(id: number, accountId: number): Row | null {
       nachrichten: all("SELECT direction, sender_name, sender_address, subject, body, at FROM inbox_messages WHERE conversation_id = ? ORDER BY at, id", c.id),
     })),
     termine: all("SELECT * FROM appointments WHERE contact_id = ? AND account_id = ?", id, accountId),
+    notizen: all("SELECT body, author, created_at FROM contact_notes WHERE contact_id = ? AND account_id = ? ORDER BY id", id, accountId),
+    geplante_nachrichten: all(`SELECT body, send_at, status FROM inbox_scheduled WHERE conversation_id IN (SELECT id FROM inbox_conversations WHERE ${sel.where}) ORDER BY id`, ...sel.args),
+    postausgang: email && !emailIsShared(email, id, accountId)
+      ? all("SELECT recipients, subject, send_at, status FROM mail_outbox WHERE lower(recipients) LIKE ? ESCAPE '\\' ORDER BY id", `%${email.replace(/[\\%_]/g, "\\$&")}%`) : [],
+    weitergabe_an_webhooks: all("SELECT event, status, created_at, sent_at FROM integration_deliveries WHERE json_extract(payload_json, '$.contact.id') = ? ORDER BY id", id),
+    adresssuche: all("SELECT provider, email, status, at FROM finder_results WHERE contact_id = ?", id),
     ki_notizen: all("SELECT notes FROM ai_contact_context WHERE contact_id = ?", id),
     ki_vorschlaege: all("SELECT kind, text, chosen FROM ai_suggestions WHERE contact_id = ?", id),
     gesendete_mails: mailLogs ? all("SELECT account, subject, at FROM email_messages WHERE lower(to_email) = ? ORDER BY id", email) : [],
@@ -75,7 +85,12 @@ export function eraseContact(id: number, accountId: number): boolean {
     db.prepare(`DELETE FROM inbox_conversations WHERE ${sel.where}`).run(...(sel.args as never[]));
     db.prepare("DELETE FROM appointments WHERE contact_id = ? AND account_id = ?").run(id, accountId);
     db.prepare("DELETE FROM actions WHERE contact_id = ?").run(id);
-    if (email && !emailIsShared(email, id, accountId)) db.prepare("DELETE FROM email_inbound WHERE lower(from_email) = ?").run(email);
+    if (email && !emailIsShared(email, id, accountId)) {
+      db.prepare("DELETE FROM email_inbound WHERE lower(from_email) = ?").run(email);
+      purgeForEmail(email); // auch noch wartende Mails: sie gehen nach dem Löschen nicht mehr raus
+    }
+    // Kopien der Ereignisse für Webhooks enthalten Name, Firma und Adressen des Kontakts
+    db.prepare("DELETE FROM integration_deliveries WHERE json_extract(payload_json, '$.contact.id') = ?").run(id);
     // enrollments, KI-Daten und Finder-Treffer fallen über ON DELETE CASCADE weg
     db.prepare("DELETE FROM contacts WHERE id = ? AND account_id = ?").run(id, accountId);
     db.exec("COMMIT");
@@ -128,6 +143,7 @@ export function runRetention(): number {
 export function startRetention(): void {
   const run = () => {
     try { pruneAudit(); } catch (e) { console.error("[Protokoll]", (e as Error).message); }
+    try { pruneOutbox(); db.prepare("DELETE FROM integration_deliveries WHERE status != 'pending' AND created_at < datetime('now', '-30 days')").run(); } catch (e) { console.error("[Aufräumen]", (e as Error).message); }
     try { runRetention(); } catch (e) { console.error("[Aufbewahrung]", (e as Error).message); }
   };
   setTimeout(run, 120_000).unref();

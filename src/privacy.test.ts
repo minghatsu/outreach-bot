@@ -53,3 +53,34 @@ test("Unterhaltung nur über Mailadresse verknüpft wird mit erfasst, fremdes Ko
   assert.equal(db.prepare("SELECT 1 FROM inbox_conversations WHERE id = ?").get(own), undefined);
   assert.ok(db.prepare("SELECT 1 FROM inbox_conversations WHERE id = ?").get(other), "Konto 2 bleibt");
 });
+
+test("Löschen entfernt wartende Mails, Webhook-Kopien; Export nennt Notizen und Postausgang", async () => {
+  const outbox = await import("./mailclient/outbox.ts");
+  const addr = `weg-${RUN}@example.org`;
+  const id = Number(db.prepare(`INSERT INTO contacts (first_name, last_name, email) VALUES ('Weg', 'Damit', ?)`).run(addr).lastInsertRowid);
+  db.prepare("INSERT INTO contact_notes (contact_id, account_id, body, author) VALUES (?, 1, 'Notiz-geheim', 'x')").run(id);
+  const m = { to: [addr], cc: [], bcc: [], subject: "Hallo Weg", text: "Text" } as never;
+  const q = outbox.enqueue("a@example.de", m, Buffer.from("Subject: Hallo\r\n\r\nText"), Date.now() + 3_600_000);
+  const other = outbox.enqueue("a@example.de", { ...(m as object), to: ["anderer@example.org"] } as never, Buffer.from("x"), Date.now() + 3_600_000);
+  const hook = Number(db.prepare("INSERT INTO integration_webhooks (name, url, events_json) VALUES ('t', 'https://example.org/', '[]')").run().lastInsertRowid);
+  db.prepare("INSERT INTO integration_deliveries (webhook_id, event, payload_json) VALUES (?, 'replied', ?)").run(hook, JSON.stringify({ contact: { id, full_name: "Weg Damit" } }));
+  const dump = JSON.stringify(exportContact(id, 1));
+  assert.match(dump, /Notiz-geheim/);
+  assert.match(dump, /Hallo Weg/);
+  assert.equal(eraseContact(id, 1), true);
+  assert.equal(db.prepare("SELECT 1 FROM mail_outbox WHERE id = ?").get(q), undefined, "wartende Mail entfernt");
+  assert.ok(db.prepare("SELECT 1 FROM mail_outbox WHERE id = ?").get(other), "Mail an andere bleibt");
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM integration_deliveries WHERE webhook_id = ?").get(hook) as { n: number }).n, 0);
+});
+
+test("Aufräumen: alte erledigte Einträge und liegen gebliebene Mail-Dateien verschwinden", async () => {
+  const outbox = await import("./mailclient/outbox.ts");
+  const m = { to: [`alt-${RUN}@example.org`], cc: [], bcc: [], subject: "Alt", text: "T" } as never;
+  const old = outbox.enqueue("a@example.de", m, Buffer.from("x"), Date.now());
+  db.prepare("UPDATE mail_outbox SET status = 'failed', done_at = ? WHERE id = ?").run(Date.now() - 40 * 86400_000, old);
+  const fresh = outbox.enqueue("a@example.de", m, Buffer.from("x"), Date.now());
+  db.prepare("UPDATE mail_outbox SET status = 'failed', done_at = ? WHERE id = ?").run(Date.now(), fresh);
+  outbox.pruneOutbox();
+  assert.equal(db.prepare("SELECT 1 FROM mail_outbox WHERE id = ?").get(old), undefined);
+  assert.ok(db.prepare("SELECT 1 FROM mail_outbox WHERE id = ?").get(fresh), "frisch gescheiterte bleiben (Wiederholen möglich)");
+});

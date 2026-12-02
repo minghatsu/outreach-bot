@@ -4,6 +4,8 @@
  * Fehlgeschlagene Zustellungen werden mit wachsender Wartezeit wiederholt.
  */
 import { createHmac } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { db } from "../db.ts";
 import { collectEvents, EVENT_LABELS } from "./events.ts";
 import { isoToSql, type WebhookRow } from "./store.ts";
@@ -86,9 +88,45 @@ const BACKOFF_MIN = [1, 5, 30, 120, 720];
 
 export interface SendResult { ok: boolean; code?: number; error?: string }
 
+/**
+ * Ein Webhook darf nie den Bot selbst oder Rechner-Dienste wie die Cloud-Metadaten ansprechen:
+ * sonst könnte ein Verwalter über die Webhook-Adresse Funktionen aufrufen, die nur der Inhaber hat.
+ * Andere lokale Dienste (z. B. ein eigenes n8n auf dem PC) bleiben erlaubt.
+ */
+function isLoopbackOrAny(ip: string): boolean {
+  const v = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  return v === "::1" || v === "::" || v.startsWith("127.") || v === "0.0.0.0" || v.startsWith("::ffff:127.") || v === "::ffff:0.0.0.0";
+}
+function isLinkLocal(ip: string): boolean {
+  const v = ip.toLowerCase().replace(/^\[|\]$/g, "").replace(/^::ffff:/, "");
+  return v.startsWith("169.254.") || v.startsWith("fe80:") || v.startsWith("fd00:ec2");
+}
+export async function webhookUrlProblem(raw: string, resolve: (h: string) => Promise<string[]> = defaultResolve): Promise<string | null> {
+  let u: URL;
+  try { u = new URL(raw); } catch { return "Webhook-URL ist ungültig"; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return "Nur http(s)-URLs erlaubt";
+  if (u.username || u.password) return "Zugangsdaten gehören nicht in die Webhook-URL";
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  let ips: string[];
+  try { ips = isIP(host) ? [host] : host.toLowerCase() === "localhost" || host.toLowerCase().endsWith(".localhost") ? ["127.0.0.1"] : await resolve(host); } catch { return null; } // nicht auflösbar: der Versand scheitert ohnehin
+  const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+  const own = [Number(process.env.PORT ?? 3000), Number(process.env.REMOTE_PORT || 3001)];
+  for (const ip of ips) {
+    if (isLinkLocal(ip)) return "Diese Adresse ist für Webhooks nicht erlaubt";
+    if (isLoopbackOrAny(ip) && own.includes(port)) return "Ein Webhook darf nicht auf den Bot selbst zeigen";
+  }
+  return null;
+}
+async function defaultResolve(h: string): Promise<string[]> {
+  return (await lookup(h, { all: true })).map((a) => a.address);
+}
+
 async function postJson(url: string, body: string, headers: Record<string, string>): Promise<SendResult> {
   try {
+    const problem = await webhookUrlProblem(url);
+    if (problem) return { ok: false, error: problem };
     const res = await fetch(url, {
+      redirect: "error", // eine Weiterleitung könnte die Prüfung umgehen
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": "outreach-bot", ...headers },
       body,

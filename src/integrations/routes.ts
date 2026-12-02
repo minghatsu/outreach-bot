@@ -7,7 +7,7 @@ import { db } from "../db.ts";
 import "./store.ts";
 import { EVENT_LABELS, EVENT_TYPES } from "./events.ts";
 import { actionsCsv, contactsCsv, type ExportOptions } from "./export.ts";
-import { runOnce, samplePayload, send, startDispatcher, testHubspotToken } from "./webhooks.ts";
+import { runOnce, samplePayload, send, startDispatcher, testHubspotToken, webhookUrlProblem } from "./webhooks.ts";
 import type { WebhookRow } from "./store.ts";
 import type { IntegrationEventType } from "../types.ts";
 
@@ -117,17 +117,19 @@ export function integrationsRouter(opts: { dispatcher?: boolean } = {}): express
   r.get("/webhooks", wrap(() =>
     (db.prepare("SELECT * FROM integration_webhooks ORDER BY id").all() as unknown as WebhookRow[]).map(publicHook)));
 
-  r.post("/webhooks", wrap((req) => {
+  r.post("/webhooks", wrap(async (req) => {
     const v = validate(req.body ?? {});
+    if (v.url) { const bad = await webhookUrlProblem(v.url); if (bad) throw new Error(bad); }
     const res = db.prepare(
       "INSERT INTO integration_webhooks (name, kind, url, secret, events_json, active) VALUES (?, ?, ?, ?, ?, ?)",
     ).run(v.name, v.kind, v.url, v.secret, v.events_json, v.active);
     return { id: Number(res.lastInsertRowid) };
   }));
 
-  r.put("/webhooks/:id", wrap((req) => {
+  r.put("/webhooks/:id", wrap(async (req) => {
     const h = getHook(Number(req.params.id));
     const v = validate(req.body ?? {}, h);
+    if (v.url) { const bad = await webhookUrlProblem(v.url); if (bad) throw new Error(bad); }
     db.prepare("UPDATE integration_webhooks SET name=?, kind=?, url=?, secret=?, events_json=?, active=? WHERE id=?")
       .run(v.name, v.kind, v.url, v.secret, v.events_json, v.active, h.id);
     // Beim Ausschalten wartende Zustellungen verwerfen, damit später kein Stapel alter Ereignisse losgeht
