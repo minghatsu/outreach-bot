@@ -15,7 +15,7 @@ import { blockReason } from "./watchdog.ts";
 import { getProtection, noteAllowed, openInviteCapReached, withdrawCandidates, withdrawnToday } from "./protection.ts";
 import { assignVariant, evalCondition, hasVariants, pick, targetIndex } from "./sequences.ts";
 import type { ActionType, Contact, Enrollment, Step, StepResult } from "./types.ts";
-import { sleep } from "./util.ts";
+import { sleep, withTimeout } from "./util.ts";
 
 const DAY = 24 * 3600 * 1000;
 const COND_TEXT = { accepted: "Einladung angenommen", has_email: "E-Mail vorhanden", has_linkedin: "LinkedIn-Profil vorhanden" };
@@ -228,32 +228,48 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
   }
 }
 
-/** Sucht die nächste fällige Aktion, deren Limit noch nicht erreicht ist. */
+/**
+ * Sucht die nächste fällige Aktion, deren Limit noch nicht erreicht ist.
+ * Seitenweise, damit tausende fällige Besuche, die gerade am Tageslimit hängen, eine E-Mail-Kampagne dahinter nicht aufhalten.
+ */
 function nextDue(): { e: Enrollment; step: Step; steps: Step[]; c: Contact; campaignId: number } | null {
-  const rows = db
-    .prepare(
-      `SELECT e.*, k.steps_json FROM enrollments e
-       JOIN campaigns k ON k.id = e.campaign_id
-       WHERE e.state = 'active' AND k.active = 1 AND k.account_id = ? AND e.next_run_at <= datetime('now')
-       ORDER BY e.next_run_at LIMIT 200`,
-    )
-    .all(currentAccountId()) as unknown as (Enrollment & { steps_json: string })[];
   const cfg = getLimits();
   const blockedCache = new Map<ActionType, string | null>();
   const blocked = (t: ActionType) => (blockedCache.has(t) ? blockedCache.get(t)! : (blockedCache.set(t, blockReason(t)), blockedCache.get(t)!));
-  for (const row of rows) {
-    const steps = JSON.parse(row.steps_json) as Step[];
-    const step = steps[row.step_index];
-    if (!step) {
-      setState(row, "done");
-      continue;
+  const canCache = new Map<ActionType, boolean>();
+  const can = (t: ActionType) => (canCache.has(t) ? canCache.get(t)! : (canCache.set(t, canDo(t, cfg)), canCache.get(t)!));
+  const stepsCache = new Map<number, Step[]>();
+  const page = db.prepare(
+    `SELECT e.*, k.steps_json FROM enrollments e
+     JOIN campaigns k ON k.id = e.campaign_id
+     WHERE e.state = 'active' AND k.active = 1 AND k.account_id = ? AND e.next_run_at <= datetime('now')
+       AND (e.next_run_at > ? OR (e.next_run_at = ? AND e.id > ?))
+     ORDER BY e.next_run_at, e.id LIMIT 200`,
+  );
+  let afterAt = "";
+  let afterId = 0;
+  for (let scanned = 0; scanned < 20_000; ) {
+    const rows = page.all(currentAccountId(), afterAt, afterAt, afterId) as unknown as (Enrollment & { steps_json: string })[];
+    if (!rows.length) return null;
+    for (const row of rows) {
+      scanned++;
+      afterAt = row.next_run_at;
+      afterId = row.id;
+      let steps = stepsCache.get(row.campaign_id);
+      if (!steps) stepsCache.set(row.campaign_id, (steps = JSON.parse(row.steps_json) as Step[]));
+      const step = steps[row.step_index];
+      if (!step) {
+        setState(row, "done");
+        continue;
+      }
+      const t = actionTypeOf(step);
+      if (t && !can(t)) continue;
+      // LinkedIn hat diese Stelle umgebaut: der Schritt wartet, bis der Bot angepasst ist (Grund steht auf der Übersicht)
+      if (t && blocked(t)) continue;
+      const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(row.contact_id) as unknown as Contact;
+      return { e: row, step, steps, c, campaignId: row.campaign_id };
     }
-    const t = actionTypeOf(step);
-    if (t && !canDo(t, cfg)) continue;
-    // LinkedIn hat diese Stelle umgebaut: der Schritt wartet, bis der Bot angepasst ist (Grund steht auf der Übersicht)
-    if (t && blocked(t)) continue;
-    const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(row.contact_id) as unknown as Contact;
-    return { e: row, step, steps, c, campaignId: row.campaign_id };
+    if (rows.length < 200) return null;
   }
   return null;
 }
@@ -298,9 +314,30 @@ async function withdrawOne(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Merkt sich vor jeder Aktion, die etwas nach außen schickt, welcher Eintrag gerade dran ist.
+ * Bricht der Rechner dabei ab (Absturz, Akku leer), steht der Vermerk beim Neustart noch da:
+ * dann ist unklar, ob die Nachricht noch rausging. Lieber einmal nachsehen lassen als doppelt senden.
+ */
+const INFLIGHT = "inflight";
+const SENDING: StepType[] = ["invite", "message", "email"];
+type StepType = Step["type"];
+export function recoverInflight(): boolean {
+  const f = getSetting<{ enrollmentId: number; stepIndex: number } | null>(INFLIGHT, null);
+  if (!f) return false;
+  setSetting(INFLIGHT, null);
+  const e = db.prepare("SELECT * FROM enrollments WHERE id = ?").get(f.enrollmentId) as unknown as Enrollment | undefined;
+  if (!e || e.state !== "active" || e.step_index !== f.stepIndex) return false;
+  setState(e, "failed", "Unklar, ob dieser Schritt vor dem Neustart noch gesendet wurde. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.");
+  console.warn(`[Planer] Eintrag ${e.id}: Unterbrechung während des Sendens, zur Sicherheit angehalten`);
+  return true;
+}
+
 /** Führt höchstens eine Aktion aus. Gibt true zurück, wenn etwas getan wurde. */
 /** true, wenn der letzte Durchlauf nur einen kostenlosen Schritt (Bedingung, Ende, Warten) erledigt hat. */
 let freeStep = false;
+/** Für den Zeitraffer-Test: war der letzte Durchlauf ein kostenloser Schritt? */
+export const lastTickWasFree = (): boolean => freeStep;
 
 export async function tick(): Promise<boolean> {
   freeStep = false;
@@ -316,12 +353,21 @@ export async function tick(): Promise<boolean> {
   const t = actionTypeOf(step);
 
   let r: StepResult;
+  const sending = SENDING.includes(step.type);
+  if (sending) setSetting(INFLIGHT, { enrollmentId: e.id, stepIndex: e.step_index });
   try {
     r = await runStep(e, step, c, steps);
   } catch (err) {
     r = { kind: "fail", detail: (err as Error).message };
   }
+  try {
+    return handleResult(e, step, steps, c, campaignId, t, r);
+  } finally {
+    if (sending) setSetting(INFLIGHT, null);
+  }
+}
 
+function handleResult(e: Enrollment, step: Step, steps: Step[], c: Contact, campaignId: number, t: ActionType | null, r: StepResult): boolean {
   if (r.kind === "replied") {
     stopEverywhere(c.id, r.detail);
     logAction("reply_detected", true, r.detail, c.id, campaignId);
@@ -415,12 +461,14 @@ export async function startLoop(): Promise<void> {
   // Jedes Konto hat seinen eigenen Takt (zufällige Pause nach jeder Aktion, nach den eigenen Limits)
   const nextAt = new Map<number, number>();
   console.log("[Planer] gestartet");
+  try { recoverInflight(); } catch (err) { console.error("[Planer]", (err as Error).message); }
   while (running) {
     beatAt = Date.now();
     try {
       if (Date.now() - lastImap > 15 * 60_000) {
         lastImap = Date.now();
-        const n = await track(checkEmailReplies()).catch((err) => {
+        // Nach dem Ruhezustand kann eine Postfach-Verbindung tot sein: nie länger als 5 Minuten warten
+        const n = await track(withTimeout(checkEmailReplies(), 5 * 60_000, "Postfach")).catch((err) => {
           console.error("[IMAP]", (err as Error).message);
           return 0;
         });

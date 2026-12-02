@@ -49,6 +49,7 @@ import { libraryRouter } from "./library.ts";
 import { reportsRouter } from "./reports/routes.ts";
 import { startReports } from "./reports/report.ts";
 import { sleep } from "./util.ts";
+import { startSleepWatch } from "./sleepwatch.ts";
 import { backupRouter } from "./backup/routes.ts";
 import { runBackup, startBackup } from "./backup/backup.ts";
 
@@ -469,6 +470,7 @@ const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Outreach-Bot läuft: http://localhost:${port}`);
   try { installExtensionFiles(port); } catch (e) { console.error("[Erweiterung]", (e as Error).message); }
+  startSleepWatch();
   void startLoop();
   startInboxSync();
   startScheduled();

@@ -175,7 +175,7 @@ static class Program
         logPath = Path.Combine(logDir, "outreach-bot.log");
         Directory.CreateDirectory(dataDir);
         Directory.CreateDirectory(logDir);
-        RotateLog();
+        RotateLog(false);
 
         // Beim ersten Start die Vorlage als .env anlegen
         if (!File.Exists(envPath))
@@ -1247,16 +1247,21 @@ static class Program
         return sb.ToString();
     }
 
-    static void RotateLog()
+    // Das Protokoll wächst auch im Dauerbetrieb nicht über ca. 15 MB: ab 5 MB wird gewechselt, drei Dateien bleiben.
+    const long LogMaxBytes = 5L * 1024 * 1024;
+    static long logBytes = -1;
+
+    static void RotateLog(bool force)
     {
         try
         {
             FileInfo f = new FileInfo(logPath);
-            if (f.Exists && f.Length > 5 * 1024 * 1024)
+            if (f.Exists && (force || f.Length > LogMaxBytes))
             {
-                string old = logPath + ".1";
-                if (File.Exists(old)) File.Delete(old);
-                File.Move(logPath, old);
+                string old1 = logPath + ".1", old2 = logPath + ".2";
+                if (File.Exists(old2)) File.Delete(old2);
+                if (File.Exists(old1)) File.Move(old1, old2);
+                File.Move(logPath, old1);
             }
         }
         catch { }
@@ -1267,7 +1272,14 @@ static class Program
         if (line == null) return;
         lock (logLock)
         {
-            try { File.AppendAllText(logPath, line + Environment.NewLine, Encoding.UTF8); } catch { }
+            try
+            {
+                if (logBytes < 0) { FileInfo f = new FileInfo(logPath); logBytes = f.Exists ? f.Length : 0; }
+                if (logBytes > LogMaxBytes) { RotateLog(true); logBytes = 0; }
+                File.AppendAllText(logPath, line + Environment.NewLine, Encoding.UTF8);
+                logBytes += Encoding.UTF8.GetByteCount(line) + 2;
+            }
+            catch { }
         }
     }
 }
