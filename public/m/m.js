@@ -849,6 +849,7 @@
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
+      restricted() ? "" : `<button type="button" data-act="preview">${micon("eye")}Name und Text in Meldungen<small id="previewNow"></small></button>`,
       `<button type="button" data-act="theme">${micon("sun")}Hell oder dunkel<small id="themeNow"></small></button>`,
       remote ? `<button type="button" data-act="logout">${micon("logout")}Abmelden</button>` : "",
       `<p class="m-foot-hint" id="mVer">${data?.version ? `Version ${esc(data.version)}` : ""}</p>`,
@@ -875,6 +876,19 @@
     }).catch(() => {});
     pushState().then((st) => { const el = $("#pushNow"); if (el) el.textContent = st; });
     $("#menu").querySelector('[data-act="push"]').onclick = togglePush;
+    const pv = $("#menu").querySelector('[data-act="preview"]');
+    if (pv) {
+      const show = (on) => { $("#previewNow").textContent = on ? "Sichtbar" : "Versteckt"; };
+      api("/api/notify/settings").then((n) => { pv.dataset.on = n.showPreview ? "1" : ""; show(n.showPreview); }).catch(() => {});
+      pv.onclick = async () => {
+        const next = pv.dataset.on !== "1";
+        try {
+          const n = await post("/api/notify/settings", { showPreview: next });
+          pv.dataset.on = n.showPreview ? "1" : ""; show(n.showPreview);
+          toast(n.showPreview ? "Meldungen zeigen Name und Text" : "Meldungen zeigen nur „Neue Nachricht“");
+        } catch (e) { toast(e.message, { err: true }); }
+      };
+    }
     $("#menu").querySelector('[data-act="tpl"]')?.addEventListener("click", tplList);
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}

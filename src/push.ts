@@ -1,6 +1,7 @@
 import express from "express";
 import webpush from "web-push";
 import { db, getSetting, setSetting } from "./db.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, notifySettings } from "./notify.ts";
 import { onNewInbound, type NewInbound } from "./events.ts";
 
 /**
@@ -58,6 +59,8 @@ export interface PushPayload {
   body: string;
   url?: string;
   tag?: string;
+  /** Ersatz ohne Namen und Text, wenn die Vorschau abgeschaltet ist (Einstellungen > Benachrichtigungen) */
+  neutral?: { title: string; body: string };
 }
 
 /** Schickt an alle angemeldeten Geräte. Geräte, die der Push-Dienst nicht mehr kennt, werden entfernt. */
@@ -65,7 +68,9 @@ export async function sendPush(p: PushPayload, send: typeof webpush.sendNotifica
   const list = subs();
   if (!list.length) return { sent: 0, failed: 0 };
   const k = keys();
-  const body = JSON.stringify({ ...p, url: p.url ?? "/m/#nachrichten" });
+  const { neutral, ...visible } = p;
+  const shown = neutral && !notifySettings().showPreview ? { ...visible, ...neutral, tag: "neutral" } : visible;
+  const body = JSON.stringify({ ...shown, url: p.url ?? "/m/#nachrichten" });
   let sent = 0;
   let failed = 0;
   await Promise.all(
@@ -96,13 +101,13 @@ let timer: NodeJS.Timeout | null = null;
 export function pushPayloadFor(items: NewInbound[]): PushPayload {
   if (items.length === 1) {
     const e = items[0];
-    return { title: `${e.name} · ${e.channel === "email" ? "E-Mail" : "LinkedIn"}`, body: e.preview, tag: `conv-${e.conversationId}` };
+    return { title: `${e.name} · ${e.channel === "email" ? "E-Mail" : "LinkedIn"}`, body: e.preview, tag: `conv-${e.conversationId}`, neutral: { title: NEUTRAL_TITLE, body: NEUTRAL_HINT } };
   }
   const names = [...new Set(items.map((e) => e.name))];
   const shown = names.length <= 3
     ? names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`
     : `${names.slice(0, 3).join(", ")} und ${names.length - 3} weitere`;
-  return { title: `${items.length} neue Nachrichten`, body: shown, tag: "inbox" };
+  return { title: `${items.length} neue Nachrichten`, body: shown, tag: "inbox", neutral: { title: `${items.length} neue Nachrichten`, body: NEUTRAL_HINT } };
 }
 
 function flush() {

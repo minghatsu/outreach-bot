@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { saveNotifySettings } from "./notify.ts";
 import assert from "node:assert/strict";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -53,5 +54,19 @@ test("Android-Meldungen: erst Nummer, dann nur neue eingegangene Nachrichten", a
     assert.equal(r.items[0].text, "Hallo, danke!");
     assert.equal(r.latest, id);
     assert.equal((await (await fetch(`${base}/notify?after=${r.latest}`)).json()).total, 0);
-  } finally { server.close(); }
+    // Vorschau aus: die App bekommt weder Namen noch Text, nur neutrale Texte
+    saveNotifySettings({ showPreview: false });
+    const id2 = add("in", "Streng geheim", "n:in2");
+    const id3 = add("in", "Noch mehr", "n:in3");
+    const one = await (await fetch(`${base}/notify?after=${id2 - 1}`)).json();
+    const many = await (await fetch(`${base}/notify?after=${id2 - 1}`)).json();
+    assert.equal(many.total, 2);
+    assert.ok(!JSON.stringify(many).match(/Eva|geheim|Noch mehr/));
+    assert.equal(many.latest, id3);
+    assert.equal(one.items.length, 1);
+    const single = await (await fetch(`${base}/notify?after=${id3 - 1}`)).json();
+    assert.equal(single.total, 1);
+    assert.equal(single.items[0].name, "Neue Nachricht");
+    assert.ok(!JSON.stringify(single).match(/Eva|Noch mehr/));
+  } finally { saveNotifySettings({ showPreview: true }); server.close(); }
 });

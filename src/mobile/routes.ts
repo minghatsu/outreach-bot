@@ -6,6 +6,7 @@ import { guardStatus } from "../protection.ts";
 import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
 
 /**
@@ -108,6 +109,10 @@ mobileRouter.get("/notify", wrap((req) => {
      LEFT JOIN contacts k ON k.id = c.contact_id
      WHERE m.id > ? AND c.account_id = ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
      ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+  // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
+  if (!previewOn()) {
+    return { latest, total: rows.length, items: rows.length ? [rows.length === 1 ? { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel, name: NEUTRAL_TITLE, text: NEUTRAL_HINT } : { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel, name: NEUTRAL_HINT, text: "" }] : [] };
+  }
   return {
     latest,
     total: rows.length,
