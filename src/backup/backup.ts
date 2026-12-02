@@ -12,9 +12,9 @@ export interface BackupInfo { target: TargetId; name: string; at: string; bytes:
 interface State { lastOk?: string; lastError?: string; lastRun?: string }
 
 const NAME_RE = /^sicherung-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-vorher)?$/;
-export const LOCAL_DIR = () => path.join(DATA_DIR, "Sicherungen");
+const LOCAL_DIR = () => path.join(DATA_DIR, "Sicherungen");
 
-export const backupSettings = (): BackupSettings => ({ extraDir: "", keep: 14, enabled: true, ...getSetting<Partial<BackupSettings>>("backup", {}) });
+const backupSettings = (): BackupSettings => ({ extraDir: "", keep: 14, enabled: true, ...getSetting<Partial<BackupSettings>>("backup", {}) });
 const state = (): State => getSetting<State>("backupState", {});
 const patchState = (p: State) => setSetting("backupState", { ...state(), ...p });
 

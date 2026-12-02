@@ -33,7 +33,7 @@ export interface EventPayload {
   campaign: { id: number; name: string } | null;
 }
 
-export function buildPayload(ev: IntegrationEvent): EventPayload | null {
+function buildPayload(ev: IntegrationEvent): EventPayload | null {
   const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(ev.contactId) as unknown as Contact | undefined;
   if (!c) return null;
   const k = ev.campaignId == null
@@ -315,10 +315,6 @@ export function startDispatcher(intervalMs = 30_000): void {
   timer.unref();
 }
 
-export function stopDispatcher(): void {
-  if (timer) clearInterval(timer);
-  timer = null;
-}
 
 /** Beispiel-Ereignis für "Testen"-Knopf in der Oberfläche. */
 export function samplePayload(type: IntegrationEventType = "replied"): EventPayload {

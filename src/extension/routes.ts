@@ -19,7 +19,7 @@ import { klartext } from "../texte.ts";
  * den localOnly bei schreibenden Anfragen ablehnt. Dafür gilt hier strenger:
  * nur lokaler Port und Host, nur der fest eingetragene Erweiterungs-Origin, immer das Kopplungs-Token.
  */
-export const EXTENSION_ID = "manhilnlhjnhfngllganecdlfomfbcdl";
+const EXTENSION_ID = "manhilnlhjnhfngllganecdlfomfbcdl";
 export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 export const EXTENSION_DIR = () => path.join(DATA_DIR, "chrome-extension");
 
@@ -37,7 +37,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS import_runs (
 )`);
 
 /** Kontoschutz: so viele Folgeseiten darf die Erweiterung pro Tag selbst durchblättern (je ca. 10 Profile). */
-export const IMPORT_PAGES_PER_DAY = 30;
+const IMPORT_PAGES_PER_DAY = 30;
 /** Folgeseiten im heutigen Limit-Tag (bei Nachtschichten die ganze Schicht, sonst seit Mitternacht). */
 const pagesToday = () =>
   Number((db.prepare("SELECT COALESCE(SUM(paged), 0) AS n FROM import_runs WHERE at >= ?").get(toSqlUtc(limitDayStart(getLimits()))) as { n: number }).n);
@@ -78,7 +78,7 @@ export function installExtensionFiles(port: number): string | null {
   return dest;
 }
 
-export function extensionVersion(): string {
+function extensionVersion(): string {
   try { return JSON.parse(readFileSync(path.resolve("extension/manifest.json"), "utf8")).version; } catch { return ""; }
 }
 

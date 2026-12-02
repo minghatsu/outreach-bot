@@ -12,10 +12,10 @@ import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 import { sleep } from "../util.ts";
 
-export const LI_MAX_OPENS_PER_RUN = 60;
+const LI_MAX_OPENS_PER_RUN = 60;
 /** Unterhaltungen, die noch nie abgerufen wurden (Erstimport des ganzen Postfachs) */
-export const LI_MAX_NEW_PER_RUN = 100;
-export const LI_MAX_OPENS_PER_DAY = 500;
+const LI_MAX_NEW_PER_RUN = 100;
+const LI_MAX_OPENS_PER_DAY = 500;
 
 const MONTHS: Record<string, number> = {
   jan: 0, januar: 0, january: 0, feb: 1, februar: 1, february: 1, mär: 2, märz: 2, mar: 2, march: 2, maerz: 2,
@@ -71,7 +71,7 @@ export function parseLiTime(dayLabel: string, timeLabel: string, now = new Date(
  * Stoppt die laufenden Sequenzen eines Kontakts, weil er geantwortet hat. Mit `replyAt` nur Sequenzen,
  * die vor der Antwort schon etwas an ihn geschickt haben (alte Unterhaltungen stoppen nichts).
  */
-export function stopSequencesForReply(contactId: number, detail: string, replyAt?: Date): number {
+function stopSequencesForReply(contactId: number, detail: string, replyAt?: Date): number {
   const rows = (
     db
       .prepare(

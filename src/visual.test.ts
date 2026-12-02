@@ -42,9 +42,12 @@ before(async () => {
   try { br = await chromium.launch(exe ? { executablePath: exe } : {}); }
   catch { reason = "Kein Browser installiert (z. B. in der Prüfung auf GitHub)"; return; }
   if (!UPDATE) {
-    let info: { platform?: string } = {};
+    let info: { platform?: string; browser?: string } = {};
     try { info = JSON.parse(readFileSync(path.join(REF_DIR, "info.json"), "utf8")); } catch { /* noch keine Referenz */ }
     if (info.platform !== PLATFORM) { reason = `Referenzbilder sind für „${info.platform ?? "keine"}“ erzeugt, hier läuft „${PLATFORM}“`; await br.close(); br = undefined; return; }
+    // Andere Browser-Hauptversion = andere Schrift-Glättung und Abstände: sauber überspringen statt rot werden
+    const major = br.version().split(".")[0];
+    if (info.browser && info.browser !== major) { reason = `Referenzbilder sind mit Chromium ${info.browser} erzeugt, hier läuft ${major}`; await br.close(); br = undefined; return; }
   }
   server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
     env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), MAIL_USER: "", MAIL_PASSWORD: "" }, stdio: "ignore",
@@ -138,7 +141,7 @@ if (UPDATE) {
     if (!br) return t.skip(reason);
     rmSync(REF_DIR, { recursive: true, force: true });
     mkdirSync(REF_DIR, { recursive: true });
-    writeFileSync(path.join(REF_DIR, "info.json"), JSON.stringify({ platform: PLATFORM, hinweis: "Mit npm run bild-referenz erzeugt; nur nach gewollter Design-Änderung neu erzeugen." }, null, 1) + "\n");
+    writeFileSync(path.join(REF_DIR, "info.json"), JSON.stringify({ platform: PLATFORM, browser: br!.version().split(".")[0], hinweis: "Mit npm run bild-referenz erzeugt; nur nach gewollter Design-Änderung neu erzeugen." }, null, 1) + "\n");
     for (const [gname, w, h] of GROESSEN) for (const design of DESIGNS) for (const [seite, url] of SEITEN)
       writeFileSync(path.join(REF_DIR, `${gname}-${design}-${seite}.png`), await foto(gname, w, h, design, url, false));
     for (const design of DESIGNS) writeFileSync(path.join(REF_DIR, `handy-app-${design}.png`), await foto("handy", 390, 844, design, "m/", true));

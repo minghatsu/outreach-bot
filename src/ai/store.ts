@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS ai_contact_context (
 );
 `);
 
-export const AI_KINDS: AiKind[] = ["invite", "message", "followup", "email"];
+const AI_KINDS: AiKind[] = ["invite", "message", "followup", "email"];
 
 export function isKind(k: unknown): k is AiKind {
   return AI_KINDS.includes(k as AiKind);

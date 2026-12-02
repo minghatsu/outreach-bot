@@ -89,7 +89,7 @@ const hasAuth = (cs: Cookie[], now = Date.now() / 1000) =>
   cs.some((c) => c.name === "li_at" && c.value && (c.expires === -1 || c.expires > now));
 
 /** Sichert die LinkedIn-Cookies, wenn eine Anmeldung da ist. */
-export async function saveSession(force = false): Promise<boolean> {
+async function saveSession(force = false): Promise<boolean> {
   const state = st();
   const ctx = state.context;
   if (!ctx || (!force && Date.now() - state.lastSave < SAVE_EVERY_MS)) return false;
@@ -181,7 +181,7 @@ async function getPage(opts: { visible?: boolean } = {}): Promise<Page> {
 }
 
 /** Schließt den Browser des aktuellen Kontos. */
-export async function closeBrowser(): Promise<void> {
+async function closeBrowser(): Promise<void> {
   const state = st();
   // Auch einen Browser schließen, der gerade erst startet, sonst bleibt das Profil gesperrt
   const ctx = state.context ?? (state.contextPromise ? await state.contextPromise.catch(() => null) : null);
@@ -398,7 +398,7 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
 
 export type ConnectionState = "connected" | "pending" | "not_connected" | "unknown";
 
-export async function connectionState(page: Page): Promise<ConnectionState> {
+async function connectionState(page: Page): Promise<ConnectionState> {
   const card = topCard(page);
   if (await firstVisible(card.getByRole("button", { name: /ausstehend|pending/i }))) return "pending";
   const degree = (await card.innerText().catch(() => "")).match(/·\s*(1\.|1st)/i);

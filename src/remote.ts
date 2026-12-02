@@ -94,7 +94,7 @@ export function checkPassword(pw: unknown): boolean {
 // Bewusst global statt pro IP: hinter dem Tunnel kommen alle Anfragen von 127.0.0.1,
 // und es gibt nur einen Nutzer.
 let fails: number[] = [];
-export function loginBlockedFor(now = Date.now()): number {
+function loginBlockedFor(now = Date.now()): number {
   fails = fails.filter((t) => now - t < FAIL_WINDOW_MS);
   return fails.length >= MAX_FAILS ? Math.ceil((fails[0] + FAIL_WINDOW_MS - now) / 1000) : 0;
 }
@@ -162,13 +162,13 @@ function createSession(req: Request, res: Response, userId: number | null = null
  * auch vom Handy festlegen, solange noch keins existiert. Ändern oder ersetzen geht weiterhin nur am PC.
  * Nur Anfragen, die der Tunnel selbst von 127.0.0.1 weiterreicht, zählen; Funnel-Anfragen (öffentlich) nie.
  */
-export function tailscaleUser(): string {
+function tailscaleUser(): string {
   return (process.env.REMOTE_TAILSCALE_USER ?? "").trim().toLowerCase();
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
-export function hasTailscaleIdentity(req: Request): boolean {
+function hasTailscaleIdentity(req: Request): boolean {
   const want = tailscaleUser();
   if (!want) return false;
   if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;

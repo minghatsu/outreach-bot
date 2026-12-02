@@ -33,7 +33,7 @@ export const DEFAULT_PROFILE: AiProfile = {
   variants: 3,
 };
 
-export const KIND_LABEL: Record<AiKind, string> = {
+const KIND_LABEL: Record<AiKind, string> = {
   invite: "Einladungsnotiz",
   message: "erste Nachricht nach Annahme",
   followup: "Follow-up",

@@ -172,7 +172,6 @@ export async function enrichOne(): Promise<boolean> {
       const lsAll = raw.text.split("\n").map((l) => l.trim());
       if (n < 3 && !lsAll.some((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l))) {
         const ls = raw.text.split("\n").map((l) => l.trim()).filter(Boolean);
-        const ei = ls.findIndex((l) => /^(berufserfahrung|erfahrung|experience)$/i.test(l));
         const i0 = Math.max(0, ls.findIndex((l) => l === raw.name));
         writeFileSync(path.join(DATA_DIR, `profil-ohne-erfahrung-${n + 1}.txt`), ls.slice(i0, i0 + 80).join("\n"));
         setSetting("profileSamples2", n + 1);

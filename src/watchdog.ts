@@ -35,7 +35,7 @@ interface Probe {
 }
 
 // Die Selektoren entsprechen denen in linkedin.ts. Ändert sich dort etwas, hier mit ändern.
-export const PROBES: Probe[] = [
+const PROBES: Probe[] = [
   { id: "inbox-list", label: "Liste der Unterhaltungen", page: "inbox", actions: ["inbox"],
     when: 'a[href*="/messaging/thread/"]', need: ["li.msg-conversation-listitem, li[class*=conversation]"] },
   { id: "thread-messages", label: "Nachrichtenverlauf", page: "thread", actions: ["inbox"],

@@ -64,7 +64,7 @@ export async function detect(turns: { who: "me" | "them"; text: string }[], name
 }
 
 /** Eine neue eingehende Nachricht prüfen und gegebenenfalls einen Termin anlegen. Gibt den Termin zurück. */
-export async function handleInbound(e: NewInbound): Promise<cal.Appointment | null> {
+async function handleInbound(e: NewInbound): Promise<cal.Appointment | null> {
   // Das Ereignis kommt ohne Konto-Zusammenhang: der Termin gehört zu dem Konto, in dem die Unterhaltung liegt.
   const conv = inbox.getConversation(e.conversationId);
   if (!conv) return null;

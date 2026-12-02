@@ -97,7 +97,7 @@ function scrubNames(text: string, names: Set<string>): string {
   return text.replace(/[\p{L}\p{N}]{3,}/gu, (w) => (names.has(w.toLowerCase()) ? "[Name]" : w));
 }
 
-export function scrubSecrets(text: string): string {
+function scrubSecrets(text: string): string {
   let t = text;
   for (const s of knownSecrets()) t = t.split(s).join("[entfernt]");
   return t;

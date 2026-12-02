@@ -50,7 +50,7 @@ function htmlToText(html: string): string {
     .trim();
 }
 
-export function isBulk(p: Pick<ParsedMail, "headers">, from: string): boolean {
+function isBulk(p: Pick<ParsedMail, "headers">, from: string): boolean {
   const h = p.headers;
   const prec = String(h.get("precedence") ?? "").toLowerCase();
   return (
@@ -61,7 +61,7 @@ export function isBulk(p: Pick<ParsedMail, "headers">, from: string): boolean {
   );
 }
 
-export const normSubject = (s: string) => s.replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim();
+const normSubject = (s: string) => s.replace(/^\s*((re|aw|antw|wg|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "").trim();
 
 /**
  * Wertet eine Mail aus und legt sie in der passenden Unterhaltung ab.

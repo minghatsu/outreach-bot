@@ -74,7 +74,7 @@ export function isAutoReply(m: Pick<InboundMail, "headers" | "subject">): boolea
   return AUTO_SUBJECT_RE.test(m.subject.trim());
 }
 
-export function isBounce(m: Pick<InboundMail, "from" | "subject" | "contentType">): boolean {
+function isBounce(m: Pick<InboundMail, "from" | "subject" | "contentType">): boolean {
   if (/report-type\s*=\s*"?delivery-status/i.test(m.contentType)) return true;
   const fromSys = /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@/i.test(m.from);
   const subj =

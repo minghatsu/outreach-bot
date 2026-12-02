@@ -48,7 +48,7 @@ export interface Input {
 /** Neuer, nicht erratbarer Raum auf dem freien Jitsi-Dienst: kein Konto, kein Google nötig. */
 export const validLink = (l: string) => /^https:\/\/[^\s]+$/.test(l);
 /** Eigener fester Meeting-Link aus den Einstellungen (z. B. Google Meet); sonst ein neuer Jitsi-Raum. */
-export const newVideoLink = () => {
+const newVideoLink = () => {
   const own = getAccountSetting("calendarMeetingLink", "");
   return validLink(own) ? own : `https://meet.jit.si/Termin-${randomBytes(8).toString("hex")}`;
 };
