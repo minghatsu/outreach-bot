@@ -381,8 +381,8 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 ### 42. Handbuch und Videos nachziehen (Support)
 **Auftrag:** Handbuch, PDF und Erklärvideos auf den Stand nach Runde 4 bis 6 bringen (Befehlsleiste, Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden). Erst nach Schritt 37, damit die Bilder stimmen.
 **Abnahme:**
-- [ ] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
-- [ ] Videos zeigen den aktuellen Stand
+- [x] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
+- [x] Videos zeigen den aktuellen Stand (sieben Videos)
 **Abteilungen:** Support, Produkt (Texter), Design
 
 # Runde 7 (2.12.2026, Produkt & Planung)
@@ -472,5 +472,40 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 - [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein
 **Abteilungen:** Produkt, Support, Betrieb
 
-### 55. Design mit frischen Augen (Design)
-Fünf Verbesserungen für ruhiger, moderner, klarer: (1) obere Leiste ohne Rahmen, Konto-Auswahl und „LinkedIn verbinden“ passend, (2) Übersicht am Handy mit drei Zahlen nebeneinander, (3) Pausen-Hinweis und leere Listen ruhiger, (4) Kampagnennamen am Handy nicht mehr abgeschnitten, (5) Inbox-Kopf am Handy aufgeräumt. Bilder: vorher-nachher/frische-augen. Referenzbilder bewusst erneuert.
+
+## Runde 9 (Schritte 54 bis 58): aufräumen, Feinschliff, Dauerlauf
+
+### 54. Offene Pull Requests aufräumen (Betrieb, Qualität)
+**Auftrag:** Alle offenen älteren Pull Requests einzeln klären: fehlende Zuständigkeit setzen, Merge-Konflikte durch Zusammenführen von main lösen oder den PR schließen, wenn spätere Änderungen ihn überholt haben. Bei sauberen, grünen PRs, die trotzdem offen bleiben, die Ursache im Auto-Merge-Ablauf finden und dokumentieren (Zusammenhang mit der wartenden Workflow-Änderung #228 prüfen).
+**Abnahme:**
+- [ ] Keine veralteten PRs mehr offen, jeder geschlossene mit Begründung
+- [ ] Ursache für nicht gemergte, saubere PRs benannt und behoben oder mit Plan versehen
+**Abteilungen:** Betrieb (Leitung run), Qualität
+
+### 55. Design mit frischen Augen (Design, Recherche)
+**Auftrag:** Alle Hauptseiten auf Handy und PC neu betrachten (Screenshots), mit Vorbildern aus Mobbin vergleichen und die zehn auffälligsten Unruhen beheben: Abstände, Schriftgrößen, Farbflächen, Leerzustände, Bedienelemente, die Sascha nicht sofort versteht. Weniger Elemente, klarere Reihenfolge.
+**Abnahme:**
+- [ ] Vorher/Nachher-Bilder der zehn Änderungen im Vorher-Nachher-Ordner
+- [ ] Bildvergleichstests (Schritt 49) bewusst erneuert, Leitung Design zufrieden
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Recherche, Entwicklung
+
+### 56. Geschwindigkeit und Ladezeit (Qualität)
+**Auftrag:** Ladezeit und Reaktionszeit der Hauptseiten messen (Handy über Tailscale, PC), große Dateien verkleinern, lange Listen (Mails, Kontakte) flüssig halten. Messwerte als Grenzwerte im Test festhalten.
+**Abnahme:**
+- [ ] Messbericht vorher/nachher, Hauptseiten unter 2 Sekunden bis bedienbar
+- [ ] Grenzwert-Test im CI
+**Abteilungen:** Qualität (Leitung code-review, Performance), Entwicklung
+
+### 57. Code aufräumen (Entwicklung)
+**Auftrag:** Doppelten, toten und zu langen Code mit den Skills simplify und code-review bereinigen, ohne Verhalten zu ändern. Kleine PRs, nach jedem Schritt laufen alle Tests.
+**Abnahme:**
+- [ ] Alle Tests unverändert grün, kein Verhalten geändert
+- [ ] Liste der entfernten und zusammengeführten Teile
+**Abteilungen:** Entwicklung (Leitung code-review + simplify), Qualität
+
+### 58. Dauerlauf im Testmodus (Betrieb, Qualität)
+**Auftrag:** Bot 72 Stunden im Testmodus (kein echtes Senden) durchlaufen lassen: Speicher, Datenbankgröße, Protokolle, Neustarts, Aufgaben pünktlich. Auffälligkeiten beheben.
+**Abnahme:**
+- [ ] Bericht ohne Absturz, Speicher stabil, nichts doppelt oder verloren
+- [ ] Gefundene Fehler behoben oder als Aufgabe angelegt
+**Abteilungen:** Betrieb (Leitung run), Qualität, Entwicklung

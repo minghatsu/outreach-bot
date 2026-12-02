@@ -1,6 +1,6 @@
 // Kleine Aufnahme-Werkzeuge: spielt Schritte in der echten (lokal gestarteten) App ab und nimmt sie als Video auf.
 // Eingeblendet werden nur ein Mauszeiger, Untertitel und Zwischenkarten. Keine echten Daten, keine Tonspur.
-import { chromium } from "/home/user/outreach-bot/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";

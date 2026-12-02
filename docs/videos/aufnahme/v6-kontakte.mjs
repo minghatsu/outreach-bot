@@ -1,0 +1,24 @@
+import { writeFileSync } from "node:fs";
+import { record } from "./lib.mjs";
+writeFileSync("/tmp/video-import.csv", "Vorname;Nachname;Firma;Position;LinkedIn;E-Mail\nPetra;Lang;Lang GmbH;Leiterin Einkauf;https://www.linkedin.com/in/petra-lang;petra@lang.de\nOtto;Stein;Stein AG;Inhaber;;otto@stein.de\nKai;Ohne;Leer AG;Praktikant;;\n");
+await record("6-kontakte-und-sperrliste", { outDir: process.argv[2], run: async (a) => {
+  await a.go("/contacts.html");
+  await a.card("6", "Kontakte und Sperrliste", "Kontakte aus einer Datei holen,\nund festlegen, wen der Bot nie anschreibt.", 3600);
+  await a.cap("Unter „Kontakte“ stehen alle Personen. „Importieren“ öffnet den Import-Assistenten.", 3400);
+  await a.click("text=Importieren >> nth=0", 1200);
+  await a.page.setInputFiles("input[type=file]", "/tmp/video-import.csv"); await a.wait(1200);
+  await a.cap("Schritt 2: Der Bot rät die Spalten. Stimmt etwas nicht, wählst du die richtige aus.", 3800);
+  await a.cap("Eine Warnung zeigt Zeilen ohne LinkedIn-Adresse oder E-Mail.", 3400);
+  await a.click("button:has-text('Importieren') >> nth=-1", 1800);
+  await a.cap("Das Ergebnis: neu, schon vorhanden, übersprungen. Dazu ein Fehlerbericht und „Rückgängig“.", 4200);
+  await a.uncap();
+  await a.go("/blocklist.html");
+  await a.cap("Die Sperrliste kennt Personen, Firmen, Domains und Stichwörter.", 3600);
+  await a.click("text=Firmen >> nth=0", 900);
+  await a.type("textarea", "Beispiel Holding", 600);
+  await a.click("button:has-text('Sperren')", 1400);
+  await a.cap("Alle Personen dieser Firma bekommen nie eine Nachricht, in keiner Kampagne.", 3800);
+  await a.cap("Mit „CSV importieren“ lädst du ganze Listen auf einmal.", 3400);
+  await a.uncap();
+  await a.card("✓", "Sicher gesperrt", "Gesperrte werden gar nicht erst in Kampagnen aufgenommen.\nDu kannst Einträge jederzeit entfernen.", 3800);
+}});
