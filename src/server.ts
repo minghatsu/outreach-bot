@@ -5,6 +5,7 @@ import { APP_VERSION, updateNotice, markVersionSeen } from "./version.ts";
 import express from "express";
 import { importWaalaxy, isWaalaxyExport } from "./waalaxy.ts";
 import { mergeDuplicates, startMerge } from "./merge.ts";
+import { careRouter, startCare } from "./care.ts";
 import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen, importStats } from "./extension/routes.ts";
 import { compress } from "./compress.ts";
@@ -89,6 +90,7 @@ app.use(insightsRouter);
 app.use(notesRouter);
 app.use(libraryRouter);
 app.use(protectionRouter);
+app.use(careRouter);
 mountWatchdog(app, li.withSelfTestPages);
 app.use(reportsRouter);
 
@@ -435,6 +437,7 @@ app.listen(port, "127.0.0.1", () => {
   void startLoop();
   startInboxSync();
   startMerge();
+  startCare();
   startCalendar();
   startOutbox();
   startMailWatch();

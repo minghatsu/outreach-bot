@@ -95,7 +95,7 @@ export const retentionMonths = (): number => Number(getSetting("retention_months
  * keine Antwort (LinkedIn oder E-Mail), kein Termin, keine laufende Kampagne, nicht auf der Sperrliste.
  * Wer sich gemeldet hat, bleibt, bis jemand ihn bewusst löscht.
  */
-const DUE_SQL = `
+export const DUE_SQL = `
   FROM contacts c
   WHERE c.do_not_contact = 0 AND c.replied_at = '' AND c.status = ''
     AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.id AND e.state IN ('active', 'replied', 'unsubscribed'))

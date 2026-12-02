@@ -1,7 +1,9 @@
 /**
  * Kontakte im Hintergrund mit LinkedIn-Profildaten füllen (Position, Firma, Headline, Region, Profilbild).
  * Schonend: höchstens ein Profil alle 5–10 Minuten, höchstens 15 am Tag (beim Nachholen von mehr als 20 Kontakten: alle 8–15 Minuten, höchstens 40 am Tag), nur tagsüber, nie parallel zum
- * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt.
+ * Planer-Stopp oder bei einer Warnung von LinkedIn. Nur Kontakte, mit denen es eine Unterhaltung gibt,
+ * und (Regel „Profildaten nach Annahme“, je Konto schaltbar) Kontakte, die in den letzten 60 Tagen eine Einladung angenommen haben.
+ * Gesperrte Kontakte („Nicht kontaktieren“) werden nie besucht.
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,6 +13,8 @@ import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
+import { matcher } from "../blocklist/store.ts";
+import { careLog, getCare, markProfileGone } from "../care.ts";
 
 export interface ParsedProfile {
   headline: string;
@@ -77,29 +81,35 @@ const PER_DAY = 15;
 const CATCHUP_FROM = 20;
 const CATCHUP_PER_DAY = 40;
 
+/** Wer noch Profildaten braucht: hat eine Unterhaltung, oder hat kürzlich eine Einladung angenommen (Regel). */
+const WANTED = `k.account_id = ? AND k.do_not_contact = 0 AND k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
+  AND (EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
+       OR (? = 1 AND k.connection = 'connected' AND k.connected_at != '' AND k.connected_at >= datetime('now', '-60 days')))`;
+const wantedArgs = (withAccepted = true) => [currentAccountId(), withAccepted && getCare().enrich ? 1 : 0] as [number, number];
+
 /** Wie viele Kontakte noch auf ihre Profildaten warten. */
 export function backlogCount(): number {
   const r = db.prepare(
     `SELECT COUNT(*) AS n FROM contacts k
-     WHERE k.account_id = ? AND k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
-       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)`).get(currentAccountId()) as { n: number };
+     WHERE ${WANTED}`).get(...wantedArgs(false)) as { n: number }; // Nachholtempo nur für Kontakte mit Unterhaltung
   return Number(r.n);
 }
 const catchingUp = () => backlogCount() > CATCHUP_FROM;
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
 
-/** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). */
+/** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). Wer auf einer Sperrliste steht (Person, Firma, Domain, Stichwort), wird nie besucht. */
 export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | null {
-  const r = db.prepare(
-    `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
+  const rows = db.prepare(
+    `SELECT k.*, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
             (SELECT c.thread_url FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS thread_url
      FROM contacts k
-     WHERE k.account_id = ? AND k.enriched_at = '' AND k.enrich_tries < 2 AND k.headline = '' AND k.linkedin_url LIKE 'https://www.linkedin.com/in/_%'
-       AND EXISTS (SELECT 1 FROM inbox_conversations c WHERE c.contact_id = k.id)
-     ORDER BY (SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id) DESC LIMIT 1`).get(currentAccountId()) as
-    | { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | undefined;
-  return r ?? null;
+     WHERE ${WANTED}
+     ORDER BY COALESCE((SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id), k.connected_at) DESC LIMIT 100`).all(...wantedArgs()) as unknown as
+    (Parameters<ReturnType<typeof matcher>>[0] & { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null })[];
+  const blocked = matcher();
+  const r = rows.find((c) => !blocked(c));
+  return r ? { id: r.id, linkedin_url: r.linkedin_url, conv_id: r.conv_id, thread_url: r.thread_url } : null;
 }
 
 let running = false;
@@ -151,6 +161,7 @@ export async function enrichOne(): Promise<boolean> {
     if ("danger" in raw) { pause(raw.danger); return true; }
     if ("skip" in raw) {
       console.error(`[Inbox/Profil] Kontakt ${c.id} übersprungen: ${raw.skip}`);
+      if (raw.skip === "Profil nicht gefunden") markProfileGone(c.id);
       db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ? AND enrich_tries >= 2").run(c.id);
       return true;
     }
@@ -171,10 +182,16 @@ export async function enrichOne(): Promise<boolean> {
       `UPDATE contacts SET headline = ?, region = CASE WHEN region = '' THEN ? ELSE region END,
          company = CASE WHEN company = '' THEN ? ELSE company END,
          position = CASE WHEN position = '' THEN ? ELSE position END,
-         enriched_at = datetime('now') WHERE id = ?`).run(p.headline, p.region, p.company, p.position, c.id);
+         enriched_at = datetime('now'),
+         stale_at = CASE WHEN stale_why = 'profil' THEN '' ELSE stale_at END, stale_why = CASE WHEN stale_why = 'profil' THEN '' ELSE stale_why END WHERE id = ?`).run(p.headline, p.region, p.company, p.position, c.id);
     if (raw.avatarUrl && c.conv_id) {
       const conv = store.getConversation(c.conv_id);
       if (conv && !conv.avatar_url) store.updateConversation(conv.id, { avatar_url: raw.avatarUrl });
+    }
+    if (!c.conv_id) {
+      // Kontakt nach Annahme einer Einladung (noch keine Unterhaltung): Bild am Kontakt selbst merken, Abruf protokollieren
+      if (raw.avatarUrl) db.prepare("UPDATE contacts SET avatar_url = ? WHERE id = ? AND avatar_url = ''").run(raw.avatarUrl, c.id);
+      careLog(`Profildaten zu Kontakt ${c.id} nach Annahme der Einladung geholt`);
     }
     return true;
   } finally {
