@@ -111,7 +111,11 @@ mobileRouter.get("/notify", wrap((req) => {
      ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
   // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
   if (!previewOn()) {
-    return { latest, total: rows.length, items: rows.length ? [rows.length === 1 ? { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel, name: NEUTRAL_TITLE, text: NEUTRAL_HINT } : { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel, name: NEUTRAL_HINT, text: "" }] : [] };
+    if (!rows.length) return { latest, total: 0, items: [] };
+    // Die App setzt den Titel aus „name“ (eine Nachricht) bzw. aus der Anzahl und den Namen (mehrere)
+    const first = { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel };
+    const item = rows.length === 1 ? { ...first, name: NEUTRAL_TITLE, text: NEUTRAL_HINT } : { ...first, name: NEUTRAL_HINT, text: "" };
+    return { latest, total: rows.length, items: [item] };
   }
   return {
     latest,

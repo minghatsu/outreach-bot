@@ -879,12 +879,13 @@
     const pv = $("#menu").querySelector('[data-act="preview"]');
     if (pv) {
       const show = (on) => { $("#previewNow").textContent = on ? "Sichtbar" : "Versteckt"; };
-      api("/api/notify/settings").then((n) => { pv.dataset.on = n.showPreview ? "1" : ""; show(n.showPreview); }).catch(() => {});
+      api("/api/notify/settings").then((n) => show(n.showPreview)).catch(() => {});
       pv.onclick = async () => {
-        const next = pv.dataset.on !== "1";
         try {
-          const n = await post("/api/notify/settings", { showPreview: next });
-          pv.dataset.on = n.showPreview ? "1" : ""; show(n.showPreview);
+          // aktuellen Stand vom Server holen: unbekannt gilt nie als „aus“
+          const cur = await api("/api/notify/settings");
+          const n = await post("/api/notify/settings", { showPreview: !cur.showPreview });
+          show(n.showPreview);
           toast(n.showPreview ? "Meldungen zeigen Name und Text" : "Meldungen zeigen nur „Neue Nachricht“");
         } catch (e) { toast(e.message, { err: true }); }
       };

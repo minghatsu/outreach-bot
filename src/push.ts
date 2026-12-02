@@ -69,7 +69,7 @@ export async function sendPush(p: PushPayload, send: typeof webpush.sendNotifica
   if (!list.length) return { sent: 0, failed: 0 };
   const k = keys();
   const { neutral, ...visible } = p;
-  const shown = neutral && !notifySettings().showPreview ? { ...visible, ...neutral, tag: "neutral" } : visible;
+  const shown = neutral && !notifySettings().showPreview ? { ...visible, ...neutral } : visible;
   const body = JSON.stringify({ ...shown, url: p.url ?? "/m/#nachrichten" });
   let sent = 0;
   let failed = 0;
