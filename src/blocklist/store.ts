@@ -20,12 +20,12 @@ CREATE TABLE IF NOT EXISTS blocklist (
   UNIQUE (kind, value)
 );`);
 
-const LEGAL = /(?<![\p{L}\p{N}])(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt)(?![\p{L}\p{N}])/gu;
+const LEGAL = /(?<![\p{L}\p{N}])(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt|haftungsbeschraenkt)(?![\p{L}\p{N}])/gu;
 
 /** Firmennamen vergleichbar machen: ohne Rechtsform, Satzzeichen und Groß-/Kleinschreibung. */
 export function normCompany(s: string): string {
   // Umlaute vereinheitlichen: „Müller“ und „Mueller“ sind dieselbe Firma
-  return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/&/g, " und ").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\bund\b/g, " ")
+  return s.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/&/g, " und ").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\bund\b/g, " ")
     .replace(LEGAL, " ").replace(/\s+/g, " ").trim();
 }
 

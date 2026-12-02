@@ -86,4 +86,11 @@ test("Konten sind in Kontakten, Kampagnen, Eintragen und Status getrennt", async
   await call("POST", "/api/settings", { limits: { daily: { invite: 3 } } }, b);
   assert.equal((await call("GET", "/api/status", undefined, b)).body.limits.daily.invite, 3);
   assert.notEqual((await call("GET", "/api/status")).body.limits.daily.invite, 3);
+
+  // Arbeitszeit über Mitternacht wird klar abgelehnt statt still gekürzt
+  const night = await call("POST", "/api/settings", { limits: { workingHours: { start: 20, end: 3 } } }, b);
+  assert.equal(night.status, 400);
+  assert.match(night.body.error, /Mitternacht/);
+  assert.equal((await call("GET", "/api/status", undefined, b)).body.limits.workingHours.start, 9);
+  assert.equal((await call("POST", "/api/settings", { limits: { workingHours: { start: 20, end: 24 } } }, b)).status, 200);
 });

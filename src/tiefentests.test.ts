@@ -729,3 +729,9 @@ test("Zeitversetzt: auch geplante LinkedIn-Nachrichten gehen nie an eine inzwisc
   assert.match((db.prepare("SELECT reason FROM inbox_scheduled WHERE id=?").get(s.id) as { reason: string }).reason, /Sperrliste/);
   setAccountSetting("limits", {});
 });
+
+test("Sperrliste: „haftungsbeschränkt“ und NFD-Umlaute werden wie Normalform behandelt", async () => {
+  const { normCompany } = await import("./blocklist/store.ts");
+  assert.equal(normCompany("Foo GmbH haftungsbeschränkt"), "foo");
+  assert.equal(normCompany("Müller"), normCompany("Mueller"));
+});
