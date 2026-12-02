@@ -1,0 +1,22 @@
+import { record } from "./lib.mjs";
+await record("4-handy-app", { mobile: true, outDir: process.argv[2], run: async (a) => {
+  await a.go("/m/", 1500);
+  await a.card("4", "Die Handy-App", "Das Handy ist die Fernbedienung\nfür den Bot auf deinem Laptop.", 3200);
+  await a.cap("Die Startseite zeigt alle, die geantwortet haben. Ein Punkt markiert Neues.", 3400);
+  await a.click("#convs li >> nth=1", 1400);
+  await a.cap("Antippen öffnet die Unterhaltung mit dem ganzen Verlauf.", 3400);
+  await a.key("Escape", 1000);
+  await a.cap("In der Liste: nach rechts wischen antwortet, nach links wischen erledigt.", 3600);
+  await a.click("#tabCampaigns", 1200);
+  await a.cap("Kampagnen: starten und stoppen mit dem Schalter, dazu der Wochenbericht.", 3600);
+  await a.click("#tabAppts", 1200);
+  await a.cap("Termine, die der Bot aus Nachrichten erkannt hat.", 3000);
+  await a.click("#tabMessages", 900);
+  await a.click("#dockInfo", 1200);
+  await a.cap("Die Leiste oben zeigt, ob der Planer läuft. Antippen zeigt die heutigen Kontingente.", 3800);
+  await a.key("Escape", 1000);
+  await a.click("#btnMore", 1200);
+  await a.cap("Unter „Mehr“ schaltest du Benachrichtigungen ein.", 3200);
+  await a.uncap();
+  await a.card("!", "Tailscale muss an sein", "Die App erreicht den Laptop nur über Tailscale.\nLaptop und Bot müssen laufen.", 3800);
+}});

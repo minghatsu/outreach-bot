@@ -1,8 +1,8 @@
 # Handbuch Outreach-Bot
 
-Dieses Handbuch erklärt in einfachen Worten, was der Bot kann und wie du ihn bedienst. Du musst nichts programmieren. Die ausführlichen Einzelanleitungen stehen am Ende jedes Kapitels, falls du mehr wissen willst.
+Dieses Handbuch erklärt in einfachen Worten, was der Bot kann und wie du ihn bedienst. Du musst nichts programmieren. Die ausführlichen Einzelanleitungen stehen am Ende jedes Kapitels, falls du mehr wissen willst. Zu den wichtigsten Wegen gibt es kurze **Erklärvideos** (Kapitel 16).
 
-**Stand:** 1. Dezember 2026. Manche Funktionen sind gebaut, aber noch nicht an deinem echten LinkedIn-Konto erprobt. Wo das so ist, steht es dabei.
+**Stand:** 1. Dezember 2026. Manche Funktionen sind gebaut, aber noch nicht an deinem echten LinkedIn-Konto erprobt. Wo das so ist, steht es dabei. Die Bilder zeigen erfundene Beispieldaten.
 
 ## Inhalt
 
@@ -21,6 +21,7 @@ Dieses Handbuch erklärt in einfachen Worten, was der Bot kann und wie du ihn be
 13. [Handy-App](#13-handy-app)
 14. [Datensicherung](#14-datensicherung)
 15. [Wenn etwas nicht klappt](#15-wenn-etwas-nicht-klappt)
+16. [Erklärvideos](#16-erklärvideos)
 
 ---
 
@@ -79,6 +80,16 @@ Die erste Seite zeigt, was gerade passiert:
 - **Planer-Status:** läuft, pausiert oder wartet. Steht der Bot still, steht der **Grund in Klartext** dabei (zum Beispiel „Außerhalb der Arbeitszeit“ oder „Annahmequote zu niedrig“).
 - Kennzahlen: Annahmequote, Antwortquote, heutige Aktionen im Vergleich zum Tageslimit.
 - Deine Kampagnen mit Stand, die letzten Aktionen und ein Diagramm über die Tage.
+
+**So bedienst du das neue Design:**
+
+- **Seitenleiste links:** Übersicht, Kontakte, Kampagnen (mit Warteschlange und Berichten), Inbox, Kalender, Werkzeuge, Team und Konten, Einstellungen. Mit **Leiste einklappen** unten wird sie schmal.
+- **Befehle (Strg+K):** Drücke Strg und K, tippe ein Stichwort und bestätige mit Enter. So springst du ohne Maus zu jeder Seite. Esc schließt.
+- **Dunkles Design:** Der Schalter unten links wechselt zwischen hell und dunkel.
+- **Volle Breite:** Listen und Editoren nutzen den ganzen Bildschirm. Am Handy ersetzt eine eigene Oberfläche die PC-Ansicht (Kapitel 13).
+- **Barrierefrei:** Alles lässt sich mit der Tastatur bedienen. Ganz oben gibt es einen Sprunglink zum Inhalt.
+
+![Die Übersicht](bilder/uebersicht.png)
 
 Die Seite **Warteschlange** zeigt, was als Nächstes geplant ist, geordnet nach Kanal, Kampagne und Art der Aktion.
 
@@ -156,6 +167,8 @@ Jede Aktion hat ihr **eigenes Tageslimit** (Einstellungen, Limits). Jede Aktion 
 
 Ausführlich: [anleitung-sequenzen.md](anleitung-sequenzen.md)
 
+![Kampagnenliste](bilder/kampagnen.png)
+
 ## 7. Kontoschutz
 
 Der Bot soll dein LinkedIn-Konto schonen. Dafür gibt es mehrere Sicherungen, die du unter **Einstellungen** einstellst.
@@ -169,17 +182,27 @@ Der Bot soll dein LinkedIn-Konto schonen. Dafür gibt es mehrere Sicherungen, di
 - **Sicherheitsstopp:** Zeigt LinkedIn eine Warnung oder ein Captcha, hält der Bot an und meldet sich. Danach machst du selbst weiter, er startet nicht von allein.
 - **Stillstands-Wächter:** Steht der Planer, steht der Grund in Klartext auf der Übersicht.
 
-Die Werte stehen in der Karte **Kontoschutz**. Die Voreinstellungen sind vorsichtig gewählt. Erhöhe sie nur mit gutem Grund.
+Die Werte stehen in der Karte **Kontoschutz** (Einstellungen, Reiter „Kontoschutz“). Die Voreinstellungen sind vorsichtig gewählt. Erhöhe sie nur mit gutem Grund.
 
 ## 8. Inbox und E-Mail
 
-**Inbox:** Alle Unterhaltungen aus LinkedIn und aus deinen Postfächern an einer Stelle, mit Verlauf und Antwortfeld. Der Bot holt LinkedIn-Nachrichten in großen Abständen und nur zur Arbeitszeit, damit es unauffällig bleibt. E-Mails holt er rund um die Uhr.
+**Inbox:** Alle Unterhaltungen aus LinkedIn und aus deinen Postfächern an einer Stelle, mit Verlauf und Antwortfeld. Oben wählst du den Reiter **LinkedIn** oder **E-Mail**; eine Zahl zeigt Ungelesenes. Der Bot holt LinkedIn-Nachrichten in großen Abständen und nur zur Arbeitszeit, damit es unauffällig bleibt. E-Mails holt er rund um die Uhr.
 
 - Wer geantwortet hat, wird in allen Kampagnen gestoppt.
 - **Vorlagen:** Eigene Texte, die du öfter brauchst, speicherst du in der Bibliothek. Im Antwortfeld der Inbox (Symbol „Vorlage“ am PC, Knopf „Vorlage“ am Handy) wählst du eine aus; Platzhalter wie `{{Vorname}}` und `{{Firma}}` füllt der Bot mit den Angaben der Person. Im Kampagnen-Editor gibt es in jedem Nachrichten-, Einladungs- und Mail-Schritt „Vorlage einfügen“ und „Als Vorlage speichern“; dort bleiben die Platzhalter stehen und werden erst beim Senden gefüllt. Im Fenster legst du Vorlagen an, benennst sie um (Stift-Symbol) und löschst sie. Vorlagen gehören zum gewählten LinkedIn-Konto; Leser im Team können sie nutzen, aber nicht ändern. Das Mailprogramm („Signatur & Vorlagen“) nutzt dieselbe Bibliothek; frühere Mailvorlagen wurden einmalig übernommen (zu lange Texte gekürzt).
+- **Notizen und Kontaktkarte:** Rechts neben der Unterhaltung stehen Infos, Verlauf und deine Notizen zur Person.
+- **KI-Antwort:** Der Knopf **KI-Antwort** schreibt einen Vorschlag. Strg+Enter sendet, Umschalt+Strg+Enter erstellt den Vorschlag.
 - Am Handy: nach **rechts wischen** antwortet (LinkedIn oder Mail), nach **links wischen** markiert als erledigt (mit „Rückgängig“).
 
-**E-Mail-Programm:** Die Seite **E-Mail** ist ein vollwertiges Mailprogramm mit deinen Postfächern: Ordner, Lesen, Schreiben in einem eigenen Fenster, Signaturen, Vorlagen, geplantes Senden und Serienmail mit Abstand zwischen den Mails. Nach dem Senden hast du 10 Sekunden zum **Rückgängig**. Links in Mails öffnen im Standard-Browser.
+**Emoji-Reaktionen (nur LinkedIn):** Wie bei LinkedIn selbst kannst du auf eine Nachricht mit einem Emoji reagieren. Am PC fährst du mit der Maus über die Nachricht und klickst den Smiley-Knopf daneben, dann wählst du 👍 ❤️ 😂 👏 😮 oder 😢. Am Handy hältst du die Nachricht etwa eine halbe Sekunde gedrückt. Die Reaktion erscheint als kleines Emoji unter der Nachricht und wird im Hintergrund bei LinkedIn gesetzt (sie zählt zum Tageslimit „Reaktionen“). Ein Klick auf dein eigenes Emoji nimmt sie zurück. Reaktionen deines Gegenübers siehst du ebenfalls.
+
+**Tastenkürzel in der Inbox (PC):** **J** springt zur nächsten Unterhaltung, **K** zur vorigen, **E** archiviert die Unterhaltung. Die Kürzel gelten nur, wenn du nicht gerade in ein Feld schreibst. Unten in der Liste erinnert eine kleine Zeile daran.
+
+![Mails nach Jahr und Monat](bilder/mail-jahr-monat.png)
+
+![Inbox mit Unterhaltung](bilder/inbox.png)
+
+**E-Mail-Programm:** Die Seite **E-Mail** ist ein vollwertiges Mailprogramm mit deinen Postfächern: Ordner, Lesen, Schreiben in einem eigenen Fenster, Signaturen, Vorlagen, geplantes Senden und Serienmail mit Abstand zwischen den Mails. Die Mailliste ist **nach Jahr und Monat gruppiert**, das Neueste oben. Ein Klick auf Jahr oder Monat klappt auf und zu; der aktuelle Monat ist zunächst offen, und der Bot merkt sich, was du aufgeklappt hast. Neben jeder Gruppe stehen die Zahl der Mails und, falls vorhanden, ein Punkt mit der Zahl der ungelesenen. Nach dem Senden hast du 10 Sekunden zum **Rückgängig**. Links in Mails öffnen im Standard-Browser.
 
 **Postfach einrichten:** Einstellungen, Zugänge, **E-Mail-Postfächer**. Es gibt Vorlagen für IONOS, GMX, WEB.DE, Outlook, Yahoo, iCloud, Strato, Gmail und einen eigenen Server. Gespeichert wird erst, wenn der Test erfolgreich war.
 
@@ -211,8 +234,6 @@ Der Assistent schlägt Texte vor: Einladungen, Nachrichten, Antworten auf eingeh
 
 ## 12. Team und mehrere Konten
 
-*(Dieses Kapitel gilt, sobald die Funktion in deiner Version enthalten ist. Sie steht dann im Menü als „Team und Konten“.)*
-
 **Mehrere LinkedIn-Konten:** Jedes Konto hat sein eigenes Browserfenster, seine eigene Anmeldung, eigene Limits, Arbeitszeiten, Kontoschutz und Pause. Der Planer arbeitet die Konten nacheinander ab, nie zwei zugleich. Ein Captcha bei einem Konto hält die anderen nicht an.
 
 1. **Team und Konten** öffnen (am Handy: Menü oben rechts).
@@ -239,6 +260,8 @@ Ausführlich: `docs/KONTEN-TEAM.md`
 ## 13. Handy-App
 
 Das Handy ist die Fernbedienung für den Bot auf dem Laptop. Die Verbindung läuft über **Tailscale**, ein privates, verschlüsseltes Netz nur zwischen deinen Geräten. Der Bot ist nicht öffentlich im Internet. **Tailscale muss auf dem Handy an sein.**
+
+<img src="bilder/handy-inbox.png" alt="Handy-App, Antworten" width="260">
 
 **Einrichten (einmalig):**
 
@@ -290,4 +313,18 @@ Unter **Einstellungen → Datensicherung** kannst du:
 | Postfach lässt sich nicht speichern | GMX und WEB.DE brauchen ein App-Passwort. IONOS das Passwort des Postfachs. |
 | Keine KI-Vorschläge | Unter Einstellungen, Zugänge den Schlüssel eintragen. |
 
-Bleibt das Problem, schick das **Protokoll** (Rechtsklick auf das Symbol neben der Uhr) und beschreibe, was du zuletzt getan hast.
+Bleibt das Problem, schau zuerst in das passende Erklärvideo (Kapitel 16). Wenn nicht, schick das **Protokoll** (Rechtsklick auf das Symbol neben der Uhr) und beschreibe, was du zuletzt getan hast.
+
+## 16. Erklärvideos
+
+Kurze Videos ohne Ton, mit Untertiteln auf Deutsch. Sie zeigen die echte Oberfläche mit erfundenen Beispieldaten, nie echte LinkedIn-Daten. Sie liegen im Ordner `docs/videos` und lassen sich mit jedem Videoprogramm öffnen.
+
+| Video | Inhalt | Dauer |
+|---|---|---|
+| [1 Installation](videos/1-installation.mp4) | Herunterladen, installieren, erster Start, Anmeldung | 0:39 |
+| [2 Erste Kampagne](videos/2-erste-kampagne.mp4) | Vorlage wählen, Schritte, Kontakte, Stoppen bei Antwort | 0:54 |
+| [3 Mail und Inbox](videos/3-mail-und-inbox.mp4) | Mails nach Jahr und Monat, Emoji-Reaktionen, Tastenkürzel J, K, E | 1:05 |
+| [4 Handy-App](videos/4-handy-app.mp4) | Antworten, Kampagnen, Termine, Planer, Benachrichtigungen | 0:48 |
+| [5 Sicherheit](videos/5-sicherheit.mp4) | Kontoschutz, Limits, Arbeitszeiten, Datensicherung, Team | 0:49 |
+
+Wie die Videos entstehen und wie man sie neu aufnimmt, steht in [videos/README.md](videos/README.md).

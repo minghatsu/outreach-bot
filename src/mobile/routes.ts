@@ -41,7 +41,7 @@ const wrap =
 
 mobileRouter.get("/overview", wrap(() => {
   const cfg = getLimits();
-  const types: ActionType[] = ["visit", "invite", "message", "email", "follow", "like", "endorse"];
+  const types: ActionType[] = ["visit", "invite", "message", "email", "follow", "like", "endorse", "react"];
   return {
     pause: isPaused(),
     guard: guardStatus(),

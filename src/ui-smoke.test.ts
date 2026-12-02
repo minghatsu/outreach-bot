@@ -48,7 +48,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "mail.html", "inbox.html", "reports.html", "calendar.html", "login.html", "offline.html", "m/"];
+const PAGES = ["", "contacts.html", "campaigns.html", "campaigns.html#k1", "campaigns.html#neu", "queue.html", "settings.html", "team.html", "finder.html", "ai.html", "integrations.html", "email.html", "mail.html", "inbox.html", "reports.html", "start.html", "help.html", "calendar.html", "login.html", "offline.html", "m/"];
 const SIZES = [["PC", 1440, 900], ["Handy", 390, 844]] as const;
 
 for (const [name, w, h] of SIZES) {

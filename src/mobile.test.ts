@@ -22,6 +22,7 @@ test("Handy-Übersicht liefert Antworten und merkt sich 'erledigt'", async () =>
     assert.equal(o.replies[0].handled_at, null);
     assert.equal(o.campaigns[0].replied, 1);
     assert.ok("invite" in o.usage && "quota" in o.usage.invite);
+    for (const t of ["visit", "invite", "message", "email", "follow", "like", "endorse", "react"]) assert.ok(typeof o.usage[t]?.quota === "number", `Kontingent für ${t} fehlt (die Handy-Planerkarte listet alle Aktionen)`);
     assert.equal((await post(`/replies/${e}/handled`, {})).status, 200);
     o = await (await fetch(`${base}/overview`)).json();
     assert.ok(o.replies[0].handled_at);

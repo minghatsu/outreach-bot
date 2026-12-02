@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erste Schritte · Outreach-Bot</title>
+<link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/shell.js"></script>
+<style>
+  .st-wrap { max-width: 720px; }
+  .st-lead { color: var(--muted); margin: 0 0 20px; }
+  .st-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+  .st-bar .meter { flex: 1; margin: 0; }
+  .st-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .st-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; padding: 16px 18px; }
+  .st-row + .st-row { border-top: 1px solid var(--line); }
+  .st-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; border: 1.5px solid var(--line); color: var(--muted); }
+  .st-row.done .st-num { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .st-row.now .st-num { border-color: var(--accent); color: var(--accent); }
+  .st-num svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .st-row h2 { font-size: 15px; font-weight: 600; margin: 3px 0 2px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .st-row p { margin: 0; color: var(--muted); font-size: 14px; }
+  .st-row:not(.now) .st-more { display: none; }
+  .st-row.done h2 { color: var(--muted); font-weight: 500; }
+  .st-more { margin-top: 12px; display: grid; gap: 12px; }
+  .st-more .hint { margin: 0; }
+  .st-act { display: flex; gap: 8px; flex-wrap: wrap; }
+  .st-foot { margin-top: 18px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+  .st-done { text-align: center; padding: 28px 16px; }
+  .st-done b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .st-done .btn { margin-top: 14px; }
+  @media (max-width: 560px) { .st-row { padding: 16px 14px; gap: 12px; } .st-act .btn { flex: 1 1 100%; } }
+</style>
+</head>
+<body data-page="start">
+<div class="ob-top"><h1>Erste Schritte</h1></div>
+<div class="st-wrap">
+  <p class="st-lead">Vier kurze Schritte bis zur ersten Kampagne. Du kannst jederzeit aufhören und später weitermachen.</p>
+  <div class="st-bar"><span id="stCount" class="num"></span><div class="meter"><i id="stFill" style="width:0"></i></div></div>
+  <ol class="st-list" id="stList" aria-live="polite"><li class="st-row"><span class="skel" style="width:50%;grid-column:2"></span></li></ol>
+  <div class="st-foot"><a href="/help.html">Hilfe und Antworten</a><span class="spacer"></span><a href="/">Zur Übersicht</a></div>
+</div>
+<script>
+const { api, esc, icon, guard } = OB;
+const $ = (s) => document.querySelector(s);
+const SKIP = "startSkipped";
+const skipped = () => { try { return JSON.parse(localStorage.getItem(SKIP) || "[]"); } catch { return []; } };
+const skip = (id) => { try { localStorage.setItem(SKIP, JSON.stringify([...skipped(), id])); } catch { /* egal */ } load(); };
+
+// Jeder Schritt: erledigt-Prüfung, kurzer Text, ein Hauptknopf. "optional": darf übersprungen werden.
+const STEPS = [
+  { id: "linkedin", title: "LinkedIn verbinden", text: "Der Bot öffnet einen eigenen Browser. Dort meldest du dich einmal an, danach bleibt es gespeichert.",
+    help: "Trage dazu auch deinen Namen genau wie im Profil ein. So erkennt der Bot, welche Nachrichten von dir sind.",
+    act: `<a class="btn" href="/settings.html#connections">${icon("login")}LinkedIn verbinden</a>` },
+  { id: "mail", optional: true, title: "Postfach verbinden", text: "Für E-Mails und die gemeinsame Inbox. Ohne Postfach läuft der Bot nur mit LinkedIn.",
+    help: "GMX und WEB.DE brauchen ein App-Passwort, IONOS das normale Passwort des Postfachs.",
+    act: `<a class="btn" href="/settings.html#connections">${icon("plus")}Postfach hinzufügen</a>` },
+  { id: "key", optional: true, title: "KI-Schlüssel eintragen", text: "Für Antwortvorschläge und Textideen. Ohne Schlüssel bleibt alles andere nutzbar.",
+    help: "Den Schlüssel bekommst du bei Anthropic. Er wird nur auf diesem Rechner gespeichert.",
+    act: `<a class="btn" href="/settings.html#keys">${icon("spark")}Schlüssel eintragen</a>` },
+  { id: "campaign", title: "Erste Kampagne anlegen", text: "Wähle eine Vorlage, ändere die Texte und füge Kontakte hinzu. Ein Klick startet sie.",
+    help: "Die Limits sind vorsichtig voreingestellt. Lass sie am Anfang so.",
+    act: `<a class="btn" href="/campaigns.html#neu">${icon("rocket")}Kampagne anlegen</a><a class="btn sec" href="/contacts.html#import">${icon("upload")}Kontakte importieren</a>` },
+];
+
+async function state() {
+  const [st, ses, mail, keys, camps] = await Promise.all([
+    api("/api/status"), api("/api/linkedin/session").catch(() => ({})), api("/api/email/accounts").catch(() => ({ accounts: [] })),
+    api("/api/keys").catch(() => ({})), api("/api/campaigns"),
+  ]);
+  return { linkedin: !!(st.linkedinName || ses.loggedIn), mail: (mail.accounts ?? []).length > 0, key: !!keys.ANTHROPIC_API_KEY?.set, campaign: camps.length > 0 };
+}
+
+const load = guard(async () => {
+  const s = await state(), sk = skipped();
+  const ok = (x) => s[x.id] || sk.includes(x.id);
+  const doneN = STEPS.filter(ok).length, now = STEPS.find((x) => !ok(x));
+  $("#stCount").textContent = `${doneN} von ${STEPS.length}`;
+  $("#stFill").style.width = `${(100 * doneN) / STEPS.length}%`;
+  if (!now) {
+    $("#stList").innerHTML = `<li class="st-done"><b>Alles bereit.</b><span class="muted">Der Planer arbeitet in deinen Arbeitszeiten und hält sich an die Limits.</span><br><a class="btn" href="/">Zur Übersicht</a></li>`;
+    return;
+  }
+  $("#stList").innerHTML = STEPS.map((x, i) => {
+    const done = ok(x), cur = x === now;
+    return `<li class="st-row ${done ? "done" : ""} ${cur ? "now" : ""}"${cur ? ' aria-current="step"' : ""}>
+      <span class="st-num" aria-hidden="true">${done ? icon("check") : i + 1}</span>
+      <div><h2>${x.title}${s[x.id] ? '<span class="badge ok">Fertig</span>' : sk.includes(x.id) ? '<span class="badge">Übersprungen</span>' : x.optional ? '<span class="badge">Optional</span>' : ""}</h2>
+        <p>${x.text}</p>
+        <div class="st-more"><p class="hint">${x.help}</p>
+          <div class="st-act">${x.act}${x.optional ? `<button class="btn ghost" type="button" data-skip="${x.id}">Überspringen</button>` : ""}</div></div></div></li>`;
+  }).join("");
+  document.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = () => skip(b.dataset.skip)));
+});
+load();
+// Zurück von den Einstellungen: Stand neu prüfen
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
