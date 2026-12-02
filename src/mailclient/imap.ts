@@ -4,7 +4,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { formatFrom, loadAccounts, type MailAccount } from "../email/accounts.ts";
 import { getTransport, imapClient } from "../email.ts";
-import { dedupeRoles, findRole, fmtAddr, labelOf, roleOf, safeFilename, sortFolders, type Addr, type Role } from "./folders.ts";
+import { dedupeRoles, findRole, labelOf, roleOf, safeFilename, sortFolders, type Addr, type Role } from "./folders.ts";
 
 export interface FolderInfo { special?: boolean; path: string; label: string; role: Role; unseen: number; total: number; depth: number }
 export interface ListItem {
@@ -69,7 +69,6 @@ const session = (a: MailAccount) => {
   if (!s) sessions.set(a.user, (s = new Session(a)));
   return s;
 };
-export const closeAll = () => { sessions.forEach((s) => s.close()); sessions.clear(); };
 
 const addrs = (a: AddressObject | AddressObject[] | undefined): Addr[] =>
   (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value ?? []).filter((x) => x.address).map((x) => ({ name: x.name ?? "", address: x.address! }));
@@ -178,7 +177,7 @@ async function fetchSource(c: ImapFlow, folder: string, uid: number, markSeen: b
 }
 
 const INLINE_LIMIT = 3_000_000;
-export async function parseFull(source: Buffer, flags: Set<string>, uid: number, opts: { inlineImages?: boolean } = {}): Promise<FullMessage> {
+async function parseFull(source: Buffer, flags: Set<string>, uid: number, opts: { inlineImages?: boolean } = {}): Promise<FullMessage> {
   const p: ParsedMail = await simpleParser(source);
   let html = typeof p.html === "string" ? p.html : "";
   const atts: AttachmentInfo[] = [];
@@ -334,4 +333,3 @@ export async function saveDraft(a: MailAccount, m: OutMail): Promise<boolean> {
   return appendTo(a, "drafts", raw, ["\\Draft", "\\Seen"]);
 }
 
-export const describeAddr = fmtAddr;

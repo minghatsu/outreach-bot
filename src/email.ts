@@ -331,7 +331,7 @@ function headerMap(lines: ReadonlyArray<{ key: string; line: string }>): Record<
   return out;
 }
 
-export async function toInboundMail(source: Buffer): Promise<InboundMail> {
+async function toInboundMail(source: Buffer): Promise<InboundMail> {
   const p = await simpleParser(source);
   const refs = p.references ? (Array.isArray(p.references) ? p.references : [p.references]) : [];
   const headers = headerMap(p.headerLines ?? []);

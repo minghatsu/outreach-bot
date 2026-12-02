@@ -11,7 +11,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { db } from "./db.ts";
 
 export type Role = "admin" | "member" | "viewer";
-export const ROLES: Role[] = ["admin", "member", "viewer"];
+const ROLES: Role[] = ["admin", "member", "viewer"];
 export const ROLE_TEXT: Record<Role, string> = {
   admin: "Verwalter: alle Konten, ohne Schlüssel und Team",
   member: "Mitarbeiter: nur zugewiesene Konten, darf bearbeiten",
@@ -53,7 +53,7 @@ export function accountIdsOf(userId: number): number[] {
   return (db.prepare("SELECT account_id FROM user_accounts WHERE user_id = ? ORDER BY account_id").all(userId) as { account_id: number }[]).map((r) => r.account_id);
 }
 
-export function setUserAccounts(userId: number, ids: unknown): void {
+function setUserAccounts(userId: number, ids: unknown): void {
   if (!Array.isArray(ids) || ids.length > 200) throw new Error("Die Auswahl der LinkedIn-Konten passt nicht. Bitte wähle sie noch einmal aus.");
   const wanted = [...new Set(ids.map(Number))].filter((n) => Number.isInteger(n) && db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(n));
   db.exec("BEGIN");

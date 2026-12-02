@@ -26,7 +26,7 @@ export interface CareConfig {
   staleMonths: number;
 }
 
-export const STALE_OPTIONS = [6, 12, 18, 24];
+const STALE_OPTIONS = [6, 12, 18, 24];
 export const DEFAULT_CARE: CareConfig = { enrich: true, statusReplied: true, statusAppointment: true, markStale: false, staleMonths: 12 };
 
 export function sanitizeCare(raw: Partial<CareConfig> | null | undefined): CareConfig {

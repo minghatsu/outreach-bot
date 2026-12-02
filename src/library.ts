@@ -10,7 +10,7 @@ import { render } from "./templates.ts";
 import type { Contact } from "./types.ts";
 import { klartext } from "./texte.ts";
 
-export const MAX_TEMPLATE = 8000;
+const MAX_TEMPLATE = 8000;
 const MAX_TEMPLATES = 200;
 
 export interface Template { id: number; name: string; subject: string; body: string; created_at: string; updated_at: string }
@@ -21,7 +21,7 @@ const idOf = (v: unknown): number => {
   return n;
 };
 
-export function listTemplates(): Template[] {
+function listTemplates(): Template[] {
   return db.prepare(
     "SELECT id, name, subject, body, created_at, updated_at FROM message_templates WHERE account_id = ? ORDER BY name COLLATE NOCASE, id")
     .all(currentAccountId()) as unknown as Template[];
@@ -76,7 +76,7 @@ const clamp = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
  * Einmalig: die Vorlagen aus dem Mailprogramm (Einstellung mailTemplates) kommen in die Bibliothek des Hauptkontos,
  * damit nach dem Umstieg nichts fehlt. Danach ist die Bibliothek die einzige Quelle (auch für das Mailprogramm).
  */
-export function importMailTemplatesOnce(): void {
+function importMailTemplatesOnce(): void {
   if (currentAccountId() !== MAIN_ACCOUNT || getSetting("templatesImported", false)) return;
   const old = getSetting<{ name?: string; subject?: string; text?: string }[]>("mailTemplates", []);
   for (const t of Array.isArray(old) ? old : []) {

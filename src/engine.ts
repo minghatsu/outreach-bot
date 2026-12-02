@@ -61,7 +61,7 @@ function flushPauses(): boolean {
 }
 
 /** Welcher Aktionstyp (für Limits) gehört zu einem Schritt? */
-export function actionTypeOf(step: Step): ActionType | null {
+function actionTypeOf(step: Step): ActionType | null {
   switch (step.type) {
     case "visit":
     case "wait_accept": // prüft das Profil, zählt wie ein Besuch

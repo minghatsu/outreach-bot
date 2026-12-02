@@ -58,7 +58,7 @@ const announce = (a: cal.Appointment, text: string) => {
 };
 
 let timer: NodeJS.Timeout | null = null;
-export function checkReminders(): void {
+function checkReminders(): void {
   for (const a of cal.dueReminders()) {
     cal.markReminded(a.id);
     announce(a, `Termin: ${a.title}`.slice(0, 60));

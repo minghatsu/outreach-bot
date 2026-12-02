@@ -1,4 +1,5 @@
 {
  "platform": "linux",
+ "browser": "158",
  "hinweis": "Mit npm run bild-referenz erzeugt; nur nach gewollter Design-Änderung neu erzeugen."
 }

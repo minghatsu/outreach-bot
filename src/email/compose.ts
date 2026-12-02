@@ -28,7 +28,7 @@ export function unsubscribeToken(email: string, secret: string): string {
   return createHmac("sha256", secret).update(email.trim().toLowerCase()).digest("hex").slice(0, 12);
 }
 
-export const UNSUB_SUBJECT_PREFIX = "Abmelden";
+const UNSUB_SUBJECT_PREFIX = "Abmelden";
 
 export function unsubscribeMailto(fromAddress: string, token: string): string {
   return `mailto:${fromAddress}?subject=${encodeURIComponent(`${UNSUB_SUBJECT_PREFIX} ${token}`)}`;
@@ -91,7 +91,7 @@ export function baseSubject(subject: string): string {
   return subject.replace(/^\s*((re|aw|wg|fw|fwd)\s*:\s*)+/i, "").trim();
 }
 
-export function isFollowUpSubject(subject: string): boolean {
+function isFollowUpSubject(subject: string): boolean {
   return subject.trim() === "" || /^\s*(re|aw)\s*:/i.test(subject);
 }
 

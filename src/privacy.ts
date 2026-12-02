@@ -102,8 +102,8 @@ export function eraseContact(id: number, accountId: number): boolean {
 }
 
 // ---- Aufbewahrungsfrist: angeschriebene Kontakte ohne Antwort nach X Monaten Inaktivität löschen (Standard: aus) ----
-export const RETENTION_OPTIONS = [6, 12, 18, 24, 36];
-export const retentionMonths = (): number => Number(getSetting("retention_months", 0)) || 0;
+const RETENTION_OPTIONS = [6, 12, 18, 24, 36];
+const retentionMonths = (): number => Number(getSetting("retention_months", 0)) || 0;
 
 /**
  * Nur Kontakte, bei denen nie etwas zurückkam und die nichts mehr laufen haben:

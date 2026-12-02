@@ -33,7 +33,7 @@ export function toCsv(header: string[], rows: unknown[][], delimiter = ";"): str
 }
 
 /** SQLite-UTC-Zeit als lokale Zeit "TT.MM.JJJJ HH:MM" (liest Excel als Datum). */
-export function localTime(s: string | null): string {
+function localTime(s: string | null): string {
   if (!s) return "";
   const d = new Date(s.replace(" ", "T") + "Z");
   if (Number.isNaN(d.getTime())) return s;
@@ -62,7 +62,7 @@ interface ContactExportRow {
   last_action_at: string | null;
 }
 
-export function queryContacts(o: ExportOptions = {}): ContactExportRow[] {
+function queryContacts(o: ExportOptions = {}): ContactExportRow[] {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (o.campaignId) { where.push("e.campaign_id = ?"); params.push(o.campaignId); }
@@ -93,7 +93,7 @@ export function queryContacts(o: ExportOptions = {}): ContactExportRow[] {
   return db.prepare(sql).all(...params) as unknown as ContactExportRow[];
 }
 
-export const CONTACT_HEADER = [
+const CONTACT_HEADER = [
   "Vorname", "Nachname", "Firma", "Position", "LinkedIn", "E-Mail", "Kampagne", "Status",
   "Schritt", "Einladung gesendet", "Angenommen", "Letzte LinkedIn-Nachricht", "Letzte E-Mail",
   "Geantwortet", "Letzte Aktion", "Hinweis", "Angelegt",

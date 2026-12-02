@@ -49,7 +49,7 @@ const ALIASES: Record<string, string[]> = {
   email: ["email", "e-mail", "mail", "email address", "e-mail-adresse"],
 };
 
-export const IMPORT_FIELDS = Object.keys(ALIASES) as (keyof typeof ALIASES)[];
+const IMPORT_FIELDS = Object.keys(ALIASES) as (keyof typeof ALIASES)[];
 
 /**
  * Eigene Spaltenzuordnung (Feld → Spaltenname aus der Datei): baut für jede Zeile einen Datensatz,

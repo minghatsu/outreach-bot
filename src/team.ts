@@ -13,7 +13,7 @@ import { audit, auditLabel, auditWho, listAudit } from "./audit.ts";
 import { klartext } from "./texte.ts";
 
 export interface Who { role: "owner" | Role; id: number | null; name: string }
-export const whoOf = (res: Response): Who => res.locals.who as Who;
+const whoOf = (res: Response): Who => res.locals.who as Who;
 
 // Pfade, die Mitarbeiter und Leser nutzen dürfen (Daten sind dort nach Konto getrennt)
 const TEAM_READ = ["/api/status", "/api/contacts", "/api/campaigns", "/api/queue", "/api/insights", "/api/protection", "/api/m/overview", "/api/team/me", "/api/notes", "/api/templates"];

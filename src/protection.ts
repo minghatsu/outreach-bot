@@ -29,7 +29,7 @@ export interface ProtectionConfig {
   withdrawPerDay: number;
 }
 
-export const DEFAULT_PROTECTION: ProtectionConfig = {
+const DEFAULT_PROTECTION: ProtectionConfig = {
   minAcceptRate: 0.25,
   minSample: 20,
   withdrawAfterDays: 14,
@@ -43,7 +43,7 @@ export function getProtection(): ProtectionConfig {
 }
 
 /** Zeitpunkt aus SQLite ("YYYY-MM-DD HH:MM:SS", UTC) oder ISO-Text; null wenn nicht lesbar. */
-export function parseTime(s: string | null | undefined): number | null {
+function parseTime(s: string | null | undefined): number | null {
   if (!s) return null;
   const t = Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(s) ? s.replace(" ", "T") + "Z" : s);
   return Number.isFinite(t) ? t : null;

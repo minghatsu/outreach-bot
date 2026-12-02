@@ -18,7 +18,7 @@ const EMAIL_EVERY_MS = 5 * 60_000;
 const LI_MIN_MS = 30 * 60_000;
 const LI_MAX_MS = 50 * 60_000;
 /** Manuell angestoßener LinkedIn-Abruf frühestens 15 Minuten nach dem letzten. */
-export const LI_MANUAL_GAP_MS = 15 * 60_000;
+const LI_MANUAL_GAP_MS = 15 * 60_000;
 
 export interface InboxSettings {
   email: boolean;
@@ -128,7 +128,6 @@ export async function runLinkedInSync({ manual = false } = {}): Promise<{ import
 }
 
 let started = false;
-let timer: NodeJS.Timeout | null = null;
 
 export function startInboxSync(): void {
   if (started) return;
@@ -210,14 +209,9 @@ export function startInboxSync(): void {
     } catch (e) {
       console.error("[Inbox]", (e as Error).message);
     } finally {
-      if (started) timer = setTimeout(() => void tick(), 60_000);
+      if (started) setTimeout(() => void tick(), 60_000);
     }
   };
-  timer = setTimeout(() => void tick(), 5_000);
+  setTimeout(() => void tick(), 5_000);
 }
 
-export function stopInboxSync(): void {
-  if (timer) clearTimeout(timer);
-  timer = null;
-  started = false;
-}

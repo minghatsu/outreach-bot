@@ -51,7 +51,7 @@ export interface Metrics {
   errors: number;
 }
 
-export const pad = (n: number) => String(n).padStart(2, "0");
+const pad = (n: number) => String(n).padStart(2, "0");
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** Datum "YYYY-MM-DD" um n Tage verschieben (Ortszeit, mittags gerechnet gegen Sommerzeit-Sprünge). */
 export function addDays(key: string, n: number): string {
@@ -191,7 +191,7 @@ export function storedWeek(weekStart: string): WeekReport | null {
 const sum = (m: Metrics) => m.sent.visit + m.sent.invite + m.sent.message + m.sent.email;
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 
-export function summaryText(r: WeekReport): string {
+function summaryText(r: WeekReport): string {
   const c = r.current;
   const parts = [
     `${c.replied} ${c.replied === 1 ? "Antwort" : "Antworten"}`,

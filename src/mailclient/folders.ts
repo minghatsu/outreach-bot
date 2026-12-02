@@ -30,7 +30,7 @@ export function roleOf(f: Pick<RawFolder, "path" | "name" | "specialUse">): Role
   return BY_NAME.find(([re]) => re.test(leaf))?.[1] ?? "other";
 }
 
-export const ROLE_LABEL: Record<Role, string> = {
+const ROLE_LABEL: Record<Role, string> = {
   inbox: "Posteingang", drafts: "Entwürfe", sent: "Gesendet", archive: "Archiv", junk: "Spam", trash: "Papierkorb", other: "",
 };
 const ORDER: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash", "other"];

@@ -25,7 +25,7 @@ export function parseMinScore(v: string | undefined): number {
   const n = v === undefined || v.trim() === "" ? NaN : Number(v);
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50;
 }
-export const MIN_SCORE = parseMinScore(process.env.FINDER_MIN_SCORE);
+const MIN_SCORE = parseMinScore(process.env.FINDER_MIN_SCORE);
 
 /** Sucht die E-Mail-Adresse eines Kontakts. Gibt null zurück, wenn nichts Brauchbares gefunden wurde. */
 export async function findEmail(contact: Contact): Promise<string | null> {
@@ -33,7 +33,7 @@ export async function findEmail(contact: Contact): Promise<string | null> {
   return r.email && (r.score ?? 100) >= MIN_SCORE ? r.email : null;
 }
 
-export async function findDetailed(contact: Contact, signal?: AbortSignal): Promise<FinderResult> {
+async function findDetailed(contact: Contact, signal?: AbortSignal): Promise<FinderResult> {
   const p = currentProvider();
   if (!p) throw new ProviderStopError("Kein E-Mail-Finder eingerichtet: Schlüssel unter Einstellungen, Zugänge eintragen");
   return p.find(contact, signal);
