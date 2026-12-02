@@ -35,7 +35,7 @@ const base: InboundMail = {
 };
 
 test("Zitierter Footer zählt nicht als Abmeldung", () => {
-  const text = "Klingt spannend, lass uns telefonieren.\n\nAm 28.11.2026 um 10:00 schrieb Sascha:\n> Hallo Anna\n> Keine weiteren E-Mails gewünscht? Antworte einfach mit „Abmelden“";
+  const text = "Klingt spannend, lass uns telefonieren.\n\nAm 28.11.2026 um 10:00 schrieb Sascha:\n> Hallo Anna\n> Keine weiteren E-Mails gewünscht? Antworten Sie einfach mit „Abmelden“";
   const c = classify({ ...base, text }, ctx);
   assert.equal(c.kind, "reply");
   assert.equal(stripQuoted(text), "Klingt spannend, lass uns telefonieren.");

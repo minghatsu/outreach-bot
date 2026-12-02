@@ -32,6 +32,7 @@ export function validateSteps(steps: unknown): Step[] {
       if (s.note && s.note.length > 300) throw new Error("Einladungsnotiz max. 300 Zeichen");
       if (s.noteB && s.noteB.length > 300) throw new Error("Einladungsnotiz (Variante B) max. 300 Zeichen");
     }
+    if ((s as { again?: unknown }).again !== undefined && (s.type !== "message" || typeof s.again !== "boolean")) throw new Error(`Schritt ${i + 1}: „again“ gibt es nur bei Nachrichten (ja/nein)`);
     if (s.type === "if") {
       if (!CONDITIONS.includes(s.cond)) throw new Error(`Schritt ${i + 1}: Unbekannte Bedingung`);
       if (!validTarget(s.then, i, all.length + 1) || !validTarget(s.else, i, all.length + 1)) {

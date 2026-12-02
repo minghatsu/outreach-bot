@@ -7,7 +7,8 @@ export type Step =
   | { type: "invite"; note?: string; noteB?: string }
   /** Wartet, bis die Einladung angenommen ist; gibt nach maxDays auf. */
   | { type: "wait_accept"; maxDays: number }
-  | { type: "message"; text: string; textB?: string }
+  /** again: auch an Kontakte, die früher schon angeschrieben wurden (Wiederaktivierung). */
+  | { type: "message"; text: string; textB?: string; again?: boolean }
   | { type: "email"; subject: string; text: string; subjectB?: string; textB?: string }
   | { type: "wait"; days: number }
   /** Folgt dem Profil (ohne Vernetzung). */

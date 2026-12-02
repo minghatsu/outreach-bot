@@ -79,3 +79,12 @@ test("Schnellstart-Menü und Editor kennen dieselben Vorlagen", () => {
   assert.ok(keys.length >= 5);
   for (const k of keys) assert.ok(PRESETS[k], `Menü verweist auf unbekannte Vorlage ${k}`);
 });
+
+test("Kaltkontakt und Veranstaltung schicken keine unaufgeforderte E-Mail", () => {
+  for (const k of ["kalt", "event"]) assert.ok(!PRESETS[k].steps.some((s) => s.type === "email"), `${k}: E-Mail an Unbekannte`);
+});
+
+test("Wiederaktivierung erreicht auch früher Angeschriebene", () => {
+  const msgs = PRESETS.reaktiv.steps.filter((s) => s.type === "message");
+  assert.ok(msgs.length >= 2 && msgs.every((s) => s.type === "message" && s.again === true));
+});
