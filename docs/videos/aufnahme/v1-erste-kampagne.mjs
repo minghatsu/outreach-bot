@@ -6,9 +6,11 @@ await record("2-erste-kampagne", { outDir: process.argv[2], run: async (a) => {
   await a.nav(".ob-nav a[data-id='campaigns']", "/campaigns.html");
   await a.cap("Unter „Kampagnen“ stehen alle deine Folgen mit Stand und Antwortquote.", 3200);
   await a.click("summary.btn", 900);
-  await a.cap("„Neue Kampagne“ bietet Vorlagen zum schnellen Start.", 3200);
+  await a.cap("„Neue Kampagne“ bietet fertige Vorlagen: Kaltkontakt, Messe, Wiederaktivierung, Termin, Veranstaltung.", 4400);
   await a.click(".menu-pop a >> nth=0", 1600);
-  await a.cap("Die Vorlage „LinkedIn klassisch“: Besuch, Einladung, zwei Nachrichten.", 3600);
+  await a.cap("Die Vorlage „Kaltkontakt B2B“: Besuch, Einladung, zwei Nachrichten, sonst E-Mail.", 3800);
+  await a.cap("Rechts zeigt die Vorschau die Texte mit einer Beispielperson.", 3400);
+  await a.page.fill("#cName", "");
   await a.type("#cName", "Handwerker Frühjahr", 900);
   await a.cap("Gib der Kampagne einen Namen. Änderungen speichern sich selbst.", 3200);
   await a.scroll(null, 380, 1000);
