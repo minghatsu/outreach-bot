@@ -79,3 +79,7 @@ test("Schnellstart-Menü und Editor kennen dieselben Vorlagen", () => {
   assert.ok(keys.length >= 5);
   for (const k of keys) assert.ok(PRESETS[k], `Menü verweist auf unbekannte Vorlage ${k}`);
 });
+
+test("Bausteine mit E-Mail nach LinkedIn zeigen den Rechtshinweis", () => {
+  for (const k of ["multi", "cond"]) assert.match((PRESETS[k] as Preset & { note?: string }).note ?? "", /Einwilligung/, `${k}: Hinweis fehlt`);
+});
