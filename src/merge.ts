@@ -1,4 +1,5 @@
 import { db } from "./db.ts";
+import { matcher } from "./blocklist/store.ts";
 
 /**
  * Dubletten zusammenführen: Ein Kontakt aus dem Posteingang (ohne Quelle) und ein Waalaxy-Kontakt mit demselben Namen
@@ -11,7 +12,7 @@ type C = {
   custom_json: string; tags: string; avatar_url: string; linkedin_url: string | null; do_not_contact: number; account_id: number;
 };
 const key = (c: { first_name: string; last_name: string }) => `${c.first_name} ${c.last_name}`.replace(/\s+/g, " ").trim().toLowerCase();
-const accKey = (c: C) => key(c); // bisheriges Verhalten der Automatik: Zuordnung nur über den Namen
+const accKey = (c: C) => `${c.account_id}|${key(c)}`; // Konten (Team) bleiben getrennt: nie über Kontogrenzen zusammenführen
 const norm = (s: string) => s.toLowerCase().replace(/\b(gmbh|ug|ag|kg|e\.?k\.?|co|mbh|inc|ltd|studio|studios|agentur)\b/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
 
 const RELINK = [
@@ -30,8 +31,16 @@ export function mergeContacts(wId: number, oId: number, crossAccount = false): b
   const get = db.prepare("SELECT * FROM contacts WHERE id = ?");
   const w = get.get(wId) as unknown as C | undefined, o = get.get(oId) as unknown as C | undefined;
   if (!w || !o || w.id === o.id || (!crossAccount && w.account_id !== o.account_id)) return false;
+  const blocker = matcher();
+  const wasBlocked = !!(blocker(w) || blocker(o));
   db.exec("BEGIN");
   try {
+    // Gleiche Kampagne bei beiden: der strengere Stand gewinnt (Abmeldung/Antwort/Sperre darf nicht verloren gehen, sonst gäbe es wieder Nachrichten)
+    const conflicts = db.prepare(
+      `SELECT ew.id AS wid, eo.state AS ostate, eo.last_error AS oerr FROM enrollments eo JOIN enrollments ew ON ew.campaign_id = eo.campaign_id AND ew.contact_id = ?
+       WHERE eo.contact_id = ?`).all(w.id, o.id) as { wid: number; ostate: string; oerr: string | null }[];
+    for (const k of conflicts) if (["unsubscribed", "replied", "skipped"].includes(k.ostate))
+      db.prepare("UPDATE enrollments SET state = ?, last_error = ? WHERE id = ? AND state = 'active'").run(k.ostate, k.oerr, k.wid);
     for (const sql of RELINK) { try { db.prepare(sql).run({ "@w": w.id, "@o": o.id } as never); } catch (e) { if (!/no such table/.test((e as Error).message)) throw e; } }
     // Unterhaltungen zeigen künftig auf die Profiladresse des Behaltenen
     if (w.linkedin_url && o.linkedin_url) db.prepare("UPDATE inbox_conversations SET counterpart_address = ? WHERE contact_id = ? AND counterpart_address = ?").run(w.linkedin_url, w.id, o.linkedin_url);
@@ -49,6 +58,9 @@ export function mergeContacts(wId: number, oId: number, crossAccount = false): b
       id: w.id, tags, email: o.email || null, linkedin_url: o.linkedin_url, custom_json: o.custom_json, do_not_contact: o.do_not_contact,
       ...Object.fromEntries(["phone", "birthday", "company", "status", "position", "headline", "region", "avatar_url", "connection", "invited_at", "connected_at", "messaged_at", "replied_at", "enriched_at"].map((c) => [c, x[c] ?? ""])),
     });
+    // Eine Sperre, die nur an der Adresse oder Profil-URL des gelöschten Kontakts hing, geht auf den Behaltenen über
+    const after = db.prepare("SELECT * FROM contacts WHERE id = ?").get(w.id) as unknown as C;
+    if (wasBlocked && !matcher()(after)) db.prepare("UPDATE contacts SET do_not_contact = 1 WHERE id = ?").run(w.id);
     db.exec("COMMIT");
     return true;
   } catch (e) {
@@ -75,7 +87,7 @@ export function mergeDuplicates(dryRun = false): { merged: number; skipped: numb
     const conflict = o.company && w.company && norm(o.company) !== norm(w.company) && !(o.avatar_url && o.avatar_url === w.avatar_url);
     if (conflict) { skipped++; continue; }
     if (dryRun) { merged++; continue; }
-    if (mergeContacts(w.id, o.id, true)) merged++;
+    if (mergeContacts(w.id, o.id)) merged++;
   }
   return { merged, skipped, ambiguous };
 }

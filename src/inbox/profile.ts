@@ -7,7 +7,9 @@
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { db, DATA_DIR, getAccountSetting, getSetting, setAccountSetting, setSetting } from "../db.ts";
+import { db, DATA_DIR, getAccountSetting, getSetting, logAction, setAccountSetting, setSetting } from "../db.ts";
+import { canDo } from "../limits.ts";
+import { blockReason } from "../watchdog.ts";
 import { currentAccountId } from "../scope.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
@@ -123,6 +125,8 @@ export async function enrichOne(): Promise<boolean> {
   const hour = new Date().getHours();
   if (hour < 7 || hour >= 22) return false;
   if (isPaused().paused || (await li.sessionStatus()).loggedIn === false) return false;
+  // Profilbesuche zählen mit den übrigen Besuchen: Selektoren-Wächter und Tages-/Wochenlimit für „visit“ gelten auch hier
+  if (blockReason("visit") || !canDo("visit")) return false;
   if (li.hasDriver()) return false; // Probelauf: keinen echten Browser öffnen
   const c = nextToEnrich();
   if (!c) return false;
@@ -159,6 +163,7 @@ export async function enrichOne(): Promise<boolean> {
       return true;
     }
     if ("danger" in raw) { pause(raw.danger); return true; }
+    logAction("visit", true, "Profildaten geholt", c.id); // zählt zum Besuchslimit des Planers
     if ("skip" in raw) {
       console.error(`[Inbox/Profil] Kontakt ${c.id} übersprungen: ${raw.skip}`);
       if (raw.skip === "Profil nicht gefunden") markProfileGone(c.id);

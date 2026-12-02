@@ -170,12 +170,13 @@ test("Notizen: im Verlauf des Kontakts, in der Inbox-Kontaktkarte, in der Suche 
   db.prepare("INSERT INTO contact_notes (account_id, contact_id, body) VALUES (1, ?, 'Alte Notiz')").run(old);
   assert.equal(mergeDuplicates().merged, 1);
   assert.deepEqual((db.prepare("SELECT body FROM contact_notes WHERE contact_id = ?").all(wax) as any[]).map((r) => r.body), ["Alte Notiz"]);
-  // Notizen gehören nach dem Zusammenführen zum Konto des bleibenden Kontakts
+  // Konten bleiben getrennt: ein gleichnamiger Kontakt aus einem anderen Konto wird nie zusammengeführt, die Notiz bleibt im eigenen Konto
   const otherAcc = Number(db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url, source, account_id) VALUES ('Eva', 'Drei', 'X', 'https://www.linkedin.com/in/eva', 'waalaxy', ?)").run(B).lastInsertRowid);
   const oldEva = Number(db.prepare("INSERT INTO contacts (first_name, last_name, company, linkedin_url) VALUES ('Eva', 'Drei', 'X', 'https://www.linkedin.com/in/ACoAAEVA')").run().lastInsertRowid);
   db.prepare("INSERT INTO contact_notes (account_id, contact_id, body) VALUES (1, ?, 'Eva-Notiz')").run(oldEva);
   mergeDuplicates();
-  assert.equal((db.prepare("SELECT account_id FROM contact_notes WHERE contact_id = ?").get(otherAcc) as any).account_id, B);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM contact_notes WHERE contact_id = ?").get(otherAcc) as any).n, 0);
+  assert.equal((db.prepare("SELECT account_id FROM contact_notes WHERE contact_id = ?").get(oldEva) as any).account_id, 1);
 });
 
 test("Notizen: werden mit dem Kontakt gelöscht", () => {

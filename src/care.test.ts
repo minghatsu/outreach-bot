@@ -252,3 +252,31 @@ test("Sperrlisten: gesperrte Personen, Firmen und Domains werden nie besucht ode
   assert.notEqual(get(sFrei).stale_at, "");
   withAccount(1, () => setAccountSetting("care", {}));
 });
+
+test("Abnahme: Profilbesuche zählen zum Besuchslimit, Zusammenführen verliert keine Abmeldung und keine Sperre, Konten bleiben getrennt", async () => {
+  const { usage, canDo, getLimits } = await import("./limits.ts");
+  const { mergeDuplicates } = await import("./merge.ts");
+  // Besuchslimit: voll ausgeschöpft → Profilbesuche sind gesperrt
+  const quota = getLimits().daily.visit;
+  for (let i = 0; i < quota; i++) db.prepare("INSERT INTO actions (type, ok, account_id) VALUES ('visit', 1, 1)").run();
+  assert.equal(withAccount(1, () => canDo("visit")), false);
+  assert.ok(withAccount(1, () => usage("visit")).today >= quota);
+  db.prepare("DELETE FROM actions WHERE type = 'visit' AND account_id = 1").run();
+  // Abmeldung in gemeinsamer Kampagne bleibt erhalten
+  const camp = Number(db.prepare("INSERT INTO campaigns (name, steps_json, account_id) VALUES ('Merge', '[]', 1)").run().lastInsertRowid);
+  const keep = mk({ first_name: "Uwe", last_name: "Unterschied" }), drop = mk({ first_name: "Uwe", last_name: "Unterschied" });
+  db.prepare("INSERT INTO enrollments (campaign_id, contact_id, state) VALUES (?, ?, 'active')").run(camp, keep);
+  db.prepare("INSERT INTO enrollments (campaign_id, contact_id, state) VALUES (?, ?, 'unsubscribed')").run(camp, drop);
+  assert.equal(mergeContacts(keep, drop), true);
+  assert.equal((db.prepare("SELECT state FROM enrollments WHERE contact_id = ?").get(keep) as { state: string }).state, "unsubscribed");
+  // Sperre auf die Adresse des gelöschten Kontakts geht auf den Behaltenen über
+  const { addRule } = await import("./blocklist/store.ts");
+  const k2 = mk({ first_name: "Vera", last_name: "Eins", email: "vera-neu@example.org" }), d2 = mk({ first_name: "Vera", last_name: "Eins", email: "vera-alt@example.org" });
+  addRule("person", "vera-alt@example.org");
+  assert.equal(mergeContacts(k2, d2), true);
+  assert.equal(get(k2).do_not_contact, 1);
+  // Automatik führt nie über Konten hinweg zusammen
+  const w = mk({ first_name: "Kai", last_name: "Konto", source: "waalaxy", account_id: 1 }), o = mk({ first_name: "Kai", last_name: "Konto", source: "", account_id: 2 });
+  mergeDuplicates();
+  assert.ok(get(w) && get(o), "beide Kontakte bleiben, jeder in seinem Konto");
+});
