@@ -12,6 +12,7 @@
  * - Posteingang: Antwort, Abmeldung, Abwesenheitsnotiz und Bounce werden unterschieden;
  *   Bounces und Abmeldungen landen auf der Sperrliste, Abwesenheitsnotizen stoppen nichts
  */
+import { blockReasonForEmail } from "./blocklist/store.ts";
 import nodemailer from "nodemailer";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -261,6 +262,8 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
   to = to.trim().toLowerCase();
   if (!isValidEmail(to)) return { kind: "skip", detail: `Ungültige E-Mail-Adresse: ${to}` };
   if (isUnsubscribed(to)) return { kind: "skip", detail: "Empfänger steht auf der Sperrliste" };
+  const blocked = blockReasonForEmail(to);
+  if (blocked) return { kind: "skip", detail: `Gesperrt: ${blocked}` };
 
   const plan = planSend(to, subject, text);
   if (!plan) return { kind: "retry_later", minutes: 90, detail: "Tageslimit der Absender-Postfächer erreicht" };

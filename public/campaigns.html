@@ -440,7 +440,7 @@ async function showDetail(id) {
     e.preventDefault();
     if (!(await OB.confirm("Alle neuen Kontakte hinzufügen?", "Alle Kontakte, die noch nicht in dieser Kampagne sind, starten zeitlich gestreut in den nächsten zwei Stunden.", { ok: "Hinzufügen" }))) return;
     const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: "all" });
-    toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt`); showDetail(id);
+    toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt${r.blocked ? `, ${r.blocked} gesperrt und nicht aufgenommen` : ""}`); showDetail(id);
   });
 }
 

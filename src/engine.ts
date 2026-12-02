@@ -2,6 +2,7 @@
  * Der Planer: eine einzige globale Warteschlange über alle Kampagnen (wie bei Waalaxy).
  * Pro Durchlauf wird höchstens EINE Aktion ausgeführt, danach folgt eine zufällige Pause.
  */
+import { blockReason as listBlockReason } from "./blocklist/store.ts";
 import { db, getSetting, setSetting, getAccountSetting, setAccountSetting, logAction } from "./db.ts";
 import { currentAccountId, withAccount } from "./scope.ts";
 import { canDo, getLimits, isWorkingTime, randomDelayMs, toSqlUtc } from "./limits.ts";
@@ -111,7 +112,8 @@ function setState(e: Enrollment, state: string, detail?: string) {
 
 async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Promise<StepResult> {
   // Vorgeschichte (z. B. aus Waalaxy): nie doppelt ansprechen
-  if (c.do_not_contact) return { kind: "skip", detail: "Nicht kontaktieren" };
+  const blocked = listBlockReason(c);
+  if (blocked) return { kind: "skip", detail: `Gesperrt: ${blocked}` };
   if (c.status === "not_interested") return { kind: "skip", detail: "Hat kein Interesse (Status)" };
   if (c.replied_at && (step.type === "message" || step.type === "email")) return { kind: "replied", detail: "Hat früher schon geantwortet" };
   if (step.type === "invite" && (c.connection === "connected" || c.connection === "pending")) {
