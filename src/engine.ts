@@ -121,12 +121,15 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
     return { kind: "skip", detail: "Einladung wurde zurückgezogen, keine zweite Einladung" };
   }
   // Nie doppelt anschreiben: wurde der Kontakt über diesen Kanal schon in einer anderen Kampagne angeschrieben?
+  const again = step.type === "message" && step.again === true;
+  // Wiederaktivierung (again): ältere Nachrichten aus anderen Kampagnen zählen nicht, frische (letzte 14 Tage) schon
   if ((step.type === "message" || step.type === "email") &&
-      db.prepare("SELECT 1 FROM actions WHERE contact_id = ? AND type = ? AND ok = 1 AND campaign_id IS NOT NULL AND campaign_id != ? LIMIT 1")
+      db.prepare(`SELECT 1 FROM actions WHERE contact_id = ? AND type = ? AND ok = 1 AND campaign_id IS NOT NULL AND campaign_id != ?
+                  ${again ? "AND at >= datetime('now', '-14 days')" : ""} LIMIT 1`)
         .get(c.id, step.type, e.campaign_id)) {
     return { kind: "skip", detail: "Schon in einer anderen Kampagne angeschrieben" };
   }
-  if (step.type === "message" && c.messaged_at) return { kind: "skip", detail: "Schon angeschrieben" };
+  if (step.type === "message" && c.messaged_at && !again) return { kind: "skip", detail: "Schon angeschrieben" };
   // Wiederholungen der neuen Aktionen sind sinnlos: einmal je Kontakt reicht
   if ((step.type === "follow" || step.type === "like" || step.type === "endorse") &&
       db.prepare("SELECT 1 FROM actions WHERE contact_id = ? AND type = ? AND ok = 1 LIMIT 1").get(c.id, step.type)) {
@@ -198,7 +201,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
     }
     case "message": {
       // Wurde schon eine Nachricht geschickt? Dann vorher prüfen, ob eine Antwort kam.
-      const sentBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
+      const sentBefore = again || steps.slice(0, e.step_index).some((s) => s.type === "message");
       if (sentBefore && (await li.hasReplied(fullName(c), getAccountSetting("linkedinName", "")))) {
         return { kind: "replied", detail: "Antwort auf LinkedIn erhalten" };
       }

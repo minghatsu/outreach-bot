@@ -49,7 +49,7 @@ export function buildText(body: string, f: FooterInfo, mailto: string): string {
   lines.push("", "--");
   const imprint = [f.company, f.address].filter(Boolean).join(" · ");
   if (imprint) lines.push(imprint);
-  lines.push(`${FOOTER_MARKER} Antworte einfach mit „Abmelden“ oder nutze diesen Link: ${mailto}`);
+  lines.push(`${FOOTER_MARKER} Antworten Sie einfach mit „Abmelden“ oder nutzen Sie diesen Link: ${mailto}`);
   return lines.join("\n");
 }
 
@@ -81,7 +81,7 @@ export function buildHtml(body: string, f: FooterInfo, mailto: string): string {
     f.signature ? textToHtml(f.signature) : "",
     `<p style="margin:2em 0 0;font-size:12px;color:#777">`,
     imprint ? `${imprint}<br>` : "",
-    `${esc(FOOTER_MARKER)} Antworte einfach mit „Abmelden“ oder <a href="${esc(mailto)}" style="color:#777">melde dich hier ab</a>.`,
+    `${esc(FOOTER_MARKER)} Antworten Sie einfach mit „Abmelden“ oder <a href="${esc(mailto)}" style="color:#777">melden Sie sich hier ab</a>.`,
     `</p></div>`,
   ].join("");
 }
