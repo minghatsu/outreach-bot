@@ -3,7 +3,7 @@
  * Serienmails sind einzelne Mails mit Abstand. Die fertigen Nachrichten liegen als .eml im Datenordner,
  * damit geplante Mails auch nach einem Neustart oder Update noch rausgehen.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DATA_DIR, db } from "../db.ts";
 import { loadAccounts } from "../email/accounts.ts";
@@ -65,6 +65,45 @@ export function sendNow(id: number): boolean {
 export function reschedule(id: number, sendAt: number, now = Date.now()): boolean {
   if (!Number.isFinite(sendAt) || sendAt > now + 366 * 86400_000) throw new Error("Ungültiger Sendezeitpunkt");
   return db.prepare("UPDATE mail_outbox SET send_at=? WHERE id=? AND status='queued'").run(Math.max(sendAt, now + 2000), id).changes > 0;
+}
+
+/**
+ * Datenschutz: Entfernt alle Mails an diese Adresse aus der Warteschlange samt der gespeicherten Mail-Datei
+ * (auch noch wartende: sie gehen danach nicht mehr raus). Gibt die Zahl entfernter Einträge zurück.
+ */
+export function purgeForEmail(email: string): number {
+  const e = email.trim().toLowerCase();
+  if (!e) return 0;
+  const rows = db.prepare("SELECT id, envelope FROM mail_outbox WHERE status != 'sending'").all() as { id: number; envelope: string }[];
+  let n = 0;
+  for (const r of rows) {
+    let to: string[] = [];
+    try { to = (JSON.parse(r.envelope) as string[]).map((a) => String(a).trim().toLowerCase()); } catch { /* unlesbar: bleibt */ }
+    if (!to.includes(e)) continue;
+    db.prepare("DELETE FROM mail_outbox WHERE id = ?").run(r.id);
+    rmSync(file(r.id), { force: true });
+    n++;
+  }
+  return n;
+}
+
+/** Datenminimierung: erledigte Einträge nach 30 Tagen entfernen, ebenso liegen gebliebene Mail-Dateien abgebrochener oder gescheiterter Mails. */
+export function pruneOutbox(now = Date.now()): number {
+  const old = now - 30 * 86400_000;
+  const rows = db.prepare("SELECT id FROM mail_outbox WHERE status IN ('sent','canceled','failed') AND COALESCE(done_at, created) < ?").all(old) as { id: number }[];
+  for (const r of rows) {
+    db.prepare("DELETE FROM mail_outbox WHERE id = ?").run(r.id);
+    rmSync(file(r.id), { force: true });
+  }
+  try {
+    for (const f of readdirSync(DIR())) {
+      const m = /^(\d+)\.eml$/.exec(f);
+      if (!m) continue;
+      const row = db.prepare("SELECT status FROM mail_outbox WHERE id = ?").get(Number(m[1])) as { status: string } | undefined;
+      if (!row || row.status === "sent" || row.status === "canceled") rmSync(path.join(DIR(), f), { force: true });
+    }
+  } catch { /* Ordner gibt es noch nicht */ }
+  return rows.length;
 }
 
 let busy = false;

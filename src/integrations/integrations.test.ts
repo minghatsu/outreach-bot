@@ -93,3 +93,20 @@ test("Webhook wird mit Signatur zugestellt und bei Fehler wiederholt", async () 
   assert.equal(last.sig, sign("geheim", last.body));
   server.close();
 });
+
+test("Webhook-Adressen: nicht auf den Bot selbst, nicht auf Cloud-Metadaten", async () => {
+  const { webhookUrlProblem } = await import("./webhooks.ts");
+  const noDns = async () => ["93.184.216.34"];
+  assert.match((await webhookUrlProblem("http://127.0.0.1:3000/api/keys", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://localhost:3001/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://[::1]:3000/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://169.254.169.254/latest", noDns))!, /nicht erlaubt/);
+  assert.match((await webhookUrlProblem("http://[::ffff:127.0.0.1]:3000/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://[::ffff:169.254.169.254]/", noDns))!, /nicht erlaubt/);
+  assert.match((await webhookUrlProblem("http://2130706433:3000/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("https://rebind.example:3000/", async () => ["::ffff:7f00:1"]))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://x:3000/", async () => ["127.0.0.1"]))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("https://user:pw@example.org/", noDns))!, /Zugangsdaten/);
+  assert.equal(await webhookUrlProblem("http://localhost:5678/webhook", noDns), null, "eigenes n8n auf dem PC bleibt möglich");
+  assert.equal(await webhookUrlProblem("https://hooks.zapier.com/x", noDns), null);
+});
