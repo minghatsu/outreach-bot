@@ -107,7 +107,7 @@ export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: num
             (SELECT c.thread_url FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS thread_url
      FROM contacts k
      WHERE ${WANTED}
-     ORDER BY COALESCE((SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id), k.connected_at) DESC LIMIT 100`).all(...wantedArgs()) as unknown as
+     ORDER BY COALESCE((SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id), k.connected_at) DESC LIMIT 5000`).all(...wantedArgs()) as unknown as
     (Parameters<ReturnType<typeof matcher>>[0] & { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null })[];
   const blocked = matcher();
   const r = rows.find((c) => !blocked(c));

@@ -280,3 +280,12 @@ test("Abnahme: Profilbesuche zählen zum Besuchslimit, Zusammenführen verliert 
   mergeDuplicates();
   assert.ok(get(w) && get(o), "beide Kontakte bleiben, jeder in seinem Konto");
 });
+
+test("Status-Regeln lassen Sperrlisten-Kontakte in Ruhe", async () => {
+  const { addRule } = await import("./blocklist/store.ts");
+  const b = mk({ company: "Statusfirma Sperre", replied_at: "2026-11-01 10:00:00" }), f = mk({ replied_at: "2026-11-01 10:00:00" });
+  addRule("company", "Statusfirma Sperre");
+  withAccount(1, () => care.applyRules());
+  assert.equal(get(b).status, "");
+  assert.equal(get(f).status, "replied");
+});

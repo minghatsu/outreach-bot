@@ -55,20 +55,26 @@ export interface CareResult { replied: number; appointment: number; stale: numbe
 export function applyRules(): CareResult {
   const cfg = getCare(), acc = currentAccountId();
   const out: CareResult = { replied: 0, appointment: 0, stale: 0, staleCleared: 0 };
+  const blocked = matcher(); // Sperrlisten gelten auch hier: gesperrte Kontakte bekommen keinen automatischen Status
+  const setStatus = (from: string[], to: string, extra: string, args: (string | number)[]): { id: number }[] => {
+    const cand = db.prepare(`SELECT * FROM contacts WHERE account_id = ? AND status IN (${from.map(() => "?").join(",")}) AND do_not_contact = 0 ${extra}`)
+      .all(acc, ...from, ...args) as unknown as ({ id: number } & Parameters<typeof blocked>[0])[];
+    const rows = cand.filter((c) => !blocked(c));
+    for (const r of rows) db.prepare("UPDATE contacts SET status = ? WHERE id = ?").run(to, r.id);
+    return rows;
+  };
   if (cfg.statusReplied) {
-    const rows = db.prepare("UPDATE contacts SET status = 'replied' WHERE account_id = ? AND status = '' AND do_not_contact = 0 AND replied_at != '' RETURNING id").all(acc) as { id: number }[];
+    const rows = setStatus([""], "replied", "AND replied_at != ''", []);
     out.replied = rows.length;
     if (rows.length) careLog(`${rows.length} ${rows.length === 1 ? "Kontakt" : "Kontakte"} nach Antwort auf „Geantwortet“ gesetzt (Nr. ${ids(rows)})`);
   }
   if (cfg.statusAppointment) {
-    const rows = db.prepare(
-      `UPDATE contacts SET status = 'interested' WHERE account_id = ? AND status IN ('', 'replied') AND do_not_contact = 0
-         AND id IN (SELECT contact_id FROM appointments WHERE contact_id IS NOT NULL AND account_id = ? AND status IN ('confirmed', 'done')) RETURNING id`).all(acc, acc) as { id: number }[];
+    const rows = setStatus(["", "replied"], "interested",
+      "AND id IN (SELECT contact_id FROM appointments WHERE contact_id IS NOT NULL AND account_id = ? AND status IN ('confirmed', 'done'))", [acc]);
     out.appointment = rows.length;
     if (rows.length) careLog(`${rows.length} ${rows.length === 1 ? "Kontakt" : "Kontakte"} nach Termin auf „Interessiert“ gesetzt (Nr. ${ids(rows)})`);
   }
   if (cfg.markStale) {
-    const blocked = matcher();
     const due = new Set((db.prepare(`SELECT c.* ${DUE_SQL} AND c.account_id = ?`).all(`-${cfg.staleMonths} months`, acc) as unknown as ({ id: number } & Parameters<typeof blocked>[0])[])
       .filter((c) => !blocked(c)).map((c) => c.id)); // gesperrte Kontakte werden nie angefasst
     const flagged = db.prepare("SELECT id, stale_why FROM contacts WHERE account_id = ? AND stale_at != ''").all(acc) as { id: number; stale_why: string }[];
