@@ -39,6 +39,8 @@ export function redact(raw: string, max = 200): string {
     .replace(/\s+/g, " ")
     .replace(/https?:\/\/([^\s/"'<>]+)[^\s"'<>]*/gi, "$1") // nur der Servername bleibt
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[Adresse]")
+    .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s"'<>]*/gi, (m) => m.split("/")[0]) // Adresse ohne https:// (z. B. linkedin.com/in/name): Profilname weg
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, "[IP]") // IP-Adressen
     .replace(/\b(?:sk|pk|key|tok|xox[a-z])[-_][\w-]{8,}/gi, "[Schlüssel]")
     .replace(/\b(?:Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, "[Schlüssel]")
     .replace(/\b(?:li_at|JSESSIONID|password|passwort|pass|pwd|token|secret|api[_-]?key|cookie)\s*[=:]\s*\S+/gi, "[Zugangsdaten]")
@@ -164,8 +166,9 @@ export function explain(raw: string, tag = "", names: Set<string> = nameTokens()
   const hit = CAUSES.find((c) => c.re.test(text));
   if (hit) return { area, text: hit.text, hint: hit.hint };
   // Eigene deutsche Sätze des Bots ohne Technik dürfen so stehen bleiben
-  const own = redact(text.replace(/^\s*\[[^\]]+\]\s*/, "").split("\n")[0], 160);
-  if (own && !TECHNICAL.test(own) && /\s/.test(own) && /[a-zäöü]/.test(own) && !/\[(?:Adresse|Schlüssel|Zugangsdaten|Kennung|Nummer|Pfad)\]|„…“/.test(own) && !hasName(own, names))
+  const rawLine = text.replace(/^\s*\[[^\]]+\]\s*/, "").split("\n")[0];
+  const own = redact(rawLine, 160);
+  if (own && !TECHNICAL.test(rawLine) && !TECHNICAL.test(own) && /\s/.test(own) && /[a-zäöü]/.test(own) && !/\[(?:Adresse|Schlüssel|Zugangsdaten|Kennung|Nummer|Pfad)\]|„…“/.test(own) && !hasName(own, names))
     return { area, text: /[.!?]$/.test(own) ? own : own + ".", hint: "Der Bot versucht es später von selbst wieder. Hilft das nicht, speichere unten die Diagnose." };
   return { area, text: "Etwas hat nicht geklappt.", hint: "Der Bot versucht es später von selbst wieder. Hilft das nicht, speichere unten die Diagnose." };
 }
@@ -257,14 +260,14 @@ export function buildDiagnosis(now = new Date(), accountId = currentAccountId())
   L.push("");
   L.push("== Zustand ==");
   const p = getAccountSetting<{ paused: boolean; reason?: string }>("pause", { paused: false });
-  L.push(`Planer pausiert: ${yesNo(p.paused)}${p.paused && p.reason ? ` (Grund: ${redact(p.reason, 160)})` : ""}`);
+  L.push(`Planer pausiert: ${yesNo(p.paused)}${p.paused && p.reason ? ` (Grund: ${scrubNames(redact(p.reason, 160), nameTokens())})` : ""}`);
   let nAcc = 0; try { nAcc = loadAccounts().length; } catch { /* keine */ }
   L.push(`E-Mail-Postfächer eingerichtet: ${nAcc}`);
   const ks = keyStatus();
   for (const n of KEY_NAMES) L.push(`${n} eingetragen: ${yesNo(ks[n].set)}`);
   try {
     const b = backupStatus();
-    L.push(`Letzte Datensicherung: ${b.lastOk ?? "noch keine"}${b.lastError ? ` (Fehler: ${redact(b.lastError, 160)})` : ""}`);
+    L.push(`Letzte Datensicherung: ${b.lastOk ?? "noch keine"}${b.lastError ? ` (Fehler: ${scrubNames(redact(b.lastError, 160), nameTokens())})` : ""}`);
     L.push(`Vorhandene Sicherungen: ${b.backups.length}, zweiter Ordner erreichbar: ${b.extraReachable === null ? "nicht eingerichtet" : yesNo(b.extraReachable)}`);
   } catch { L.push("Datensicherung: Stand nicht lesbar"); }
   const wd = getAccountSetting<{ at?: string; checks?: { label: string; status: string }[] }>("watchdog", {});

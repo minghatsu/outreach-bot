@@ -170,3 +170,9 @@ test("Diagnose-Download: Textdatei, nicht zwischenspeichern", async () => {
     assert.ok(Array.isArray(j.items) && typeof j.recent === "number");
   } finally { srv.close(); }
 });
+
+test("redact entfernt Profilnamen ohne https:// und IP-Adressen", () => {
+  const r = redact("navigating to linkedin.com/in/anna-mueller-12ab failed, connect ECONNREFUSED 192.168.178.23:993");
+  assert.ok(!/anna|mueller|12ab|192\.168/.test(r), r);
+  assert.match(r, /linkedin\.com/);
+});
