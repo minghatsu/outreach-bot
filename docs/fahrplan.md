@@ -501,6 +501,7 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 **Abnahme:**
 - [ ] Alle Tests unverändert grün, kein Verhalten geändert
 - [ ] Liste der entfernten und zusammengeführten Teile
+- [ ] Kurze CLAUDE.md im Repo (Projekt-Steckbrief, Regeln, wichtigste Pfade), damit neue Threads schneller starten
 **Abteilungen:** Entwicklung (Leitung code-review + simplify), Qualität
 
 ### 58. Dauerlauf im Testmodus (Betrieb, Qualität)
