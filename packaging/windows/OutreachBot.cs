@@ -1103,7 +1103,7 @@ static class Program
         {
             ProcessStartInfo psi = new ProcessStartInfo(browser);
             psi.Arguments = "--app=" + Quote(url) + " --user-data-dir=" + Quote(profile) +
-                " --no-first-run --no-default-browser-check --window-size=1360,900";
+                " --no-first-run --no-default-browser-check --start-maximized";
             psi.UseShellExecute = false;
             using (Process.Start(psi)) { }
         }
@@ -1123,8 +1123,9 @@ static class Program
             StringBuilder sb = new StringBuilder(512);
             GetWindowText(h, sb, sb.Capacity);
             string title = sb.ToString();
-            // Nur Titel, die auf "Outreach-Bot" enden: normale Browserfenster haben den Browsernamen am Ende
-            if (!title.EndsWith("Outreach-Bot")) return true;
+            // Nur Titel, die auf "Outreach-Bot" enden: normale Browserfenster haben den Browsernamen am Ende.
+            // Steht der Server (z. B. beim Update), zeigt das Fenster die Fehlerseite mit Titel "localhost".
+            if (!title.EndsWith("Outreach-Bot") && title != "localhost" && title != "127.0.0.1") return true;
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try
