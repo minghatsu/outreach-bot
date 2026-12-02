@@ -72,14 +72,14 @@ static class UpdateGuard
         Retry(delegate { Directory.Delete(d, true); });
     }
 
-    // Dateien sind kurz nach dem Beenden manchmal noch gesperrt (Virenscanner, ausklingender Prozess)
+    // Dateien sind kurz nach dem Beenden manchmal noch gesperrt (Virenscanner, ausklingender Prozess): bis zu 10 Sekunden
     static void Retry(Action act)
     {
         for (int i = 0; ; i++)
         {
             try { act(); return; }
-            catch (IOException) { if (i >= 8) throw; }
-            catch (UnauthorizedAccessException) { if (i >= 8) throw; }
+            catch (IOException) { if (i >= 20) throw; }
+            catch (UnauthorizedAccessException) { if (i >= 20) throw; }
             Thread.Sleep(500);
         }
     }
@@ -117,6 +117,17 @@ static class UpdateGuard
         File.WriteAllText(Path.Combine(home, PendingName),
             "from=" + p.From + "\nto=" + p.To + "\nstarts=" + p.Starts.ToString(CultureInfo.InvariantCulture) + "\n", Encoding.UTF8);
         return p.Starts;
+    }
+
+    // Die neue Version hat geantwortet: die Starts davor zählen nicht mehr (sonst löst häufiges Beenden
+    // und Starten in den ersten Minuten fälschlich den Rückweg aus)
+    public static void ResetStarts(string home)
+    {
+        Pending p = ReadPending(home);
+        if (p == null || p.Starts == 0) return;
+        p.Starts = 0;
+        File.WriteAllText(Path.Combine(home, PendingName),
+            "from=" + p.From + "\nto=" + p.To + "\nstarts=0\n", Encoding.UTF8);
     }
 
     // Die neue Version läuft: Marker und Kopie werden nicht mehr gebraucht
@@ -168,6 +179,7 @@ static class UpdateGuard
     // Kopiert die Datenbankdateien; die drei neuesten Kopien bleiben liegen.
     public static string CopyDatabase(string dataDir, string home)
     {
+        if (!Directory.Exists(dataDir)) return null;
         string root = Path.Combine(home, "update-sicherungen");
         string dest = Path.Combine(root, "vor-update-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dest);
@@ -190,7 +202,9 @@ static class UpdateGuard
     public static void RunRestore(int pid, string snap, string app, string home, string failedVersion)
     {
         try { using (Process p = Process.GetProcessById(pid)) p.WaitForExit(120000); } catch (ArgumentException) { }
-        Restore(snap, app);
+        // Noch gesperrte Dateien (Virenscanner, ausklingender Server): ein zweiter Anlauf nach kurzer Pause
+        try { Restore(snap, app); }
+        catch (Exception) { Thread.Sleep(5000); Restore(snap, app); }
         if (!string.IsNullOrEmpty(failedVersion)) Block(home, failedVersion);
         try { File.Delete(Path.Combine(home, PendingName)); } catch { }
         try { DeleteDir(snap); } catch { }

@@ -204,8 +204,13 @@ static class Program
         if (notice != null) { WriteLog(notice); tray.ShowBalloonTip(15000, Title, notice, ToolTipIcon.Warning); }
         // Nach einem Update: läuft die neue Version nicht, kehrt der Bot zur letzten guten zurück
         string guard = UpdateGuard.OnStart(homeDir, VersionText(), 3);
-        if (guard == "zurueck") { Rollback("Die neue Version startete dreimal nicht bis zum Ende."); return; }
         guarding = guard == "pruefen";
+        // Gelingt der Rückweg nicht, läuft die neue Version eben weiter, statt dass der Bot gar nicht startet
+        if (guard == "zurueck")
+        {
+            if (Rollback("Die neue Version startete dreimal nicht bis zum Ende.")) return;
+            UpdateGuard.Clear(homeDir);
+        }
 
         StartNode(!autostart, false);
         StartUpdater();
@@ -309,7 +314,7 @@ static class Program
         node = p;
         TieToJob(p);
         WritePidFile(p);
-        if (guarding && !guardStarted) { guardStarted = true; WatchNewVersion(p); }
+        if (guarding) WatchNewVersion(p);
 
         if (openWindow)
         {
@@ -334,7 +339,8 @@ static class Program
         WriteLog("Server beendet, Code " + code);
         node = null;
         // Gleich nach einem Update beendet: die neue Version taugt nicht
-        if (guarding) { Rollback("Der Server der neuen Version ist abgestürzt (Code " + code + ")."); return; }
+        // (Schlägt der Rückweg fehl, läuft es unten mit dem normalen Neustart weiter)
+        if (guarding && Rollback("Der Server der neuen Version ist abgestürzt (Code " + code + ").")) return;
 
         if (DateTime.Now - restartWindowStart > TimeSpan.FromMinutes(10))
         {
@@ -683,21 +689,16 @@ static class Program
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, "OutreachBot-Setup-" + latest + ".exe");
         foreach (string old in Directory.GetFiles(dir)) { if (old != file) { try { File.Delete(old); } catch { } } }
-        WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
-        HttpDownload(exeUrl, file);
-
-        string actual;
-        using (SHA256 sha = SHA256.Create())
-        using (FileStream fs = File.OpenRead(file))
+        // Wartet ein Update auf eine laufende Aktion, wird der Installer nicht alle 10 Minuten neu geladen
+        if (!(File.Exists(file) && Sha256Hex(file) == expected))
         {
-            StringBuilder sb = new StringBuilder();
-            foreach (byte b in sha.ComputeHash(fs)) sb.Append(b.ToString("x2"));
-            actual = sb.ToString();
-        }
-        if (actual != expected)
-        {
-            try { File.Delete(file); } catch { }
-            throw new Exception("Prüfsumme des Updates stimmt nicht, Update verworfen");
+            WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
+            HttpDownload(exeUrl, file);
+            if (Sha256Hex(file) != expected)
+            {
+                try { File.Delete(file); } catch { }
+                throw new Exception("Prüfsumme des Updates stimmt nicht, Update verworfen");
+            }
         }
 
         // Nicht mitten in einer Aktion: läuft gerade etwas, kommt der nächste Versuch in 10 Minuten
@@ -716,6 +717,17 @@ static class Program
         using (Process.Start(psi)) { }
         installerStarted = true;
         // Der Installer ruft "OutreachBot.exe --quit" auf; das beendet uns sauber.
+    }
+
+    static string Sha256Hex(string file)
+    {
+        using (SHA256 sha = SHA256.Create())
+        using (FileStream fs = File.OpenRead(file))
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (byte b in sha.ComputeHash(fs)) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
     }
 
     // Fragt den Server, ob gerade eine LinkedIn- oder E-Mail-Aktion läuft. Antwortet er nicht, gilt: nichts läuft.
@@ -768,24 +780,25 @@ static class Program
     // 3 Minuten ohne Absturz läuft. Sonst kehrt der Bot zur gesicherten letzten Version zurück.
 
     static volatile bool guarding;
-    static bool guardStarted;
     static bool rollingBack;
 
     static void WatchNewVersion(Process p)
     {
         Thread t = new Thread(delegate ()
         {
-            if (!WaitForServer(p, 90))
+            // Neustart aus dem Menü ersetzt den Server: dann übernimmt der Wächter des neuen Servers
+            if (!WaitForServer(p, 180))
             {
-                if (!quitting && guarding)
-                    ui.BeginInvoke((MethodInvoker)delegate { Rollback("Der Server der neuen Version antwortet nicht."); });
+                if (guarding && p == node && !quitting)
+                    ui.BeginInvoke((MethodInvoker)delegate { if (guarding && p == node) Rollback("Der Server der neuen Version antwortet nicht."); });
                 return;
             }
-            for (int i = 0; i < 180 && guarding && !quitting; i++) Thread.Sleep(1000);
-            if (!guarding || quitting) return;
+            UpdateGuard.ResetStarts(homeDir);
+            for (int i = 0; i < 180 && guarding && p == node; i++) Thread.Sleep(1000);
+            if (!guarding || p != node) return;
             ui.BeginInvoke((MethodInvoker)delegate
             {
-                if (!guarding) return;
+                if (!guarding || p != node) return;
                 guarding = false;
                 UpdateGuard.Clear(homeDir);
                 WriteLog("Die neue Version " + VersionText() + " läuft stabil, die Kopie der alten wurde entfernt");
@@ -795,23 +808,30 @@ static class Program
         t.Start();
     }
 
-    static void Rollback(string why)
+    // true: die Rückkehr läuft, der Starter beendet sich gleich. false: nicht möglich, es geht normal weiter.
+    static bool Rollback(string why)
     {
-        if (rollingBack) return;
+        if (rollingBack) return true;
         rollingBack = true;
-        guarding = false;
-        quitting = true;
         string failed = VersionText();
+        string snap = UpdateGuard.SnapDir(homeDir);
+        if (!Directory.Exists(snap))
+        {
+            WriteLog("Rückkehr nicht möglich: keine Kopie der letzten Version");
+            guarding = false;
+            rollingBack = false;
+            return false;
+        }
         try
         {
-            string snap = UpdateGuard.SnapDir(homeDir);
-            if (!Directory.Exists(snap)) { WriteLog("Rückkehr nicht möglich: keine Kopie der letzten Version"); rollingBack = false; quitting = false; return; }
             WriteLog("Update auf " + failed + " fehlgeschlagen: " + why + " Rückkehr zur letzten Version.");
-            UpdateGuard.Block(homeDir, failed);
-            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
             // Die laufende Datei ist gesperrt: eine Kopie davon spielt den Ordner zurück, sobald wir beendet sind
             string helper = Path.Combine(Path.GetTempPath(), "outreach-bot-rueckkehr-" + Process.GetCurrentProcess().Id + ".exe");
             File.Copy(Application.ExecutablePath, helper, true);
+            guarding = false;
+            quitting = true;
+            UpdateGuard.Block(homeDir, failed);
+            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
             StopNode();
             CloseAppWindow();
             ProcessStartInfo psi = new ProcessStartInfo(helper,
@@ -820,12 +840,17 @@ static class Program
             Process.Start(psi);
             tray.Visible = false;
             Environment.Exit(0);
+            return true;
         }
         catch (Exception e)
         {
             WriteLog("Rückkehr fehlgeschlagen: " + e.Message);
+            guarding = false;
             rollingBack = false;
             quitting = false;
+            // Der Server wurde evtl. schon beendet: wieder hochfahren
+            if (node == null) { try { StartNode(false, false); } catch (Exception e2) { WriteLog("Neustart fehlgeschlagen: " + e2.Message); } }
+            return false;
         }
     }
 

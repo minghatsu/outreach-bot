@@ -85,6 +85,21 @@ static class UpdateGuardTest
         Check(!File.Exists(Path.Combine(last, "andere.txt")), "nur Datenbankdateien kopiert");
         Check(Directory.GetDirectories(Path.Combine(home, "update-sicherungen")).Length == 3, "höchstens 3 Sicherungen bleiben");
 
+        // 8) Gesunder Start setzt den Zähler zurück: häufiges Beenden in den ersten Minuten löst keinen Rückweg aus
+        UpdateGuard.Snapshot(app, home);
+        UpdateGuard.WritePending(home, "0.4.12", "0.4.15");
+        File.WriteAllText(Path.Combine(app, "version.txt"), "0.4.15");
+        Check(UpdateGuard.OnStart(home, "0.4.15", 3) == "pruefen", "1. Start nach Update");
+        Check(UpdateGuard.OnStart(home, "0.4.15", 3) == "pruefen", "2. Start nach Update");
+        UpdateGuard.ResetStarts(home);
+        Check(UpdateGuard.ReadPending(home).Starts == 0, "Zähler nach gesundem Start auf 0");
+        for (int i = 0; i < 3; i++) UpdateGuard.OnStart(home, "0.4.15", 3);
+        Check(UpdateGuard.OnStart(home, "0.4.15", 3) == "zurueck", "dauerhaft kaputt: trotzdem Rückweg");
+        UpdateGuard.Clear(home);
+
+        // 9) Kein Datenordner: keine Sicherung, kein Absturz
+        Check(UpdateGuard.CopyDatabase(Path.Combine(root, "gibt-es-nicht"), home) == null, "ohne Datenordner kein Absturz");
+
         Directory.Delete(root, true);
         Console.WriteLine(failed == 0 ? "ALLES OK" : failed + " FEHLER");
         return failed == 0 ? 0 : 1;
