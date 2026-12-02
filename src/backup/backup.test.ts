@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DATA_DIR, db } from "../db.ts";
 import { backupStatus, listBackups, prepareRestore, runBackup, saveBackupSettings } from "./backup.ts";
+import "../remote.ts"; // legt die Tabelle remote_sessions an
 import { applyPendingRestore, PENDING } from "./restore-pending.ts";
 
 test("Sicherung enthält Datenbank und Dateien, Pfade aus der Oberfläche sind geprüft", async () => {
@@ -104,6 +105,7 @@ test("Alte Sicherung ohne Verschlüsselung lässt sich weiter wiederherstellen",
 
 test("Rückfall ohne Zugangsdaten: Daten kommen zurück, Zugänge und Anmeldung nicht; alte Klartext-Sicherungen verschwinden", async () => {
   const keyFile = path.join(DATA_DIR, "sicherung-schluessel.txt");
+  db.prepare("INSERT INTO remote_sessions (token_hash, expires_at) VALUES ('x', datetime('now','+1 day'))").run();
   await warte();
   const enc = await runBackup();
   assert.ok(!existsSync(path.join(DATA_DIR, "Sicherungen", "sicherung-2020-01-01_00-00-00")), "alte Klartext-Sicherung gelöscht");
@@ -113,6 +115,7 @@ test("Rückfall ohne Zugangsdaten: Daten kommen zurück, Zugänge und Anmeldung 
   await prepareRestore("lokal", enc.name, undefined, true);
   const c = new DatabaseSync(path.join(DATA_DIR, PENDING, "outreach.db"), { readOnly: true });
   assert.equal(c.prepare("SELECT value FROM settings WHERE key = 'mailAccounts'").get(), undefined);
+  assert.equal((c.prepare("SELECT COUNT(*) AS n FROM remote_sessions").get() as { n: number }).n, 0, "Handy-Sitzungen enden");
   assert.ok((c.prepare("SELECT COUNT(*) AS n FROM contacts").get() as { n: number }).n >= 1);
   c.close();
   assert.ok(!existsSync(path.join(DATA_DIR, PENDING, "dateien", "linkedin-session.json")));

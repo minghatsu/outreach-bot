@@ -225,7 +225,12 @@ export async function prepareRestore(target: TargetId, name: string, keyText?: s
   mkdirSync(pend, { recursive: true });
   if (existsSync(path.join(src, "dateien"))) cpSync(path.join(src, "dateien"), path.join(pend, "dateien"), { recursive: true });
   cpSync(path.join(src, "outreach.db"), path.join(pend, "outreach.db.tmp"));
-  if (geschuetzt && ohneZugang) dropLockedFiles(path.join(pend, "dateien")); // Rückfall: Zugänge und LinkedIn-Anmeldung neu eintragen
+  if (geschuetzt && ohneZugang) {
+    dropLockedFiles(path.join(pend, "dateien")); // Rückfall: Zugänge und LinkedIn-Anmeldung neu eintragen
+    // Handy-Passwort fehlt jetzt, darum enden auch alle gespeicherten Handy-Sitzungen
+    const c = new DatabaseSync(path.join(pend, "outreach.db.tmp"));
+    try { c.exec("DELETE FROM remote_sessions"); } catch { /* Tabelle fehlt in sehr alten Sicherungen */ } finally { c.close(); }
+  }
   if (key) {
     restoreSecrets(key, path.join(src, "zugang.enc"), path.join(pend, "outreach.db.tmp"));
     unlockFiles(key, path.join(pend, "dateien"));
