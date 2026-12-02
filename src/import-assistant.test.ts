@@ -40,7 +40,7 @@ test("Import-Assistent", async () => {
   const none = await imp(csv);
   assert.equal(none.body.imported, 0, out);
   assert.equal(none.body.created, 0);
-  assert.equal(none.body.batch > 0, true);
+  assert.equal(none.body.batch, 0); // nichts angelegt, nichts zum Zurücknehmen
 
   // Mit Zuordnung gelingt es
   const map = { first_name: "Rufname", last_name: "Familie", company: "Betrieb", linkedin_url: "Netzwerk-Link", email: "Postfach", position: "" };
@@ -71,17 +71,36 @@ test("Import-Assistent", async () => {
   // Nochmals importieren (alle schon da → nichts neu) und zurücknehmen: ältere Kontakte bleiben
   const again = await imp(csv, map);
   assert.equal(again.body.created, 0);
-  assert.equal((await call("GET", "/api/contacts/import/last")).body.id, undefined);
+  assert.equal(again.body.batch, 0);
+  assert.equal((await call("GET", "/api/contacts/import/last")).body.id, r.body.batch); // der frühere Import bleibt zurücknehmbar
 
   // Neuer Import, dann Rückgängig
   const fresh = await imp("first_name,last_name,email\nGreta,Neu,g@neu.de\nHans,Neu,h@neu.de", undefined, "neu.csv");
   const last = (await call("GET", "/api/contacts/import/last")).body;
   assert.equal(last.id, fresh.body.batch); assert.equal(last.created, 2); assert.equal(last.filename, "neu.csv");
-  const undo = await call("POST", "/api/contacts/import/undo", {});
+  const undo = await call("POST", "/api/contacts/import/undo", { batch: fresh.body.batch });
   assert.deepEqual(undo.body, { removed: 2, kept: 0 }, out);
   assert.deepEqual(((await call("GET", "/api/contacts")).body as any[]).map((c) => c.first_name).sort(), ["Anna", "Ben", "Emil"]);
-  assert.equal((await call("GET", "/api/contacts/import/last")).body.id, undefined);
-  assert.equal((await call("POST", "/api/contacts/import/undo", {})).status >= 400, true);
+  assert.equal((await call("POST", "/api/contacts/import/undo", {})).status >= 400, true); // ohne Import-Nummer wird nichts gelöscht
+  assert.equal(((await call("GET", "/api/contacts")).body as any[]).length, 3);
+});
+
+test("Waalaxy-Import: Rückgängig entfernt auch Kontakte mit Status aus der Datei", async () => {
+  const wx = ["linkedinUrl,firstName,lastName,profileStatus,prospectList",
+    "https://www.linkedin.com/in/wx-eins,Willi,Eins,Replied,Messe",
+    "https://www.linkedin.com/in/wx-zwei,Wanda,Zwei,Connected,Messe"].join("\n");
+  const r = await imp(wx, undefined, "waalaxy.csv");
+  assert.equal(r.body.created, 2, out);
+  const undo = await call("POST", "/api/contacts/import/undo", { batch: r.body.batch });
+  assert.deepEqual(undo.body, { removed: 2, kept: 0 }, out);
+});
+
+test("Spalten ohne Namen und doppelte Namen lassen sich zuordnen", async () => {
+  const r = await imp(",Vorname,Vorname\nu@leer.de,Karl,Zweit", { email: "Spalte 1", first_name: "Vorname (2)" }, "leer.csv");
+  assert.equal(r.body.created, 1, out);
+  const c = ((await call("GET", "/api/contacts")).body as any[]).find((x) => x.email === "u@leer.de");
+  assert.equal(c.first_name, "Zweit");
+  await call("POST", "/api/contacts/import/undo", { batch: r.body.batch });
 });
 
 test("Rückgängig schützt Kontakte in Kampagnen und veraltete Import-Nummern", async () => {
