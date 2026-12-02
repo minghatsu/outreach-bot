@@ -70,7 +70,6 @@ function safeNext(raw) {
 const next = safeNext(new URLSearchParams(location.search).get("next"));
 const msg = document.getElementById("msg");
 const inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite");
-if (inviteToken) history.replaceState(null, "", location.pathname); // Link nicht im Verlauf stehen lassen
 fetch("/api/auth/status").then((r) => r.json()).then((s) => {
   if (s.teamLogin) document.getElementById("nameRow").hidden = false;
   if (inviteToken) return; // Einladung hat Vorrang
@@ -82,6 +81,7 @@ fetch("/api/auth/status").then((r) => r.json()).then((s) => {
 if (inviteToken) {
   const post = (p, b) => fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   post("/api/auth/invite-info", { token: inviteToken }).then(async (r) => {
+    if (r.ok) history.replaceState(null, "", location.pathname); // Link erst nach Erfolg aus dem Verlauf nehmen
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { msg.textContent = d.error || "Der Einladungslink ist ungültig"; return; }
     const ROLE = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };

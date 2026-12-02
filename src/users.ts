@@ -170,7 +170,9 @@ export function acceptInvite(token: unknown, password: unknown): User {
   if (!inv) throw new Error("Der Einladungslink ist abgelaufen oder schon benutzt");
   const pw = checkPassword(password);
   // Der Server arbeitet Anfragen nacheinander ab (synchron), zwei Annahmen gleichzeitig sind nicht möglich
-  const id = createUser({ name: inv.name, password: pw, role: inv.role, accounts: JSON.parse(inv.accounts_json) });
+  const id = createUser({ name: inv.name, password: pw, role: inv.role, accounts: [] });
+  try { setUserAccounts(id, JSON.parse(inv.accounts_json)); }
+  catch (e) { db.prepare("DELETE FROM users WHERE id = ?").run(id); throw e; } // kein halb angelegtes Mitglied zurücklassen
   db.prepare("DELETE FROM invites WHERE id = ?").run(inv.id);
   return getUser(id)!;
 }

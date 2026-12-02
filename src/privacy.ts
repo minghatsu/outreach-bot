@@ -97,16 +97,16 @@ export const retentionMonths = (): number => Number(getSetting("retention_months
  */
 const DUE_SQL = `
   FROM contacts c
-  WHERE c.do_not_contact = 0 AND c.replied_at = '' AND c.status NOT IN ('interested', 'later_interested', 'replied')
-    AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.id AND e.state IN ('active', 'replied'))
+  WHERE c.do_not_contact = 0 AND c.replied_at = '' AND c.status = ''
+    AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.id AND e.state IN ('active', 'replied', 'unsubscribed'))
     AND (EXISTS (SELECT 1 FROM actions x WHERE x.contact_id = c.id) OR EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.contact_id = c.id)) -- nur wer wirklich angeschrieben wurde
     AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.contact_id = c.id)
-    AND NOT EXISTS (SELECT 1 FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.contact_id = c.id AND m.direction = 'in')
+    AND NOT EXISTS (SELECT 1 FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.account_id = c.account_id AND (v.contact_id = c.id OR (v.contact_id IS NULL AND lower(v.counterpart_address) IN (lower(c.email), lower(c.linkedin_url)))) AND m.direction = 'in')
     AND NOT (c.email IS NOT NULL AND EXISTS (SELECT 1 FROM email_inbound i WHERE lower(i.from_email) = lower(c.email)))
     AND NOT (c.email IS NOT NULL AND EXISTS (SELECT 1 FROM unsubscribes u WHERE lower(u.email) = lower(c.email)))
     AND datetime(max(c.created_at,
           COALESCE((SELECT max(at) FROM actions WHERE contact_id = c.id), ''),
-          COALESCE((SELECT max(m.at) FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.contact_id = c.id), '')))
+          COALESCE((SELECT max(m.at) FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.account_id = c.account_id AND (v.contact_id = c.id OR (v.contact_id IS NULL AND lower(v.counterpart_address) IN (lower(c.email), lower(c.linkedin_url))))), '')))
         < datetime('now', ?)`;
 
 export function countDue(months: number): number {
