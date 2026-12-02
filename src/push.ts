@@ -96,10 +96,12 @@ let timer: NodeJS.Timeout | null = null;
 export function pushPayloadFor(items: NewInbound[]): PushPayload {
   if (items.length === 1) {
     const e = items[0];
-    return { title: e.name, body: (e.channel === "email" ? "E-Mail: " : "LinkedIn: ") + e.preview, tag: `conv-${e.conversationId}` };
+    return { title: `${e.name} · ${e.channel === "email" ? "E-Mail" : "LinkedIn"}`, body: e.preview, tag: `conv-${e.conversationId}` };
   }
   const names = [...new Set(items.map((e) => e.name))];
-  const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` und ${names.length - 3} weitere` : "");
+  const shown = names.length <= 3
+    ? names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`
+    : `${names.slice(0, 3).join(", ")} und ${names.length - 3} weitere`;
   return { title: `${items.length} neue Nachrichten`, body: shown, tag: "inbox" };
 }
 

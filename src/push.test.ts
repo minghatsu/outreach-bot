@@ -20,10 +20,12 @@ test("nur echte Push-Dienste sind als Ziel erlaubt", () => {
 
 test("Benachrichtigungstext: einzeln mit Absender, mehrere gebündelt", () => {
   const e = (name: string, id: number): NewInbound => ({ channel: "linkedin", conversationId: id, name, preview: "Hallo", account: null });
-  assert.deepEqual(pushPayloadFor([e("Anna", 7)]), { title: "Anna", body: "LinkedIn: Hallo", tag: "conv-7" });
+  assert.deepEqual(pushPayloadFor([e("Anna", 7)]), { title: "Anna · LinkedIn", body: "Hallo", tag: "conv-7" });
   const p = pushPayloadFor([e("A", 1), e("B", 2), e("C", 3), e("D", 4), e("A", 1)]);
   assert.equal(p.title, "5 neue Nachrichten");
   assert.equal(p.body, "A, B, C und 1 weitere");
+  assert.equal(pushPayloadFor([e("Anna", 1), e("Jonas", 2)]).body, "Anna und Jonas");
+  assert.equal(pushPayloadFor([e("A", 1), e("B", 2), e("C", 3)]).body, "A, B und C");
 });
 
 test("Schnittstelle: Anmelden, Status, Abmelden, ungültige Anmeldung", async () => {
