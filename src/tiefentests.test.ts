@@ -72,7 +72,7 @@ forAll("Limits: aus beliebigem Müll wird immer eine gültige Einstellung (und e
     assert.ok(Number.isInteger(c.weekly[t]) && c.weekly[t] >= 0 && c.weekly[t] <= 2500, `weekly ${t}=${c.weekly[t]}`);
   }
   const w = c.workingHours;
-  assert.ok(w.start >= 0 && w.start <= 23 && w.end <= 24 && w.end > w.start, `Arbeitszeit ${w.start}-${w.end}`);
+  assert.ok(w.start >= 0 && w.start <= 23 && w.end <= 24 && w.end >= 1 && w.end !== w.start, `Arbeitszeit ${w.start}-${w.end}`);
   assert.ok(w.days.length >= 1 && w.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6), `Tage ${w.days}`);
   assert.equal(new Set(w.days).size, w.days.length);
   assert.ok(c.delayMinutes.min >= 1 && c.delayMinutes.max >= c.delayMinutes.min && c.delayMinutes.max <= 240);

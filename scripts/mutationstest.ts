@@ -18,9 +18,15 @@ const MUTANTS: Mutant[] = [
   M("Limits: Aufwärmphase endet einen Tag zu früh", "src/limits.ts", "if (cfg.warmupUntil && key <= cfg.warmupUntil) max", "if (cfg.warmupUntil && key < cfg.warmupUntil) max"),
   M("Limits: Wochenlimit ignoriert", "src/limits.ts", "return u.today < dailyQuota(cfg, type, now) && u.week < weeklyQuota(cfg, type, now);", "return u.today < dailyQuota(cfg, type, now);"),
   M("Limits: Tageslimit um eins zu hoch", "src/limits.ts", "u.today < dailyQuota(cfg, type, now) &&", "u.today <= dailyQuota(cfg, type, now) &&"),
-  M("Limits: Arbeitsende eingeschlossen", "src/limits.ts", "h >= cfg.workingHours.start &&\n    h < cfg.workingHours.end", "h >= cfg.workingHours.start &&\n    h <= cfg.workingHours.end"),
-  M("Limits: Arbeitsbeginn ausgeschlossen", "src/limits.ts", "h >= cfg.workingHours.start", "h > cfg.workingHours.start"),
-  M("Limits: Wochentage ignoriert", "src/limits.ts", "cfg.workingHours.days.includes(now.getDay()) &&", "true &&"),
+  M("Limits: Arbeitsende eingeschlossen", "src/limits.ts", "h >= start && h < end;", "h >= start && h <= end;"),
+  M("Limits: Arbeitsbeginn ausgeschlossen", "src/limits.ts", "h >= start && h < end;", "h > start && h < end;"),
+  M("Limits: Wochentage ignoriert", "src/limits.ts", "return days.includes(now.getDay()) && h >= start", "return h >= start"),
+  M("Nachtschicht: Zeit nach Mitternacht zählt zum falschen Tag", "src/limits.ts", "days.includes((now.getDay() + 6) % 7) && h < end", "days.includes(now.getDay()) && h < end"),
+  M("Nachtschicht: Ende nach Mitternacht eingeschlossen", "src/limits.ts", "days.includes((now.getDay() + 6) % 7) && h < end", "days.includes((now.getDay() + 6) % 7) && h <= end"),
+  M("Nachtschicht: Limit-Tag wechselt um 0 Uhr", "src/limits.ts", "const hour = isOvernight(cfg.workingHours) ? cfg.workingHours.end : 0;", "const hour = 0;"),
+  M("Nachtschicht: Limit-Tag nie vom Vortag", "src/limits.ts", "return today <= now ? today : at(-1);", "return today;"),
+  M("Nachtschicht: Rückzüge zählen ab Mitternacht", "src/protection.ts", "const start = limitDayStart(getLimits(), now);", "const start = new Date(now); start.setHours(0, 0, 0, 0);"),
+  M("Nachtschicht: Mails zählen ab Mitternacht", "src/email/store.ts", "const start = limitDayStart(getLimits(), now);", "const start = new Date(now); start.setHours(0, 0, 0, 0);"),
   M("Limits: Obergrenze pro Tag fehlt", "src/limits.ts", "const MAX_DAILY = 500;", "const MAX_DAILY = 5000000;"),
   M("Limits: Pause min/max vertauscht möglich", "src/limits.ts", "const max = Math.max(min, clampInt(dm.max", "const max = Math.min(min, clampInt(dm.max"),
   M("Limits: Zählung nicht je Konto", "src/limits.ts", "AND at >= ? AND account_id = ?\")\n    .get(type, sinceIso, currentAccountId())", "AND at >= ? AND 1 = ?\")\n    .get(type, sinceIso, 1)"),
@@ -83,7 +89,7 @@ for (const m of list) {
   restore = () => writeFileSync(m.file, src);
   writeFileSync(m.file, src.replace(m.from, () => m.to));
   try {
-    const r = spawnSync("npx", ["tsx", "--import", "./src/test-setup.ts", "--test", "src/tiefentests.test.ts"], { encoding: "utf8", timeout: 170_000, maxBuffer: 50_000_000 });
+    const r = spawnSync("npx", ["tsx", "--import", "./src/test-setup.ts", "--test", "src/tiefentests.test.ts", "src/nachtschicht.test.ts"], { encoding: "utf8", timeout: 170_000, maxBuffer: 50_000_000 });
     if (r.error || r.signal) { results.push({ name: m.name, status: "nicht anwendbar", by: "Zeitüberschreitung" }); console.log(`? ${m.name} (Zeitüberschreitung)`); continue; }
     const failed = (r.stdout.match(/^not ok \d+ - (.*)$/gm) ?? []).map((l) => l.replace(/^not ok \d+ - /, ""));
     const typeErr = /SyntaxError|TransformError/.test(r.stderr + r.stdout);

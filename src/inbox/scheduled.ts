@@ -125,7 +125,7 @@ export function waitReason(conv: store.Conversation, now = new Date()): string |
   const p = isPaused();
   if (p.paused) return `Der Planer ist angehalten${p.reason ? `: ${p.reason}` : ""}`;
   const cfg = getLimits();
-  if (!isWorkingTime(cfg, now)) return `Wartet auf die Arbeitszeit (${String(cfg.workingHours.start).padStart(2, "0")}–${String(cfg.workingHours.end).padStart(2, "0")} Uhr)`;
+  if (!isWorkingTime(cfg, now)) return `Wartet auf die Arbeitszeit (${String(cfg.workingHours.start).padStart(2, "0")}–${String(cfg.workingHours.end).padStart(2, "0")} Uhr${cfg.workingHours.end < cfg.workingHours.start ? ", über Mitternacht" : ""})`;
   return linkedInReplyBlocker(conv);
 }
 

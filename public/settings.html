@@ -229,10 +229,11 @@
     <div class="days" id="days"></div>
     <div class="grid g4" style="gap:12px">
       <div><label class="f" for="whStart">von (Uhr)</label><input type="number" id="whStart" min="0" max="23"></div>
-      <div><label class="f" for="whEnd">bis (Uhr)</label><input type="number" id="whEnd" min="1" max="24"></div>
+      <div><label class="f" for="whEnd">bis (Uhr)</label><input type="number" id="whEnd" min="0" max="24"></div>
       <div><label class="f" for="dMin">Pause mindestens (Min.)</label><input type="number" id="dMin" min="1"></div>
       <div><label class="f" for="dMax">Pause höchstens (Min.)</label><input type="number" id="dMax" min="1"></div>
     </div>
+    <p class="hint" id="whHint" aria-live="polite" style="margin-top:10px"></p>
   </div>
 
   <div class="card">
@@ -268,7 +269,7 @@ function fill(s) {
     <td><input type="number" min="0" id="w_${t}" value="${L.weekly[t]}" aria-label="${label} pro Woche"></td>
     <td id="r_${t}">${risk(t, L.daily[t])}</td></tr>`).join("");
   $("#days").innerHTML = DAYNAMES.map(([d, n]) => `<label><input type="checkbox" value="${d}" ${L.workingHours.days.includes(d) ? "checked" : ""}>${n}</label>`).join("");
-  $("#whStart").value = L.workingHours.start; $("#whEnd").value = L.workingHours.end;
+  $("#whStart").value = L.workingHours.start; $("#whEnd").value = L.workingHours.end; hoursHint();
   $("#dMin").value = L.delayMinutes.min; $("#dMax").value = L.delayMinutes.max;
   drawWarmup(L.warmupUntil);
   document.querySelectorAll("#limitRows input").forEach((el) => el.oninput = () => { const t = el.id.slice(2); if (el.id.startsWith("d_")) $("#r_" + t).innerHTML = risk(t, +el.value); markDirty(); });
@@ -283,7 +284,16 @@ function drawWarmup(until) {
   $("#warmupBadge").innerHTML = warm ? `<span class="badge warn">Aufwärmphase bis ${esc(deDate(until))}</span>` : "";
   $("#warmupInfo").textContent = warm ? "Läuft gerade; ein erneuter Klick verlängert sie ab heute." : "";
 }
-const markDirty = () => { $("#dirty").textContent = "Ungespeicherte Änderungen"; };
+const markDirty = () => { $("#dirty").textContent = "Ungespeicherte Änderungen"; hoursHint(); };
+/** Erklärt die Regel für Arbeitszeiten über Mitternacht, sobald das Ende vor dem Anfang liegt. */
+function hoursHint() {
+  const s = +$("#whStart").value, e = +$("#whEnd").value;
+  const night = Number.isInteger(s) && Number.isInteger(e) && e > 0 && e < s;
+  $("#whHint").textContent = night
+    ? `Nachtschicht: von ${s} Uhr bis ${e} Uhr am nächsten Morgen. Das Tageslimit gilt für die ganze Nacht und zählt zu dem Tag, an dem die Schicht beginnt. Bei der Zeitumstellung folgt der Planer der Uhr des Rechners.`
+    : e === 0 ? "Bis 0 Uhr heißt bis Mitternacht (24 Uhr)."
+    : "Tipp: Liegt das Ende vor dem Beginn (zum Beispiel 20 bis 3 Uhr), arbeitet der Planer über Mitternacht.";
+}
 
 function collect() {
   const daily = {}, weekly = {};
@@ -292,7 +302,7 @@ function collect() {
   const start = +$("#whStart").value, end = +$("#whEnd").value, min = +$("#dMin").value, max = +$("#dMax").value;
   const errs = [];
   for (const t of Object.keys(ACTIONS)) if (weekly[t] < daily[t]) errs.push(`${ACTIONS[t]}: Das Wochenlimit ist kleiner als das Tageslimit.`);
-  if (!(start >= 0 && end <= 24 && start < end)) errs.push("Die Arbeitszeit muss vor dem Ende beginnen (0 bis 24 Uhr). Über Mitternacht geht nicht, wähle z. B. 20 bis 24 Uhr.");
+  if (!(Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= 23 && end >= 0 && end <= 24 && start !== end)) errs.push("Beginn und Ende der Arbeitszeit müssen verschiedene volle Stunden sein (0 bis 24 Uhr).");
   if (!days.length) errs.push("Wähle mindestens einen Arbeitstag.");
   if (!(min >= 1 && max >= min)) errs.push("Die längste Pause muss mindestens so lang sein wie die kürzeste (ab 1 Minute).");
   return { errs, body: { linkedinName: $("#liName").value.trim(), limits: { daily, weekly, workingHours: { start, end, days }, delayMinutes: { min, max } } } };

@@ -63,10 +63,13 @@ test("Limits: Texte, NaN, negative und riesige Zahlen werden begrenzt", () => {
   assert.equal(c.weekly.invite, DEFAULT_LIMITS.weekly.invite);
   assert.equal(c.weekly.visit, 30);
 });
-test("Limits: Arbeitszeit mit Ende vor Anfang bleibt nutzbar", () => {
+test("Limits: Arbeitszeit mit Ende vor Anfang ist eine Schicht über Mitternacht", () => {
   const c = sanitizeLimits({ workingHours: { start: 18, end: 9, days: [1, 1, 9, "x", 3] } });
-  assert.ok(c.workingHours.end > c.workingHours.start);
+  assert.equal(c.workingHours.start, 18);
+  assert.equal(c.workingHours.end, 9);
   assert.deepEqual(c.workingHours.days, [1, 3]);
+  assert.equal(sanitizeLimits({ workingHours: { start: 9, end: 9 } }).workingHours.end, 10);
+  assert.equal(sanitizeLimits({ workingHours: { start: 20, end: 0 } }).workingHours.end, 24);
 });
 test("Limits: ohne gültigen Arbeitstag gelten die Standardtage", () => {
   assert.deepEqual(sanitizeLimits({ workingHours: { days: [] } }).workingHours.days, DEFAULT_LIMITS.workingHours.days);
@@ -168,7 +171,7 @@ test("Server: kaputte Einstellungen werden begrenzt gespeichert", async () => {
   const st = await (await fetch(base + "/api/status")).json() as any;
   assert.equal(st.limits.daily.invite, 500);
   assert.equal(st.limits.daily.visit, DEFAULT_LIMITS.daily.visit);
-  assert.ok(st.limits.workingHours.end > st.limits.workingHours.start);
+  assert.notEqual(st.limits.workingHours.end, st.limits.workingHours.start);
   assert.ok(st.limits.delayMinutes.max >= st.limits.delayMinutes.min);
   await post("/api/settings/reset-limits");
 });

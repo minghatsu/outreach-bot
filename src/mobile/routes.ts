@@ -50,7 +50,7 @@ mobileRouter.get("/overview", wrap(() => {
     workingHours: cfg.workingHours,
     linkedinName: getAccountSetting("linkedinName", ""),
     version: APP_VERSION,
-    usage: Object.fromEntries(types.map((t) => [t, { today: usage(t).today, quota: dailyQuota(cfg, t) }])),
+    usage: Object.fromEntries(types.map((t) => [t, { today: usage(t, new Date(), cfg).today, quota: dailyQuota(cfg, t) }])),
     replies: db.prepare(
       `SELECT e.id, e.state, e.step_started_at AS at, e.campaign_id, k.name AS campaign,
               c.id AS contact_id, c.first_name, c.last_name, c.position, c.company, c.linkedin_url, c.email,
