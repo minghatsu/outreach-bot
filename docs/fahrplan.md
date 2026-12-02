@@ -239,3 +239,51 @@ Leitlinie von Sascha: gutes Design und fehlerfreier Code vor neuen Funktionen. J
 - [ ] Rolle wechseln, sperren und Konto zuweisen in höchstens drei Klicks
 - [ ] Aktivitätsprotokoll zeigt wer was wann getan hat
 **Abteilungen:** Produkt, Design, Entwicklung, Sicherheit
+
+# Runde 4 (2.12.2026, Produkt & Planung)
+
+Fokus (Sascha): gutes, minimalistisches Design und kaum Bugs, danach fehlende Waalaxy-Business-Funktionen. Jede Aufgabe läuft im Thread ihrer Rolle, die Leitung prüft dort. Höchstens zwei gleichzeitig. Reihenfolge = Priorität. Jeder Schritt: echter Lauf von code-review und security-review am Diff, Screenshots Handy und PC.
+
+### 25. Fehlerjagd (Qualität)
+**Auftrag:** Browser-Tests in die CI aufnehmen (Playwright im Workflow installieren), damit jeder PR die Hauptwege auf Handy und PC prüft. Danach systematische Fehlersuche (diagnosing-bugs): Randfälle in Planer, Inbox-Abruf, Import, Konten, Mail; leere und sehr große Datenmengen; Netzabbrüche; doppelte Klicks. Bekannte Reste: seitlicher Überstand von etwa 4 px im Kampagnen-Editor am Handy, tsc-Fehler in src/mailclient/imap.ts lokal.
+**Abnahme:**
+- [ ] CI führt die Browser-Tests aus und ist grün
+- [ ] Mindestens 20 neue Randfall-Tests, jeder gefundene Fehler mit Test behoben
+- [ ] Keine Konsolenfehler auf allen Seiten, kein seitliches Scrollen am Handy
+**Abteilungen:** Qualität (Leitung code-review), Betrieb (CI), Entwicklung
+
+### 26. Design-Feinschliff (Design)
+**Auftrag:** Zweiter Durchgang mit impeccable und emil-design-eng nach dem Umbau: Dunkelmodus auf allen Seiten gleich ruhig, Abstände und Typografie vereinheitlichen, Leerzustände, Ladezustände (Skelette statt Drehräder), kurze sinnvolle Bewegungen mit Rücksicht auf reduzierte Bewegung, Handy-Vorlagenverwaltung als eigene Seite, Inbox-Wischaktionen, Tastaturkürzel und Befehlsleiste (Strg+K).
+**Abnahme:**
+- [ ] Alle Seiten in Hell und Dunkel, PC und Handy, Screenshots vorher/nachher
+- [ ] Befehlsleiste öffnet jede Seite und die häufigsten Aktionen
+- [ ] Keine Abweichung von den Bausteinen aus DESIGN.md
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Entwicklung, Qualität
+
+### 27. Fertige Kampagnenvorlagen (Produkt)
+**Auftrag:** Bibliothek mit fertigen, deutschsprachigen Sequenzen (Kaltkontakt B2B, Messe-Nachfassen, Wiederaktivierung, Terminvereinbarung, Veranstaltungs-Einladung) mit sinnvollen Wartezeiten, Bedingungen und Platzhaltern. Auswahl beim Anlegen einer Kampagne mit Vorschau. Texte mit stop-slop geprüft, keine Versprechen, die Sascha nicht halten kann.
+**Abnahme:**
+- [ ] Mindestens fünf Vorlagen, jede startklar nach Auswahl der Kontakte
+- [ ] Vorschau und Anpassen im Editor auf Handy und PC
+**Abteilungen:** Produkt (Texte), Design, Entwicklung, Qualität
+
+### 28. Nachrichten zeitversetzt senden (Waalaxy-Lücke)
+**Auftrag:** In der Inbox LinkedIn-Antworten und Mails für später planen (Uhrzeit wählen, Liste geplanter Nachrichten, abbrechen). Der Planer sendet im Rahmen der Limits und Arbeitszeiten.
+**Abnahme:**
+- [ ] Geplante Nachricht geht zur gewählten Zeit raus oder wartet sichtbar mit Grund
+- [ ] Abbrechen und Ändern bis kurz vor dem Versand
+**Abteilungen:** Entwicklung, Design, Qualität, Sicherheit
+
+### 29. Sperr- und Ausschlusslisten (Waalaxy-Lücke)
+**Auftrag:** Import von Sperrlisten (CSV: Personen, Firmen, Domains), Firmen-Ausschluss in Kampagnen, Warnung beim Hinzufügen gesperrter Kontakte, Abgleich mit „Nicht kontaktieren“.
+**Abnahme:**
+- [ ] Gesperrte Personen, Firmen und Domains erhalten nie eine Ansprache
+- [ ] Import mit Zählung (neu, schon vorhanden, ungültig)
+**Abteilungen:** Entwicklung, Qualität, Sicherheit & Datenschutz
+
+### 30. Automatische Kontaktpflege (Waalaxy-Lücke)
+**Auftrag:** Kontakte nach Annahme einer Einladung automatisch mit Profildaten anreichern (Position, Firma, Ort), Dubletten-Hinweis, Status-Automatik (angenommen, geantwortet, Termin) mit Regeln, die Sascha pro Konto anschalten kann. Ausgang an Webhooks und Integrationen bleibt wie in Schritt 4.
+**Abnahme:**
+- [ ] Profildaten erscheinen nach Annahme ohne Zutun, Limits eingehalten
+- [ ] Regeln sind je Konto schaltbar und im Protokoll sichtbar
+**Abteilungen:** Entwicklung, Qualität, Sicherheit, Produkt
