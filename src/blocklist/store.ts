@@ -24,7 +24,8 @@ const LEGAL = /(?<![\p{L}\p{N}])(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|co
 
 /** Firmennamen vergleichbar machen: ohne Rechtsform, Satzzeichen und Groß-/Kleinschreibung. */
 export function normCompany(s: string): string {
-  return s.toLowerCase().replace(/&/g, " und ").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\bund\b/g, " ")
+  // Umlaute vereinheitlichen: „Müller“ und „Mueller“ sind dieselbe Firma
+  return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/&/g, " und ").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\bund\b/g, " ")
     .replace(LEGAL, " ").replace(/\s+/g, " ").trim();
 }
 
@@ -83,7 +84,8 @@ export interface Person {
 export function matcher(): (c: Person) => string | null {
   const all = rules();
   const persons = new Set(all.filter((r) => r.kind === "person").map((r) => r.value));
-  const companies = new Set(all.filter((r) => r.kind === "company").map((r) => r.value));
+  // Ältere Regeln wurden noch ohne Umlaut-Vereinheitlichung gespeichert: beim Prüfen gleich behandeln
+  const companies = new Set(all.filter((r) => r.kind === "company").map((r) => normCompany(r.value)));
   const domains = all.filter((r) => r.kind === "domain").map((r) => r.value);
   const keywords = all.filter((r) => r.kind === "keyword").map((r) => ({ k: r.value, re: new RegExp(`(?<![\\p{L}\\p{N}])${r.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u") }));
   const unsub = new Set((db.prepare("SELECT email FROM unsubscribes").all() as { email: string }[]).map((r) => r.email.toLowerCase()));
@@ -101,7 +103,7 @@ export function matcher(): (c: Person) => string | null {
     const dom = email.includes("@") ? email.slice(email.lastIndexOf("@") + 1) : "";
     if (dom) for (const d of domains) if (dom === d || dom.endsWith("." + d)) return "Domain auf der Sperrliste";
     if (keywords.length) {
-      const hay = [c.company, c.position, c.headline, c.tags].map((x) => (x ?? "").toLowerCase()).join(" \n ");
+      const hay = [c.company, c.position, c.headline, c.tags].map((x) => (x ?? "").toLowerCase().replace(/\s+/g, " ")).join(" \n ");
       const hit = keywords.find((x) => x.re.test(hay));
       if (hit) return `Stichwort „${hit.k}“ auf der Sperrliste`;
     }
