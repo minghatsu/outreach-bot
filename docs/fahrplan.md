@@ -289,3 +289,51 @@ Fokus (Sascha): gutes, minimalistisches Design und kaum Bugs, danach fehlende Wa
 - [ ] Profildaten erscheinen nach Annahme ohne Zutun, Limits eingehalten
 - [ ] Regeln sind je Konto schaltbar und im Protokoll sichtbar
 **Abteilungen:** Entwicklung, Qualität, Sicherheit, Produkt
+
+# Runde 5 (2.12.2026, Produkt & Planung)
+
+Rückblick Runde 4: 25 Fehlerjagd (#202, #204, #207), 26 Design-Feinschliff (#201, #206), 27 Kampagnenvorlagen (#205, #208), 28 zeitversetzt senden (#213), 29 Sperrlisten (#210, #212), 30 Kontaktpflege (#211) sind gemergt. Aus Runde 2 und 3 sind alle Schritte außer dem Echtlauf (15) erledigt. Priorität bleibt: Design und fehlerfreier Code vor neuen Funktionen. Höchstens zwei bis drei Rollen gleichzeitig.
+
+### 31. Echtlauf Teil 2 mit Freigabe (Qualität, Betrieb)
+**Auftrag:** Folgen, Liken, Fähigkeit bestätigen, Sales-Navigator-Import und Emoji-Reaktionen einmal am echten Konto prüfen. Die Geschäftsführung stellt Sascha dafür eine einzige, gebündelte Frage (welches Profil, welche Unterhaltung; nur eigene oder ausdrücklich freigegebene). Ohne Freigabe bleibt es bei den Trockenläufen.
+**Abnahme:**
+- [ ] Je Aktion ein dokumentierter Erfolg oder eine behobene Abweichung
+- [ ] Selektoren-Wächter zeigt danach grün
+- [ ] Keine Aktion an Profilen ohne Freigabe
+**Abteilungen:** Qualität, Entwicklung, Sicherheit, Betrieb
+
+### 32. Gesamtprüfung Sicherheit und Datenschutz (Sicherheit)
+**Auftrag:** Ein echter security-review-Lauf am gesamten Stand main in einem Thread mit Repo-Checkout (nicht in Teil-Agenten), dazu DSGVO-Prüfung von Konten, Notizen, Löschprotokoll, Sperrlisten, zeitversetztem Senden und Kontaktpflege. Funde als PR beheben.
+**Abnahme:**
+- [ ] Bericht mit Funden nach Schwere, alle schweren behoben
+- [ ] Rechte-Matrix (Inhaber, Verwalter, Mitarbeiter, Leser) per Test belegt
+**Abteilungen:** Sicherheit & Datenschutz (Leitung security-review), Entwicklung, Qualität
+
+### 33. Design-Abnahme der Handy-App (Design)
+**Auftrag:** Die Android-App und die Handy-Oberfläche im Alltag prüfen: Push-Texte, Offline-Seite, Ladezeiten über Tailscale, Daumenbereich, Dunkelmodus, Schriftgrößen des Systems (große Schrift), Hoch- und Querformat. Die Funde beheben.
+**Abnahme:**
+- [ ] Screenshots Handy (klein, groß, große Schrift) ohne Abschneiden
+- [ ] Push-Texte kurz und eindeutig
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Entwicklung, Qualität
+
+### 34. Import-Assistent (Waalaxy-Lücke)
+**Auftrag:** Beim CSV- und Waalaxy-Import: Spalten zuordnen, Vorschau der ersten Zeilen, Hinweise zu ungültigen Zeilen, Fehlerbericht zum Herunterladen, Rückgängig für den letzten Import.
+**Abnahme:**
+- [ ] Import mit falschen Spaltennamen gelingt über die Zuordnung
+- [ ] Fehlerbericht nennt Zeile und Grund
+- [ ] Rückgängig entfernt genau die Kontakte dieses Imports
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität
+
+### 35. Berichte exportieren und vergleichen (Produkt)
+**Auftrag:** Wochen- und Kampagnenbericht als PDF und CSV exportieren, A/B-Auswertung und Kampagnenvergleich mit klaren Diagrammen (Skill dataviz), Zeitraum wählbar, je Konto.
+**Abnahme:**
+- [ ] Export stimmt mit den Zahlen der Oberfläche überein
+- [ ] Diagramme lesbar in Hell und Dunkel, Handy und PC
+**Abteilungen:** Produkt, Design, Entwicklung, Qualität
+
+### 36. Dauerlauf-Test (Betrieb, Qualität)
+**Auftrag:** Der Planer läuft tagelang auf dem Laptop. Dauertest mit simulierten Daten (viele Kontakte, viele Aktionen): Speicher, Datenbankgröße, Logdateien (Rotation), Neustart nach Absturz, Zeitumstellung, Laptop im Ruhezustand.
+**Abnahme:**
+- [ ] 72-Stunden-Lauf ohne Speicherwachstum über Schwelle, Logs begrenzt
+- [ ] Nach Ruhezustand und Neustart setzt der Planer sauber fort, keine doppelten Aktionen
+**Abteilungen:** Betrieb (Leitung run), Qualität, Entwicklung
