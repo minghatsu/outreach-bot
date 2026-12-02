@@ -16,6 +16,18 @@ export function validateSteps(steps: unknown): Step[] {
   if (steps.length > 50) throw new Error("Höchstens 50 Schritte");
   (steps as Step[]).forEach((s, i, all) => {
     if (!s || !TYPES.includes(s.type)) throw new Error(`Unbekannter Schritt: ${(s as { type?: string })?.type}`);
+    // Texte müssen Text sein und Zahlen echte Zahlen, sonst stürzt der Planer erst beim Ausführen ab
+    for (const f of ["note", "noteB", "text", "textB", "subject", "subjectB"] as const) {
+      const v = (s as unknown as Record<string, unknown>)[f];
+      if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`Schritt ${i + 1}: „${f}“ muss Text sein`);
+      if (typeof v === "string" && v.length > (f.startsWith("subject") ? 500 : 20000)) throw new Error(`Schritt ${i + 1}: „${f}“ ist zu lang`);
+    }
+    if (s.type === "wait" && !(Number.isFinite(s.days) && s.days >= 0 && s.days <= 365)) {
+      throw new Error(`Schritt ${i + 1}: Wartezeit muss zwischen 0 und 365 Tagen liegen`);
+    }
+    if (s.type === "wait_accept" && !(Number.isFinite(s.maxDays) && s.maxDays >= 0 && s.maxDays <= 365)) {
+      throw new Error(`Schritt ${i + 1}: Wartezeit auf die Annahme muss zwischen 0 und 365 Tagen liegen`);
+    }
     if (s.type === "invite") {
       if (s.note && s.note.length > 300) throw new Error("Einladungsnotiz max. 300 Zeichen");
       if (s.noteB && s.noteB.length > 300) throw new Error("Einladungsnotiz (Variante B) max. 300 Zeichen");

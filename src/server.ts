@@ -23,7 +23,7 @@ import { eraseContact, exportContact, privacyRouter, startRetention } from "./pr
 import { teamAccess, teamRouter } from "./team.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { validateSteps, abStats } from "./sequences.ts";
-import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
+import { DEFAULT_LIMITS, type LimitConfig, sanitizeLimits, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
 import { isPaused, loopBusy, pause, resume, startLoop, stopLoop } from "./engine.ts";
 import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
@@ -137,12 +137,20 @@ app.post("/api/resume", wrap(() => resume()));
 
 app.post("/api/settings", wrap((req) => {
   const { limits, linkedinName } = req.body ?? {};
-  if (limits) setAccountSetting("limits", { ...getLimits(), ...limits });
-  if (typeof linkedinName === "string") setAccountSetting("linkedinName", linkedinName);
+  if (limits && typeof limits === "object") {
+    const cur = getLimits(), inc = limits as Partial<LimitConfig>;
+    setAccountSetting("limits", sanitizeLimits({
+      ...cur, ...inc,
+      daily: { ...cur.daily, ...inc.daily }, weekly: { ...cur.weekly, ...inc.weekly },
+      workingHours: { ...cur.workingHours, ...inc.workingHours }, delayMinutes: { ...cur.delayMinutes, ...inc.delayMinutes },
+    }));
+  }
+  if (typeof linkedinName === "string") setAccountSetting("linkedinName", linkedinName.slice(0, 200));
 }));
 app.post("/api/settings/reset-limits", wrap(() => setAccountSetting("limits", DEFAULT_LIMITS)));
 app.post("/api/settings/warmup", wrap((req) => {
-  const days = Number(req.body?.days ?? 7);
+  const requested = Number(req.body?.days ?? 7);
+  const days = Number.isFinite(requested) ? Math.min(90, Math.max(1, Math.round(requested))) : 7;
   const until = new Date(Date.now() + days * 86400000);
   const key = `${until.getFullYear()}-${String(until.getMonth() + 1).padStart(2, "0")}-${String(until.getDate()).padStart(2, "0")}`;
   setAccountSetting("limits", { ...getLimits(), warmupUntil: key });
@@ -171,9 +179,14 @@ app.post("/api/contacts/import", wrap((req) => {
     "UPDATE contacts SET linkedin_url = COALESCE(linkedin_url, ?), company = COALESCE(NULLIF(company, ''), ?) WHERE id = ?");
   let foreign = 0;
   let n = 0;
+  let skipped = 0;
+  // Alles in einem Zug: bei großen Listen viel schneller, und ein Abbruch lässt keine halbe Liste zurück
+  db.exec("BEGIN");
+  try {
   for (const r of rows) {
     const c = mapContact(r);
-    if (!c.linkedin_url && !c.email) continue;
+    if (c.email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email)) c.email = ""; // Tippfehler nicht als Adresse übernehmen
+    if (!c.linkedin_url && !c.email) { skipped++; continue; }
     const existing = c.email ? (findByEmail.get(c.email, accountId) as { id: number } | undefined) : undefined;
     if (existing) {
       // gleiche E-Mail schon vorhanden: nicht doppelt anlegen, nur ergänzen
@@ -189,14 +202,20 @@ app.post("/api/contacts/import", wrap((req) => {
         if (owner && owner.account_id !== accountId) { foreign++; continue; }
         ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null, accountId);
         n++;
-      } catch {
+      } catch (e) {
+        if (!/constraint/i.test((e as Error).message)) throw e; // echte Fehler nicht als „anderes Konto“ verstecken
         foreign++; // gleiche E-Mail-Adresse gehört zu einem anderen Konto
       }
       continue;
     }
     n++;
   }
-  return { imported: n, total: rows.length, otherAccount: foreign };
+  db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  return { imported: n, total: rows.length, otherAccount: foreign, skipped };
 }));
 
 /** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */
@@ -257,7 +276,8 @@ app.get("/api/campaigns", wrap(() =>
      FROM campaigns k WHERE k.account_id = ? ORDER BY id DESC`).all(currentAccountId())));
 
 app.post("/api/campaigns", wrap((req) => {
-  const { name, steps } = req.body ?? {};
+  const { name: rawName, steps } = req.body ?? {};
+  const name = typeof rawName === "string" || typeof rawName === "number" ? String(rawName).trim().slice(0, 200) : "";
   if (!name) throw new Error("Name fehlt");
   const r = db.prepare("INSERT INTO campaigns (name, steps_json, account_id) VALUES (?, ?, ?)").run(
     name, JSON.stringify(validateSteps(steps)), currentAccountId());
@@ -378,6 +398,13 @@ app.post("/api/app/shutdown", (req, res) => {
   // Erst die Antwort fertig senden, dann beenden
   res.on("finish", () => void shutdown("Programm beendet"));
   res.json({ ok: true });
+});
+
+// Kaputte Anfragen (z. B. ungültiges JSON, zu große Datei) bekommen eine kurze Antwort statt eines Stapelprotokolls
+app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) return next(err);
+  const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? "Die Anfrage war nicht lesbar" : "Interner Fehler" });
 });
 
 applyStoredKeys();

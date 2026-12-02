@@ -2,7 +2,9 @@
 export function parseCsv(text: string): Record<string, string>[] {
   text = text.replace(/^﻿/, "");
   const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
-  const delim = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+  // Trennzeichen mit den meisten Treffern in der Kopfzeile (Excel speichert oft mit Semikolon oder Tab)
+  const count = (ch: string) => firstLine.split(ch).length - 1;
+  const delim = [";", "\t", ","].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ",");
 
   const rows: string[][] = [];
   let row: string[] = [];
@@ -59,12 +61,12 @@ export function normalizeLinkedInUrl(url: string): string {
   let u: URL;
   try {
     const raw = url.trim();
-    u = new URL(/^(www\.|[a-z]{2}\.)?linkedin\.com\//i.test(raw) ? `https://${raw}` : raw);
+    u = new URL(/^(www\.|[a-z]{1,3}\.)?linkedin\.com\//i.test(raw) ? `https://${raw}` : raw);
   } catch {
     return "";
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return "";
-  if (!/^([a-z]{2,3}\.|www\.)?linkedin\.com$/i.test(u.hostname)) return "";
+  if (!/^([a-z]{1,3}\.|www\.)?linkedin\.com$/i.test(u.hostname)) return "";
   const m = u.pathname.match(/^\/in\/([^/?#]+)/i);
   if (!m) return "";
   let slug = m[1];
@@ -73,6 +75,7 @@ export function normalizeLinkedInUrl(url: string): string {
   } catch {
     // fehlerhafte %-Kodierung: Slug unverändert übernehmen
   }
+  if (!slug || /\s/.test(slug)) return "";
   // LinkedIns interne Kennungen (ACoAA…) unterscheiden Groß- und Kleinschreibung, normale Profilnamen nicht
   return `https://www.linkedin.com/in/${/^AC[ow][A-Za-z0-9_-]{8,}$/.test(slug) ? slug : slug.toLowerCase()}/`;
 }
