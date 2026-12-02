@@ -538,8 +538,10 @@ for (const [name, w, h] of SIZES) {
       await p.waitForSelector("dialog.ob-lib .ob-lib-item", { state: n > 1 ? "attached" : "detached" });
     }
     await p.waitForSelector("dialog.ob-lib .ob-lib-empty");
-    await p.locator("dialog.ob-lib [data-x]").click();
     assert.match(await p.locator("dialog.ob-lib").innerText(), /Noch keine Vorlagen/);
+    // Das X schließt und entfernt den Dialog; erst danach ist er weg (vorher darauf zu lesen war ein Zufallstreffer)
+    await p.locator("dialog.ob-lib [data-x]").click();
+    await p.waitForSelector("dialog.ob-lib", { state: "detached" });
     // Absichtlich ausgelöste 400er (leerer Name, doppelter Name) sind keine Fehler der Seite
     assert.deepEqual(errs.filter((e) => !/status of 400/.test(e)), []);
     await ctx.close();
