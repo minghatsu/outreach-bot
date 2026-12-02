@@ -24,16 +24,47 @@ export const DEFAULT_LIMITS: LimitConfig = {
   delayMinutes: { min: 3, max: 9 },
 };
 
+/** Obergrenzen, damit ein Tippfehler (z. B. 1000 Einladungen) das Konto nie gefährdet. */
+const MAX_DAILY = 500;
+const MAX_WEEKLY = 2500;
+
+const clampInt = (v: unknown, min: number, max: number, fallback: number): number => {
+  const n = typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+};
+
+/**
+ * Macht aus beliebigen gespeicherten oder gesendeten Werten eine gültige Einstellung:
+ * Zahlen begrenzt, kaputte Werte durch Standardwerte ersetzt, Arbeitszeit mit Anfang vor Ende,
+ * Pause mit Minimum unter Maximum.
+ */
+export function sanitizeLimits(input: unknown): LimitConfig {
+  const raw = (input && typeof input === "object" ? input : {}) as Partial<LimitConfig>;
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const daily = {} as Record<ActionType, number>;
+  const weekly = {} as Record<ActionType, number>;
+  for (const t of Object.keys(DEFAULT_LIMITS.daily) as ActionType[]) {
+    daily[t] = clampInt(obj(raw.daily)[t], 0, MAX_DAILY, DEFAULT_LIMITS.daily[t]);
+    weekly[t] = clampInt(obj(raw.weekly)[t], 0, MAX_WEEKLY, DEFAULT_LIMITS.weekly[t]);
+  }
+  const wh = obj(raw.workingHours);
+  const start = clampInt(wh.start, 0, 23, DEFAULT_LIMITS.workingHours.start);
+  const end = Math.max(start + 1, clampInt(wh.end, 1, 24, DEFAULT_LIMITS.workingHours.end));
+  const validDays = Array.isArray(wh.days)
+    ? [...new Set(wh.days.filter((d) => typeof d === "number" || (typeof d === "string" && d.trim() !== "")).map(Number)
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+    : [];
+  // ohne gültigen Tag würde der Planer nie laufen: dann gelten die Standardtage
+  const days = validDays.length ? validDays : DEFAULT_LIMITS.workingHours.days;
+  const dm = obj(raw.delayMinutes);
+  const min = clampInt(dm.min, 1, 120, DEFAULT_LIMITS.delayMinutes.min);
+  const max = Math.max(min, clampInt(dm.max, 1, 240, DEFAULT_LIMITS.delayMinutes.max));
+  const warmupUntil = typeof raw.warmupUntil === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.warmupUntil) ? raw.warmupUntil : null;
+  return { daily, weekly, warmupUntil, workingHours: { start, end, days }, delayMinutes: { min, max } };
+}
+
 export function getLimits(): LimitConfig {
-  const stored = getAccountSetting<Partial<LimitConfig>>("limits", {});
-  return {
-    ...DEFAULT_LIMITS,
-    ...stored,
-    daily: { ...DEFAULT_LIMITS.daily, ...stored.daily },
-    weekly: { ...DEFAULT_LIMITS.weekly, ...stored.weekly },
-    workingHours: { ...DEFAULT_LIMITS.workingHours, ...stored.workingHours },
-    delayMinutes: { ...DEFAULT_LIMITS.delayMinutes, ...stored.delayMinutes },
-  };
+  return sanitizeLimits(getAccountSetting<Partial<LimitConfig>>("limits", {}));
 }
 
 function localDateKey(d: Date): string {
