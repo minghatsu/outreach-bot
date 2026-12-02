@@ -555,6 +555,7 @@ function drawPresetInfo() {
   if (!p || !draft.steps.length) { el.textContent = p ? p.desc : ""; return; }
   const d = OB_PRESET_DAYS(exportSteps(draft.steps, true));
   el.textContent = [p.who, `${OB.seqSummary(draft.steps)}${d ? `, bis zu ${OB.days(d)}` : ""}`].filter(Boolean).join(" · ");
+  if (p.note) el.append(document.createElement("br"), p.note);
 }
 function showEditorWith() {
   $("#draftBar")?.remove();
