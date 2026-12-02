@@ -13,11 +13,13 @@ const mk = (name: string, extra = "", created = "datetime('now', '-30 months')")
 
 test("Aufbewahrungsfrist löscht nur stille Kontakte und protokolliert ohne Namen", () => {
   const stale = mk(`Alt${RUN}`);
+  db.prepare("INSERT INTO actions (type, ok, contact_id, at) VALUES ('invite', 1, ?, datetime('now', '-29 months'))").run(stale);
   const fresh = mk(`Neu${RUN}`, "", "datetime('now')");
   const replied = mk(`Antwort${RUN}`);
   db.prepare("UPDATE contacts SET replied_at = datetime('now', '-29 months') WHERE id = ?").run(replied);
   const blocked = mk(`Gesperrt${RUN}`);
   db.prepare("UPDATE contacts SET do_not_contact = 1 WHERE id = ?").run(blocked);
+  const never = mk(`Nie${RUN}`); // nie angeschrieben, nur importiert
   const active = mk(`Laufend${RUN}`);
   const camp = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('K', '[]')").run().lastInsertRowid);
   db.prepare("INSERT INTO enrollments (campaign_id, contact_id, state) VALUES (?, ?, 'active')").run(camp, active);
@@ -35,7 +37,7 @@ test("Aufbewahrungsfrist löscht nur stille Kontakte und protokolliert ohne Name
   runRetention();
   const exists = (id: number) => db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(id) !== undefined;
   assert.equal(exists(stale), false);
-  for (const id of [fresh, replied, blocked, active, recent, mailed]) assert.ok(exists(id), `Kontakt ${id} bleibt`);
+  for (const id of [fresh, replied, blocked, active, recent, mailed, never]) assert.ok(exists(id), `Kontakt ${id} bleibt`);
   const log = listAudit({ kind: "erase", limit: 500 }).find((r) => r.text.includes(`Kontakt ${stale} `));
   assert.ok(log);
   assert.equal(log.who, "Automatik");
@@ -84,5 +86,6 @@ test("Protokoll-Beschriftung und Rechte für Aktivität und Datenschutz", () => 
     assert.ok(allowed("owner", "GET", canonPath(p)));
     for (const role of ["admin", "member", "viewer"] as const) assert.equal(allowed(role, "GET", canonPath(p)), false, `${role} ${p}`);
   }
+  assert.throws(() => createInvite({ name: "Automatik", role: "viewer" }), /reserviert/);
   assert.equal(allowed("admin", "POST", canonPath("/api/Team/Users/Invite")), false);
 });

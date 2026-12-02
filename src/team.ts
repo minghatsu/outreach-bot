@@ -19,7 +19,7 @@ const TEAM_READ = ["/api/status", "/api/contacts", "/api/campaigns", "/api/queue
 const MEMBER_WRITE = ["/api/contacts", "/api/campaigns", "/api/pause", "/api/resume", "/api/m/replies", "/api/templates"];
 // Nur der Inhaber
 const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "/api/team/accounts", "/api/team/activity", "/api/privacy"];
-const AUTH_OPEN = ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup"];
+const AUTH_OPEN = ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/invite-info", "/api/auth/invite-accept"];
 const under = (p: string, prefix: string) => p === prefix || p.startsWith(prefix + "/");
 
 /**
@@ -179,6 +179,6 @@ teamRouter.patch("/users/:id", wrap((req, res) => {
 }));
 teamRouter.delete("/users/:id", wrap((req, res) => { const id = idOf(req), name = nameOf(id); deleteUser(id); audit(whoOf(res).name, "team", `${name} entfernt`); }));
 teamRouter.get("/activity", wrap((req) => ({
-  items: listAudit({ who: typeof req.query.who === "string" ? req.query.who : undefined, limit: 100 }),
+  items: (() => { const who = typeof req.query.who === "string" && req.query.who ? req.query.who : undefined; return listAudit({ who, limit: 100, noLogins: !who }); })(),
   people: auditWho(),
 })));

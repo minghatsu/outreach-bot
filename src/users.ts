@@ -27,6 +27,7 @@ function checkName(name: unknown): string {
   const n = String(name ?? "").trim();
   if (n.length < 2 || n.length > 40) throw new Error("Der Name braucht 2 bis 40 Zeichen");
   if (/[\u0000-\u001f<>"'`\\]/.test(n)) throw new Error("Der Name enthält unerlaubte Zeichen");
+  if (["inhaber", "automatik"].includes(n.toLowerCase())) throw new Error("Dieser Name ist reserviert");
   return n;
 }
 function checkPassword(pw: unknown): string {

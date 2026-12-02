@@ -180,7 +180,7 @@ $("#inviteForm").onsubmit = guard(async (e) => {
   const { token } = await post("/api/team/users/invite", { name, role: $("#iRole").value, accounts: accs });
   const base = host ? `https://${host}` : location.origin;
   $("#inviteFor").textContent = `Link für ${name.trim()}`;
-  $("#inviteUrl").value = `${base}/login.html?invite=${token}`;
+  $("#inviteUrl").value = `${base}/login.html#invite=${token}`;
   $("#inviteOut").hidden = false; $("#inviteUrl").select();
   $("#iName").value = ""; await load();
 });

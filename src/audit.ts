@@ -24,8 +24,9 @@ export function audit(who: string, kind: AuditKind, text: string): void {
   catch (e) { console.error("[Protokoll]", (e as Error).message); } // ein Protokollfehler darf nie die Aktion selbst stoppen
 }
 
-export function listAudit(opts: { kind?: string; who?: string; limit?: number } = {}): AuditRow[] {
+export function listAudit(opts: { kind?: string; who?: string; limit?: number; noLogins?: boolean } = {}): AuditRow[] {
   const where: string[] = [], args: (string | number)[] = [];
+  if (opts.noLogins) where.push("kind != 'login'");
   if (opts.kind) { where.push("kind = ?"); args.push(opts.kind); }
   if (opts.who) { where.push("who = ?"); args.push(opts.who); }
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 100), 1), 500);

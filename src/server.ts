@@ -235,7 +235,7 @@ app.patch("/api/contacts/:id", wrap((req) => {
 
 // Löschen entfernt alles zum Kontakt (Unterhaltungen, Termine, Protokoll), siehe privacy.ts
 app.delete("/api/contacts/:id", wrap((req) => {
-  eraseContact(Number(req.params.id), currentAccountId());
+  if (!eraseContact(Number(req.params.id), currentAccountId())) throw new Error("Kontakt nicht gefunden");
 }));
 
 // Auskunft/Export aller Daten zu einem Kontakt als JSON-Datei
