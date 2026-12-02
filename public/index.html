@@ -99,7 +99,7 @@ function renderRecent() {
         <td class="small">${esc(ACTION[x.type] ?? x.type)}</td>
         <td class="small">${x.ok ? "" : '<span class="badge err">Fehler</span> '}<span class="${x.ok ? "muted" : ""}">${esc(x.detail ?? "")}</span></td>
         <td class="small muted nowrap" title="${esc(fmtDate(x.at))}">${esc(rel(x.at))}</td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td><div class="empty"><b>${s.recent.length ? "Keine Fehler und keine Antworten" : "Noch keine Aktionen"}</b>${s.recent.length ? "Alles läuft ohne Auffälligkeiten." : "Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten."}</div></td></tr></tbody>`;
+    : `<tbody><tr><td><div class="empty"><b>${s.recent.length ? "Keine Fehler und keine Antworten" : "Noch keine Aktionen"}</b>${s.recent.length ? "Alles läuft ohne Auffälligkeiten." : "Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten. Starte dafür eine Kampagne unter „Kampagnen“."}</div></td></tr></tbody>`;
 }
 $("#btnAll").onclick = () => { showAll = !showAll; renderRecent(); };
 

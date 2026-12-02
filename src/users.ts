@@ -25,14 +25,14 @@ const hash = (pw: string, salt: Buffer) => scryptSync(pw.normalize("NFKC"), salt
 
 function checkName(name: unknown): string {
   const n = String(name ?? "").trim();
-  if (n.length < 2 || n.length > 40) throw new Error("Der Name braucht 2 bis 40 Zeichen");
-  if (/[\u0000-\u001f<>"'`\\]/.test(n)) throw new Error("Der Name enthält unerlaubte Zeichen");
-  if (["inhaber", "automatik"].includes(n.toLowerCase())) throw new Error("Dieser Name ist reserviert");
+  if (n.length < 2 || n.length > 40) throw new Error("Der Name braucht 2 bis 40 Zeichen. Bitte gib einen passenden Namen ein.");
+  if (/[\u0000-\u001f<>"'`\\]/.test(n)) throw new Error("Der Name enthält Zeichen, die nicht erlaubt sind. Bitte nimm nur Buchstaben und Zahlen.");
+  if (["inhaber", "automatik"].includes(n.toLowerCase())) throw new Error("Dieser Name ist reserviert. Bitte wähle einen anderen.");
   return n;
 }
 function checkPassword(pw: unknown): string {
-  if (typeof pw !== "string" || pw.length < MIN_PASSWORD) throw new Error(`Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen`);
-  if (pw.length > 200) throw new Error("Das Passwort ist zu lang");
+  if (typeof pw !== "string" || pw.length < MIN_PASSWORD) throw new Error(`Das Passwort ist zu kurz. Bitte nimm mindestens ${MIN_PASSWORD} Zeichen.`);
+  if (pw.length > 200) throw new Error("Das Passwort ist zu lang. Bitte nimm ein kürzeres.");
   return pw;
 }
 function checkRole(role: unknown): Role {

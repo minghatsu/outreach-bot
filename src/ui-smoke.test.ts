@@ -671,3 +671,18 @@ test("Ladefehler zeigt Meldung mit Nochmal versuchen (Inbox, Kontakte)", async (
   }
   await ctx.close();
 });
+
+// Abnahmelauf (Schritt 45): Mit zwei Konten war die obere Leiste am Handy zu breit und schob Menü und „Kampagne starten“ aus dem Bild.
+test("Handy: obere Leiste mit zwei Konten bleibt im Bild (Menüknopf erreichbar)", async (t) => {
+  if (!br) return t.skip(reason);
+  await j("/api/team/accounts", { name: "Zweitkonto" });
+  for (const w of [360, 390, 412]) {
+    const ctx = await br.newContext({ viewport: { width: w, height: 844 }, isMobile: true });
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/start.html`, { waitUntil: "networkidle" });
+    await p.waitForSelector(".ob-account");
+    const edges = await p.evaluate(() => [...document.querySelector(".ob-bar")!.children].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), innerWidth]; }));
+    for (const [l, r, iw] of edges) assert.ok(l >= 0 && r <= iw, `Leiste ragt bei ${w}px aus dem Bild: ${JSON.stringify(edges)}`);
+    await ctx.close();
+  }
+});

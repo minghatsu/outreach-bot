@@ -41,6 +41,7 @@ test("Fest geschriebene Fehlermeldungen enthalten keine Fachwörter", () => {
     /error:\s*(["`])((?:\\.|(?!\1)[^\\])*)\1/g,
   ];
   const schlecht: string[] = [];
+  const ohneSchritt: string[] = [];
   let n = 0;
   for (const f of dateien(path.join(import.meta.dirname))) {
     const src = readFileSync(f, "utf8");
@@ -48,9 +49,12 @@ test("Fest geschriebene Fehlermeldungen enthalten keine Fachwörter", () => {
       const text = m[2].replace(/\$\{[^}]*\}/g, "");
       if (!/[a-zäöü]{3}/i.test(text)) continue;
       n++;
+      // Jede Meldung nennt einen nächsten Schritt („Bitte …“) oder sagt klar, dass nichts zu tun ist
+      if (!/\bBitte\b|bitte|[Mm]orgen|Moment|Starte|schon\b|nicht mehr|kein|nicht möglich|Übersprungen|\./.test(text)) ohneSchritt.push(`${path.relative(import.meta.dirname, f)}: ${text}`);
       if (VERBOTENE_WOERTER.test(text)) schlecht.push(`${path.relative(import.meta.dirname, f)}: ${text}`);
     }
   }
   assert.ok(n > 100, `zu wenige Meldungen gefunden (${n})`);
   assert.deepEqual(schlecht, [], "Diese Meldungen enthalten Fachwörter oder Rohtext:\n" + schlecht.join("\n"));
+  assert.deepEqual(ohneSchritt, [], "Diese Meldungen sagen nicht, was zu tun ist:\n" + ohneSchritt.join("\n"));
 });

@@ -499,7 +499,7 @@
     const p = lastStatus.pause, wh = lastStatus.limits.workingHours;
     const idle = !p.paused && (lastStatus.activeCampaigns ?? 1) === 0;
     el.className = `ob-runner ${p.paused ? "paused" : idle ? "idle" : "run"}`;
-    el.innerHTML = `<summary><span class="dot"></span>${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}${icon("down", "caret")}</summary>
+    el.innerHTML = `<summary><span class="dot"></span><span class="rl">${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}</span>${icon("down", "caret")}</summary>
       <div class="pop">${p.paused
         ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
         : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${esc(lastStatus.guard?.reason ?? "")}${(lastStatus.guard?.notes ?? []).map((n) => `<br>${esc(n)}`).join("")}<br>${wh.start}–${wh.end} Uhr${wh.end < wh.start ? " (über Mitternacht)" : ""}, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;

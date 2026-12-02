@@ -75,7 +75,7 @@ body.m {
   padding: 0 16px; font-size: 0.875rem; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line);
 }
 .m-done summary::-webkit-details-marker { display: none; }
-.m-chev { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.m-chev { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s cubic-bezier(.23, 1, .32, 1); }
 .m-done[open] .m-chev { transform: rotate(180deg); }
 .m-done .m-main { opacity: .7; }
 
@@ -236,7 +236,8 @@ body.m {
 .m-toast button { margin-left: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .m-main, .m-sheet, .m-scrim, .m-switch, .m-switch::after { transition: none; }
+  .m-main, .m-sheet, .m-scrim, .m-switch, .m-switch::after, .m-acts .m-ico, .m-chev, .m-sources button { transition: none; }
+  .m-big:active, .m-fab:active, .m-reactbar button:active { transform: none; }
   .m-pull.loading span { animation: none; }
   .m-pull { transition: none; }
 }
@@ -290,7 +291,7 @@ body.m {
   position: relative; flex: 1 0 auto; min-width: 76px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px;
   padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.8125rem; font-weight: 500; cursor: pointer;
 }
-.m-sources button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .15s; }
+.m-sources button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .15s cubic-bezier(.23, 1, .32, 1); }
 .m-sources button.drag { z-index: 2; transition: none; box-shadow: 0 6px 18px rgba(0,0,0,.2); opacity: .95; }
 .m-sources.dragging { overflow: visible; }
 .m-sources button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

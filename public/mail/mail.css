@@ -385,7 +385,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
   #reload.ok .rl, .tick { animation: none; }
   .mb-ptr { transition: none; }
   .mb-ptr.loading span { animation: mb-pulse 1.2s ease-in-out infinite; }
-  .cmp.fly, #sending > div { animation: none; }
+  .cmp.fly, #sending > div, .mb-empty { animation: none; }
   .mb-rows.arrive { animation: mb-arrive .15s linear both; }
 }
 

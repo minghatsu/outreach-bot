@@ -111,7 +111,7 @@ async function loadTables() {
       rs.map((r) => `<tr><td class="muted">${esc(fmtDate(r.at))}</td><td>${person(r, r.company)}</td>
         <td>${esc(r.email ?? "–")}</td><td class="mono">${r.score ?? ""}</td><td>${statusBadge(r.status)}</td>
         <td class="muted">${esc(r.provider)}</td></tr>`).join("")
-    : `<tr><td><div class="empty">${OB.art("search")}<b>Noch keine Suchen</b>Starte oben eine Suche für einzelne oder alle Kontakte.</div></td></tr>`;
+    : `<tr><td><div class="empty">${OB.art("search")}<b>Noch keine Suchen</b>Bitte starte oben eine Suche für einzelne oder alle Kontakte.</div></td></tr>`;
 }
 async function refresh() { await loadStatus(); await loadTables(); }
 
