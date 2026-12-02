@@ -21,6 +21,14 @@
   details.t-more > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
   .t-pw { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .t-pw input { flex: 1 1 180px; }
+  .t-link { display: flex; gap: 8px; flex-wrap: wrap; }
+  .t-link input { flex: 1 1 240px; font-size: 14px; }
+  .t-log { list-style: none; margin: 12px 0 0; padding: 0; }
+  .t-log li { display: grid; grid-template-columns: 8.5em 1fr; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .t-log li:first-child { border-top: 0; }
+  .t-log time { color: var(--muted); font-size: 13px; }
+  .t-log .who { color: var(--muted); }
+  @media (max-width: 560px) { .t-log li { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body data-page="team">
@@ -39,24 +47,46 @@
 
   <section class="card" aria-labelledby="hUsers">
     <div class="card-head"><h2 id="hUsers">Team</h2></div>
-    <p class="muted" style="margin-top:0">Wer hier eingetragen ist, meldet sich am Handy unter Anmelden mit Namen und Passwort an. Du selbst brauchst keinen Eintrag, du bist der Inhaber.</p>
+    <p class="muted" style="margin-top:0">Lade Leute per Link ein. Sie wählen ihr Passwort selbst, du gibst nie eines weiter. Am Handy melden sie sich mit Namen und Passwort an. Du selbst brauchst keinen Eintrag, du bist der Inhaber.</p>
     <ul class="t-list" id="users"></ul>
-    <form id="userForm" class="stack" style="margin-top:14px">
+    <ul class="t-list" id="invites" style="margin-top:12px"></ul>
+    <form id="inviteForm" class="stack" style="margin-top:14px">
       <div class="t-form">
-        <div><label class="f" for="uName">Name</label><input id="uName" maxlength="40" required autocomplete="off"></div>
-        <div><label class="f" for="uPw">Passwort (mindestens 10 Zeichen)</label><input id="uPw" type="password" minlength="10" maxlength="200" required autocomplete="new-password"></div>
-        <div><label class="f" for="uRole">Rolle</label><select id="uRole"></select></div>
+        <div><label class="f" for="iName">Neues Mitglied einladen</label><input id="iName" maxlength="40" placeholder="Name" required autocomplete="off"></div>
+        <div><label class="f" for="iRole">Rolle</label><select id="iRole"></select></div>
       </div>
-      <div><span class="muted">Darf arbeiten an</span><div class="t-checks" id="uAcc"></div></div>
-      <div><button class="btn" type="submit">Mitglied anlegen</button></div>
+      <div><span class="muted">Darf arbeiten an</span><div class="t-checks" id="iAcc"></div></div>
+      <div><button class="btn" type="submit">Einladungslink erstellen</button></div>
     </form>
+    <div class="t-item" id="inviteOut" hidden style="margin-top:12px" role="status">
+      <b id="inviteFor"></b>
+      <div class="t-link"><input id="inviteUrl" readonly aria-label="Einladungslink"><button class="btn sm" id="inviteCopy" type="button">Kopieren</button></div>
+      <p class="t-meta" style="margin:0">Der Link gilt 7 Tage und nur einmal. Du siehst ihn nur jetzt.</p>
+    </div>
+    <details class="t-more" style="margin-top:12px"><summary>Stattdessen mit Passwort anlegen</summary>
+      <form id="userForm" class="stack" style="margin-top:10px">
+        <div class="t-form">
+          <div><label class="f" for="uName">Name</label><input id="uName" maxlength="40" required autocomplete="off"></div>
+          <div><label class="f" for="uPw">Passwort (mindestens 10 Zeichen)</label><input id="uPw" type="password" minlength="10" maxlength="200" required autocomplete="new-password"></div>
+          <div><label class="f" for="uRole">Rolle</label><select id="uRole"></select></div>
+        </div>
+        <div><span class="muted">Darf arbeiten an</span><div class="t-checks" id="uAcc"></div></div>
+        <div><button class="btn sec" type="submit">Mitglied anlegen</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="hLog">
+    <div class="card-head"><h2 id="hLog">Wer hat was getan</h2><span class="spacer"></span>
+      <select id="logWho" aria-label="Person wählen"><option value="">Alle</option></select></div>
+    <ul class="t-log" id="log"></ul>
   </section>
 </div>
 
 <script>
 const { api, post, esc, toast, confirm: ask, guard } = OB;
 const $ = (s) => document.querySelector(s);
-let accounts = [], users = [], roles = {};
+let accounts = [], users = [], invites = [], roles = {}, host = "";
 
 const ROLE_NAME = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };
 const checks = (name, selected = []) => accounts.map((a) =>
@@ -75,11 +105,14 @@ function drawAccounts() {
     <form class="t-pw" data-rename hidden><input value="${esc(a.name)}" maxlength="60" aria-label="Neuer Name" required><button class="btn sm" type="submit">Speichern</button></form>
   </li>`).join("");
   $("#uAcc").innerHTML = checks("uAcc");
+  $("#iAcc").innerHTML = checks("iAcc");
 }
 
 function drawUsers() {
-  $("#uRole").innerHTML = Object.keys(ROLE_NAME).map((r) => `<option value="${r}">${ROLE_NAME[r]}</option>`).join("");
-  $("#uRole").title = Object.values(roles).join("\n");
+  for (const sel of ["#uRole", "#iRole"]) $(sel).innerHTML = Object.keys(ROLE_NAME).map((r) => `<option value="${r}">${ROLE_NAME[r]}</option>`).join("");
+  $("#uRole").title = $("#iRole").title = Object.values(roles).join("\n");
+  $("#invites").innerHTML = invites.map((i) => `<li class="t-item" data-id="${i.id}"><div class="t-head"><b>${esc(i.name)}</b><span class="badge">${esc(ROLE_NAME[i.role])}</span><span class="badge warn">Eingeladen</span><span class="spacer"></span>
+    <span class="t-meta">gültig bis ${esc(OB.fmtDate(i.expires_at, false))}</span><button class="btn ghost sm" data-act="revoke" aria-label="Einladung für ${esc(i.name)} zurückziehen">Zurückziehen</button></div></li>`).join("");
   $("#users").innerHTML = users.length ? users.map((u) => `<li class="t-item" data-id="${u.id}">
     <div class="t-head"><b>${esc(u.name)}</b><span class="badge info">${esc(ROLE_NAME[u.role])}</span>
       ${u.active ? "" : '<span class="badge err">Gesperrt</span>'}<span class="spacer"></span>
@@ -96,10 +129,20 @@ function drawUsers() {
 }
 
 const load = guard(async () => {
-  const [a, u] = await Promise.all([api("/api/team/accounts"), api("/api/team/users")]);
-  accounts = a.accounts; users = u.users; roles = u.roles;
-  drawAccounts(); drawUsers();
+  const [a, u, st] = await Promise.all([api("/api/team/accounts"), api("/api/team/users"), api("/api/auth/status")]);
+  accounts = a.accounts; users = u.users; invites = u.invites; roles = u.roles; host = st.remoteHosts?.[0] ?? "";
+  drawAccounts(); drawUsers(); await loadLog();
 });
+
+async function loadLog() {
+  const who = $("#logWho").value;
+  const d = await api("/api/team/activity" + (who ? `?who=${encodeURIComponent(who)}` : ""));
+  const keep = $("#logWho").value;
+  $("#logWho").innerHTML = '<option value="">Alle</option>' + d.people.map((n) => `<option ${n === keep ? "selected" : ""}>${esc(n)}</option>`).join("");
+  $("#log").innerHTML = d.items.length ? d.items.map((r) => `<li><time>${esc(OB.fmtDate(r.at, true))}</time><span><b>${esc(r.who)}</b> <span class="who">${esc(r.text)}</span></span></li>`).join("")
+    : '<li class="muted">Noch nichts protokolliert.</li>';
+}
+$("#logWho").onchange = guard(loadLog);
 
 $("#accounts").addEventListener("click", guard(async (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
@@ -130,6 +173,27 @@ $("#userForm").onsubmit = guard(async (e) => {
   await post("/api/team/users", { name: $("#uName").value, password: $("#uPw").value, role: $("#uRole").value, accounts: accs });
   $("#uName").value = ""; $("#uPw").value = ""; toast("Mitglied angelegt"); await load();
 });
+$("#inviteForm").onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const accs = [...document.querySelectorAll('input[name="iAcc"]:checked')].map((x) => Number(x.value));
+  const name = $("#iName").value;
+  const { token } = await post("/api/team/users/invite", { name, role: $("#iRole").value, accounts: accs });
+  const base = host ? `https://${host}` : location.origin;
+  $("#inviteFor").textContent = `Link für ${name.trim()}`;
+  $("#inviteUrl").value = `${base}/login.html#invite=${token}`;
+  $("#inviteOut").hidden = false; $("#inviteUrl").select();
+  $("#iName").value = ""; await load();
+});
+$("#inviteCopy").onclick = guard(async () => {
+  const f = $("#inviteUrl"); f.select();
+  try { await navigator.clipboard.writeText(f.value); } catch { document.execCommand("copy"); }
+  toast("Link kopiert");
+});
+$("#invites").addEventListener("click", guard(async (e) => {
+  const b = e.target.closest('[data-act="revoke"]'); if (!b) return;
+  await api(`/api/team/users/invite/${b.closest("li").dataset.id}`, { method: "DELETE" });
+  $("#inviteOut").hidden = true; await load();
+}));
 $("#users").addEventListener("change", guard(async (e) => {
   const li = e.target.closest("li"); if (!li) return;
   const id = li.dataset.id;

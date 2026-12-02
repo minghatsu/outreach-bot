@@ -222,7 +222,7 @@ Leitlinie von Sascha: gutes Design und fehlerfreier Code vor neuen Funktionen. J
 **Auftrag:** Auskunft und Löschung je Kontakt (Export aller Daten einer Person, endgültig löschen inklusive Nachrichten und Notizen), Aufbewahrungsfristen einstellbar, Protokoll der Löschungen. Grundlage für die spätere Kommerzialisierung (Schritt 11).
 **Abnahme:**
 - [ ] Export und Löschung je Person funktionieren, alles Zugehörige verschwindet
-- [ ] Aufbewahrungsfrist löscht automatisch, Protokoll vorhanden
+- [x] Aufbewahrungsfrist löscht automatisch, Protokoll vorhanden
 - [ ] DSGVO- und Sicherheitsprüfung grün
 **Abteilungen:** Sicherheit & Datenschutz, Recht (Prüfung), Entwicklung, Qualität
 
@@ -236,6 +236,6 @@ Leitlinie von Sascha: gutes Design und fehlerfreier Code vor neuen Funktionen. J
 ### 24. Teamansicht und Rechte feinschleifen
 **Auftrag:** Nutzerführung bei Team und Konten vereinfachen (Rollen in Klartext, Einladungslink statt Passwort-Weitergabe prüfen), Aktivitätsprotokoll je Nutzer.
 **Abnahme:**
-- [ ] Rolle wechseln, sperren und Konto zuweisen in höchstens drei Klicks
-- [ ] Aktivitätsprotokoll zeigt wer was wann getan hat
+- [x] Rolle wechseln, sperren und Konto zuweisen in höchstens drei Klicks
+- [x] Aktivitätsprotokoll zeigt wer was wann getan hat
 **Abteilungen:** Produkt, Design, Entwicklung, Sicherheit

@@ -4,7 +4,9 @@
  * Bewusst behalten: die Sperrliste (unsubscribes), damit eine Abmeldung nie verloren geht, und die
  * Versandkennungen (email_messages), damit alte Abmelde-Links weiter funktionieren.
  */
-import { db } from "./db.ts";
+import express from "express";
+import { db, getSetting, setSetting } from "./db.ts";
+import { audit, listAudit, pruneAudit } from "./audit.ts";
 import "./ai/store.ts"; // legt die KI-Tabellen an, falls noch nicht geschehen
 import "./finder/finder.ts";
 import "./email/store.ts";
@@ -83,3 +85,66 @@ export function eraseContact(id: number, accountId: number): boolean {
   }
   return true;
 }
+
+// ---- Aufbewahrungsfrist: angeschriebene Kontakte ohne Antwort nach X Monaten Inaktivität löschen (Standard: aus) ----
+export const RETENTION_OPTIONS = [6, 12, 18, 24, 36];
+export const retentionMonths = (): number => Number(getSetting("retention_months", 0)) || 0;
+
+/**
+ * Nur Kontakte, bei denen nie etwas zurückkam und die nichts mehr laufen haben:
+ * keine Antwort (LinkedIn oder E-Mail), kein Termin, keine laufende Kampagne, nicht auf der Sperrliste.
+ * Wer sich gemeldet hat, bleibt, bis jemand ihn bewusst löscht.
+ */
+const DUE_SQL = `
+  FROM contacts c
+  WHERE c.do_not_contact = 0 AND c.replied_at = '' AND c.status NOT IN ('interested', 'later_interested', 'replied')
+    AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.contact_id = c.id AND e.state IN ('active', 'replied'))
+    AND (EXISTS (SELECT 1 FROM actions x WHERE x.contact_id = c.id) OR EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.contact_id = c.id)) -- nur wer wirklich angeschrieben wurde
+    AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.contact_id = c.id)
+    AND NOT EXISTS (SELECT 1 FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.contact_id = c.id AND m.direction = 'in')
+    AND NOT (c.email IS NOT NULL AND EXISTS (SELECT 1 FROM email_inbound i WHERE lower(i.from_email) = lower(c.email)))
+    AND NOT (c.email IS NOT NULL AND EXISTS (SELECT 1 FROM unsubscribes u WHERE lower(u.email) = lower(c.email)))
+    AND datetime(max(c.created_at,
+          COALESCE((SELECT max(at) FROM actions WHERE contact_id = c.id), ''),
+          COALESCE((SELECT max(m.at) FROM inbox_conversations v JOIN inbox_messages m ON m.conversation_id = v.id WHERE v.contact_id = c.id), '')))
+        < datetime('now', ?)`;
+
+export function countDue(months: number): number {
+  return (db.prepare(`SELECT COUNT(*) AS n ${DUE_SQL}`).get(`-${months} months`) as { n: number }).n;
+}
+
+/** Löscht fällige Kontakte (höchstens 200 pro Lauf) und protokolliert jede Löschung ohne Namen. */
+export function runRetention(): number {
+  const months = retentionMonths();
+  if (!months) return 0;
+  const rows = db.prepare(`SELECT c.id, c.account_id ${DUE_SQL} LIMIT 200`).all(`-${months} months`) as { id: number; account_id: number }[];
+  let n = 0;
+  for (const r of rows) {
+    if (eraseContact(r.id, r.account_id)) { n++; audit("Automatik", "erase", `Kontakt ${r.id} nach ${months} Monaten ohne Antwort gelöscht`); }
+  }
+  return n;
+}
+
+export function startRetention(): void {
+  const run = () => {
+    try { pruneAudit(); } catch (e) { console.error("[Protokoll]", (e as Error).message); }
+    try { runRetention(); } catch (e) { console.error("[Aufbewahrung]", (e as Error).message); }
+  };
+  setTimeout(run, 120_000).unref();
+  setInterval(run, 6 * 3600_000).unref();
+}
+
+export const privacyRouter = express.Router();
+const state = (preview?: number) => {
+  const months = retentionMonths();
+  const p = preview !== undefined && (preview === 0 || RETENTION_OPTIONS.includes(preview)) ? preview : months;
+  return { months, options: RETENTION_OPTIONS, due: p ? countDue(p) : 0, log: listAudit({ kind: "erase", limit: 30 }) };
+};
+privacyRouter.get("/", (req, res) => res.json(state(req.query.months === undefined ? undefined : Number(req.query.months))));
+privacyRouter.post("/retention", (req, res) => {
+  const m = Number(req.body?.months);
+  if (m !== 0 && !RETENTION_OPTIONS.includes(m)) return res.status(400).json({ error: "Ungültige Frist" });
+  setSetting("retention_months", m);
+  audit(String(res.locals.who?.name ?? "Inhaber"), "privacy", m ? `Automatisches Löschen nach ${m} Monaten eingeschaltet` : "Automatisches Löschen ausgeschaltet");
+  res.json(state());
+});
