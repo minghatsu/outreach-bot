@@ -191,14 +191,16 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   async function api(path, opts = {}) {
-    const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers ?? {}), "X-Outreach": "1" } });
+    let res;
+    try { res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers ?? {}), "X-Outreach": "1" } }); }
+    catch { throw new TypeError("Der Outreach-Bot antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && data.login) {
       // Fernzugriff: Sitzung abgelaufen, zur Anmeldung und danach zurück
       location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
-      throw new Error("Bitte anmelden");
+      throw new Error("Bitte melde dich an.");
     }
-    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    if (!res.ok) throw Object.assign(new Error(data.error || (res.status >= 500 ? "Im Outreach-Bot ist etwas schiefgelaufen. Bitte versuche es noch einmal." : "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal.")), { status: res.status });
     return data;
   }
   const post = (p, body) => api(p, { method: "POST", body: JSON.stringify(body ?? {}) });
@@ -771,7 +773,7 @@
 
   /** Ladefehler statt endlosem Skelett: kurze Meldung mit "Nochmal versuchen". cols: Spaltenzahl, wenn el eine Tabelle ist. */
   function loadFail(el, retry, cols) {
-    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Der Server antwortet gerade nicht.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
+    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Der Outreach-Bot antwortet gerade nicht. Bitte versuche es gleich noch einmal.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
     el.innerHTML = cols ? `<tr><td colspan="${cols}">${box}</td></tr>` : el.tagName === "UL" ? `<li>${box}</li>` : box;
     const b = el.querySelector("button");
     b.onclick = async () => { b.disabled = true; b.textContent = "Versuche …"; try { await retry(); } catch { loadFail(el, retry, cols); } };

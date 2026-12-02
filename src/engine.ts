@@ -115,7 +115,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
   // Vorgeschichte (z. B. aus Waalaxy): nie doppelt ansprechen
   const blocked = listBlockReason(c);
   if (blocked) return { kind: "skip", detail: `Gesperrt: ${blocked}` };
-  if (c.status === "not_interested") return { kind: "skip", detail: "Hat kein Interesse (Status)" };
+  if (c.status === "not_interested") return { kind: "skip", detail: "Hat kein Interesse. Der Kontakt wird übersprungen." };
   if (c.replied_at && (step.type === "message" || step.type === "email")) return { kind: "replied", detail: "Hat früher schon geantwortet" };
   if (step.type === "invite" && (c.connection === "connected" || c.connection === "pending")) {
     return { kind: "done", detail: c.connection === "connected" ? "Schon verbunden" : "Einladung schon offen", counts: false };
@@ -152,9 +152,9 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
     // Multichannel: ohne LinkedIn-Profil direkt zum nächsten E-Mail-Schritt
     const emailIdx = steps.findIndex((s, i) => i > e.step_index && s.type === "email");
     if (emailIdx > 0 && c.email) {
-      return { kind: "jump", toIndex: emailIdx, detail: "Keine LinkedIn-URL, weiter per E-Mail", counts: false };
+      return { kind: "jump", toIndex: emailIdx, detail: "Es fehlt der LinkedIn-Profil-Link, deshalb geht es per E-Mail weiter.", counts: false };
     }
-    return { kind: "skip", detail: "Keine LinkedIn-URL" };
+    return { kind: "skip", detail: "Es fehlt der LinkedIn-Profil-Link. Bitte ergänze ihn unter Kontakte." };
   }
 
   switch (step.type) {
@@ -214,7 +214,7 @@ async function runStep(e: Enrollment, step: Step, c: Contact, steps: Step[]): Pr
       return r;
     }
     case "email": {
-      if (!c.email) return { kind: "skip", detail: "Keine E-Mail-Adresse" };
+      if (!c.email) return { kind: "skip", detail: "Es fehlt die E-Mail-Adresse. Bitte ergänze sie unter Kontakte." };
       // Kam vorher schon eine LinkedIn-Nachricht? Dann erst prüfen, ob dort geantwortet wurde.
       const messagedBefore = steps.slice(0, e.step_index).some((s) => s.type === "message");
       if (messagedBefore && c.linkedin_url && (await li.hasReplied(fullName(c), getAccountSetting("linkedinName", "")))) {

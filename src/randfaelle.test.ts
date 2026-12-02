@@ -124,11 +124,11 @@ test("Schritte: Texte, die keine Texte sind, werden abgelehnt", () => {
   assert.throws(() => validateSteps([{ type: "email", subject: ["x"], text: "t" }]), /Text/);
 });
 test("Schritte: leer, null, zu lang und unbekannt", () => {
-  assert.throws(() => validateSteps([]), /Mindestens/);
-  assert.throws(() => validateSteps(null), /Mindestens/);
-  assert.throws(() => validateSteps([null]), /Unbekannt/);
+  assert.throws(() => validateSteps([]), /mindestens einen Schritt/);
+  assert.throws(() => validateSteps(null), /mindestens einen Schritt/);
+  assert.throws(() => validateSteps([null]), /gibt es nicht/);
   assert.throws(() => validateSteps(Array.from({ length: 51 }, () => ({ type: "visit" }))), /50/);
-  assert.throws(() => validateSteps([{ type: "hack" }]), /Unbekannt/);
+  assert.throws(() => validateSteps([{ type: "hack" }]), /gibt es nicht/);
 });
 test("Schritte: Sprünge zurück oder ins Leere sind verboten (keine Schleifen)", () => {
   assert.throws(() => validateSteps([{ type: "visit" }, { type: "if", cond: "accepted", then: 0, else: "end" }]));

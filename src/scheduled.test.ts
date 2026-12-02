@@ -63,10 +63,10 @@ test("Eingaben werden geprüft", () => {
   assert.throws(() => sched.schedule(c, "", at(WORK, 5), WORK), /Text/);
   assert.throws(() => sched.schedule(c, "x".repeat(8001), at(WORK, 5), WORK), /lang/);
   assert.throws(() => sched.schedule(c, "x", "kein Datum", WORK), /Uhrzeit/);
-  assert.throws(() => sched.schedule(c, "x", at(WORK, -120), WORK), /Vergangenheit/);
+  assert.throws(() => sched.schedule(c, "x", at(WORK, -120), WORK), /schon vorbei/);
   assert.throws(() => sched.schedule(c, "x", at(WORK, 60 * 24 * 400), WORK), /Jahr/);
   const li = conv("linkedin"); db.prepare("UPDATE inbox_conversations SET thread_url = NULL WHERE id = ?").run(li.id);
-  assert.throws(() => sched.schedule(store.getConversation(li.id)!, "x", at(WORK, 5), WORK), /abgerufen/);
+  assert.throws(() => sched.schedule(store.getConversation(li.id)!, "x", at(WORK, 5), WORK), /noch nicht geladen/);
 });
 
 test("LinkedIn wartet außerhalb der Arbeitszeit mit sichtbarem Grund und geht danach raus", async () => {
@@ -159,7 +159,7 @@ test("höchstens 50 geplante Nachrichten gleichzeitig", () => {
   const c = conv("email");
   db.prepare("DELETE FROM inbox_scheduled").run();
   for (let i = 0; i < sched.MAX_PENDING; i++) sched.schedule(c, `m${i}`, at(WORK, 5), WORK);
-  assert.throws(() => sched.schedule(c, "zu viel", at(WORK, 5), WORK), /höchstens/);
+  assert.throws(() => sched.schedule(c, "zu viel", at(WORK, 5), WORK), /schon 50 Nachrichten/);
   db.prepare("DELETE FROM inbox_scheduled").run();
 });
 

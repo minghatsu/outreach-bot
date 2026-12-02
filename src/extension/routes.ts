@@ -11,6 +11,7 @@ import { APP_VERSION } from "../version.ts";
 import { parseCardText, splitName } from "./parse.ts";
 import { SOURCES, sourceKey, sourceTag, isMemberId, sameCompany } from "./sources.ts";
 import { matcher as blockMatcher } from "../blocklist/store.ts";
+import { klartext } from "../texte.ts";
 
 /**
  * Schnittstelle für die Chrome-Erweiterung (Ordner extension/).
@@ -88,15 +89,15 @@ extensionRouter.use("/api/ext", (req, res, next) => {
   const origin = req.get("origin");
   // Chrome sendet bei GET-Anfragen aus Erweiterungen oft keinen Origin: dann zählt das Token (Host ist oben geprüft),
   // schreibende Anfragen brauchen immer den festen Erweiterungs-Origin
-  if (origin ? origin !== EXTENSION_ORIGIN : req.method !== "GET") return res.status(403).json({ error: "Nur für die Chrome-Erweiterung" });
+  if (origin ? origin !== EXTENSION_ORIGIN : req.method !== "GET") return res.status(403).json({ error: "Das geht nur aus der Chrome-Erweiterung. Bitte öffne sie in Chrome." });
   res.setHeader("Access-Control-Allow-Origin", EXTENSION_ORIGIN);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") return res.status(204).end();
-  if (!tokenOk(req.get("authorization"))) return res.status(401).json({ error: "Nicht gekoppelt" });
-  if (req.method === "POST" && !/^application\/json/i.test(req.get("content-type") ?? "")) return res.status(415).json({ error: "Ungültiger Inhaltstyp" });
+  if (!tokenOk(req.get("authorization"))) return res.status(401).json({ error: "Die Chrome-Erweiterung ist noch nicht verbunden. Bitte öffne sie und wähle „Verbinden“." });
+  if (req.method === "POST" && !/^application\/json/i.test(req.get("content-type") ?? "")) return res.status(415).json({ error: "Die Anfrage war nicht lesbar. Bitte versuche es in der Chrome-Erweiterung noch einmal." });
   next();
 }, express.json({ limit: "2mb" }));
 
@@ -104,7 +105,7 @@ const wrap =
   (fn: (req: express.Request) => unknown) =>
   (req: express.Request, res: express.Response) => {
     try { res.json(fn(req) ?? { ok: true }); }
-    catch (e) { res.status(400).json({ error: (e as Error).message }); }
+    catch (e) { res.status(400).json({ error: klartext(e) }); }
   };
 
 type ContactRow = {
@@ -174,10 +175,10 @@ const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").tri
  */
 extensionRouter.post("/api/ext/import", wrap((req) => {
   const profiles: unknown[] = Array.isArray(req.body?.profiles) ? req.body.profiles : [];
-  if (profiles.length > 200) throw new Error("Höchstens 200 Profile auf einmal");
+  if (profiles.length > 200) throw new Error("Das sind zu viele Profile auf einmal. Bitte übernimm höchstens 200 pro Durchgang.");
   const campaignId = req.body?.campaignId == null ? null : Number(req.body.campaignId);
   const camp = campaignId == null ? undefined : db.prepare("SELECT account_id FROM campaigns WHERE id = ?").get(campaignId) as { account_id: number } | undefined;
-  if (campaignId != null && !camp) throw new Error("Kampagne nicht gefunden");
+  if (campaignId != null && !camp) throw new Error("Diese Kampagne gibt es nicht mehr. Bitte wähle eine andere aus.");
   // Wer direkt in eine Kampagne importiert, importiert in deren LinkedIn-Konto, sonst ins Hauptkonto
   const accountId = camp?.account_id ?? 1;
   const source = sourceKey(req.body?.source);
@@ -185,7 +186,7 @@ extensionRouter.post("/api/ext/import", wrap((req) => {
   const pages = Math.max(0, Math.min(15, Math.floor(Number(req.body?.pages) || 0)));
   // Erst wenn das Limit schon erreicht ist, wird abgelehnt; eine gerade gelesene Liste geht nie verloren
   if (pages && pagesToday() >= IMPORT_PAGES_PER_DAY) {
-    throw new Error(`Tageslimit fürs automatische Blättern erreicht (${IMPORT_PAGES_PER_DAY} Seiten). Morgen geht es weiter, oder wähle Einträge einzeln aus.`);
+    throw new Error(`Für heute sind alle ${IMPORT_PAGES_PER_DAY} Seiten zum automatischen Blättern verbraucht. Morgen geht es weiter, oder wähle die Personen einzeln aus.`);
   }
   const tags = clip(req.body?.tags, 100).split(",").map((t) => t.trim()).filter(Boolean);
   if (source && req.body?.sourceTag !== false) tags.push(sourceTag(source));

@@ -10,6 +10,7 @@ import { MAIN_ACCOUNT, withAccount } from "./scope.ts";
 import { isPublicPath, sessionUser } from "./remote.ts";
 import { ROLE_TEXT, accountIdsOf, createInvite, createUser, deleteUser, getUser, listInvites, listUsers, revokeInvite, updateUser, type Role } from "./users.ts";
 import { audit, auditLabel, auditWho, listAudit } from "./audit.ts";
+import { klartext } from "./texte.ts";
 
 export interface Who { role: "owner" | Role; id: number | null; name: string }
 export const whoOf = (res: Response): Who => res.locals.who as Who;
@@ -68,11 +69,11 @@ export function teamAccess(req: Request, res: Response, next: NextFunction) {
     if (uid === undefined) {
       // Ohne Sitzung nur Login-Seite und App-Hülle; Daten gibt es nie ohne Anmeldung
       if (isPublicPath(p) || !p.startsWith("/api/")) return next();
-      return res.status(401).json({ error: "Bitte anmelden", login: true });
+      return res.status(401).json({ error: "Bitte melde dich an.", login: true });
     }
     if (uid !== null) {
       const u = getUser(uid);
-      if (!u || !u.active) return res.status(401).json({ error: "Bitte anmelden", login: true });
+      if (!u || !u.active) return res.status(401).json({ error: "Bitte melde dich an.", login: true });
       who = { role: u.role, id: u.id, name: u.name };
     }
   }
@@ -92,7 +93,7 @@ export function teamAccess(req: Request, res: Response, next: NextFunction) {
   const askedOk = askedId !== null && Number.isInteger(askedId) && mine.some((a) => a.id === askedId);
   // Die Oberfläche fragt zuerst /api/team/me; eine veraltete Kontowahl darf sie nicht aussperren
   if (askedId !== null && !askedOk && p !== "/api/team/me") {
-    return res.status(403).json({ error: "Dieses LinkedIn-Konto ist dir nicht zugewiesen" });
+    return res.status(403).json({ error: "Dieses LinkedIn-Konto ist dir nicht zugewiesen. Bitte frage, ob du es nutzen darfst." });
   }
   if (askedOk) {
     accountId = askedId!;
@@ -101,7 +102,7 @@ export function teamAccess(req: Request, res: Response, next: NextFunction) {
   } else if (p === "/api/team/me") {
     return withAccount(MAIN_ACCOUNT, () => next());
   } else {
-    return res.status(403).json({ error: "Dir ist noch kein LinkedIn-Konto zugewiesen" });
+    return res.status(403).json({ error: "Dir ist noch kein LinkedIn-Konto zugewiesen. Bitte frage bei der Verwaltung nach." });
   }
   res.locals.accountId = accountId;
   withAccount(accountId, () => next());
@@ -109,11 +110,11 @@ export function teamAccess(req: Request, res: Response, next: NextFunction) {
 
 export const teamRouter = express.Router();
 const wrap = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) => {
-  try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { res.status(400).json({ error: klartext(e) }); }
 };
 const idOf = (req: Request) => {
   const n = Number(req.params.id);
-  if (!Number.isInteger(n) || n < 1) throw new Error("Ungültige Nummer");
+  if (!Number.isInteger(n) || n < 1) throw new Error("Dieses Konto gibt es nicht. Bitte lade die Seite neu.");
   return n;
 };
 
@@ -136,19 +137,19 @@ teamRouter.get("/accounts", wrap(() => ({
 teamRouter.post("/accounts", wrap((req) => {
   const name = String(req.body?.name ?? "").trim();
   if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen");
-  if ((db.prepare("SELECT COUNT(*) AS n FROM accounts").get() as { n: number }).n >= 20) throw new Error("Höchstens 20 Konten");
+  if ((db.prepare("SELECT COUNT(*) AS n FROM accounts").get() as { n: number }).n >= 20) throw new Error("Es gibt schon 20 Konten. Bitte entferne ein altes, bevor du ein neues anlegst.");
   return { id: Number(db.prepare("INSERT INTO accounts (name) VALUES (?)").run(name).lastInsertRowid) };
 }));
 teamRouter.patch("/accounts/:id", wrap((req) => {
   const id = idOf(req);
-  if (!db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(id)) throw new Error("Konto nicht gefunden");
+  if (!db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(id)) throw new Error("Dieses Konto gibt es nicht mehr. Bitte lade die Seite neu.");
   if (req.body?.name !== undefined) {
     const name = String(req.body.name).trim();
     if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen");
     db.prepare("UPDATE accounts SET name = ? WHERE id = ?").run(name, id);
   }
   if (req.body?.active !== undefined) {
-    if (id === MAIN_ACCOUNT && !req.body.active) throw new Error("Das Hauptkonto bleibt immer aktiv");
+    if (id === MAIN_ACCOUNT && !req.body.active) throw new Error("Das Hauptkonto lässt sich nicht ausschalten.");
     db.prepare("UPDATE accounts SET active = ? WHERE id = ?").run(req.body.active ? 1 : 0, id);
   }
 }));

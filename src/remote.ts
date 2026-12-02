@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import { db, getSetting, setSetting } from "./db.ts";
 import { acceptInvite, inviteInfo, verifyUser } from "./users.ts";
 import { audit } from "./audit.ts";
+import { klartext } from "./texte.ts";
 
 /**
  * Zugriff vom Handy (siehe docs/HANDY.md).
@@ -48,7 +49,7 @@ export function remoteHosts(): string[] {
  */
 export function remotePort(): number {
   const n = Number(process.env.REMOTE_PORT || 3001);
-  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`REMOTE_PORT ungültig: ${process.env.REMOTE_PORT}`);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error("Die Einstellung für den Handy-Zugang ist ungültig. Bitte trage dort eine Zahl zwischen 1 und 65535 ein.");
   return n;
 }
 
@@ -213,7 +214,7 @@ authRouter.post("/login", (req, res) => {
   const wait = loginBlockedFor();
   if (wait) {
     res.setHeader("Retry-After", String(wait));
-    return res.status(429).json({ error: `Zu viele Fehlversuche. Bitte in ${Math.ceil(wait / 60)} Minuten erneut versuchen.` });
+    return res.status(429).json({ error: `Das Passwort war zu oft falsch. Bitte versuche es in ${Math.ceil(wait / 60)} Minuten noch einmal.` });
   }
   // Mit Namen: Team-Mitglied. Ohne Namen: Inhaber mit dem Handy-Passwort.
   const teamName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
@@ -222,7 +223,7 @@ authRouter.post("/login", (req, res) => {
     if (!user) {
       fails.push(Date.now());
       console.warn(`[Fernzugriff] Fehlgeschlagener Login (${fails.length}/${MAX_FAILS})`);
-      return res.status(401).json({ error: "Name oder Passwort falsch" });
+      return res.status(401).json({ error: "Name oder Passwort stimmen nicht. Bitte versuche es noch einmal." });
     }
     resetLoginFails();
     createSession(req, res, user.id);
@@ -231,12 +232,12 @@ authRouter.post("/login", (req, res) => {
     return res.json({ ok: true });
   }
   if (!passwordSet()) {
-    return res.status(403).json({ error: "Noch kein Passwort festgelegt. Bitte am PC unter Einstellungen > Zugriff vom Handy festlegen." });
+    return res.status(403).json({ error: "Es gibt noch kein Passwort. Bitte lege es am PC unter Einstellungen → Zugriff vom Handy fest." });
   }
   if (!checkPassword(req.body?.password)) {
     fails.push(Date.now());
     console.warn(`[Fernzugriff] Fehlgeschlagener Login (${fails.length}/${MAX_FAILS})`);
-    return res.status(401).json({ error: "Passwort falsch" });
+    return res.status(401).json({ error: "Das Passwort stimmt nicht. Bitte versuche es noch einmal." });
   }
   resetLoginFails();
   createSession(req, res);
@@ -248,31 +249,31 @@ authRouter.post("/login", (req, res) => {
 // Einladungslink: Name und Rolle anzeigen, dann Passwort wählen. Der Link ist 256 Bit zufällig, Raten ist aussichtslos.
 authRouter.post("/invite-info", (req, res) => {
   const info = inviteInfo(req.body?.token);
-  if (!info) return res.status(404).json({ error: "Der Einladungslink ist abgelaufen oder schon benutzt" });
+  if (!info) return res.status(404).json({ error: "Der Einladungslink gilt nicht mehr. Bitte lass dir einen neuen Link schicken." });
   res.json(info);
 });
 authRouter.post("/invite-accept", (req, res) => {
-  if (!isRemote(res)) return res.status(403).json({ error: "Bitte den Link am Handy öffnen" });
+  if (!isRemote(res)) return res.status(403).json({ error: "Dieser Link gehört aufs Handy. Bitte öffne ihn dort." });
   try {
     const user = acceptInvite(req.body?.token, req.body?.password);
     createSession(req, res, user.id);
     audit(user.name, "team", "Einladung angenommen");
     res.json({ ok: true });
   } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
+    res.status(400).json({ error: klartext(e) });
   }
 });
 
 // Erstes Passwort vom Handy: nur solange keins existiert und nur mit dem eigenen Tailscale-Konto
 authRouter.post("/setup", (req, res) => {
-  if (!isRemote(res)) return res.status(403).json({ error: "Am PC unter Einstellungen festlegen" });
+  if (!isRemote(res)) return res.status(403).json({ error: "Das geht nur am PC. Bitte öffne dort Einstellungen → Zugriff vom Handy." });
   if (passwordSet() || !hasTailscaleIdentity(req)) {
-    return res.status(403).json({ error: "Das Passwort lässt sich nur am PC festlegen oder ändern" });
+    return res.status(403).json({ error: "Das Passwort lässt sich nur am PC ändern. Bitte öffne dort Einstellungen → Zugriff vom Handy." });
   }
   try {
     setPassword(req.body?.password);
   } catch (e) {
-    return res.status(400).json({ error: (e as Error).message });
+    return res.status(400).json({ error: klartext(e) });
   }
   createSession(req, res);
   console.log("[Fernzugriff] Erstes Passwort vom Handy festgelegt");
@@ -294,11 +295,11 @@ authRouter.post("/logout-all", (_req, res) => {
 
 // Passwort nur am PC selbst setzen oder ändern
 authRouter.post("/password", (req, res) => {
-  if (isRemote(res)) return res.status(403).json({ error: "Das Passwort lässt sich nur am PC ändern" });
+  if (isRemote(res)) return res.status(403).json({ error: "Das Passwort lässt sich nur am PC ändern. Bitte öffne dort Einstellungen → Zugriff vom Handy." });
   try {
     setPassword(req.body?.password);
     res.json({ ok: true });
   } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
+    res.status(400).json({ error: klartext(e) });
   }
 });

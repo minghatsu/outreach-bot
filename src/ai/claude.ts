@@ -64,7 +64,7 @@ export async function generateVariants(
       throw new Error("Die KI hat diese Anfrage abgelehnt. Bitte Angebot oder Kontaktinfos prüfen.");
     }
     if (response.stop_reason === "max_tokens") {
-      throw new Error("Antwort der KI war zu lang und wurde abgeschnitten. Bitte erneut versuchen.");
+      throw new Error("Die Antwort der KI war zu lang und wurde abgeschnitten. Bitte versuche es noch einmal.");
     }
     const text = response.content
       .map((b) => (b.type === "text" ? b.text : ""))
@@ -74,12 +74,12 @@ export async function generateVariants(
     cache.set(key, { at: Date.now(), variants });
     return variants.map((v) => ({ ...v }));
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (unter Einstellungen, Zugänge prüfen)");
-    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
-    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
-    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");
-    if (e instanceof Anthropic.APIConnectionError) throw new Error("Keine Verbindung zur Claude-API");
-    if (e instanceof Anthropic.APIError) throw new Error(`Claude-API Fehler ${e.status}: ${e.message}`);
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("Der KI-Schlüssel wird nicht angenommen. Bitte prüfe ihn unter Einstellungen → Zugänge.");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Die KI lässt diesen Schlüssel für das gewählte Modell nicht zu. Bitte prüfe den Schlüssel unter Einstellungen → Zugänge.");
+    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError("Das gewählte KI-Modell gibt es nicht mehr. Bitte melde dich beim Support, dann tauschen wir es aus.");
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Die KI hat gerade zu viele Anfragen. Bitte warte einen Moment und versuche es noch einmal.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("Die KI ist gerade nicht erreichbar. Bitte prüfe das Internet und versuche es gleich noch einmal.");
+    if (e instanceof Anthropic.APIError) throw new Error("Die KI hat gerade ein Problem. Bitte versuche es in ein paar Minuten noch einmal.");
     throw e;
   }
 }
@@ -99,19 +99,19 @@ export async function generateReply(name: string, history: ReplyTurn[], profile:
       system: buildSystemPrompt(profile),
       messages: [{ role: "user", content: buildReplyPrompt(name, history) }],
     });
-    if (response.stop_reason === "refusal") throw new Error("Die KI hat diese Anfrage abgelehnt.");
+    if (response.stop_reason === "refusal") throw new Error("Die KI hat diese Anfrage abgelehnt. Bitte ändere den Text ein wenig und versuche es noch einmal.");
     let text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim().replace(/^["„“]|["“”]$/g, "").trim();
     if (!text) throw new Error("Die KI hat keinen Text geliefert. Bitte erneut versuchen.");
     if (text.length > REPLY_MAX_CHARS + 200) text = text.slice(0, REPLY_MAX_CHARS + 200).replace(/\s+\S*$/, "…");
     cache.set(key, { at: Date.now(), variants: [{ subject: "", text }] });
     return text;
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig (unter Einstellungen, Zugänge prüfen)");
-    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Kein Zugriff auf das Modell. AI_MODEL in .env prüfen.");
-    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError(`Modell ${AI_MODEL} nicht gefunden. AI_MODEL in .env prüfen.`);
-    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI. Bitte kurz warten.");
-    if (e instanceof Anthropic.APIConnectionError) throw new Error("Keine Verbindung zur Claude-API");
-    if (e instanceof Anthropic.APIError) throw new Error(`Claude-API Fehler ${e.status}: ${e.message}`);
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("Der KI-Schlüssel wird nicht angenommen. Bitte prüfe ihn unter Einstellungen → Zugänge.");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new AiFatalError("Die KI lässt diesen Schlüssel für das gewählte Modell nicht zu. Bitte prüfe den Schlüssel unter Einstellungen → Zugänge.");
+    if (e instanceof Anthropic.NotFoundError) throw new AiFatalError("Das gewählte KI-Modell gibt es nicht mehr. Bitte melde dich beim Support, dann tauschen wir es aus.");
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Die KI hat gerade zu viele Anfragen. Bitte warte einen Moment und versuche es noch einmal.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("Die KI ist gerade nicht erreichbar. Bitte prüfe das Internet und versuche es gleich noch einmal.");
+    if (e instanceof Anthropic.APIError) throw new Error("Die KI hat gerade ein Problem. Bitte versuche es in ein paar Minuten noch einmal.");
     throw e;
   }
 }
@@ -128,11 +128,11 @@ export async function askJson(system: string, user: string, schema: Record<strin
       system,
       messages: [{ role: "user", content: user }],
     });
-    if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") throw new Error("Keine brauchbare Antwort der KI");
+    if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") throw new Error("Die KI hat keine brauchbare Antwort geschrieben. Bitte versuche es noch einmal.");
     return JSON.parse(response.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("API-Schlüssel ungültig");
-    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Zu viele Anfragen an die KI");
+    if (e instanceof Anthropic.AuthenticationError) throw new AiFatalError("Der KI-Schlüssel wird nicht angenommen. Bitte prüfe ihn unter Einstellungen → Zugänge.");
+    if (e instanceof Anthropic.RateLimitError) throw new AiRateLimitError("Die KI hat gerade zu viele Anfragen. Bitte warte einen Moment und versuche es noch einmal.");
     throw e;
   }
 }

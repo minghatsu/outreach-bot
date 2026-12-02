@@ -4,6 +4,7 @@ import { NEUTRAL_HINT, pushNotification } from "../notify.ts";
 import { sendPush } from "../push.ts";
 import * as cal from "./store.ts";
 import { startDetection, sqlToLocalText } from "./detect.ts";
+import { klartext } from "../texte.ts";
 
 /** Kalender: /api/calendar/… (Schutz über die localOnly-Middleware in server.ts). */
 export const calendarRouter = express.Router();
@@ -14,19 +15,19 @@ const wrap =
     try {
       res.json(fn(req) ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 const idOf = (req: express.Request) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) throw new Error("Ungültige ID");
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Diesen Termin gibt es nicht. Bitte lade die Seite neu.");
   return id;
 };
 const SQL = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 calendarRouter.get("/", wrap((req) => {
   const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
-  if (!SQL.test(from) || !SQL.test(to)) throw new Error("Zeitraum fehlt");
+  if (!SQL.test(from) || !SQL.test(to)) throw new Error("Bitte wähle einen Zeitraum.");
   return { items: cal.list(from, to), requests: cal.openRequests() };
 }));
 calendarRouter.get("/upcoming", wrap(() => ({ items: cal.upcoming(8), requests: cal.openRequests() })));
@@ -38,7 +39,7 @@ calendarRouter.post("/settings", wrap((req) => {
     // Google Meet ohne https:// wird ergänzt
     let l = req.body.meetingLink.trim();
     if (l && !/^https?:\/\//i.test(l)) l = `https://${l}`;
-    if (l && !cal.validLink(l)) throw new Error("Der Link ist ungültig");
+    if (l && !cal.validLink(l)) throw new Error("Der Link sieht nicht richtig aus. Bitte kopiere ihn noch einmal.");
     setAccountSetting("calendarMeetingLink", l.slice(0, 300));
   }
   return settings();

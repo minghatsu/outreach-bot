@@ -38,7 +38,7 @@ export function saveKeys(input: Record<string, unknown>): ReturnType<typeof keyS
   for (const n of KEY_NAMES) {
     if (!(n in input)) continue;
     const v = String(input[n] ?? "").trim();
-    if (v.length > 300 || /\s/.test(v)) throw new Error("Der Schlüssel enthält Leerzeichen oder ist zu lang");
+    if (v.length > 300 || /\s/.test(v)) throw new Error("Der Schlüssel enthält Leerzeichen oder ist zu lang. Bitte kopiere ihn noch einmal ohne Leerzeichen.");
     if (v) s[n] = v;
     else delete s[n];
   }

@@ -127,7 +127,7 @@ export interface Variant { subject: string; text: string }
 /** Prüft und bereinigt die Antwort der KI. */
 export function parseVariants(raw: string): Variant[] {
   const data = JSON.parse(raw) as { variants?: unknown };
-  if (!Array.isArray(data.variants)) throw new Error("Antwort der KI hat kein Feld variants");
+  if (!Array.isArray(data.variants)) throw new Error("Die Antwort der KI war nicht brauchbar. Bitte versuche es noch einmal.");
   return data.variants
     .filter((v): v is Variant => !!v && typeof (v as Variant).text === "string")
     .map((v) => ({ subject: String(v.subject ?? "").trim(), text: v.text.trim() }))

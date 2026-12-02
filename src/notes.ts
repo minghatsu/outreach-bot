@@ -6,6 +6,7 @@
 import express from "express";
 import { db } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
+import { klartext } from "./texte.ts";
 
 export const MAX_NOTE = 5000;
 const MAX_PER_CONTACT = 200;
@@ -14,21 +15,21 @@ export interface Note { id: number; contact_id: number; body: string; author: st
 
 const idOf = (v: unknown, what: string): number => {
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new Error(`Ungültige ${what}`);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`Das passt nicht: ${what}. Bitte lade die Seite neu.`);
   return n;
 };
 
 /** Kontakt des gewählten Kontos prüfen. */
 function ownContact(idParam: unknown): number {
   const id = idOf(idParam, "Kontaktnummer");
-  if (!db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(id, currentAccountId())) throw new Error("Kontakt nicht gefunden");
+  if (!db.prepare("SELECT 1 FROM contacts WHERE id = ? AND account_id = ?").get(id, currentAccountId())) throw new Error("Diesen Kontakt gibt es nicht mehr. Bitte lade die Seite neu.");
   return id;
 }
 
 function cleanBody(v: unknown): string {
   const body = typeof v === "string" ? v.trim() : "";
-  if (!body) throw new Error("Bitte eine Notiz eingeben");
-  if (body.length > MAX_NOTE) throw new Error(`Die Notiz ist zu lang (höchstens ${MAX_NOTE} Zeichen)`);
+  if (!body) throw new Error("Bitte schreibe zuerst eine Notiz.");
+  if (body.length > MAX_NOTE) throw new Error(`Die Notiz ist zu lang. Bitte kürze sie auf höchstens ${MAX_NOTE} Zeichen.`);
   return body;
 }
 
@@ -74,7 +75,7 @@ export function searchNotes(q: string): { contact_id: number; snippet: string }[
 
 export const notesRouter = express.Router();
 const wrap = (fn: (req: express.Request, res: express.Response) => unknown) => (req: express.Request, res: express.Response) => {
-  try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { res.status(400).json({ error: klartext(e) }); }
 };
 const authorOf = (res: express.Response): string => String((res.locals.who as { name?: string } | undefined)?.name ?? "").slice(0, 60);
 
@@ -86,7 +87,7 @@ notesRouter.post("/api/contacts/:id/notes", wrap((req, res) => {
   const contactId = ownContact(req.params.id);
   const body = cleanBody(req.body?.body);
   const n = db.prepare("SELECT COUNT(*) AS n FROM contact_notes WHERE contact_id = ? AND account_id = ?").get(contactId, currentAccountId()) as { n: number };
-  if (n.n >= MAX_PER_CONTACT) throw new Error(`Höchstens ${MAX_PER_CONTACT} Notizen je Kontakt`);
+  if (n.n >= MAX_PER_CONTACT) throw new Error(`Dieser Kontakt hat schon ${MAX_PER_CONTACT} Notizen. Bitte lösche eine alte, bevor du eine neue schreibst.`);
   const id = Number(db.prepare("INSERT INTO contact_notes (account_id, contact_id, body, author) VALUES (?, ?, ?, ?)")
     .run(currentAccountId(), contactId, body, authorOf(res)).lastInsertRowid);
   return { note: db.prepare("SELECT id, contact_id, body, author, edited, created_at, updated_at FROM contact_notes WHERE id = ?").get(id) };
@@ -96,7 +97,7 @@ notesRouter.post("/api/contacts/:id/notes", wrap((req, res) => {
 function ownNote(req: express.Request): { contactId: number; id: number } {
   const contactId = ownContact(req.params.id);
   const id = idOf(req.params.nid, "Notiznummer");
-  if (!db.prepare("SELECT 1 FROM contact_notes WHERE id = ? AND contact_id = ? AND account_id = ?").get(id, contactId, currentAccountId())) throw new Error("Notiz nicht gefunden");
+  if (!db.prepare("SELECT 1 FROM contact_notes WHERE id = ? AND contact_id = ? AND account_id = ?").get(id, contactId, currentAccountId())) throw new Error("Diese Notiz gibt es nicht mehr. Bitte lade die Seite neu.");
   return { contactId, id };
 }
 

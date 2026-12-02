@@ -19,12 +19,12 @@ test("Sicherung enthält Datenbank und Dateien, Pfade aus der Oberfläche sind g
   assert.ok(list.every((b) => b.contacts === 1));
   assert.equal(readFileSync(path.join(extra, r.name, "dateien", "linkedin-session.json"), "utf8"), "{\"a\":1}");
   assert.equal(backupStatus().lastError, null);
-  assert.throws(() => saveBackupSettings({ extraDir: "relativ/pfad" }), /vollständigen Pfad/);
+  assert.throws(() => saveBackupSettings({ extraDir: "relativ/pfad" }), /ganzen Ordnerpfad/);
 });
 
 test("Wiederherstellen: nur bekannte Namen, danach liegt die Datei zum Einspielen bereit", async () => {
-  await assert.rejects(prepareRestore("lokal", "../../etc"), /Unbekannte Sicherung/);
-  await assert.rejects(prepareRestore("lokal", "sicherung-2020-01-01_00-00-00"), /nicht gefunden/);
+  await assert.rejects(prepareRestore("lokal", "../../etc"), /gibt es nicht\./);
+  await assert.rejects(prepareRestore("lokal", "sicherung-2020-01-01_00-00-00"), /gibt es nicht mehr/);
   const b = listBackups().find((x) => x.target === "lokal")!;
   await prepareRestore("lokal", b.name);
   assert.ok(existsSync(path.join(DATA_DIR, PENDING, "outreach.db")));

@@ -265,7 +265,7 @@ const SELF_TEST_YIELD = "__platz-machen"; // gleich wie YIELD in watchdog.ts
 async function detectDanger(page: Page): Promise<string | null> {
   const url = page.url();
   if (/\/checkpoint|\/challenge|\/authwall|\/login/.test(url)) {
-    return `LinkedIn verlangt eine Prüfung oder Anmeldung (${url}). Bitte im Browserfenster erledigen.`;
+    return "LinkedIn verlangt eine Prüfung oder Anmeldung. Bitte erledige sie im LinkedIn-Fenster, danach geht es weiter.";
   }
   // Nur Dialoge, Warnhinweise und Banner prüfen, nicht den Profiltext selbst.
   const alerts = page.locator("[role=dialog], [role=alertdialog], [role=alert], .artdeco-toast-item, .artdeco-inline-feedback");
@@ -304,7 +304,7 @@ export function slugForms(slug: string): string[] {
 async function openProfile(page: Page, rawUrl: string): Promise<StepResult | null> {
   const url = normalizeProfileUrl(rawUrl);
   if (!url) {
-    return { kind: "skip", detail: "Keine gültige LinkedIn-Profil-URL" };
+    return { kind: "skip", detail: "Beim Kontakt fehlt ein gültiger LinkedIn-Profil-Link. Bitte ergänze ihn unter Kontakte." };
   }
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await human(2000, 5000);
@@ -365,7 +365,7 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
   if (send) {
     // Knopf ist da, aber evtl. noch ausgegraut: kurz warten statt Enter zu drücken
     for (let i = 0; i < (fast ? 20 : 6) && !(await send.isEnabled().catch(() => false)); i++) await wait(400, 600);
-    if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Senden-Knopf blieb ausgegraut, nichts gesendet" };
+    if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Die Nachricht konnte nicht gesendet werden, nichts ist weg. Bitte schau im LinkedIn-Verlauf nach und versuche es später noch einmal." };
     await send.click();
   } else await box.press("Enter");
   for (let i = 0; i < (fast ? 60 : 16); i++) {
@@ -374,7 +374,7 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
     const left = await box.innerText({ timeout: 1000 }).then((t) => t.trim(), () => null);
     if (left === "") return null;
   }
-  return { kind: "fail", detail: "Senden nicht bestätigt (Textfeld blieb gefüllt), bitte im LinkedIn-Verlauf prüfen" };
+  return { kind: "fail", detail: "Es ist unklar, ob die Nachricht angekommen ist. Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest." };
 }
 
 export type ConnectionState = "connected" | "pending" | "not_connected" | "unknown";
@@ -485,7 +485,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
         page.locator("[role=menu] [aria-label*='vernetzen' i], [role=menu] [aria-label*='connect' i]"));
     }
   }
-  if (!connect) return { kind: "skip", detail: "Kein Vernetzen-Knopf gefunden (evtl. nur Folgen möglich)" };
+  if (!connect) return { kind: "skip", detail: "Bei dieser Person ist Vernetzen nicht möglich, vielleicht nur Folgen. Der Kontakt wird übersprungen." };
   await connect.click();
   await human();
 
@@ -509,7 +509,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
     dialog.getByRole("button", { name: /^(senden|send)$/i }),
     dialog.getByRole("button", { name: /ohne notiz senden|send without a note/i }),
   );
-  if (!send) return { kind: "fail", detail: "Senden-Knopf im Einladungsdialog nicht gefunden" };
+  if (!send) return { kind: "fail", detail: "Die Einladung konnte nicht abgeschickt werden. Bitte versuche es später noch einmal. Hilft das nicht, melde es unter Hilfe → Probleme." };
   await send.click();
   await human(2000, 4000);
 
@@ -541,7 +541,7 @@ export function followProfile(url: string): Promise<StepResult> {
         follow = await firstVisible(page.getByRole("menuitem", { name: /^(folgen|follow)\b/i }));
       }
     }
-    if (!follow) return { kind: "done", detail: "Kein Folgen-Knopf gefunden", counts: false };
+    if (!follow) return { kind: "done", detail: "Bei dieser Person ist Folgen nicht möglich. Der Schritt ist erledigt.", counts: false };
     await follow.click();
     await human(2000, 4000);
     const danger = await detectDanger(page);
@@ -567,7 +567,7 @@ export function likeLatestPost(url: string): Promise<StepResult> {
     const like = await firstVisible(
       post.locator("button[aria-pressed=false][aria-label*='Gefällt mir' i], button[aria-pressed=false][aria-label^='Like' i], button[aria-pressed=false][aria-label*='React Like' i]"),
     );
-    if (!like) return { kind: "done", detail: "Kein Beitrag zum Liken gefunden", counts: false };
+    if (!like) return { kind: "done", detail: "Diese Person hat keinen Beitrag zum Liken. Der Schritt ist erledigt.", counts: false };
     await like.click();
     await human(1500, 3500);
     const d2 = await detectDanger(page);
@@ -586,7 +586,7 @@ export function endorseSkill(url: string): Promise<StepResult> {
     await section.scrollIntoViewIfNeeded().catch(() => {});
     await human();
     const btn = await firstVisible(section.getByRole("button", { name: /\b(bestätigen|endorse)\b/i }));
-    if (!btn) return { kind: "done", detail: "Keine Fähigkeit zum Bestätigen gefunden", counts: false };
+    if (!btn) return { kind: "done", detail: "Bei dieser Person gibt es keine Fähigkeit zum Bestätigen. Der Schritt ist erledigt.", counts: false };
     await btn.click();
     await human(1500, 3500);
     const danger = await detectDanger(page);
@@ -610,7 +610,7 @@ export function withdrawInvite(url: string, fullName: string): Promise<StepResul
     if (danger) return { kind: "pause" as const, detail: danger };
     const norm = normalizeProfileUrl(url);
     const forms = norm ? slugForms(norm.match(/\/in\/([^/]+)\//)![1]) : [];
-    if (!forms.length) return { kind: "skip" as const, detail: "Keine gültige LinkedIn-Profil-URL" };
+    if (!forms.length) return { kind: "skip" as const, detail: "Beim Kontakt fehlt ein gültiger LinkedIn-Profil-Link. Bitte ergänze ihn unter Kontakte." };
     const hrefs = forms.map((f) => `a[href*="/in/${f}"]`).join(", ");
     // Liste nachladen (LinkedIn lädt nur ~10 pro Schub): bis zum Treffer oder Listenende scrollen
     const rows = () => page.locator("div[role=listitem], li").filter({ has: page.locator(hrefs) }).first();
@@ -631,7 +631,7 @@ export function withdrawInvite(url: string, fullName: string): Promise<StepResul
     if (!(await row.isVisible().catch(() => false))) {
       // Nur am echten Listenende gilt die Einladung als „nicht mehr offen“. Sonst später nochmal versuchen.
       if (stale >= 3) return { kind: "done" as const, detail: WITHDRAW_GONE };
-      return { kind: "skip" as const, detail: "Einladung nach dem Scrollen noch nicht erreicht, später nochmal" };
+      return { kind: "skip" as const, detail: "Die Einladung wurde noch nicht gefunden. Der Planer versucht es später noch einmal." };
     }
     const sel = /zurückziehen|withdraw/i;
     const btn = await firstVisible(
@@ -639,7 +639,7 @@ export function withdrawInvite(url: string, fullName: string): Promise<StepResul
       row.getByRole("button", { name: sel }),
       row.locator('[aria-label*="zurückziehen" i], [aria-label*="withdraw" i]'),
     );
-    if (!btn) return { kind: "fail" as const, detail: "Zurückziehen-Knopf nicht gefunden" };
+    if (!btn) return { kind: "fail" as const, detail: "Die Einladung ließ sich nicht zurückziehen. Bitte versuche es später noch einmal." };
     await btn.click();
     await human();
     const confirm = await firstVisible(
@@ -692,7 +692,7 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
 
   const msgBtn = await firstVisible(topCard(page).getByRole("button", { name: /nachricht|message/i }),
     topCard(page).getByRole("link", { name: /nachricht|message/i }));
-  if (!msgBtn) return { kind: "skip", detail: "Kein Nachricht-Knopf (nicht vernetzt?)" };
+  if (!msgBtn) return { kind: "skip", detail: "Eine Nachricht ist nicht möglich, vermutlich seid ihr noch nicht vernetzt. Der Kontakt wird übersprungen." };
   await msgBtn.click();
   await human(1500, 3000);
 
@@ -701,11 +701,11 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
   const windows = page.locator(".msg-overlay-conversation-bubble, .msg-convo-wrapper, [class*=conversation-bubble]");
   const chat = windows.filter({ hasText: firstName }).last();
   if (!firstName || !(await chat.isVisible().catch(() => false))) {
-    return { kind: "fail", detail: "Chatfenster für diese Person nicht eindeutig gefunden, nichts gesendet" };
+    return { kind: "fail", detail: "Das Chatfenster dieser Person war nicht eindeutig, deshalb wurde nichts gesendet. Bitte schreibe ihr direkt in LinkedIn." };
   }
   const box = chat.locator("div[role=textbox][contenteditable=true]").first();
   if (!(await box.isVisible().catch(() => false))) {
-    return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
+    return { kind: "fail", detail: "Die Nachricht konnte nicht geschrieben werden. Bitte versuche es später noch einmal." };
   }
   await typeHuman(box, text);
   await human();
@@ -902,7 +902,7 @@ export function readConversationList(max = 20, known?: Map<string, string>): Pro
   return exclusive(() => readConversationListInner(max, known).catch((e) => {
     if (!/has been closed/i.test((e as Error).message)) throw e;
     return readConversationListInner(max, known).catch((e2) => {
-      if (/has been closed/i.test((e2 as Error).message)) throw new Error("Das LinkedIn-Fenster wurde während des Abrufs geschlossen. Bitte beim Abruf offen lassen.");
+      if (/has been closed/i.test((e2 as Error).message)) throw new Error("Das LinkedIn-Fenster wurde während des Abrufs geschlossen. Bitte lass es offen und rufe die Nachrichten noch einmal ab.");
       throw e2;
     });
   }));
@@ -968,7 +968,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
       writeFileSync(path.join(dir, "linkedin-nachrichten.txt"), `${page.url()}\n${await page.title().catch(() => "")}\n\n${text}`);
       const html = await page.evaluate(() => (document.querySelector("main") ?? document.body).outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "").slice(0, 60000)).catch(() => "");
       writeFileSync(path.join(dir, "linkedin-nachrichten.html"), html);
-      throw new Error(`Keine Unterhaltungen auf der LinkedIn-Nachrichtenseite gefunden (Seite: ${page.url().slice(0, 80)}). Bild und Text liegen im Datenordner unter „diagnose“.`);
+      throw new Error("Auf der LinkedIn-Nachrichtenseite wurden keine Unterhaltungen gefunden. Bitte öffne LinkedIn selbst und schau, ob die Nachrichten dort erscheinen. Bild und Text zur Fehlersuche liegen im Datenordner unter „diagnose“.");
     }
     return out;
   })();
@@ -977,7 +977,7 @@ function readConversationListInner(max: number, known?: Map<string, string>): Pr
 /** Öffnet eine Unterhaltung und liest die sichtbaren Nachrichten. */
 export function readThread(url: string): Promise<LiThread | { danger: string }> {
   return exclusive(async () => {
-    if (!THREAD_URL.test(url)) throw new Error("Keine LinkedIn-Unterhaltung");
+    if (!THREAD_URL.test(url)) throw new Error("Das ist keine LinkedIn-Unterhaltung. Bitte öffne die Unterhaltung in der Inbox noch einmal.");
     const page = await getPage();
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await human(2500, 5000);
@@ -1053,7 +1053,7 @@ export function readThreadDom(page: Page): Promise<LiThread> {
  */
 export function replyInThread(url: string, text: string): Promise<StepResult> {
   return exclusive(async () => {
-    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Keine LinkedIn-Unterhaltung" };
+    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Das ist keine LinkedIn-Unterhaltung. Bitte öffne die Unterhaltung in der Inbox noch einmal." };
     const page = await getPage();
     const idOf = (u: string) => THREAD_URL.exec(u)?.[1];
     if (idOf(page.url()) !== idOf(url)) await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -1063,7 +1063,7 @@ export function replyInThread(url: string, text: string): Promise<StepResult> {
     await box.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
     const danger = await detectDanger(page);
     if (danger) return { kind: "pause", detail: danger };
-    if (!(await box.isVisible().catch(() => false))) return { kind: "fail", detail: "Nachrichtenfeld nicht gefunden" };
+    if (!(await box.isVisible().catch(() => false))) return { kind: "fail", detail: "Die Nachricht konnte nicht geschrieben werden. Bitte versuche es später noch einmal." };
     await typeFast(box, text);
     const failed = await submitTypedMessage(form, box, true);
     if (failed) return failed;
@@ -1098,7 +1098,7 @@ async function findMessageItem(page: Page, t: ReactTarget): Promise<Locator | nu
 export function reactToMessage(url: string, target: ReactTarget, emoji: string, on: boolean): Promise<StepResult> {
   if (driver) return driver.reactToMessage?.(url, target, emoji, on) ?? Promise.resolve({ kind: "done" });
   return exclusive(async () => {
-    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Keine LinkedIn-Unterhaltung" };
+    if (!THREAD_URL.test(url)) return { kind: "fail", detail: "Das ist keine LinkedIn-Unterhaltung. Bitte öffne die Unterhaltung in der Inbox noch einmal." };
     const page = await getPage();
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await human(2000, 4000);
@@ -1111,7 +1111,7 @@ export function reactToMessage(url: string, target: ReactTarget, emoji: string, 
 /** Der Teil auf der geöffneten Unterhaltung (ohne Navigation, damit er sich mit einer Attrappe testen lässt). */
 export async function reactOnPage(page: Page, target: ReactTarget, emoji: string, on: boolean): Promise<StepResult> {
     const item = await findMessageItem(page, target);
-    if (!item) return { kind: "fail", detail: "Die Nachricht wurde in der LinkedIn-Unterhaltung nicht gefunden (evtl. zu weit oben, bitte in LinkedIn öffnen)" };
+    if (!item) return { kind: "fail", detail: "Die Nachricht wurde in der Unterhaltung nicht gefunden, vielleicht liegt sie zu weit oben. Bitte reagiere direkt in LinkedIn." };
     await item.scrollIntoViewIfNeeded().catch(() => {});
     await item.hover();
     await human(500, 1200);
@@ -1124,14 +1124,14 @@ export async function reactOnPage(page: Page, target: ReactTarget, emoji: string
         item.getByRole("button", { name: /reaktion|react/i }),
         item.locator('button[class*="reaction-trigger"], button[class*="reaction"][class*="button"]'),
       );
-      if (!trigger) return { kind: "fail", detail: "Der Reaktions-Knopf wurde bei dieser Nachricht nicht gefunden" };
+      if (!trigger) return { kind: "fail", detail: "Bei dieser Nachricht ließ sich keine Reaktion setzen. Bitte reagiere direkt in LinkedIn." };
       await trigger.click();
       await human(600, 1400);
       const pick = await firstVisible(
         page.getByRole("button", { name: new RegExp(emoji) }),
         page.locator(`[role=dialog] button, [role=menu] button, [class*="reaction"] button, [class*="emoji"] button`).filter({ hasText: emoji }),
       );
-      if (!pick) return { kind: "fail", detail: `Das Emoji ${emoji} wurde in der Auswahl nicht gefunden` };
+      if (!pick) return { kind: "fail", detail: `Das Emoji ${emoji} gibt es bei LinkedIn gerade nicht. Bitte wähle ein anderes.` };
       await pick.click();
     }
   await human(1200, 2500);

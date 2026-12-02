@@ -13,6 +13,7 @@ import { isWorkingTime, getLimits } from "./limits.ts";
 import { pushNotification } from "./notify.ts";
 import { sendPush } from "./push.ts";
 import type { ActionType } from "./types.ts";
+import { klartext } from "./texte.ts";
 
 /** Was angehalten werden kann: die Aktionen des Planers plus Zurückziehen und der Inbox-Abruf. */
 export type Guarded = ActionType | "withdraw" | "inbox";
@@ -85,7 +86,7 @@ export async function probePage(page: Page, kind: PageKind): Promise<CheckResult
       for (const sel of p.need) if (await page.locator(sel).count()) { found = 1; break; }
       out.push(found ? { ...base, status: "ok" } : { ...base, status: "broken", detail: "Die Stelle ist auf der Seite nicht mehr zu finden" });
     } catch (e) {
-      out.push({ ...base, status: "unknown", detail: `Nicht prüfbar: ${(e as Error).message.slice(0, 120)}` });
+      out.push({ ...base, status: "unknown", detail: "Das ließ sich gerade nicht prüfen. Bitte versuche es später noch einmal." });
     }
   }
   return out;
@@ -224,7 +225,7 @@ export function startWatchdog(
 
 export const watchdogRouter = express.Router();
 const wrap = (fn: (req: express.Request) => unknown) => async (req: express.Request, res: express.Response) => {
-  try { res.json((await fn(req)) ?? { ok: true }); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  try { res.json((await fn(req)) ?? { ok: true }); } catch (e) { res.status(400).json({ error: klartext(e) }); }
 };
 const view = () => {
   const s = stored();
@@ -240,8 +241,8 @@ export function mountWatchdog(app: express.Express, withPages: Parameters<typeof
 watchdogRouter.get("/api/watchdog", wrap(() => view()));
 watchdogRouter.post("/api/watchdog/run", wrap(async () => {
   const id = currentAccountId();
-  if (!pages) throw new Error("Der Selbsttest ist nicht bereit");
-  if (running.has(id)) throw new Error("Der Selbsttest läuft schon");
+  if (!pages) throw new Error("Die Prüfung ist noch nicht bereit. Bitte warte einen Moment und versuche es noch einmal.");
+  if (running.has(id)) throw new Error("Die Prüfung läuft schon. Bitte warte, bis sie fertig ist.");
   running.add(id);
   try { await runSelfTest(pages); } finally { running.delete(id); }
   return view();
@@ -249,7 +250,7 @@ watchdogRouter.post("/api/watchdog/run", wrap(async () => {
 // Für den Fall, dass der Wächter irrt: eine Stelle bewusst weiter benutzen
 watchdogRouter.post("/api/watchdog/ignore", wrap((req) => {
   const id = String(req.body?.id ?? "");
-  if (!PROBES.some((p) => p.id === id)) throw new Error("Unbekannte Prüfstelle");
+  if (!PROBES.some((p) => p.id === id)) throw new Error("Diese Prüfstelle gibt es nicht. Bitte lade die Seite neu.");
   const s = stored();
   const ignore = req.body?.on === false ? s.ignore.filter((x) => x !== id) : [...new Set([...s.ignore, id])];
   setAccountSetting("watchdog", { ...s, ignore });

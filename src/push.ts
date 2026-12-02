@@ -144,11 +144,11 @@ pushRouter.post("/subscribe", (req, res) => {
   const p256dh = s?.keys?.p256dh;
   const auth = s?.keys?.auth;
   if (!isPushEndpoint(endpoint) || typeof p256dh !== "string" || typeof auth !== "string" || p256dh.length > 200 || auth.length > 100) {
-    return res.status(400).json({ error: "Ungültige Anmeldung für Benachrichtigungen" });
+    return res.status(400).json({ error: "Das Handy konnte nicht für Benachrichtigungen angemeldet werden. Bitte schalte sie in der App noch einmal ein." });
   }
   const count = (db.prepare("SELECT count(*) AS n FROM push_subscriptions").get() as { n: number }).n;
   const known = db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint = ?").get(endpoint);
-  if (!known && count >= 20) return res.status(400).json({ error: "Zu viele Geräte angemeldet" });
+  if (!known && count >= 20) return res.status(400).json({ error: "Es sind schon 20 Geräte für Benachrichtigungen angemeldet. Bitte melde ein altes Gerät ab." });
   const device = String(req.body?.device ?? "").slice(0, 80);
   db.prepare(
     `INSERT INTO push_subscriptions (endpoint, p256dh, auth, device) VALUES (?, ?, ?, ?)

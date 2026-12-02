@@ -10,6 +10,7 @@ import { actionsCsv, contactsCsv, type ExportOptions } from "./export.ts";
 import { runOnce, samplePayload, send, startDispatcher, testHubspotToken, webhookUrlProblem } from "./webhooks.ts";
 import type { WebhookRow } from "./store.ts";
 import type { IntegrationEventType } from "../types.ts";
+import { klartext } from "../texte.ts";
 
 const wrap =
   (fn: (req: express.Request, res: express.Response) => unknown) =>
@@ -18,7 +19,7 @@ const wrap =
       const out = await fn(req, res);
       if (!res.headersSent) res.json(out ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
@@ -50,15 +51,15 @@ function publicHook(h: WebhookRow) {
 
 function validate(body: any, existing?: WebhookRow) {
   const kind = (body.kind ?? existing?.kind ?? "webhook") as string;
-  if (kind !== "webhook" && kind !== "hubspot") throw new Error("Unbekannte Art");
+  if (kind !== "webhook" && kind !== "hubspot") throw new Error("Diese Art von Verbindung gibt es nicht. Bitte wähle eine aus der Liste.");
   const name = String(body.name ?? existing?.name ?? "").trim();
-  if (!name) throw new Error("Name fehlt");
+  if (!name) throw new Error("Bitte gib der Verbindung einen Namen.");
   let url: string | null = body.url !== undefined ? String(body.url).trim() || null : existing?.url ?? null;
   if (kind === "webhook") {
-    if (!url) throw new Error("Webhook-URL fehlt");
+    if (!url) throw new Error("Es fehlt die Internetadresse, an die die Daten gehen sollen. Bitte trage sie ein.");
     let u: URL;
-    try { u = new URL(url); } catch { throw new Error("Webhook-URL ist ungültig"); }
-    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Nur http(s)-URLs erlaubt");
+    try { u = new URL(url); } catch { throw new Error("Die Internetadresse sieht nicht richtig aus. Bitte kopiere sie noch einmal aus dem anderen Programm."); }
+    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Die Internetadresse muss mit https:// beginnen. Bitte prüfe sie.");
   } else url = null;
   // Leeres Feld beim Bearbeiten = bisherigen Schlüssel behalten, aber nie über einen Artwechsel hinweg
   // (sonst würde z. B. das HubSpot-Token als Signaturschlüssel an Dritte gehen)
@@ -66,17 +67,17 @@ function validate(body: any, existing?: WebhookRow) {
   const secret = body.secret !== undefined && String(body.secret).trim() !== ""
     ? String(body.secret).trim()
     : keepOld ? existing.secret : null;
-  if (kind === "hubspot" && !secret) throw new Error("HubSpot-Token fehlt");
+  if (kind === "hubspot" && !secret) throw new Error("Es fehlt der Zugangsschlüssel für HubSpot. Bitte trage ihn ein.");
   const events = (body.events ?? (existing ? JSON.parse(existing.events_json) : [])) as string[];
-  if (!Array.isArray(events) || !events.length) throw new Error("Mindestens ein Ereignis wählen");
-  for (const e of events) if (!EVENT_TYPES.includes(e as IntegrationEventType)) throw new Error(`Unbekanntes Ereignis: ${e}`);
+  if (!Array.isArray(events) || !events.length) throw new Error("Bitte wähle mindestens eine Sache aus, bei der Daten gesendet werden sollen.");
+  for (const e of events) if (!EVENT_TYPES.includes(e as IntegrationEventType)) throw new Error("Dieses Ereignis gibt es nicht. Bitte wähle eines aus der Liste.");
   const active = body.active !== undefined ? (body.active ? 1 : 0) : existing?.active ?? 1;
   return { kind, name, url, secret, events_json: JSON.stringify(events), active };
 }
 
 function getHook(id: number): WebhookRow {
   const h = db.prepare("SELECT * FROM integration_webhooks WHERE id = ?").get(id) as unknown as WebhookRow | undefined;
-  if (!h) throw new Error("Webhook nicht gefunden");
+  if (!h) throw new Error("Diese Verbindung gibt es nicht mehr. Bitte lade die Seite neu.");
   return h;
 }
 
@@ -150,7 +151,7 @@ export function integrationsRouter(opts: { dispatcher?: boolean } = {}): express
       ? await testHubspotToken(h.secret ?? "")
       : await send(h, samplePayload(
           EVENT_TYPES.includes(req.body?.event) ? (req.body.event as IntegrationEventType) : "replied"));
-    if (!result.ok) throw new Error(result.error ?? "Test fehlgeschlagen");
+    if (!result.ok) throw new Error(result.error ?? "Der Test hat nicht geklappt. Bitte prüfe die Angaben und versuche es noch einmal.");
     return result;
   }));
 
@@ -164,8 +165,8 @@ export function integrationsRouter(opts: { dispatcher?: boolean } = {}): express
     const d = db.prepare(
       "SELECT w.active FROM integration_deliveries d JOIN integration_webhooks w ON w.id = d.webhook_id WHERE d.id = ?",
     ).get(Number(req.params.id)) as { active: number } | undefined;
-    if (!d) throw new Error("Zustellung nicht gefunden");
-    if (!d.active) throw new Error("Webhook ist ausgeschaltet");
+    if (!d) throw new Error("Diese Sendung gibt es nicht mehr. Bitte lade die Seite neu.");
+    if (!d.active) throw new Error("Diese Verbindung ist ausgeschaltet. Bitte schalte sie zuerst ein.");
     db.prepare("UPDATE integration_deliveries SET status='pending', attempts=0, next_attempt_at=datetime('now') WHERE id=?")
       .run(Number(req.params.id));
   }));

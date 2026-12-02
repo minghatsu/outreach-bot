@@ -10,6 +10,7 @@ import * as im from "./imap.ts";
 import * as outbox from "./outbox.ts";
 import { mailEvents } from "./watch.ts";
 import { getSetting, setSetting } from "../db.ts";
+import { klartext } from "../texte.ts";
 
 export const mailRouter = express.Router();
 
@@ -25,17 +26,17 @@ const wrap =
 
 function friendly(e: unknown): string {
   const err = e as { message?: string; responseText?: string; authenticationFailed?: boolean; code?: string };
-  if (err.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed/i.test(err.responseText ?? err.message ?? "")) return "Anmeldung am Postfach fehlgeschlagen, bitte Passwort in den Einstellungen prüfen";
-  if (["ENOTFOUND", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN"].includes(err.code ?? "")) return "Keine Verbindung zum Mail-Server, bitte Internet prüfen";
-  return err.responseText || err.message || "Unbekannter Fehler";
+  if (err.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed/i.test(err.responseText ?? err.message ?? "")) return "Die Anmeldung am Postfach hat nicht geklappt. Bitte prüfe Adresse und Passwort unter Einstellungen → E-Mail-Postfächer.";
+  if (["ENOTFOUND", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN"].includes(err.code ?? "")) return "Der Postfach-Server ist gerade nicht erreichbar. Bitte prüfe das Internet und versuche es gleich noch einmal.";
+  return klartext(e);
 }
 
 // Links aus Mails im Standard-Browser öffnen. Nur für das Programmfenster am eigenen Rechner
 // (nicht über den Handy-Zugang); dort würde ein Link sonst in einem zweiten Programmfenster landen.
 mailRouter.post("/open-link", (req, res) => {
   let url: URL;
-  try { url = new URL(String(req.body?.url ?? "")); } catch { return res.status(400).json({ error: "Ungültiger Link" }); }
-  if (res.locals.remote || !["http:", "https:"].includes(url.protocol)) return res.status(404).json({ error: "Nicht gefunden" });
+  try { url = new URL(String(req.body?.url ?? "")); } catch { return res.status(400).json({ error: "Dieser Link lässt sich nicht öffnen. Bitte kopiere ihn und öffne ihn selbst im Browser." }); }
+  if (res.locals.remote || !["http:", "https:"].includes(url.protocol)) return res.status(404).json({ error: "Das gibt es nicht mehr. Bitte lade die Seite neu." });
   const cmd = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url.href]] as const
     : process.platform === "darwin" ? ["open", [url.href]] as const : ["xdg-open", [url.href]] as const;
   try {
@@ -43,18 +44,18 @@ mailRouter.post("/open-link", (req, res) => {
     c.on("error", () => {});
     c.unref();
     res.json({ ok: true });
-  } catch { res.status(500).json({ error: "Browser konnte nicht geöffnet werden" }); }
+  } catch { res.status(500).json({ error: "Der Browser ließ sich nicht öffnen. Bitte kopiere den Link und öffne ihn selbst." }); }
 });
 
 const acc = (req: express.Request) => im.accountByUser(String(req.query.account ?? req.body?.account ?? ""));
 const uidOf = (v: unknown) => {
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new Error("Ungültige Mail");
+  if (!Number.isInteger(n) || n < 1) throw new Error("Diese Mail gibt es nicht mehr. Bitte lade das Postfach neu.");
   return n;
 };
 const folderOf = (v: unknown) => {
   const s = String(v ?? "");
-  if (!s || s.length > 200 || /[\u0000-\u001f]/.test(s)) throw new Error("Ungültiger Ordner");
+  if (!s || s.length > 200 || /[\u0000-\u001f]/.test(s)) throw new Error("Diesen Ordner gibt es nicht. Bitte wähle einen Ordner aus der Liste.");
   return s;
 };
 
@@ -90,7 +91,7 @@ mailRouter.get("/api/mail/attachment", async (req, res) => {
 
 const uidList = (v: unknown) => {
   const l = (Array.isArray(v) ? v : []).map(uidOf);
-  if (!l.length || l.length > 500) throw new Error("Keine Mail ausgewählt");
+  if (!l.length || l.length > 500) throw new Error("Es ist keine Mail ausgewählt. Bitte hake zuerst eine oder mehrere Mails an.");
   return l;
 };
 
@@ -108,10 +109,10 @@ mailRouter.post("/api/mail/folder", wrap((req) => im.createFolder(acc(req), Stri
 const uploads = new Map<string, { name: string; content: Buffer; type: string; at: number }>();
 mailRouter.post("/api/mail/upload", express.raw({ type: "application/octet-stream", limit: "20mb" }), wrap((req) => {
   const body = req.body as Buffer;
-  if (!Buffer.isBuffer(body) || !body.length) throw new Error("Datei ist leer");
+  if (!Buffer.isBuffer(body) || !body.length) throw new Error("Die Datei ist leer. Bitte wähle eine andere Datei.");
   const now = Date.now();
   for (const [k, v] of uploads) if (now - v.at > 30 * 60_000) uploads.delete(k);
-  if (uploads.size >= 40 || [...uploads.values()].reduce((n, u) => n + u.content.length, 0) + body.length > 150 * 1048576) throw new Error("Zu viele Anhänge auf einmal, bitte zuerst senden");
+  if (uploads.size >= 40 || [...uploads.values()].reduce((n, u) => n + u.content.length, 0) + body.length > 150 * 1048576) throw new Error("Das sind zu viele Anhänge auf einmal. Bitte sende die Mail zuerst ab und hänge den Rest an eine neue Mail.");
   const id = randomBytes(12).toString("hex");
   const name = safeFilename(decodeURIComponent(String(req.query.name ?? "anhang")));
   uploads.set(id, { name, content: body, type: String(req.query.type ?? "application/octet-stream").slice(0, 100), at: now });
@@ -151,8 +152,8 @@ async function outMail(req: express.Request): Promise<{ a: ReturnType<typeof acc
 function whenOf(b: Record<string, unknown>): number {
   if (b.sendAt) {
     const t = Date.parse(String(b.sendAt));
-    if (!Number.isFinite(t)) throw new Error("Ungültiger Sendezeitpunkt");
-    if (t > Date.now() + 366 * 86400_000) throw new Error("Sendezeitpunkt zu weit in der Zukunft");
+    if (!Number.isFinite(t)) throw new Error("Die Uhrzeit zum Senden ist nicht gültig. Bitte wähle sie noch einmal.");
+    if (t > Date.now() + 366 * 86400_000) throw new Error("Die Uhrzeit liegt zu weit in der Zukunft. Bitte wähle einen Termin im nächsten Jahr oder früher.");
     return Math.max(t, Date.now() + 2000);
   }
   const d = Number(b.delaySec ?? 10);
@@ -164,7 +165,7 @@ mailRouter.post("/api/mail/send", wrap(async (req) => {
   const at = whenOf(req.body ?? {});
   for (const addr of im.envelopeOf(m)) {
     const why = blockReasonForEmail(addr);
-    if (why) throw new Error(`Nicht gesendet, ${addr} ist gesperrt: ${why}`);
+    if (why) throw new Error(`Nicht gesendet: ${addr} steht auf der Sperrliste (${why}). Bitte nimm die Adresse unter Sperrlisten heraus, wenn das nicht stimmt.`);
   }
   const rep = req.body?.replyTo as { folder?: unknown; uid?: unknown } | undefined;
   const id = outbox.enqueue(a.user, m, await im.buildRaw(a, m), at, null, rep?.uid ? { folder: folderOf(rep.folder), uid: uidOf(rep.uid) } : null);
@@ -175,7 +176,7 @@ mailRouter.post("/api/mail/send", wrap(async (req) => {
 mailRouter.post("/api/mail/bulk", wrap(async (req) => {
   const { a, m } = await outMail({ ...req, body: { ...req.body, to: "x@x.xx" } } as express.Request);
   const list = outbox.parseRecipientLines(String(req.body?.recipients ?? ""));
-  if (!list.length) throw new Error("Bitte Empfänger eintragen (eine Adresse pro Zeile)");
+  if (!list.length) throw new Error("Bitte trage Empfänger ein, eine Adresse pro Zeile.");
   const r = await outbox.enqueueBulk(a, { ...m, to: [], cc: [], bcc: [] }, list, whenOf(req.body ?? {}), Number(req.body?.intervalSec ?? 5) || 5);
   return { ok: true, ...r };
 }));
@@ -184,7 +185,7 @@ mailRouter.get("/api/mail/outbox", wrap(() => ({ items: outbox.list() })));
 mailRouter.post("/api/mail/outbox/:id/cancel", wrap((req) => ({ canceled: outbox.cancel(Number(req.params.id), req.body?.batch === true) })));
 mailRouter.post("/api/mail/outbox/:id/reschedule", wrap((req) => {
   const ok = outbox.reschedule(Number(req.params.id), Date.parse(String(req.body?.sendAt)));
-  if (!ok) throw new Error("Die Mail ist schon unterwegs oder abgebrochen");
+  if (!ok) throw new Error("Diese Mail ist schon unterwegs oder wurde abgebrochen. Du kannst sie nicht mehr ändern.");
   return { ok };
 }));
 mailRouter.post("/api/mail/outbox/:id/now", wrap((req) => ({ ok: outbox.sendNow(Number(req.params.id)) })));

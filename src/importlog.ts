@@ -55,8 +55,8 @@ export function lastBatch(accountId: number) {
  */
 export function undoLastImport(accountId: number, batchId: unknown): { removed: number; kept: number } {
   const b = lastBatch(accountId);
-  if (!Number.isInteger(batchId)) throw new Error("Welcher Import zurückgenommen werden soll, fehlt");
-  if (!b || b.id !== batchId) throw new Error("Dieser Import ist nicht mehr der letzte und lässt sich nicht mehr rückgängig machen");
+  if (!Number.isInteger(batchId)) throw new Error("Es ist nicht klar, welcher Import zurückgenommen werden soll. Bitte wähle ihn in der Liste aus.");
+  if (!b || b.id !== batchId) throw new Error("Dieser Import lässt sich nicht mehr zurücknehmen, weil danach schon ein neuer kam. Bitte lösche die Kontakte einzeln unter Kontakte.");
   // Nur Kontakte, die zum Zeitpunkt des Imports entstanden (eine später vergebene, gleiche Nummer gehört nicht dazu)
   const ids = (db.prepare(`SELECT c.contact_id FROM import_batch_contacts c JOIN contacts k ON k.id = c.contact_id
     WHERE c.batch_id = ? AND k.account_id = ? AND k.created_at <= ?`).all(b.id, accountId, b.at) as { contact_id: number }[]).map((r) => r.contact_id);

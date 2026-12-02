@@ -43,7 +43,7 @@
       render();
       if (!restricted()) loadConvs();
     } catch (e) {
-      const down = e instanceof TypeError || /^50[234]\b/.test(e.message);
+      const down = e instanceof TypeError || [502, 503, 504].includes(e.status);
       banner(down ? "Bot startet gerade neu …" : e.message);
       if (down) { clearTimeout(window.__retry); window.__retry = setTimeout(() => load(), 4000); }
       if (!data) $("#campaigns").innerHTML = "";
@@ -551,7 +551,7 @@
         if (mail) pendingTrash.set(id, setTimeout(async () => {
           pendingTrash.delete(id);
           try { await post(`/api/inbox/conversations/${id}/trash`); }
-          catch (e) { toast(`Im Postfach nicht gelöscht: ${e.message}`, { err: true }); }
+          catch (e) { toast(`Im Postfach wurde nichts gelöscht. ${e.message}`, { err: true }); }
         }, 6500));
       } else loadConvs();
     } catch (e) { toast(e.message, { err: true }); renderConvs(); }
@@ -832,7 +832,7 @@
         toast("Eingeschaltet. Eine Testnachricht ist unterwegs.");
       }
       const el = $("#pushNow"); if (el) el.textContent = await pushState();
-    } catch (e) { toast(e.message || "Das hat nicht geklappt", { err: true }); }
+    } catch (e) { toast(e.message || "Das hat nicht geklappt. Bitte versuche es noch einmal.", { err: true }); }
   }
   // Abo beim Öffnen auffrischen, falls der PC es verloren hat oder der Push-Dienst die Adresse gewechselt hat
   (async () => {
@@ -988,7 +988,7 @@
       ],
       onSubmit: async (v) => {
         const start = new Date(`${v.date}T${v.time}`);
-        if (isNaN(start)) throw new Error("Datum oder Uhrzeit ist ungültig.");
+        if (isNaN(start)) throw new Error("Datum oder Uhrzeit passen nicht. Bitte wähle sie noch einmal aus.");
         const body = { title: v.title.trim(), starts_at: toSql(start), duration_min: Number(v.dur), contact_name: v.contact_name.trim(), note: v.note.trim() };
         if (a) await api(`/api/calendar/${a.id}`, { method: "PUT", body: JSON.stringify(body) });
         else await post("/api/calendar", body);

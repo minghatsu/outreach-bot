@@ -36,7 +36,7 @@ function checkPassword(pw: unknown): string {
   return pw;
 }
 function checkRole(role: unknown): Role {
-  if (!ROLES.includes(role as Role)) throw new Error("Unbekannte Rolle");
+  if (!ROLES.includes(role as Role)) throw new Error("Diese Rolle gibt es nicht. Bitte wähle Verwalter, Mitglied oder Leser aus der Liste.");
   return role as Role;
 }
 
@@ -54,7 +54,7 @@ export function accountIdsOf(userId: number): number[] {
 }
 
 export function setUserAccounts(userId: number, ids: unknown): void {
-  if (!Array.isArray(ids) || ids.length > 200) throw new Error("Konten ungültig");
+  if (!Array.isArray(ids) || ids.length > 200) throw new Error("Die Auswahl der LinkedIn-Konten passt nicht. Bitte wähle sie noch einmal aus.");
   const wanted = [...new Set(ids.map(Number))].filter((n) => Number.isInteger(n) && db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(n));
   db.exec("BEGIN");
   try {
@@ -67,7 +67,7 @@ export function setUserAccounts(userId: number, ids: unknown): void {
 
 export function createUser(b: { name: unknown; password: unknown; role: unknown; accounts?: unknown }): number {
   const name = checkName(b.name), pw = checkPassword(b.password), role = checkRole(b.role);
-  if (db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)) throw new Error("Diesen Namen gibt es schon");
+  if (db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)) throw new Error("Diesen Namen gibt es schon. Bitte wähle einen anderen.");
   const salt = randomBytes(16);
   const r = db.prepare("INSERT INTO users (name, role, salt, hash) VALUES (?, ?, ?, ?)").run(name, role, salt.toString("hex"), hash(pw, salt).toString("hex"));
   const id = Number(r.lastInsertRowid);
@@ -76,10 +76,10 @@ export function createUser(b: { name: unknown; password: unknown; role: unknown;
 }
 
 export function updateUser(id: number, b: { name?: unknown; password?: unknown; role?: unknown; active?: unknown; accounts?: unknown }): void {
-  if (!getUser(id)) throw new Error("Nutzer nicht gefunden");
+  if (!getUser(id)) throw new Error("Dieses Mitglied gibt es nicht mehr. Bitte lade die Seite neu.");
   if (b.name !== undefined) {
     const name = checkName(b.name);
-    if (db.prepare("SELECT 1 FROM users WHERE name = ? AND id != ?").get(name, id)) throw new Error("Diesen Namen gibt es schon");
+    if (db.prepare("SELECT 1 FROM users WHERE name = ? AND id != ?").get(name, id)) throw new Error("Diesen Namen gibt es schon. Bitte wähle einen anderen.");
     db.prepare("UPDATE users SET name = ? WHERE id = ?").run(name, id);
   }
   if (b.role !== undefined) db.prepare("UPDATE users SET role = ? WHERE id = ?").run(checkRole(b.role), id);
@@ -139,9 +139,9 @@ export function listInvites(): Invite[] {
 
 export function createInvite(b: { name: unknown; role: unknown; accounts?: unknown }): { id: number; token: string; name: string } {
   const name = checkName(b.name), role = checkRole(b.role);
-  if (db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)) throw new Error("Diesen Namen gibt es schon");
-  if (db.prepare("SELECT 1 FROM invites WHERE name = ? AND expires_at > datetime('now')").get(name)) throw new Error("Für diesen Namen gibt es schon eine Einladung");
-  if (listInvites().length >= MAX_OPEN_INVITES) throw new Error(`Höchstens ${MAX_OPEN_INVITES} offene Einladungen`);
+  if (db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)) throw new Error("Diesen Namen gibt es schon. Bitte wähle einen anderen.");
+  if (db.prepare("SELECT 1 FROM invites WHERE name = ? AND expires_at > datetime('now')").get(name)) throw new Error("Für diesen Namen wurde schon eine Einladung verschickt. Bitte gib den ersten Link weiter oder lösche die Einladung.");
+  if (listInvites().length >= MAX_OPEN_INVITES) throw new Error(`Es sind schon ${MAX_OPEN_INVITES} Einladungen offen. Bitte lösche eine alte, bevor du eine neue schreibst.`);
   const ids = Array.isArray(b.accounts) ? [...new Set(b.accounts.map(Number))].filter((n) => Number.isInteger(n) && db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(n)) : [];
   const token = randomBytes(32).toString("base64url");
   const r = db.prepare("INSERT INTO invites (token_hash, name, role, accounts_json, expires_at) VALUES (?, ?, ?, ?, datetime('now', ?))")
@@ -167,7 +167,7 @@ export function inviteInfo(token: unknown): { name: string; role: Role } | null 
 /** Legt das Mitglied an und verbraucht den Link. Gibt die neue Nutzernummer zurück. */
 export function acceptInvite(token: unknown, password: unknown): User {
   const inv = findInvite(token);
-  if (!inv) throw new Error("Der Einladungslink ist abgelaufen oder schon benutzt");
+  if (!inv) throw new Error("Der Einladungslink gilt nicht mehr. Bitte lass dir einen neuen Link schicken.");
   const pw = checkPassword(password);
   // Der Server arbeitet Anfragen nacheinander ab (synchron), zwei Annahmen gleichzeitig sind nicht möglich
   const id = createUser({ name: inv.name, password: pw, role: inv.role, accounts: [] });

@@ -19,7 +19,7 @@ export class NotSentError extends Error {}
 export function linkedInReplyBlocker(conv: store.Conversation): string | null {
   if (!conv.thread_url) return "Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen";
   const p = isPaused();
-  if (p.paused && p.reason !== MANUAL_PAUSE) return `Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`;
+  if (p.paused && p.reason !== MANUAL_PAUSE) return `Der Planer ist angehalten${p.reason ? ` (${p.reason})` : ""}. Zum Schutz deines Kontos antworte bitte direkt in LinkedIn.`;
   const wd = blockReason("message");
   if (wd) return wd;
   if (!canDo("message")) return "Tageslimit für LinkedIn-Nachrichten erreicht. Bitte direkt in LinkedIn antworten.";

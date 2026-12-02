@@ -154,7 +154,7 @@ test("Fremde Webseiten können keine Suche starten", async () => {
     // lokale Oberfläche: erreicht die Prüfung, scheitert dann an fehlender Auswahl
     const r4 = await fetch(`${base}/api/finder/bulk`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: "{}" });
     assert.equal(r4.status, 400);
-    assert.match((await r4.json()).error, /Keine Kontakte/);
+    assert.match((await r4.json()).error, /keine Kontakte/);
     const r5 = await fetch(`${base}/api/finder/bulk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactIds: "missing", max: -5 }) });
     assert.equal(r5.status, 400);
   } finally { server.close(); }

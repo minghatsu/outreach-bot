@@ -11,10 +11,10 @@ export const MAX_DAYS = 366;
 export interface Period { from: string; to: string }
 /** Prüft von/bis (Ortszeit, "YYYY-MM-DD"): gültig, von <= bis, nicht in der Zukunft, höchstens ein Jahr. */
 export function parsePeriod(from: unknown, to: unknown, now = new Date()): Period {
-  if (!validDay(from) || !validDay(to)) throw new Error("Ungültiges Datum");
-  if (from > to) throw new Error("Das Startdatum liegt nach dem Enddatum");
-  if (to > dayKey(now)) throw new Error("Das Enddatum liegt in der Zukunft");
-  if (addDays(from, MAX_DAYS) <= to) throw new Error("Der Zeitraum darf höchstens ein Jahr lang sein");
+  if (!validDay(from) || !validDay(to)) throw new Error("Das Datum passt nicht. Bitte wähle es im Kalender aus.");
+  if (from > to) throw new Error("Der Anfang liegt nach dem Ende. Bitte vertausche die beiden Daten.");
+  if (to > dayKey(now)) throw new Error("Das Ende liegt in der Zukunft. Bitte wähle höchstens das heutige Datum.");
+  if (addDays(from, MAX_DAYS) <= to) throw new Error("Der Zeitraum ist zu lang. Bitte wähle höchstens ein Jahr.");
   return { from, to };
 }
 

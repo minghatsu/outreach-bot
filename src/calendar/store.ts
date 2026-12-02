@@ -65,7 +65,7 @@ export function clean(i: Input, partial = false): Input {
   };
   str("title", 120); str("contact_name", 120); str("contact_email", 160); str("place", 200); str("link", 300); str("note", 2000);
   if (i.starts_at !== undefined) {
-    if (i.starts_at !== null && !SQL_TIME.test(i.starts_at)) throw new Error("Ungültige Zeit");
+    if (i.starts_at !== null && !SQL_TIME.test(i.starts_at)) throw new Error("Die Uhrzeit passt nicht. Bitte wähle sie noch einmal.");
     o.starts_at = i.starts_at;
   }
   if (i.duration_min !== undefined) o.duration_min = Math.min(Math.max(Math.round(Number(i.duration_min)) || 30, 5), 1440);
@@ -73,17 +73,17 @@ export function clean(i: Input, partial = false): Input {
   if (i.contact_id !== undefined) o.contact_id = i.contact_id ? Number(i.contact_id) || null : null;
   if (i.conversation_id !== undefined) o.conversation_id = i.conversation_id ? Number(i.conversation_id) || null : null;
   if (i.status !== undefined) {
-    if (!STATUS.includes(i.status)) throw new Error("Ungültiger Status");
+    if (!STATUS.includes(i.status)) throw new Error("Diesen Status gibt es nicht. Bitte wähle einen aus der Liste.");
     o.status = i.status;
   }
   if (i.source !== undefined) {
-    if (!SOURCE.includes(i.source)) throw new Error("Ungültige Quelle");
+    if (!SOURCE.includes(i.source)) throw new Error("Diese Herkunft gibt es nicht. Bitte wähle eine aus der Liste.");
     o.source = i.source;
   }
-  if (o.link && !validLink(o.link)) throw new Error("Der Link muss mit https:// beginnen");
+  if (o.link && !validLink(o.link)) throw new Error("Der Link muss mit https:// beginnen. Bitte kopiere ihn noch einmal.");
   if (!partial) {
-    if (!o.title) throw new Error("Bitte einen Titel eintragen");
-    if (!o.starts_at && (o.status ?? "confirmed") === "confirmed") throw new Error("Bitte Datum und Uhrzeit eintragen");
+    if (!o.title) throw new Error("Bitte gib dem Termin einen Titel.");
+    if (!o.starts_at && (o.status ?? "confirmed") === "confirmed") throw new Error("Bitte wähle Datum und Uhrzeit.");
   }
   return o;
 }
@@ -119,12 +119,12 @@ export function create(i: Input): Appointment {
 
 export function update(id: number, i: Input): Appointment {
   const cur = get(id);
-  if (!cur) throw new Error("Termin nicht gefunden");
+  if (!cur) throw new Error("Diesen Termin gibt es nicht mehr. Bitte lade die Seite neu.");
   const o = clean(i, true);
   ownLinks(o);
   const next = { ...cur, ...o };
-  if (next.status === "confirmed" && !next.starts_at) throw new Error("Bitte Datum und Uhrzeit eintragen");
-  if (!next.title) throw new Error("Bitte einen Titel eintragen");
+  if (next.status === "confirmed" && !next.starts_at) throw new Error("Bitte wähle Datum und Uhrzeit.");
+  if (!next.title) throw new Error("Bitte gib dem Termin einen Titel.");
   if (next.status === "confirmed" && !next.link && !("link" in o)) o.link = newVideoLink();
   const keys = Object.keys(o) as (keyof Input)[];
   if (!keys.length) return cur;

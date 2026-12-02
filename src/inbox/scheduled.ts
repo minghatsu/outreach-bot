@@ -52,21 +52,21 @@ export const toIso = (t: string) => `${t.replace(" ", "T")}Z`;
 
 function parseAt(at: unknown, now = new Date()): Date {
   const d = new Date(typeof at === "string" ? at : NaN);
-  if (Number.isNaN(d.getTime())) throw new Error("Bitte eine gültige Uhrzeit wählen");
-  if (d.getTime() < now.getTime() - 60_000) throw new Error("Die gewählte Zeit liegt in der Vergangenheit");
-  if (d.getTime() > now.getTime() + MAX_AHEAD_MS) throw new Error("Bitte höchstens ein Jahr im Voraus planen");
+  if (Number.isNaN(d.getTime())) throw new Error("Die Uhrzeit passt nicht. Bitte wähle sie noch einmal.");
+  if (d.getTime() < now.getTime() - 60_000) throw new Error("Die gewählte Zeit ist schon vorbei. Bitte wähle eine spätere Zeit.");
+  if (d.getTime() > now.getTime() + MAX_AHEAD_MS) throw new Error("Das ist zu weit voraus. Bitte plane höchstens ein Jahr im Voraus.");
   return d;
 }
 function cleanText(t: unknown): string {
   const s = typeof t === "string" ? t.trim() : "";
-  if (!s) throw new Error("Bitte einen Text eingeben");
-  if (s.length > MAX_TEXT) throw new Error(`Text ist zu lang (max. ${MAX_TEXT} Zeichen)`);
+  if (!s) throw new Error("Bitte schreibe zuerst einen Text.");
+  if (s.length > MAX_TEXT) throw new Error(`Der Text ist zu lang. Bitte kürze ihn auf höchstens ${MAX_TEXT} Zeichen.`);
   return s;
 }
 function canReplyTo(conv: store.Conversation): void {
   if (conv.channel === "email") {
-    if (!conv.counterpart_address) throw new Error("Keine Empfängeradresse");
-  } else if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
+    if (!conv.counterpart_address) throw new Error("Für diese Person gibt es keine Adresse. Bitte öffne die Unterhaltung und ergänze sie.");
+  } else if (!conv.thread_url) throw new Error("Diese Unterhaltung ist noch nicht geladen. Bitte rufe zuerst die Nachrichten ab (Inbox → Abrufen).");
 }
 
 export function schedule(conv: store.Conversation, text: unknown, at: unknown, now = new Date()): Scheduled {
@@ -74,7 +74,7 @@ export function schedule(conv: store.Conversation, text: unknown, at: unknown, n
   const body = cleanText(text);
   const when = parseAt(at, now);
   const n = (db.prepare("SELECT COUNT(*) AS n FROM inbox_scheduled WHERE status = 'pending' AND account_id = ?").get(conv.account_id) as { n: number }).n;
-  if (n >= MAX_PENDING) throw new Error(`Es können höchstens ${MAX_PENDING} Nachrichten gleichzeitig geplant sein`);
+  if (n >= MAX_PENDING) throw new Error(`Es sind schon ${MAX_PENDING} Nachrichten geplant. Bitte lösche eine, bevor du eine neue planst.`);
   const r = db.prepare("INSERT INTO inbox_scheduled (conversation_id, account_id, body, send_at) VALUES (?, ?, ?, ?)").run(conv.id, conv.account_id, body, sql(when));
   return get(Number(r.lastInsertRowid))!;
 }
@@ -85,27 +85,27 @@ function get(id: number): Scheduled | undefined {
 /** Nur Aufträge des gewählten Kontos: fremde Nummern sind „nicht gefunden“. */
 export function getInScope(id: number): Scheduled {
   const s = db.prepare("SELECT * FROM inbox_scheduled WHERE id = ? AND account_id = ?").get(id, currentAccountId()) as Scheduled | undefined;
-  if (!s) throw new Error("Geplante Nachricht nicht gefunden");
+  if (!s) throw new Error("Diese geplante Nachricht gibt es nicht mehr. Bitte lade die Seite neu.");
   return s;
 }
 
 /** Text und/oder Zeit ändern, solange die Nachricht noch nicht unterwegs ist. Ein gescheiterter Auftrag wird damit neu geplant. */
 export function update(id: number, patch: { text?: unknown; at?: unknown }, now = new Date()): Scheduled {
   const cur = getInScope(id);
-  if (cur.status !== "pending" && cur.status !== "failed") throw new Error(cur.status === "sending" ? "Die Nachricht wird gerade gesendet" : "Diese Nachricht ist schon erledigt");
+  if (cur.status !== "pending" && cur.status !== "failed") throw new Error(cur.status === "sending" ? "Die Nachricht wird gerade gesendet. Du kannst sie jetzt nicht mehr ändern." : "Diese Nachricht ist schon erledigt. Du kannst sie nicht mehr ändern.");
   const body = patch.text === undefined ? cur.body : cleanText(patch.text);
   // Zeit unverändert (z. B. nur der Text einer überfälligen, wartenden Nachricht): keine Prüfung auf „Vergangenheit“
-  if (patch.at === undefined && cur.status === "failed") throw new Error("Bitte eine neue Zeit wählen");
+  if (patch.at === undefined && cur.status === "failed") throw new Error("Bitte wähle eine neue Zeit.");
   const when = patch.at === undefined ? new Date(toIso(cur.send_at)) : parseAt(patch.at, now);
   const r = db.prepare("UPDATE inbox_scheduled SET body = ?, send_at = ?, status = 'pending', reason = NULL, attempts = 0, retry_at = NULL, done_at = NULL WHERE id = ? AND status IN ('pending', 'failed')").run(body, sql(when), id);
-  if (!r.changes) throw new Error("Die Nachricht wird gerade gesendet");
+  if (!r.changes) throw new Error("Die Nachricht wird gerade gesendet. Du kannst sie jetzt nicht mehr ändern.");
   return get(id)!;
 }
 
 export function cancel(id: number): void {
   getInScope(id);
   const r = db.prepare("UPDATE inbox_scheduled SET status = 'cancelled', done_at = datetime('now') WHERE id = ? AND status IN ('pending', 'failed')").run(id);
-  if (!r.changes) throw new Error("Die Nachricht wird gerade gesendet oder ist schon weg");
+  if (!r.changes) throw new Error("Die Nachricht wird gerade gesendet oder ist schon weg. Du kannst sie nicht mehr abbrechen.");
 }
 
 /** Offene Aufträge des Kontos (wartend, unterwegs, gescheitert), optional nur einer Unterhaltung. */

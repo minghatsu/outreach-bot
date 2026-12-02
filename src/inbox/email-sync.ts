@@ -245,10 +245,10 @@ export function __setReplyTransport(f: ((a: MailAccount) => Transport) | null) {
 export async function replyByEmail(conv: store.Conversation, text: string): Promise<void> {
   const accounts = loadAccounts();
   const account = accounts.find((a) => a.user === conv.account) ?? accounts[0];
-  if (!account) throw new Error("Kein E-Mail-Postfach eingerichtet (MAIL_USER/MAIL_PASSWORD in .env)");
-  if (!conv.counterpart_address) throw new Error("Keine Empfängeradresse");
+  if (!account) throw new Error("Es ist noch kein E-Mail-Postfach eingerichtet. Bitte lege eines unter Einstellungen → E-Mail-Postfächer an.");
+  if (!conv.counterpart_address) throw new Error("Für diese Person gibt es keine Adresse. Bitte öffne die Unterhaltung und ergänze sie.");
   const why = blockReasonForEmail(conv.counterpart_address);
-  if (why) throw new Error(`Nicht gesendet, die Person ist gesperrt: ${why}`);
+  if (why) throw new Error(`Nicht gesendet: Die Person steht auf der Sperrliste (${why}). Bitte nimm sie unter Sperrlisten heraus, wenn das nicht stimmt.`);
   const msgs = store.messagesOf(conv.id);
   const ids = msgs.map((m) => m.message_id).filter((x): x is string => !!x);
   const lastIn = [...msgs].reverse().find((m) => m.direction === "in" && m.message_id) ?? [...msgs].reverse().find((m) => m.message_id);
@@ -283,9 +283,9 @@ export async function replyByEmail(conv: store.Conversation, text: string): Prom
  * Schlägt das Verschieben fehl, bleibt hier alles unverändert.
  */
 export async function trashEmailConversation(conv: store.Conversation): Promise<{ moved: number }> {
-  if (conv.channel !== "email") throw new Error("Nur für E-Mail-Unterhaltungen");
+  if (conv.channel !== "email") throw new Error("Das geht nur bei E-Mail-Unterhaltungen.");
   const a = loadAccounts().find((x) => x.user === (conv.account ?? "").toLowerCase());
-  if (!a) throw new Error("Das Postfach dieser Unterhaltung ist nicht mehr eingerichtet");
+  if (!a) throw new Error("Das Postfach dieser Unterhaltung gibt es nicht mehr. Bitte lege es unter Einstellungen → E-Mail-Postfächer neu an.");
   const ids = [...new Set(store.messagesOf(conv.id).map((m) => m.message_id).filter((x): x is string => !!x))];
   let moved = 0;
   if (ids.length) {
@@ -296,7 +296,7 @@ export async function trashEmailConversation(conv: store.Conversation): Promise<
       const trash =
         list.find((m) => m.specialUse === "\\Trash")?.path ??
         list.find((m) => ["Papierkorb", "Gelöschte Objekte", "Gelöschte Elemente", "Trash", "Deleted Items", "INBOX.Trash"].some((n) => n.toLowerCase() === m.path.toLowerCase() || n.toLowerCase() === m.name.toLowerCase()))?.path;
-      if (!trash) throw new Error("Papierkorb des Postfachs nicht gefunden");
+      if (!trash) throw new Error("Der Papierkorb dieses Postfachs wurde nicht gefunden. Bitte lösche die Mail direkt im Mail-Programm.");
       for (const folder of await foldersOf(client)) {
         const lock = await client.getMailboxLock(folder);
         try {

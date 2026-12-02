@@ -12,6 +12,7 @@
  * - Posteingang: Antwort, Abmeldung, Abwesenheitsnotiz und Bounce werden unterschieden;
  *   Bounces und Abmeldungen landen auf der Sperrliste, Abwesenheitsnotizen stoppen nichts
  */
+import { klartext } from "./texte.ts";
 import { blockReasonForEmail } from "./blocklist/store.ts";
 import nodemailer from "nodemailer";
 import { ImapFlow } from "imapflow";
@@ -121,19 +122,21 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
     const isAuth = /535|auth|credentials|login/i.test(firstErr);
     let imapInfo = "";
     if (isAuth && imapOk) {
-      imapInfo = " Der Empfang (IMAP) funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme (SMTP) nicht oder braucht dafür ein anderes Passwort.";
+      imapInfo = " Der Empfang funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme nicht oder braucht dafür ein anderes Passwort.";
     } else if (isAuth) {
       const c2 = imapClient(a);
       c2.on("error", () => {});
       try {
         await c2.connect();
         await c2.logout();
-        imapInfo = " Der Empfang (IMAP) funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme (SMTP) nicht oder braucht dafür ein anderes Passwort.";
+        imapInfo = " Der Empfang funktioniert mit denselben Daten, es liegt also nur am Versand-Server: Das Postfach erlaubt den Versand über externe Programme nicht oder braucht dafür ein anderes Passwort.";
       } catch {
-        imapInfo = " Auch der Empfang (IMAP) wird mit diesen Daten abgelehnt: Benutzername oder Passwort stimmen für den Mailserver nicht.";
+        imapInfo = " Auch der Empfang wird mit diesen Daten abgelehnt: Benutzername oder Passwort stimmen für den Mailserver nicht.";
       }
     }
-    throw new Error(`Versand (SMTP ${a.smtpHost}): ${firstErr}${isAuth ? ` – ${pw}${imapInfo}` : ""}`);
+    throw new Error(isAuth
+      ? `Das Senden mit ${a.user} hat nicht geklappt: Der Server lehnt die Anmeldung ab. ${pw}${imapInfo} Bitte prüfe Adresse und Passwort unter Einstellungen → E-Mail-Postfächer.`
+      : `Das Senden mit ${a.user} hat nicht geklappt. ${klartext(new Error(firstErr))} Bitte prüfe die Angaben unter Einstellungen → E-Mail-Postfächer.`);
   }
   if (!imapOk) {
     const client = imapClient(a);
@@ -142,7 +145,7 @@ export async function testAccount(a: MailAccount): Promise<TestResult> {
       await client.connect();
       await client.logout();
     } catch (e) {
-      throw new Error(`Empfang (IMAP ${a.imapHost}): ${(e as Error).message}`);
+      throw new Error(`Das Abrufen mit ${a.user} hat nicht geklappt. ${klartext(e)} Bitte prüfe die Angaben unter Einstellungen → E-Mail-Postfächer.`);
     }
   }
   return { smtpHost: working.host, smtpPort: working.port, login: a.login };
@@ -154,7 +157,7 @@ export async function verifySmtp(): Promise<void> {
     try {
       await getTransport(a).verify();
     } catch (e) {
-      throw new Error(`${a.user}: ${(e as Error).message}`);
+      throw new Error(`${a.user}: ${klartext(e)}`);
     }
   }
 }
@@ -167,7 +170,7 @@ export async function verifyImap(): Promise<void> {
       await client.connect();
       await client.logout();
     } catch (e) {
-      throw new Error(`${a.user}: ${(e as Error).message}`);
+      throw new Error(`${a.user}: ${klartext(e)}`);
     }
   }
 }
@@ -217,7 +220,7 @@ export function withFailureLimit(account: string, r: StepResult): StepResult {
   const max = Math.max(1, Number(process.env.EMAIL_MAX_TEMP_FAILURES ?? 3) || 3);
   if (n >= max) {
     failures.delete(account);
-    return { kind: "pause", detail: `${n} Versandfehler in Folge bei ${account}, bitte SMTP-Einstellungen und Internetverbindung prüfen. Letzter Fehler: ${r.detail ?? ""}` };
+    return { kind: "pause", detail: `${n} Versandfehler in Folge bei ${account}, bitte prüfe Postfach-Angaben und Internet unter Einstellungen → E-Mail-Postfächer. Letzter Fehler: ${r.detail ?? ""}` };
   }
   return { ...r, detail: `${r.detail ?? ""} (Versuch ${n} von ${max})` };
 }

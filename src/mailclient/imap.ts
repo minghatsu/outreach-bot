@@ -61,7 +61,7 @@ class Session {
 const sessions = new Map<string, Session>();
 export function accountByUser(user: string): MailAccount {
   const a = loadAccounts().find((x) => x.user === String(user).trim().toLowerCase());
-  if (!a) throw new Error("Postfach nicht gefunden");
+  if (!a) throw new Error("Dieses Postfach gibt es nicht mehr. Bitte wähle ein anderes unter Einstellungen → E-Mail-Postfächer.");
   return a;
 }
 const session = (a: MailAccount) => {
@@ -169,7 +169,7 @@ async function fetchSource(c: ImapFlow, folder: string, uid: number, markSeen: b
   const lock = await c.getMailboxLock(folder);
   try {
     const m = await c.fetchOne(String(uid), { source: true, flags: true }, { uid: true });
-    if (!m || !m.source) throw new Error("Mail nicht gefunden (vielleicht schon verschoben)");
+    if (!m || !m.source) throw new Error("Diese Mail ist nicht mehr da, vielleicht wurde sie schon verschoben. Bitte lade das Postfach neu.");
     if (markSeen && !m.flags?.has("\\Seen")) await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
     return { source: m.source, flags: m.flags ?? new Set() };
   } finally {
@@ -212,13 +212,13 @@ export async function getAttachment(a: MailAccount, folder: string, uid: number,
   const { source } = await session(a).run((c) => fetchSource(c, folder, uid, false));
   const p = await simpleParser(source);
   const at = p.attachments[idx];
-  if (!at) throw new Error("Anhang nicht gefunden");
+  if (!at) throw new Error("Dieser Anhang ist nicht mehr da. Bitte lade die Mail neu.");
   return { filename: safeFilename(at.filename), contentType: at.contentType, content: at.content };
 }
 
 export async function setFlags(a: MailAccount, folder: string, uids: number[], add: string[], remove: string[]): Promise<void> {
   const ok = /^\\(Seen|Flagged|Answered)$/;
-  if (![...add, ...remove].every((f) => ok.test(f))) throw new Error("Markierung nicht erlaubt");
+  if (![...add, ...remove].every((f) => ok.test(f))) throw new Error("Diese Markierung gibt es nicht. Bitte wähle eine aus dem Menü.");
   await session(a).run(async (c) => {
     const lock = await c.getMailboxLock(folder);
     try {
@@ -246,7 +246,7 @@ export async function moveMessages(a: MailAccount, folder: string, uids: number[
         await c.messageDelete(set, { uid: true });
         return "gelöscht";
       }
-      if (!dest) throw new Error("Zielordner nicht gefunden");
+      if (!dest) throw new Error("Der Ordner, in den die Mail soll, wurde nicht gefunden. Bitte wähle einen anderen Ordner.");
       await c.messageMove(set, dest.path, { uid: true });
       return dest.label;
     } finally {
@@ -257,7 +257,7 @@ export async function moveMessages(a: MailAccount, folder: string, uids: number[
 
 export async function emptyFolder(a: MailAccount, folder: string): Promise<void> {
   const f = (await listFolders(a)).find((x) => x.path === folder);
-  if (!f || (f.role !== "trash" && f.role !== "junk")) throw new Error("Nur Papierkorb und Spam können geleert werden");
+  if (!f || (f.role !== "trash" && f.role !== "junk")) throw new Error("Leeren geht nur bei Papierkorb und Spam. Bitte wähle einen dieser Ordner.");
   await session(a).run(async (c) => {
     const lock = await c.getMailboxLock(folder);
     try { await c.messageDelete("1:*"); } finally { lock.release(); }
@@ -266,7 +266,7 @@ export async function emptyFolder(a: MailAccount, folder: string): Promise<void>
 
 export async function createFolder(a: MailAccount, name: string): Promise<void> {
   const n = name.trim();
-  if (!n || /[\\*%]/.test(n) || n.length > 80) throw new Error("Ungültiger Ordnername");
+  if (!n || /[\\*%]/.test(n) || n.length > 80) throw new Error("Dieser Ordnername geht nicht. Bitte nimm Buchstaben und Zahlen.");
   await session(a).run(async (c) => { await c.mailboxCreate(n); });
 }
 
@@ -285,14 +285,14 @@ export function parseRecipients(s: string | string[] | undefined): string[] {
   return parts.map((p) => {
     const m = p.match(/<([^>]+)>/);
     const addr = (m ? m[1] : p).trim();
-    if (!MAIL.test(addr)) throw new Error(`Ungültige Adresse: ${p}`);
+    if (!MAIL.test(addr)) throw new Error(`Die Adresse „${p}“ sieht nicht richtig aus. Bitte prüfe sie noch einmal.`);
     return m ? p : addr;
   });
 }
 
 function compose(a: MailAccount, m: OutMail) {
   const total = (m.attachments ?? []).reduce((n, x) => n + x.content.length, 0);
-  if (total > MAX_ATT) throw new Error("Anhänge zusammen über 20 MB, bitte kleiner machen");
+  if (total > MAX_ATT) throw new Error("Die Anhänge sind zusammen größer als 20 MB. Bitte wähle kleinere Dateien oder sende sie in zwei Mails.");
   return new MailComposer({
     from: formatFrom(a), to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, text: m.text,
     inReplyTo: m.inReplyTo, references: m.references, attachments: m.attachments,
@@ -313,7 +313,7 @@ export const envelopeOf = (m: Pick<OutMail, "to" | "cc" | "bcc">) =>
 
 /** Baut die fertige Nachricht (Bcc steht nur im Umschlag, nicht im Kopf). */
 export async function buildRaw(a: MailAccount, m: OutMail): Promise<Buffer> {
-  if (envelopeOf(m).length === 0) throw new Error("Bitte einen Empfänger eintragen");
+  if (envelopeOf(m).length === 0) throw new Error("Bitte trage einen Empfänger ein.");
   return compose(a, m).compile().build();
 }
 

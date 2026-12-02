@@ -3,6 +3,7 @@ import express from "express";
 import { db } from "../db.ts";
 import { parseCsv } from "../csv.ts";
 import { KINDS, addRule, guessKind, matcher, releaseUnblocked, rules, stopBlocked, type Kind } from "./store.ts";
+import { klartext } from "../texte.ts";
 
 export const blocklistRouter = express.Router();
 
@@ -12,7 +13,7 @@ const wrap =
     try {
       res.json((await fn(req)) ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
@@ -86,10 +87,10 @@ blocklistRouter.get("/api/blocklist", wrap(() => {
 /** Einträge hinzufügen: "values" (ein Eintrag je Zeile oder Komma) zu einer Art. */
 blocklistRouter.post("/api/blocklist", wrap((req) => {
   const kind = String(req.body?.kind ?? "") as Kind;
-  if (!KINDS.includes(kind)) throw new Error("Unbekannte Art");
+  if (!KINDS.includes(kind)) throw new Error("Diese Art von Sperre gibt es nicht. Bitte wähle eine aus der Liste.");
   const raws = String(req.body?.values ?? "").split(/\r?\n|;/).map((s) => s.trim()).filter(Boolean);
-  if (!raws.length) throw new Error("Bitte etwas eintragen");
-  if (raws.length > 5000) throw new Error("Höchstens 5000 Einträge auf einmal");
+  if (!raws.length) throw new Error("Bitte trage zuerst etwas ein.");
+  if (raws.length > 5000) throw new Error("Das sind zu viele Einträge auf einmal. Bitte füge höchstens 5000 pro Durchgang ein.");
   return apply(raws.map((raw) => ({ kind, raw })));
 }));
 
@@ -98,8 +99,8 @@ blocklistRouter.post("/api/blocklist/import", wrap((req) => {
   const text = typeof req.body === "string" ? req.body : String(req.body?.csv ?? "");
   const k = String(req.query?.kind ?? "") as Kind;
   const entries = readEntries(text, KINDS.includes(k) ? k : undefined);
-  if (!entries.length) throw new Error("In der Datei steht nichts Lesbares");
-  if (entries.length > 20000) throw new Error("Höchstens 20.000 Einträge auf einmal");
+  if (!entries.length) throw new Error("In der Datei steht nichts, was sich lesen lässt. Bitte wähle eine Textdatei oder CSV-Datei mit einem Eintrag pro Zeile.");
+  if (entries.length > 20000) throw new Error("Das sind zu viele Einträge auf einmal. Bitte teile die Datei auf, es gehen höchstens 20.000 pro Durchgang.");
   return apply(entries);
 }));
 

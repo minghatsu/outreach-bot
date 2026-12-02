@@ -55,7 +55,7 @@ export function saveProfile(p: Partial<AiProfile>): AiProfile {
 
 export function getContact(id: number): Contact {
   const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(id) as Contact | undefined;
-  if (!c) throw new Error(`Kontakt ${id} nicht gefunden`);
+  if (!c) throw new Error("Diesen Kontakt gibt es nicht mehr. Bitte lade die Seite neu.");
   return c;
 }
 
@@ -80,7 +80,7 @@ export function addSuggestions(contactId: number, kind: AiKind, variants: Varian
 
 export function getSuggestion(id: number): AiSuggestion {
   const s = db.prepare("SELECT * FROM ai_suggestions WHERE id = ?").get(id) as AiSuggestion | undefined;
-  if (!s) throw new Error("Vorschlag nicht gefunden");
+  if (!s) throw new Error("Diesen Vorschlag gibt es nicht mehr. Bitte lass die KI einen neuen schreiben.");
   return s;
 }
 

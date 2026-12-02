@@ -18,6 +18,7 @@ import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
 import { inboxUnseen } from "../mailclient/imap.ts";
 import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, saveInboxSettings, type InboxSettings } from "./sync.ts";
+import { klartext } from "../texte.ts";
 
 /** Gemeinsame Inbox: /api/inbox/… (Schutz über die localOnly-Middleware in server.ts). */
 export const inboxRouter = express.Router();
@@ -28,16 +29,16 @@ const wrap =
     try {
       res.json((await fn(req)) ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
 const idOf = (req: express.Request) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) throw new Error("Ungültige ID");
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Diese Unterhaltung gibt es nicht. Bitte lade die Seite neu.");
   // nur Unterhaltungen des gewählten Kontos: fremde Nummern sind „nicht gefunden“
   const conv = store.getConversationInScope(id);
-  if (!conv) throw new Error("Unterhaltung nicht gefunden");
+  if (!conv) throw new Error("Diese Unterhaltung gibt es nicht mehr. Bitte lade die Seite neu.");
   return conv;
 };
 
@@ -126,7 +127,7 @@ inboxRouter.get("/tabs", wrap(async () => {
 
 inboxRouter.post("/tabs/order", wrap((req) => {
   const o = req.body?.order;
-  if (!Array.isArray(o) || o.length > 20 || o.some((x) => typeof x !== "string" || x.length > 200)) throw new Error("Ungültige Reihenfolge");
+  if (!Array.isArray(o) || o.length > 20 || o.some((x) => typeof x !== "string" || x.length > 200)) throw new Error("Die Reihenfolge passt nicht. Bitte ziehe die Reiter noch einmal.");
   setSetting("inboxTabOrder", o);
 }));
 
@@ -135,7 +136,7 @@ inboxRouter.get("/tags", wrap(() => store.allTags()));
 /** E-Mail endgültig löschen (Papierkorb des Postfachs). LinkedIn kennt nur Archivieren. */
 inboxRouter.post("/conversations/:id/trash", wrap(async (req) => {
   const conv = idOf(req);
-  if (conv.channel !== "email") throw new Error("LinkedIn-Gespräche lassen sich nur archivieren");
+  if (conv.channel !== "email") throw new Error("LinkedIn-Gespräche lassen sich nur ablegen, nicht löschen. Bitte wähle „Ablegen“.");
   return { ok: true, ...(await trashEmailConversation(conv)) };
 }));
 
@@ -145,7 +146,7 @@ inboxRouter.post("/conversations/:id/archive", wrap((req) => {
 
 inboxRouter.post("/conversations/:id/reminder", wrap((req) => {
   const d = req.body?.days;
-  if (d !== null && !(Number.isInteger(d) && d >= 1 && d <= 365)) throw new Error("Erinnerung: 1 bis 365 Tage");
+  if (d !== null && !(Number.isInteger(d) && d >= 1 && d <= 365)) throw new Error("Bitte wähle eine Erinnerung zwischen 1 und 365 Tagen.");
   store.setReminder(idOf(req).id, d);
 }));
 
@@ -156,9 +157,9 @@ inboxRouter.post("/conversations/:id/read", wrap((req) => {
 
 inboxRouter.post("/conversations/:id/ai-reply", wrap(async (req) => {
   const conv = idOf(req);
-  if (!isConfigured()) throw new Error("Für die KI-Antwort fehlt der API-Schlüssel. Bitte unter Einstellungen → Zugänge eintragen.");
+  if (!isConfigured()) throw new Error("Für die KI-Antwort fehlt der Schlüssel. Bitte trage ihn unter Einstellungen → Zugänge ein.");
   const history = store.messagesOf(conv.id).map((m) => ({ who: m.direction === "out" ? "me" as const : "them" as const, text: m.body }));
-  if (!history.length) throw new Error("In dieser Unterhaltung gibt es noch keine Nachrichten.");
+  if (!history.length) throw new Error("In dieser Unterhaltung gibt es noch keine Nachrichten. Bitte schreibe zuerst selbst eine.");
   const text = await generateReply(store.cleanName(conv.counterpart_name ?? ""), history, getProfile());
   return { text };
 }));
@@ -167,7 +168,7 @@ inboxRouter.post("/conversations/:id/ai-reply", wrap(async (req) => {
 inboxRouter.post("/conversations/:id/template", wrap((req) => {
   const conv = idOf(req);
   const t = getTemplate(Number(req.body?.templateId));
-  if (!t) throw new Error("Vorlage nicht gefunden");
+  if (!t) throw new Error("Diese Vorlage gibt es nicht mehr. Bitte lade die Seite neu.");
   const k = store.contactDetail(conv.contact_id) as { first_name?: string; last_name?: string; company?: string; position?: string } | null;
   return renderTemplate(t, { ...(k ?? {}), fullName: store.cleanName(conv.counterpart_name ?? "") });
 }));
@@ -175,11 +176,11 @@ inboxRouter.post("/conversations/:id/template", wrap((req) => {
 inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
   const conv = idOf(req);
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-  if (!text) throw new Error("Bitte einen Text eingeben");
-  if (text.length > 8000) throw new Error("Text ist zu lang (max. 8000 Zeichen)");
+  if (!text) throw new Error("Bitte schreibe zuerst einen Text.");
+  if (text.length > 8000) throw new Error("Der Text ist zu lang. Bitte kürze ihn auf höchstens 8000 Zeichen.");
   if (conv.channel !== "email") {
     const why = blockReasonForConversation(conv.contact_id, conv.counterpart_name);
-    if (why) throw new Error(`Nicht gesendet, die Person ist gesperrt: ${why}`);
+    if (why) throw new Error(`Nicht gesendet: Die Person steht auf der Sperrliste (${why}). Bitte nimm sie unter Sperrlisten heraus, wenn das nicht stimmt.`);
   }
   await sendReply(conv, text);
   return { ok: true, messages: store.messagesWithReactions(conv.id) };
@@ -189,10 +190,10 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
 inboxRouter.post("/conversations/:id/schedule", wrap((req) => ({ ok: true, scheduled: sched.schedule(idOf(req), req.body?.text, req.body?.at) })));
 inboxRouter.get("/scheduled", wrap((req) => {
   const c = req.query.conversation ? Number(req.query.conversation) : undefined;
-  if (c !== undefined && (!Number.isInteger(c) || c <= 0)) throw new Error("Ungültige ID");
+  if (c !== undefined && (!Number.isInteger(c) || c <= 0)) throw new Error("Diese Unterhaltung gibt es nicht. Bitte lade die Seite neu.");
   return sched.list(c);
 }));
-const schedId = (req: express.Request) => { const n = Number(req.params.sid); if (!Number.isInteger(n) || n <= 0) throw new Error("Ungültige ID"); return n; };
+const schedId = (req: express.Request) => { const n = Number(req.params.sid); if (!Number.isInteger(n) || n <= 0) throw new Error("Diese Unterhaltung gibt es nicht. Bitte lade die Seite neu."); return n; };
 inboxRouter.post("/scheduled/:sid", wrap((req) => ({ ok: true, scheduled: sched.update(schedId(req), { text: req.body?.text, at: req.body?.at }) })));
 inboxRouter.post("/scheduled/:sid/cancel", wrap((req) => { sched.cancel(schedId(req)); }));
 
@@ -202,26 +203,26 @@ inboxRouter.post("/scheduled/:sid/cancel", wrap((req) => { sched.cancel(schedId(
  */
 inboxRouter.post("/conversations/:id/messages/:mid/react", wrap(async (req) => {
   const conv = idOf(req);
-  if (conv.channel !== "linkedin") throw new Error("Reaktionen gibt es nur bei LinkedIn-Nachrichten");
+  if (conv.channel !== "linkedin") throw new Error("Reaktionen gibt es nur bei LinkedIn-Nachrichten.");
   const mid = Number(req.params.mid);
   const msg = Number.isInteger(mid) && mid > 0 ? store.messageInConversation(conv.id, mid) : undefined;
-  if (!msg) throw new Error("Nachricht nicht gefunden");
+  if (!msg) throw new Error("Diese Nachricht gibt es nicht mehr. Bitte lade die Unterhaltung neu.");
   const emoji = req.body?.emoji;
-  if (!(store.REACTION_EMOJIS as readonly string[]).includes(emoji)) throw new Error("Dieses Emoji bietet LinkedIn nicht an");
+  if (!(store.REACTION_EMOJIS as readonly string[]).includes(emoji)) throw new Error("Dieses Emoji bietet LinkedIn nicht an. Bitte wähle ein anderes.");
   const on = req.body?.on !== false;
-  if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
+  if (!conv.thread_url) throw new Error("Diese Unterhaltung ist noch nicht geladen. Bitte rufe zuerst die Nachrichten ab (Inbox → Abrufen).");
   const p = isPaused();
-  if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn reagieren.`);
+  if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer ist angehalten${p.reason ? ` (${p.reason})` : ""}. Zum Schutz deines Kontos reagiere bitte direkt in LinkedIn.`);
   // Zurücknehmen zählt nicht mit; Setzen braucht ein freies Tageslimit
   // Zurücknehmen bleibt immer möglich
   const wdReact = on ? blockReason("react") : null;
   if (wdReact) throw new Error(wdReact);
-  if (on && !canDo("react")) throw new Error("Tageslimit für Reaktionen erreicht. Bitte später noch einmal versuchen.");
+  if (on && !canDo("react")) throw new Error("Für heute sind keine Reaktionen mehr möglich. Bitte versuche es morgen noch einmal.");
   const r = await li.reactToMessage(conv.thread_url, { text: msg.body, fromEnd: store.laterSameText(msg) }, emoji, on);
   if (on || r.kind !== "done") logAction("react", r.kind === "done", r.kind === "done" ? `Reaktion ${emoji}` : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
   if (r.kind === "fail") recordActionFailure("react", r.detail);
   if (r.kind === "pause") pause(r.detail);
-  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Reaktion fehlgeschlagen");
+  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Die Reaktion hat nicht geklappt. Bitte reagiere direkt in LinkedIn.");
   store.setReaction(msg.id, "me", emoji, on);
   return { ok: true, messages: store.messagesWithReactions(conv.id) };
 }));
@@ -230,5 +231,5 @@ inboxRouter.post("/sync", wrap(async (req) => {
   const channel = req.body?.channel;
   if (channel === "linkedin") return { linkedin: await runLinkedInSync({ manual: true }) };
   if (channel === "email") return { email: await runEmailSync() };
-  throw new Error("Kanal fehlt (email oder linkedin)");
+  throw new Error("Bitte wähle, ob es um E-Mail oder LinkedIn geht.");
 }));

@@ -83,14 +83,14 @@ if (inviteToken) {
   post("/api/auth/invite-info", { token: inviteToken }).then(async (r) => {
     if (r.ok) history.replaceState(null, "", location.pathname); // Link erst nach Erfolg aus dem Verlauf nehmen
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { msg.textContent = d.error || "Der Einladungslink ist ungültig"; return; }
+    if (!r.ok) { msg.textContent = d.error || "Der Einladungslink gilt nicht mehr. Bitte lass dir einen neuen Link schicken."; return; }
     const ROLE = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };
     document.getElementById("form").hidden = true; document.getElementById("setup").hidden = true;
     document.getElementById("invite").hidden = false;
     document.getElementById("invH").textContent = `Willkommen, ${d.name}`;
     document.getElementById("invP").textContent = `Du bist als ${ROLE[d.role] ?? d.role} eingeladen. Wähle dein Passwort, eines, das du sonst nirgends benutzt.`;
     document.getElementById("ip1").focus();
-  }).catch(() => { msg.textContent = "Keine Verbindung"; });
+  }).catch(() => { msg.textContent = "Der Outreach-Bot antwortet nicht. Bitte prüfe die Verbindung und lade die Seite neu."; });
   document.getElementById("invite").onsubmit = async (e) => {
     e.preventDefault();
     const im = document.getElementById("imsg"); im.textContent = "";
@@ -115,7 +115,7 @@ document.getElementById("form").onsubmit = async (e) => {
     const r = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: document.getElementById("nm").value, password: document.getElementById("pw").value }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || "Anmeldung fehlgeschlagen");
+    if (!r.ok) throw new Error(d.error || "Die Anmeldung hat nicht geklappt. Bitte prüfe Name und Passwort.");
     try { localStorage.removeItem("ob-account"); } catch {} // anderes Konto, anderer Nutzer: Auswahl neu
     location.replace(next);
   } catch (err) {

@@ -8,6 +8,7 @@ import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
 import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
+import { klartext } from "../texte.ts";
 
 /**
  * Daten für die Handy-Oberfläche (public/m/). Eine Anfrage liefert alles,
@@ -36,7 +37,7 @@ const wrap =
     try {
       res.json(fn(req) ?? { ok: true });
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      res.status(400).json({ error: klartext(e) });
     }
   };
 
@@ -80,12 +81,12 @@ mobileRouter.get("/overview", wrap(() => {
 /** Antwort als erledigt markieren (oder mit done=false zurückholen). */
 mobileRouter.post("/replies/:id/handled", wrap((req) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) throw new Error("Ungültige ID");
+  if (!Number.isInteger(id)) throw new Error("Diese Antwort gibt es nicht. Bitte lade die Liste neu.");
   if (req.body?.done === false) {
     db.prepare("DELETE FROM reply_handled WHERE enrollment_id IN (SELECT e.id FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id WHERE e.id = ? AND k.account_id = ?)").run(id, currentAccountId());
   } else {
     const ok = db.prepare("SELECT 1 FROM enrollments e JOIN campaigns k ON k.id = e.campaign_id WHERE e.id = ? AND e.state = 'replied' AND k.account_id = ?").get(id, currentAccountId());
-    if (!ok) throw new Error("Antwort nicht gefunden");
+    if (!ok) throw new Error("Diese Antwort gibt es nicht mehr. Bitte lade die Liste neu.");
     db.prepare("INSERT OR IGNORE INTO reply_handled (enrollment_id) VALUES (?)").run(id);
   }
   return { ok: true };
