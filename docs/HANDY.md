@@ -1,6 +1,6 @@
-# Outreach-Bot auf dem Handy
+# Tria auf dem Handy
 
-Der Outreach-Bot und der LinkedIn-Browser laufen weiter auf deinem Windows-PC.
+Tria und der LinkedIn-Browser laufen weiter auf deinem Windows-PC.
 Das Handy ist nur die Fernbedienung: Übersicht, Inbox, Kampagnen starten und stoppen,
 Planer pausieren.
 
@@ -58,9 +58,9 @@ einem Neustart bestehen bleibt.
 REMOTE_HOST=mein-pc.tail1234.ts.net
 ```
 
-`REMOTE_PORT=3001` kann so bleiben. Danach den Outreach-Bot neu starten.
+`REMOTE_PORT=3001` kann so bleiben. Danach Tria neu starten.
 
-- **Mit dem Installer:** Die `.env` öffnest du per Rechtsklick auf das Outreach-Bot-Symbol neben der Uhr,
+- **Mit dem Installer:** Die `.env` öffnest du per Rechtsklick auf Tria-Symbol neben der Uhr,
   *Zugangsdaten (.env) bearbeiten*. Nach dem Speichern dort *Neu starten* wählen. Im Protokoll
   (*Protokoll anzeigen*) steht dann „Zugriff vom Handy: https://…“.
 - **Mit `npm start`:** Die `.env` liegt im Projektordner. Im Fenster erscheint nach dem Neustart
@@ -136,7 +136,7 @@ Es kommt sofort eine Testnachricht. Ausschalten geht an derselben Stelle.
 - **Energieoptionen:** Windows-Einstellungen > System > Bildschirm und Energie >
   „Ruhezustand“ bei Netzbetrieb auf „Nie“ stellen. Der Bildschirm darf ausgehen.
 - Tailscale startet mit Windows automatisch.
-- Der Outreach-Bot muss laufen. Mit dem Installer erledigt das der Autostart (siehe
+- Tria muss laufen. Mit dem Installer erledigt das der Autostart (siehe
   [INSTALLATION.md](INSTALLATION.md)), ohne Installer das offene `npm start`-Fenster.
 
 Ist der PC nicht erreichbar, zeigt die App auf dem Handy eine Seite „Dein PC ist gerade

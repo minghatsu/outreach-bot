@@ -164,9 +164,9 @@ test("Diagnose-Download: Textdatei, nicht zwischenspeichern", async () => {
     const r = await fetch(`http://127.0.0.1:${port}/api/problems/diagnosis`);
     assert.equal(r.status, 200);
     assert.match(r.headers.get("content-type") ?? "", /^text\/plain/);
-    assert.match(r.headers.get("content-disposition") ?? "", /attachment; filename="Outreach-Bot-Diagnose-\d{12}\.txt"/);
+    assert.match(r.headers.get("content-disposition") ?? "", /attachment; filename="Tria-Diagnose-\d{12}\.txt"/);
     assert.equal(r.headers.get("cache-control"), "no-store");
-    assert.match(await r.text(), /Outreach-Bot Diagnose/);
+    assert.match(await r.text(), /Tria Diagnose/);
     const j = await (await fetch(`http://127.0.0.1:${port}/api/problems`)).json() as { items: unknown[]; recent: number };
     assert.ok(Array.isArray(j.items) && typeof j.recent === "number");
   } finally { srv.close(); }

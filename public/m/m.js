@@ -1,5 +1,5 @@
 /*
- * Handy-Ansicht des Outreach-Bots.
+ * Handy-Ansicht von Tria.
  * Startet in der Liste der Antworten (wie eine Mail-App). Wischen nach rechts: antworten in LinkedIn
  * oder per E-Mail. Wischen nach links: erledigt. Der Planer sitzt unten im Daumenbereich.
  * Daten: GET /api/m/overview (src/mobile/routes.ts).

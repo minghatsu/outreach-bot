@@ -1,4 +1,4 @@
-# Handbuch Outreach-Bot
+# Handbuch Tria
 
 Dieses Handbuch erklärt in einfachen Worten, was der Bot kann und wie du ihn bedienst. Du musst nichts programmieren. Die ausführlichen Einzelanleitungen stehen am Ende jedes Kapitels, falls du mehr wissen willst. Zu den wichtigsten Wegen gibt es kurze **Erklärvideos** (Kapitel 16). Wenn dir ein Begriff fehlt: In der Oberfläche gibt es links die Seite **Hilfe**.
 
@@ -60,7 +60,7 @@ Administratorrechte brauchst du nicht. Google Chrome muss installiert sein, denn
 
 **Wo liegen meine Daten?** Getrennt vom Programm in `%LOCALAPPDATA%\OutreachBot` (in die Adresszeile des Explorers eingeben). Updates und Deinstallation lassen diesen Ordner in Ruhe.
 
-**Deinstallieren:** Windows-Einstellungen, Apps, Installierte Apps, Outreach-Bot.
+**Deinstallieren:** Windows-Einstellungen, Apps, Installierte Apps, Tria.
 
 Ausführlich: [INSTALLATION.md](INSTALLATION.md)
 
@@ -391,7 +391,7 @@ So holst du alles auf einen neuen Rechner. Du brauchst nur die Sicherung, am bes
 | Problem | Das hilft |
 |---|---|
 | Doppelklick öffnet nichts | Ein paar Sekunden warten, der Bot startet noch. Sonst Rechtsklick auf das Symbol, **Protokoll anzeigen**. |
-| Kein Symbol neben der Uhr | Über das Startmenü „Outreach-Bot“ starten. |
+| Kein Symbol neben der Uhr | Über das Startmenü „Tria“ starten. |
 | Der Bot steht still | Auf der Übersicht steht der Grund. Häufig: Arbeitszeit, Pause, schlechte Annahmequote oder eine LinkedIn-Warnung. |
 | LinkedIn fragt nach Anmeldung oder Captcha | Im Browser des Bots selbst anmelden bzw. lösen, dann den Planer fortsetzen. |
 | LinkedIn-Fenster öffnet sich nicht | Prüfen, ob Google Chrome installiert ist. |

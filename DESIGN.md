@@ -1,5 +1,5 @@
 ---
-name: Outreach-Bot
+name: Tria
 description: Ruhiges, dichtes Arbeitswerkzeug für LinkedIn- und E-Mail-Kampagnen
 colors:
   bg: "#f7f7f9"

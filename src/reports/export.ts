@@ -106,7 +106,7 @@ export function buildPdf(d: ReportData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4", margin: M, bufferPages: true,
-      info: { Title: `Bericht ${dmy(d.from)} bis ${dmy(d.to)}`, Author: "Outreach-Bot" },
+      info: { Title: `Bericht ${dmy(d.from)} bis ${dmy(d.to)}`, Author: "Tria" },
     });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
