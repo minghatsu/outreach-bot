@@ -108,7 +108,7 @@ const load = guard(async () => {
 document.addEventListener("ob:status", (e) => {
   const p = e.detail.pause;
   $("#runBadge").innerHTML = p.paused ? '<span class="badge err">Aus</span>' : '<span class="badge ok">An</span>';
-  $("#banner").innerHTML = p.paused ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> Die Aktionen warten, bis du ihn unten links fortsetzt. ${esc(p.reason ?? "")}</div></div>` : "";
+  $("#banner").innerHTML = p.paused ? `<div class="banner warn"><div class="grow"><b>Der Planer ist pausiert.</b> Die Aktionen warten, bis du ihn oben im Planer-Status fortsetzt.${p.reason && !/^Manuell/i.test(p.reason) ? " " + esc(p.reason) : ""}</div></div>` : "";
 });
 load();
 setInterval(() => { if (!document.hidden) load(); }, 60000);
