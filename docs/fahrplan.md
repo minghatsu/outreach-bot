@@ -510,3 +510,26 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 - [ ] Bericht ohne Absturz, Speicher stabil, nichts doppelt oder verloren
 - [ ] Gefundene Fehler behoben oder als Aufgabe angelegt
 **Abteilungen:** Betrieb (Leitung run), Qualität, Entwicklung
+
+## Runde 10 (Schritte 59 bis 61): drei größere Pakete
+
+### 59. Alltags-Durchgang und Design-Feinschliff (Design, Qualität)
+**Auftrag:** Die zehn wichtigsten Alltagswege (Kampagne anlegen, Kontakte importieren, Nachricht senden, Antwort lesen, Mail beantworten, Vorlage nutzen, Kalender, Konto wechseln, Einstellungen, Wiederherstellung) auf Handy und PC mit Testdaten Schritt für Schritt durchgehen. Jeder Stolperstein (unklare Beschriftung, zu viele Klicks, kleine Tippflächen, Kontrast, Tastatur) wird behoben, Bildvergleichstests nur für geänderte Seiten erneuert.
+**Abnahme:**
+- [ ] Liste der Wege mit Klickzahl vorher/nachher und Vorher/Nachher-Bildern geänderter Seiten
+- [ ] Barrierefreiheit (Kontrast, Fokus, Tippgröße) ohne Befund
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Qualität, Entwicklung
+
+### 60. Fehlerfreiheit: Testlücken und Abschlussprüfung (Qualität, Sicherheit)
+**Auftrag:** Abdeckung der kritischen Pfade messen (Sende-Planer, Tageslimits, Arbeitszeiten, Kontentrennung, Import, Sicherung) und fehlende Tests ergänzen; danach einmalige Gesamtprüfung Sicherheit und Datenschutz (security-review mit Repo-Checkout, DSGVO-Blick auf gespeicherte Daten). Funde werden direkt behoben.
+**Abnahme:**
+- [ ] Kritische Pfade mit Tests belegt, Lückenliste leer oder begründet
+- [ ] Prüfbericht Sicherheit/Datenschutz ohne offene schwere Funde
+**Abteilungen:** Qualität (Leitung code-review, Stufe low), Sicherheit & Datenschutz (Leitung security-review), Entwicklung
+
+### 61. Release-Kandidat 1.0 (Produkt, Betrieb, Support)
+**Auftrag:** Nach Auswertung des 72-Stunden-Laufs (Schritt 58): Versionsnummer, Änderungsprotokoll in einfachem Deutsch, Handbuch und Anleitung „Neuer Laptop“ auf Stand bringen, Sicherung und Wiederherstellung noch einmal prüfen. Nichts wird veröffentlicht; Freigabe nach außen bleibt Saschas Entscheidung.
+**Abnahme:**
+- [ ] Dauerlauf-Bericht ausgewertet, offene Punkte erledigt
+- [ ] Änderungsprotokoll, Handbuch und Versionsanzeige stimmen überein
+**Abteilungen:** Produkt, Betrieb (Leitung run), Support (Texte auf Haiku)
