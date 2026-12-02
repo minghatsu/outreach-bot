@@ -603,7 +603,11 @@ dialog.ob-lib .dlg-foot .spacer { flex: 1; }
 /* Befehlsleiste: Gruppen, Tastenkürzel, Treffer hervorgehoben */
 .ob-pal-l .ob-pal-g { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); cursor: default; min-height: 0; pointer-events: none; }
 .ob-pal-l li > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ob-pal-t { display: block; min-width: 0; }
 .ob-pal-l li > span svg { width: 16px; height: 16px; flex: none; color: var(--muted); stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ob-pal-l li[aria-selected="true"] > span svg { color: currentColor; }
 .ob-pal-l mark { background: none; color: inherit; font-weight: 650; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .ob-pal-h kbd { font: 500 11px var(--font); padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: var(--surface-2); }
+
+/* Touch-Geräte haben keine Tasten: Kürzel-Zeile ausblenden */
+@media (pointer: coarse) { .ob-pal-h { display: none; } }

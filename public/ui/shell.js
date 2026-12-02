@@ -290,14 +290,14 @@
       { label: "Neue Mail schreiben", href: "/mail-compose.html", group: "Anlegen", icon: "mail", words: "email verfassen" },
       { label: lastStatus ? (paused ? "Planer fortsetzen" : "Planer pausieren") : "Planer pausieren oder fortsetzen", group: "Aktionen", icon: paused ? "play" : "pause", words: "bot pause pausieren fortsetzen stopp start anhalten",
         run: async () => {
-          await refreshStatus();
-          const now = !!lastStatus?.pause?.paused;
+          const now = !!(await api("/api/status")).pause?.paused; // frischer Stand, sonst wirft api() einen Fehler
           await post(now ? "/api/resume" : "/api/pause");
           toast(now ? "Planer läuft wieder" : "Planer pausiert"); refreshStatus();
         } },
       { label: "Dunkles oder helles Design wechseln", run: () => document.querySelector(".ob-theme")?.click(), group: "Ansicht", icon: "moon", words: "dunkelmodus hell dunkel theme" },
       { label: "Handbuch (PDF)", href: "/handbuch.pdf", group: "Hilfe", icon: "help", words: "anleitung" },
-    ].filter((c, i, all) => !c.href || all.findIndex((x) => x.href === c.href && x.label === c.label) === i);
+    ].filter((c) => !(c.group === "Aktionen" && document.body.classList.contains("ob-readonly"))) // Leser dürfen den Planer nicht steuern
+      .filter((c, i, all) => !c.href || all.findIndex((x) => x.href === c.href && x.label === c.label) === i);
     /** Treffer: Wortanfang schlägt Teilstück; Suchwörter zählen schwächer als die Beschriftung. */
     const score = (c, t) => {
       if (!t) return 1;
@@ -322,7 +322,7 @@
       let last = "", html = "";
       shown.forEach((c, i) => {
         if (!t && c.group !== last) { last = c.group; html += `<li class="ob-pal-g" role="presentation">${esc(c.group)}</li>`; }
-        html += `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${c.icon ? icon(c.icon) : ""}${mark(c.label, t)}</span><small>${t ? esc(c.group) : ""}</small></li>`;
+        html += `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${c.icon ? icon(c.icon) : ""}<span class="ob-pal-t">${mark(c.label, t)}</span></span><small>${t ? esc(c.group) : ""}</small></li>`;
       });
       ul.innerHTML = html || '<li class="ob-pal-none" role="presentation">Nichts gefunden. Versuch ein anderes Wort.</li>';
       if (shown.length) q.setAttribute("aria-activedescendant", `ob-pal-${at}`); else q.removeAttribute("aria-activedescendant");
