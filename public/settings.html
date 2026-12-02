@@ -290,7 +290,7 @@ function hoursHint() {
   const s = +$("#whStart").value, e = +$("#whEnd").value;
   const night = Number.isInteger(s) && Number.isInteger(e) && e > 0 && e < s;
   $("#whHint").textContent = night
-    ? `Nachtschicht: von ${s} Uhr bis ${e} Uhr am nächsten Morgen. Das Tageslimit gilt für die ganze Nacht und zählt zu dem Tag, an dem die Schicht beginnt. Bei der Zeitumstellung folgt der Planer der Uhr des Rechners.`
+    ? `Nachtschicht: von ${s} Uhr bis ${e} Uhr am Morgen. Das Tageslimit gilt für die ganze Nacht und zählt zum Tag, an dem sie beginnt.`
     : e === 0 ? "Bis 0 Uhr heißt bis Mitternacht (24 Uhr)."
     : "Tipp: Liegt das Ende vor dem Beginn (zum Beispiel 20 bis 3 Uhr), arbeitet der Planer über Mitternacht.";
 }

@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DATA_DIR, db, getSetting, setSetting } from "../db.ts";
+import { getLimits, limitDayStart, toSqlUtc } from "../limits.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
 import { isLocalHost, hostOf, remotePort } from "../remote.ts";
 import { parseProfileText } from "../inbox/profile.ts";
@@ -36,8 +37,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS import_runs (
 
 /** Kontoschutz: so viele Folgeseiten darf die Erweiterung pro Tag selbst durchblättern (je ca. 10 Profile). */
 export const IMPORT_PAGES_PER_DAY = 30;
+/** Folgeseiten im heutigen Limit-Tag (bei Nachtschichten die ganze Schicht, sonst seit Mitternacht). */
 const pagesToday = () =>
-  Number((db.prepare("SELECT COALESCE(SUM(paged), 0) AS n FROM import_runs WHERE date(at, 'localtime') = date('now', 'localtime')").get() as { n: number }).n);
+  Number((db.prepare("SELECT COALESCE(SUM(paged), 0) AS n FROM import_runs WHERE at >= ?").get(toSqlUtc(limitDayStart(getLimits()))) as { n: number }).n);
 
 /** Übersicht für PC und Handy: je Quelle Anzahl Kontakte und letzter Import. */
 export function importStats() {

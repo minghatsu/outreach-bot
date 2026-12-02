@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { db, setAccountSetting } from "./db.ts";
 import * as limits from "./limits.ts";
-import { sanitizeLimits, isWorkingTime, limitDayStart, dailyQuota, weeklyQuota, canDo, toSqlUtc, usage } from "./limits.ts";
+import { limitDayKey, sanitizeLimits, isWorkingTime, limitDayStart, dailyQuota, weeklyQuota, canDo, toSqlUtc, usage } from "./limits.ts";
 import * as protection from "./protection.ts";
 import { sentTodayBy } from "./email/store.ts";
 
@@ -174,4 +174,12 @@ test("Nachtschicht: normale Arbeitszeiten verhalten sich unverändert", () => {
     assert.equal(limitDayStart(cfg, now).getTime(), new Date(2026, 11, 2).getTime());
     assert.equal(isWorkingTime(cfg, now), h >= 9 && h < 18);
   }
+});
+
+test("Nachtschicht: Tagesschlüssel für Abrufe und Import-Seiten ist die ganze Schicht", () => {
+  const cfg = night(20, 3, [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(limitDayKey(cfg, new Date(2026, 11, 1, 21)), "2026-12-01");
+  assert.equal(limitDayKey(cfg, new Date(2026, 11, 2, 1)), "2026-12-01", "nach Mitternacht noch derselbe Tag");
+  assert.equal(limitDayKey(cfg, new Date(2026, 11, 2, 3)), "2026-12-02");
+  assert.equal(limitDayKey(night(9, 18, [1]), new Date(2026, 11, 2, 1)), "2026-12-02");
 });
