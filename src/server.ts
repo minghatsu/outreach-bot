@@ -149,6 +149,9 @@ app.post("/api/settings", wrap((req) => {
   const { limits, linkedinName } = req.body ?? {};
   if (limits && typeof limits === "object") {
     const cur = getLimits(), inc = limits as Partial<LimitConfig>;
+    // Arbeitszeit über Mitternacht gibt es nicht: lieber klar ablehnen, als sie still zu kürzen
+    const wh = { ...cur.workingHours, ...inc.workingHours };
+    if (inc.workingHours && !(Number(wh.start) < Number(wh.end))) throw new Error("Die Arbeitszeit muss vor dem Ende beginnen. Über Mitternacht geht nicht: Wähle zum Beispiel 20 bis 24 Uhr und lege für die frühen Stunden einen eigenen Tag fest.");
     setAccountSetting("limits", sanitizeLimits({
       ...cur, ...inc,
       daily: { ...cur.daily, ...inc.daily }, weekly: { ...cur.weekly, ...inc.weekly },

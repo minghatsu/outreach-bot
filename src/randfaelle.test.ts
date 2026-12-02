@@ -163,7 +163,7 @@ before(async () => {
 });
 
 test("Server: kaputte Einstellungen werden begrenzt gespeichert", async () => {
-  const r = await post("/api/settings", { limits: { daily: { invite: 99999, visit: "x" }, workingHours: { start: 20, end: 3 }, delayMinutes: { min: 50, max: 1 } } });
+  const r = await post("/api/settings", { limits: { daily: { invite: 99999, visit: "x" }, workingHours: { start: 20, end: 24 }, delayMinutes: { min: 50, max: 1 } } });
   assert.equal(r.status, 200);
   const st = await (await fetch(base + "/api/status")).json() as any;
   assert.equal(st.limits.daily.invite, 500);
