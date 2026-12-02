@@ -11,7 +11,7 @@ Immer gilt: Der Bot hält sicher an oder wartet, sendet nichts doppelt, hält di
 | **Netz weg** (LinkedIn oder E-Mail) | Der Planer wartet 1, 2, 5, dann 10 Minuten und probiert von selbst wieder. Kein Fehlversuch wird verbraucht, kein Fehlerprotokoll gefüllt, keine dauerhafte Pause. Die Meldung „Keine Internetverbindung“ erscheint unter Hilfe → Probleme. Bei E-Mail pausiert der Planer erst nach 48 Fehlern in Folge (rund 8 Stunden, danach liegt es eher an den Einstellungen) statt nach 3. |
 | **Verbindung bricht beim Senden ab** | Unklar, ob die Nachricht ankam: der Schritt wird nie automatisch wiederholt, sondern als „Unklar, bitte im Verlauf nachsehen“ beendet und zur Sicherheit auf das Tageslimit angerechnet. |
 | **Postfach oder LinkedIn hängt** | Jeder Schritt hat eine Höchstdauer (5 Minuten). Danach hält der Planer an, meldet „Das Postfach hat nicht rechtzeitig geantwortet“ und wiederholt nichts. |
-| **Datenbank gesperrt** (zweites Fenster, Sicherung) | Vor dem Senden: es wird gar nichts gesendet. Nach dem Senden: kurz warten und erneut speichern (Datenbank wartet bis 3 Sekunden). Bleibt sie gesperrt, steht der Planer still, sendet nichts noch einmal und holt das Speichern nach, sobald sie frei ist. |
+| **Datenbank gesperrt** (zweites Fenster, Sicherung) | Vor dem Senden: es wird gar nichts gesendet. Nach dem Senden: kurz warten und erneut speichern (die Datenbank wartet nur kurz, damit die Oberfläche nicht einfriert). Bleibt sie gesperrt, steht der Planer still, sendet nichts noch einmal und holt das Speichern nach, sobald sie frei ist. |
 | **Festplatte voll** | Wie gesperrt, mit der Meldung „Die Festplatte ist voll …“. Aktion und Fortschritt werden nur zusammen gespeichert (alles oder nichts). |
 | **Absturz mitten im Ablauf** | Echte Prozesse werden hart beendet (gleich nach dem Senden und mitten im Speichern, für Nachricht, Einladung und E-Mail). Nach dem Neustart: genau einmal gesendet, Schritt als „unklar“ angehalten, Limit gezählt. |
 | **LinkedIn baut die Seite um** | Fehlgeschlagene Schritte zählen nicht als gesendet und verbrauchen kein Limit, nach drei Versuchen klarer Abbruch. Meldet der Selektoren-Wächter einen Umbau, warten die LinkedIn-Schritte, E-Mail läuft weiter, nach der Anpassung geht es von selbst weiter. |
@@ -34,3 +34,12 @@ Immer gilt: Der Bot hält sicher an oder wartet, sendet nichts doppelt, hält di
 
 ## Ausführen
     npx tsx --import ./src/test-setup.ts --test src/chaos.test.ts
+
+## Nachbesserungen nach der Abnahme
+- „Verbindung verweigert“ gilt nicht als Internetausfall (falscher Anschluss oder Name): normale Fehlerzählung, Hinweis auf die Einstellungen. Ein klares Netzzeichen in derselben Meldung genügt weiterhin.
+- Die Wartezeit nach einem Ausfall beginnt wieder bei einer Minute, sobald ein Schritt wirklich durchkommt.
+- Ein Fehler vor dem Druck auf „Senden“ gilt als „nichts gesendet“ (neuer Versuch sicher). Erst ab dem Klick ist es unklar.
+- Absturz mitten im Senden zählt nur noch für das Tageslimit, ohne den Kontakt für andere Kampagnen zu sperren.
+- Die Datenbank wartet nur 250 ms auf eine Sperre, damit die Oberfläche nicht einfriert. Der Planer wiederholt selbst.
+- „Ein-/Ausgabefehler“, „nur lesbar“ und „Datei nicht zu öffnen“ gelten als Speicherproblem mit eigener Klartext-Meldung.
+- Eine Pause (zum Beispiel wegen Captcha), die nicht gespeichert werden kann, bleibt im Speicher gültig und wird nachgeholt.

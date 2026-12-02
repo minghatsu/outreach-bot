@@ -659,3 +659,43 @@ dialog.ob-sched-dlg .dlg-body { display: grid; gap: 12px; }
 @media (pointer: coarse) { dialog.ob-sched-dlg textarea, dialog.ob-sched-dlg input { font-size: 16px; } .ob-sched { padding: 0 12px; } }
 /* Touch-Geräte haben keine Tasten: Kürzel-Zeile ausblenden */
 @media (pointer: coarse) { .ob-pal-h { display: none; } }
+
+/* ---------- Frische Augen (Schritt 55): ruhiger, weniger Rahmen ---------- */
+/* 1 Obere Leiste: Schaltflächen ohne Rahmen, Konto-Auswahl und Anmelde-Hinweis passend dazu */
+.ob-bar .btn.sec, .ob-bar .ob-runner > summary { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
+.ob-bar .btn.sec:hover, .ob-bar .ob-runner > summary:hover, .ob-runner[open] > summary { background: var(--surface-2); color: var(--text); }
+.ob-bar .btn.sec:focus-visible, .ob-bar .ob-runner > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ob-bar kbd { opacity: .7; }
+select.ob-account, .ob-bar select {
+  appearance: none; -webkit-appearance: none; border-color: transparent; background-color: transparent; color: var(--text); font-weight: 600; cursor: pointer;
+  padding-right: 28px; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a7f8c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+select.ob-account:hover, .ob-bar select:hover { background-color: var(--surface-2); }
+.ob-who a { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ob-who a:hover { background: var(--accent); color: #fff; }
+
+/* 2 Übersicht: Zahlenleiste dicht, am Handy drei Spalten statt dreimal untereinander */
+@media (max-width: 700px) {
+  .kpis:not(.k5) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpis:not(.k5) .kpi + .kpi, .kpis:not(.k5) .kpi:nth-child(n+3) { border-top: 0; border-left: 1px solid var(--line); }
+  .kpis:not(.k5) .kpi { padding: 12px 12px; }
+  .kpis:not(.k5) .kpi .label { font-size: 12px; }
+  .kpis:not(.k5) .kpi .value { font-size: 22px; }
+  .kpis:not(.k5) .kpi .sub { font-size: 11px; overflow-wrap: anywhere; }
+}
+
+/* 3 Pausen-Hinweis ruhig: kein Warnton, wenn der Planer nur angehalten ist; leere Listen kompakter */
+.todo-row.warn { background: var(--surface); }
+.empty { padding: 24px 16px; }
+.empty .art { width: 96px; height: 70px; margin-bottom: 10px; }
+
+/* 4 Kampagnenliste am Handy: Name wird nicht mehr abgeschnitten, Status steht darunter (Regeln in campaigns.html) */
+
+/* 5 Inbox am Handy: eine ruhige Kopfzeile statt Stapel aus Knöpfen */
+@media (max-width: 560px) {
+  body.inboxpage .ob-top { flex-wrap: nowrap; gap: 8px; }
+  body.inboxpage .ob-top .btn { flex: 1 1 0; justify-content: center; min-width: 0; white-space: normal; text-align: center; line-height: 1.25; }
+  body.inboxpage .ob-top .spacer, body.inboxpage .ob-top #sum { display: none; }
+  body.inboxpage .sync { font-size: 12px; margin: 0 0 8px; color: var(--muted); }
+}

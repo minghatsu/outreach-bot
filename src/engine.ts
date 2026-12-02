@@ -27,14 +27,37 @@ export function isPaused(): { paused: boolean; reason?: string } {
   // Streikt der Speicher (Platte voll, Datenbank gesperrt), steht der Planer, auch wenn die Pause nicht gespeichert werden konnte
   const storage = ausfall.storageProblem();
   if (storage) return { paused: true, reason: storage };
+  const held = unsavedPauses.get(currentAccountId());
+  if (held) return { paused: true, reason: held };
   return getAccountSetting("pause", { paused: false });
 }
+/** Pausen, die wegen eines Speicherausfalls noch nicht gespeichert werden konnten. Eine Warnung (z. B. Captcha) geht so nie verloren. */
+const unsavedPauses = new Map<number, string>();
 export function pause(reason: string) {
-  setAccountSetting("pause", { paused: true, reason, at: new Date().toISOString() });
+  try {
+    setAccountSetting("pause", { paused: true, reason, at: new Date().toISOString() });
+  } catch (err) {
+    if (!ausfall.storageKind(err)) throw err;
+    unsavedPauses.set(currentAccountId(), reason); // wird gespeichert, sobald es wieder geht
+  }
   console.warn(`[Planer] PAUSIERT (Konto ${currentAccountId()}): ${reason}`);
 }
 export function resume() {
   setAccountSetting("pause", { paused: false });
+  unsavedPauses.delete(currentAccountId());
+}
+/** Speichert liegengebliebene Pausen. Gibt false zurück, wenn der Speicher noch streikt. */
+function flushPauses(): boolean {
+  for (const [id, reason] of [...unsavedPauses]) {
+    try {
+      withAccount(id, () => setAccountSetting("pause", { paused: true, reason, at: new Date().toISOString() }));
+    } catch (err) {
+      if (!noteStorageError(err)) throw err;
+      return false;
+    }
+    unsavedPauses.delete(id);
+  }
+  return true;
 }
 
 /** Welcher Aktionstyp (für Limits) gehört zu einem Schritt? */
@@ -359,7 +382,8 @@ export function recoverInflight(): boolean {
     const type = steps[f.stepIndex] ? actionTypeOf(steps[f.stepIndex]) : null;
     if (type) {
       const acc = (db.prepare("SELECT account_id FROM campaigns WHERE id = ?").get(e.campaign_id) as { account_id: number } | undefined)?.account_id ?? 1;
-      withAccount(acc, () => logAction(type, true, "Unklar, ob gesendet (zählt zur Sicherheit für das Limit)", e.contact_id, e.campaign_id));
+      // Ohne Kontakt und Kampagne: zählt nur für das Limit. Ging der Absturz vor dem Senden los, darf der Kontakt in anderen Kampagnen nicht als „schon angeschrieben“ gelten.
+      withAccount(acc, () => logAction(type, true, "Unklar, ob gesendet (zählt zur Sicherheit für das Limit)"));
     }
     console.warn(`[Planer] Eintrag ${e.id}: Unterbrechung während des Sendens, zur Sicherheit angehalten`);
     return true;
@@ -445,6 +469,7 @@ export async function tick(): Promise<boolean> {
     try { inTx(() => setSetting("storage_probe", new Date().toISOString())); ausfall.clearStorage(); }
     catch (err) { if (!noteStorageError(err)) throw err; return false; }
   }
+  if (unsavedPauses.size && !flushPauses()) return false;
   if (isPaused().paused) return false;
   if (!isWorkingTime(getLimits())) return false;
   if (ausfall.offlineHold()) return false;
@@ -466,6 +491,7 @@ export async function tick(): Promise<boolean> {
   let r: StepResult;
   let pauseAfter: string | undefined;
   let timedOut = false;
+  const scope: li.StepScope = { aborted: false, started: true };
   const sending = SENDING.includes(step.type);
   // Erst der Vermerk, dann die Aktion: geht der Vermerk nicht (Datenbank gesperrt), wird gar nichts gesendet
   if (sending) {
@@ -473,15 +499,21 @@ export async function tick(): Promise<boolean> {
     catch (err) { if (!noteStorageError(err)) throw err; return false; }
   }
   try {
-    r = await withTimeout(runStep(e, step, c, steps), stepTimeoutMs(), "Schritt");
+    r = await withTimeout(li.runInScope(scope, () => runStep(e, step, c, steps)), stepTimeoutMs(), "Schritt");
   } catch (err) {
     const msg = (err as Error).message;
     if ((err as { timeout?: boolean }).timeout) {
+      scope.aborted = true; // wartet er noch auf den Browser, wird er gar nicht mehr gestartet
       timedOut = true; // der Schritt läuft im Hintergrund vielleicht noch: der Vermerk bleibt stehen, bis der Neustart nachgesehen hat
       // Hängt eine Antwort (Postfach, Browser), ist unklar, ob etwas rausging: nicht wiederholen, anhalten, melden
       const who = step.type === "email" ? "Das Postfach" : "LinkedIn";
       pauseAfter = `${who} hat nicht rechtzeitig geantwortet. Der Bot hat zur Sicherheit angehalten. Prüfe die Internetverbindung und starte ihn dann wieder.`;
-      r = sending
+      if (!scope.started && step.type !== "email") {
+        // Der Schritt hat den Browser nie bekommen (andere Aufgabe hielt ihn): es ging nichts raus, später noch einmal versuchen
+        pauseAfter = undefined;
+        timedOut = false;
+        r = { kind: "retry_later", minutes: 10, detail: "LinkedIn war lange mit anderem beschäftigt.", silent: true };
+      } else r = sending
         ? { kind: "fail", unsure: true, detail: `Unklar, ob dieser Schritt noch gesendet wurde, weil ${who === "LinkedIn" ? "LinkedIn" : "das Postfach"} nicht rechtzeitig geantwortet hat. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.` }
         : { kind: "retry_later", minutes: 30, detail: `${who} hat nicht rechtzeitig geantwortet.`, silent: true };
     } else {
@@ -495,8 +527,8 @@ export async function tick(): Promise<boolean> {
     const { minutes, first } = ausfall.noteOffline();
     if (first) { try { recordActionFailure(t ?? step.type, r.detail); } catch { /* Meldung ist nur eine Zugabe */ } }
     r = { kind: "retry_later", minutes, detail: "Keine Internetverbindung, der Bot probiert es von selbst wieder.", silent: true };
-  } else if (r.kind === "done" && t) {
-    ausfall.noteOnline();
+  } else if (t && r.kind === "done" && r.counts !== false) {
+    ausfall.noteOnline(); // egal wie der Schritt ausging: es kam eine Antwort aus dem Netz, die Wartezeit beginnt wieder bei vorn
   }
 
   const p: Pending = { accountId: currentAccountId(), e, step, steps, c, campaignId, t, r, after: pauseAfter };
