@@ -86,7 +86,14 @@ test("Postfach: Liste, Lesen, Flags, Verschieben, Senden, Planen", async () => {
   const mail = { to: ["x@y.de"], bcc: ["geheim@y.de"], subject: "Hi 😊", text: "Text" };
   const id = outbox.enqueue(a.user, mail, await im.buildRaw(a, mail), Date.now() + 60_000);
   assert.equal(await outbox.processDue(), 0, "noch nicht fällig");
+  // Zeit ändern: später ist nicht fällig, in der Vergangenheit geht frühestens in 2 Sekunden raus
+  assert.equal(outbox.reschedule(id, Date.now() + 3_600_000), true);
+  assert.ok((db.prepare("SELECT send_at FROM mail_outbox WHERE id = ?").get(id) as { send_at: number }).send_at > Date.now() + 3_000_000);
+  assert.equal(outbox.reschedule(id, 1), true);
+  assert.ok((db.prepare("SELECT send_at FROM mail_outbox WHERE id = ?").get(id) as { send_at: number }).send_at >= Date.now() + 1000, "nie sofort");
+  assert.throws(() => outbox.reschedule(id, NaN), /Ungültig/);
   assert.equal(outbox.cancel(id), 1);
+  assert.equal(outbox.reschedule(id, Date.now() + 5000), false, "abgebrochene Mail lässt sich nicht mehr ändern");
   const id2 = outbox.enqueue(a.user, mail, await im.buildRaw(a, mail), Date.now() - 1);
   assert.equal(await outbox.processDue(), 1);
   assert.deepEqual(sent[0].envelope.to, ["x@y.de", "geheim@y.de"]);

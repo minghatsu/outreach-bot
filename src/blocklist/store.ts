@@ -130,6 +130,17 @@ export function blockReasonForConversation(contactId: number | null | undefined,
   return rest.length ? m({ first_name: first, last_name: rest.join(" ") }) : null;
 }
 
+/** Für eine Unterhaltung (geplante Antworten): der Kontakt, sonst die Adresse bzw. das LinkedIn-Profil der Gegenseite. */
+export function blockReasonForScheduled(conv: { contact_id: number | null; channel: string; counterpart_address: string | null }): string | null {
+  if (conv.contact_id) {
+    const c = db.prepare("SELECT first_name, last_name, company, position, headline, tags, email, linkedin_url, do_not_contact FROM contacts WHERE id = ?").get(conv.contact_id) as unknown as Person | undefined;
+    if (c) return matcher()(c);
+  }
+  const a = conv.counterpart_address ?? "";
+  if (conv.channel === "email") return a ? blockReasonForEmail(a) : null;
+  return matcher()({ linkedin_url: a });
+}
+
 /** Nach dem Entfernen einer Sperre: Teilnahmen, die nur deswegen beendet wurden und jetzt frei sind, laufen wieder an. */
 export function releaseUnblocked(): number {
   const m = matcher();

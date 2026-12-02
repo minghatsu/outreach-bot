@@ -576,6 +576,55 @@ test("Vorlage beim Antworten: Inbox am PC und Unterhaltung am Handy füllen die 
   await ctx.close();
 });
 
+// Zeitversetzt senden: planen, ändern, abbrechen am PC; Handy plant über „Später“.
+test("Später senden: planen, ändern und abbrechen (PC), planen (Handy)", async (t) => {
+  if (!br) return t.skip(reason);
+  const errs: string[] = [];
+  const when = (days: number, h: number) => { const d = new Date(Date.now() + days * 86400_000); d.setHours(h, 0, 0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const pcCtx = await br.newContext({ viewport: { width: 1440, height: 900 } });
+  await pcCtx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+  const pc = await pcCtx.newPage();
+  pc.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  pc.on("pageerror", (e) => errs.push(e.message));
+  await pc.goto(`${BASE}/inbox.html`, { waitUntil: "networkidle" });
+  await pc.locator("#list [data-id]").first().click();
+  await pc.waitForLoadState("networkidle");
+  await pc.locator("#schedBtn").click();
+  await pc.locator("dialog.ob-sched-dlg textarea").fill("Bis später!");
+  await pc.locator("dialog.ob-sched-dlg input[type=datetime-local]").fill(when(3, 9));
+  await pc.locator("dialog.ob-sched-dlg [data-ok]").click();
+  await pc.locator("#schedHost .ob-sched-row").waitFor();
+  assert.match(await pc.locator("#schedHost").innerText(), /Bis später!/);
+  await pc.locator("#schedHost [data-edit]").click();
+  await pc.locator("dialog.ob-sched-dlg textarea").fill("Neuer Text");
+  await pc.locator("dialog.ob-sched-dlg [data-ok]").click();
+  await pc.waitForFunction(() => document.querySelector("#schedHost")?.textContent?.includes("Neuer Text"));
+  assert.equal(((await j("/api/inbox/scheduled", undefined, "GET")) as unknown[]).length, 1);
+  await pc.locator("#schedHost [data-cancel]").click();
+  await pc.locator("dialog button[value=yes]").click();
+  await pc.waitForFunction(() => (document.querySelector("#schedHost") as HTMLElement | null)?.hidden === true);
+  assert.equal(((await j("/api/inbox/scheduled", undefined, "GET")) as unknown[]).length, 0);
+  assert.ok(await pc.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  await pcCtx.close();
+
+  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
+  await p.locator("[data-conv]").first().click();
+  await p.locator("#cvLater").click();
+  await p.locator("dialog.ob-sched-dlg textarea").fill("Handy-Nachricht");
+  await p.locator("dialog.ob-sched-dlg input[type=datetime-local]").fill(when(3, 9));
+  await p.locator("dialog.ob-sched-dlg [data-ok]").click();
+  await p.locator("#cvSched .ob-sched-row").waitFor();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  const left = (await j("/api/inbox/scheduled", undefined, "GET")) as { id: number }[];
+  assert.equal(left.length, 1);
+  await j(`/api/inbox/scheduled/${left[0].id}/cancel`);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
 // Befehlsleiste (Strg+K): findet Seiten und Aktionen, Enter öffnet, in Hell und Dunkel gleich lesbar.
 test("Befehlsleiste: Suche, Enter öffnet die Seite, Aktion pausiert den Planer", async (t) => {
   if (!br) return t.skip(reason);

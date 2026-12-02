@@ -6,11 +6,13 @@ import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import { blockReason } from "../watchdog.ts";
 import * as store from "./store.ts";
+import { sendReply } from "./send.ts";
+import * as sched from "./scheduled.ts";
 import { getTemplate, renderTemplate } from "../library.ts";
 import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
 import { blockReasonForConversation } from "../blocklist/store.ts";
-import { replyByEmail, trashEmailConversation } from "./email-sync.ts";
+import { trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
 import { inboxUnseen } from "../mailclient/imap.ts";
@@ -178,30 +180,20 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
     const why = blockReasonForConversation(conv.contact_id, conv.counterpart_name);
     if (why) throw new Error(`Nicht gesendet, die Person ist gesperrt: ${why}`);
   }
-  if (conv.channel === "email") {
-    await replyByEmail(conv, text);
-    return { ok: true, messages: store.messagesWithReactions(conv.id) };
-  }
-  // LinkedIn: zählt wie eine Nachricht des Planers gegen das Tageslimit
-  if (!conv.thread_url) throw new Error("Diese Unterhaltung wurde noch nicht von LinkedIn abgerufen");
-  const p = isPaused();
-  if (p.paused && p.reason !== MANUAL_PAUSE) throw new Error(`Der Planer wurde angehalten: ${p.reason ?? "unbekannter Grund"}. Zum Schutz deines Kontos bitte direkt in LinkedIn antworten.`);
-  const wdMsg = blockReason("message");
-  if (wdMsg) throw new Error(wdMsg);
-  if (!canDo("message")) throw new Error("Tageslimit für LinkedIn-Nachrichten erreicht. Bitte direkt in LinkedIn antworten.");
-  const r = await li.replyInThread(conv.thread_url, text);
-  logAction("message", r.kind === "done", r.kind === "done" ? "Antwort aus der Inbox" : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
-  if (r.kind === "pause") pause(r.detail);
-  if (r.kind !== "done") throw new Error((r as { detail?: string }).detail ?? "Senden fehlgeschlagen");
-  store.addMessage(conv.id, {
-    externalId: `li:reply:${conv.id}:${store.sha(text)}:${Date.now()}`,
-    direction: "out",
-    senderName: "",
-    body: text,
-    at: new Date(),
-  });
+  await sendReply(conv, text);
   return { ok: true, messages: store.messagesWithReactions(conv.id) };
 }));
+
+/** Zeitversetzt senden: planen, ansehen, ändern, abbrechen. Gesendet wird von sched.startScheduled(). */
+inboxRouter.post("/conversations/:id/schedule", wrap((req) => ({ ok: true, scheduled: sched.schedule(idOf(req), req.body?.text, req.body?.at) })));
+inboxRouter.get("/scheduled", wrap((req) => {
+  const c = req.query.conversation ? Number(req.query.conversation) : undefined;
+  if (c !== undefined && (!Number.isInteger(c) || c <= 0)) throw new Error("Ungültige ID");
+  return sched.list(c);
+}));
+const schedId = (req: express.Request) => { const n = Number(req.params.sid); if (!Number.isInteger(n) || n <= 0) throw new Error("Ungültige ID"); return n; };
+inboxRouter.post("/scheduled/:sid", wrap((req) => ({ ok: true, scheduled: sched.update(schedId(req), { text: req.body?.text, at: req.body?.at }) })));
+inboxRouter.post("/scheduled/:sid/cancel", wrap((req) => { sched.cancel(schedId(req)); }));
 
 /**
  * Emoji-Reaktion auf eine einzelne LinkedIn-Nachricht setzen (on: true) oder zurücknehmen (on: false).

@@ -61,6 +61,12 @@ export function sendNow(id: number): boolean {
   return db.prepare("UPDATE mail_outbox SET send_at=? WHERE id=? AND status='queued'").run(Date.now(), id).changes > 0;
 }
 
+/** Sendezeit einer noch wartenden Mail ändern. Gesendet wird frühestens in 2 Sekunden. */
+export function reschedule(id: number, sendAt: number, now = Date.now()): boolean {
+  if (!Number.isFinite(sendAt) || sendAt > now + 366 * 86400_000) throw new Error("Ungültiger Sendezeitpunkt");
+  return db.prepare("UPDATE mail_outbox SET send_at=? WHERE id=? AND status='queued'").run(Math.max(sendAt, now + 2000), id).changes > 0;
+}
+
 let busy = false;
 /** Schickt, was fällig ist (nacheinander). Gibt die Zahl gesendeter Mails zurück. */
 export async function processDue(now = Date.now()): Promise<number> {

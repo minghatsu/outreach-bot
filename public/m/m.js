@@ -227,6 +227,11 @@
   // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
   const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+  async function setSchedCount() {
+    const n = await OB.scheduled.count(), b = $("#schedLink");
+    b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
+  }
+  $("#schedLink").onclick = () => OB.scheduled.openList({ onChange: () => setSchedCount() });
   async function loadConvs() {
     if (convLoading) return;
     convLoading = true;
@@ -234,6 +239,7 @@
       const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
       convs = list;
       renderConvs(st);
+      setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
     finally { convLoading = false; }
   }
@@ -372,11 +378,23 @@
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `<div class="m-airow">${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}<button class="m-ai" type="button" id="cvTpl">${icon("file")}Vorlage</button></div>
+      ? `<div class="m-airow">${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}<button class="m-ai" type="button" id="cvTpl">${icon("file")}Vorlage</button><button class="m-ai" type="button" id="cvLater">${icon("clock")}Später</button></div>
          <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
          <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
          ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.${canReact ? " Eine Nachricht gedrückt halten, um mit Emoji zu reagieren." : ""}</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
+    const sched = OB.scheduled.mount($("#cvSched"), conv.id, { onChange: (l) => setSchedCount() });
+    const later = $("#cvLater");
+    if (later) later.onclick = async () => {
+      try {
+        const r = await OB.scheduled.pick({ text: $("#cvText")?.value ?? "", hint: conv.channel === "linkedin" ? "Geht im Rahmen deiner Arbeitszeiten und Limits raus. Ist das nicht möglich, wartet die Nachricht und zeigt den Grund." : "" });
+        if (!r) return;
+        await post(`/api/inbox/conversations/${conv.id}/schedule`, r);
+        const x = $("#cvText"); if (x) { x.value = ""; grow(); }
+        toast(`Geplant für ${new Date(r.at).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}`);
+        sched.reload();
+      } catch (err) { toast(err.message, { err: true }); }
+    };
     const tpl = $("#cvTpl");
     if (tpl) tpl.onclick = () => OB.library.open({
       draft: { body: $("#cvText")?.value ?? "" },
