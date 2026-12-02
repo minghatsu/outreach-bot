@@ -383,3 +383,43 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 - [ ] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
 - [ ] Videos zeigen den aktuellen Stand
 **Abteilungen:** Support, Produkt (Texter), Design
+
+# Runde 7 (2.12.2026, Produkt & Planung)
+
+Rückblick Runde 6: 37 Gesamt-Design-Audit, 38 Tiefentests, 39 Diagnose, 40 Wiederherstellungsübung und 41 Rechtstexte sind abgenommen (Nachbesserungen #230, #231, Recht #229), 42 Handbuch und Videos läuft. #228 (Workflow-Änderung) wartet auf Saschas Klick und bleibt bei ihm. Priorität: Design und Fehlerfreiheit vor neuen Funktionen. Höchstens zwei bis drei Rollen gleichzeitig.
+
+### 43. Push-Vorschau abschaltbar (Hinweis Recht)
+**Auftrag:** In den Einstellungen ein Schalter „Namen und Text in Benachrichtigungen zeigen“. Aus (empfohlen für gemeinsam genutzte Geräte): Push sagt nur „Neue Antwort“ ohne Absendernamen und Nachrichtentext, auch auf dem Sperrbildschirm der Android-App. Je Nutzer einstellbar.
+**Abnahme:**
+- [ ] Schalter aus: kein Name und kein Text in Push, Test über die Push-Nutzlast
+- [ ] Standard und Wirkung auf Handy und PC erklärt, Handbuch ergänzt
+**Abteilungen:** Entwicklung, Sicherheit & Datenschutz, Design, Qualität
+
+### 44. Arbeitszeiten über Mitternacht
+**Auftrag:** Arbeitszeiten dürfen über Mitternacht reichen (zum Beispiel 22:00 bis 06:00), je Konto und je Wochentag. Planer, Limits pro Tag (welcher Tag zählt?), Aufwärmphase, zeitversetztes Senden, Inbox-Abruf und Zeitumstellung verhalten sich dabei richtig. Anzeige in Einstellungen, Warteschlange und Übersicht verständlich.
+**Abnahme:**
+- [ ] Zeitfenster über Mitternacht wird angenommen, gespeichert und angezeigt
+- [ ] Tageslimit zählt nach einer festen, erklärten Regel, Tests inklusive Zeitumstellung
+- [ ] Keine Aktion außerhalb des Fensters
+**Abteilungen:** Entwicklung, Qualität (Eigenschaftstests), Design, Produkt
+
+### 45. Abnahmelauf auf frischer Installation (Qualität, Betrieb)
+**Auftrag:** Vor dem „fertig“ ein vollständiger Durchlauf auf einer frischen Installation (Installer, Erststart, LinkedIn-Simulation, Mail-Simulation): erste Kampagne, Import, Inbox, Antworten, Notizen, Vorlagen, Sperrliste, Berichte, Backup und Wiederherstellung, Update mit Rückfall, Team und zweites Konto. Hell und Dunkel, Handy und PC, mit Screenshots. Jede Abweichung wird behoben.
+**Abnahme:**
+- [ ] Checkliste mit allen Hauptwegen, jeder Punkt abgehakt oder behoben
+- [ ] Bericht mit Fundzahlen und Screenshots
+**Abteilungen:** Qualität (Leitung code-review), Betrieb (Leitung run), Entwicklung, Support
+
+### 46. Bedienbarkeits-Prüfung (Produkt, Design)
+**Auftrag:** Aufgaben-Durchgänge wie ein neuer Nutzer: „Kampagne anlegen und starten“, „Antwort beantworten“, „Kontakt sperren“, „Wochenbericht ansehen“, „Backup wiederherstellen“. Gezählt werden Klicks, Zögern und Fehlgriffe (Heuristik-Review mit impeccable, optional Test mit Sascha). Ergebnis: Liste der Stolpersteine, Umsetzung der wichtigsten.
+**Abnahme:**
+- [ ] Jede Aufgabe in höchstens fünf Schritten ohne Handbuch
+- [ ] Stolpersteine behoben, Screenshots vorher/nachher
+**Abteilungen:** Produkt, Design (Leitung impeccable + emil-design-eng), Support
+
+### 47. Fehlertexte und Leerzustände in Klartext (Produkt, Entwicklung)
+**Auftrag:** Alle Fehlermeldungen, Hinweise und Leerzustände in einfachem Deutsch mit nächstem Schritt („Was ist passiert? Was kann ich tun?“), kein Fachwort, kein Code. Sammlung im Repo (eine Datei), Prüfung mit stop-slop, Test, der neue unformatierte Fehlertexte erkennt.
+**Abnahme:**
+- [ ] Alle Meldungen folgen dem Muster, Textdatei vorhanden
+- [ ] Test schlägt bei technischen Rohmeldungen an
+**Abteilungen:** Produkt (Texter), Entwicklung, Qualität, Design
