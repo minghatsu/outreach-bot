@@ -120,6 +120,9 @@ for (const t of ["contacts", "campaigns", "actions"]) {
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_actions_account ON actions(account_id, type, at);
 CREATE INDEX IF NOT EXISTS idx_contacts_account ON contacts(account_id);
+-- Suche nach E-Mail (Import, Abgleich): ohne diesen Index wird bei großen Listen jede Zeile gegen alle Kontakte geprüft
+CREATE INDEX IF NOT EXISTS idx_contacts_email_lower ON contacts(lower(email), account_id);
+CREATE INDEX IF NOT EXISTS idx_actions_contact ON actions(contact_id);
 CREATE INDEX IF NOT EXISTS idx_enroll_state ON enrollments(campaign_id, state);
 CREATE INDEX IF NOT EXISTS idx_enroll_contact ON enrollments(contact_id);
 CREATE INDEX IF NOT EXISTS idx_enroll_due ON enrollments(state, next_run_at);

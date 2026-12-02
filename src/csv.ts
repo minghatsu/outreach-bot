@@ -32,8 +32,8 @@ export function parseCsv(text: string): Record<string, string>[] {
   if (!header) return [];
   // Doppelte Spaltennamen unterscheidbar machen, damit keine Spalte die andere überschreibt
   const seen = new Map<string, number>();
-  const keys = header.map((h) => {
-    const k = h.trim(), n = (seen.get(k) ?? 0) + 1;
+  const keys = header.map((h, i) => {
+    const k = h.trim() || `Spalte ${i + 1}`, n = (seen.get(k) ?? 0) + 1;
     seen.set(k, n);
     return n > 1 ? `${k} (${n})` : k;
   });
