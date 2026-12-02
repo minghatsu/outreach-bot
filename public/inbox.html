@@ -364,8 +364,8 @@ function drawDetail(conv, messages, row) {
         ${conv.thread_url ? `<a class="btn sec sm" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}In LinkedIn öffnen</a>` : ""}
         <button class="btn sec sm" type="button" id="cpToggle"></button>
         <button class="btn sec sm" type="button" id="archBtn">${conv.archived ? "Aus Archiv holen" : "Archivieren"}</button>
-        <select class="sm" id="remSel" style="width:auto" aria-label="Erinnerung"><option value="">${conv.reminder_at ? "Erinnerung ändern" : "Erinnerung"}</option><option value="1">In 1 Tag</option><option value="3">In 3 Tagen</option><option value="7">In 7 Tagen</option><option value="30">In 30 Tagen</option>${conv.reminder_at ? '<option value="0">Entfernen</option>' : ""}</select>
-        <button class="btn ghost sm" type="button" id="markUnread">Als ungelesen markieren</button>
+        <select class="sm" id="remSel" style="width:auto" aria-label="Erinnerung"><option value="">${conv.reminder_at ? "Erinnerung ändern …" : "Erinnern in …"}</option><option value="1">In 1 Tag</option><option value="3">In 3 Tagen</option><option value="7">In 7 Tagen</option><option value="30">In 30 Tagen</option>${conv.reminder_at ? '<option value="0">Entfernen</option>' : ""}</select>
+        <button class="btn sec sm" type="button" id="markUnread">${icon("mail")}Als ungelesen markieren</button>
       </div>
     </div>
     <div id="msgs" aria-live="polite" ${conv.channel === "email" ? 'style="background:var(--surface-2)"' : ""}>${bubbles || `<div class="empty" style="margin:auto">Noch keine Nachrichten in dieser Unterhaltung.</div>`}</div>
@@ -382,8 +382,8 @@ function drawDetail(conv, messages, row) {
         <button class="ib" type="button" id="schedBtn" title="Später senden" aria-label="Später senden">${icon("clock")}</button>
         <button class="ib send" type="submit" id="send" title="Senden (Strg+Enter)" aria-label="Senden">${icon("send")}</button>
       </div>
-      <div class="row between"><span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet, Umschalt+Strg+Enter schreibt eine KI-Antwort.</span>
-      ${conv.channel === "linkedin" ? `<button class="btn sec sm" type="button" id="aiReply" title="KI-Antwort schreiben (Umschalt+Strg+Enter)">KI-Antwort</button>` : ""}</div>`
+      <div class="row between">${conv.channel === "linkedin" ? `<button class="btn sec sm" type="button" id="aiReply" title="KI-Antwort schreiben (Umschalt+Strg+Enter)">${icon("sparkles")}<span>KI-Antwort</span></button>` : ""}
+      <span class="hint">${conv.channel === "linkedin" ? "Wird über deinen LinkedIn-Browser gesendet und zählt zum Tageslimit für Nachrichten." : `Geht von ${esc(conv.account || "deinem Postfach")} im selben Verlauf raus.`} Strg+Enter sendet, Umschalt+Strg+Enter schreibt eine KI-Antwort.</span></div>`
       : `<span class="hint">${replyHint}</span>`}
     </form>`;
   const box = $("#msgs");
@@ -399,11 +399,11 @@ function drawDetail(conv, messages, row) {
   });
   const aiBtn = $("#aiReply");
   if (aiBtn) aiBtn.onclick = guard(async () => {
-    aiBtn.disabled = true; const old = aiBtn.textContent; aiBtn.textContent = "KI schreibt …";
+    aiBtn.disabled = true; const lbl = aiBtn.querySelector("span"), old = lbl.textContent; lbl.textContent = "KI schreibt …";
     try {
       const r = await post(`/api/inbox/conversations/${conv.id}/ai-reply`, {});
       const t = $("#text"); t.value = r.text; t.focus();
-    } finally { aiBtn.disabled = false; aiBtn.textContent = old; }
+    } finally { aiBtn.disabled = false; lbl.textContent = old; }
   });
   const form = $("#composer");
   const sched = OB.scheduled.mount($("#schedHost"), conv.id, { onChange: () => loadSched().catch(() => {}) });

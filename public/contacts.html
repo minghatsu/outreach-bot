@@ -47,16 +47,14 @@
   #filters[hidden] { display: none; }
   #filters select { width: auto; }
   .fcount { background: var(--accent); color: var(--accent-text); border-radius: 99px; font-size: 11px; min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; }
-  td.chk input { opacity: 0; transition: opacity .12s var(--ease); }
-  tbody tr:hover td.chk input, td.chk input:checked, td.chk input:focus-visible, body.has-sel td.chk input, th.chk input { opacity: 1; }
-  @media (hover: none) { td.chk input { opacity: 1; } }
   .chans { display: flex; gap: 8px; color: var(--muted); }
   .chans svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   td.state { white-space: nowrap; }
   .camps { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 760px) { th.hide-s, td.hide-s { display: none; } #rows td:nth-child(2) { max-width: 0; width: 100%; } }
-  .bulk { display: none; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-soft); margin-bottom: 14px; flex-wrap: wrap; }
-  .bulk.on { display: flex; }
+  .bulk { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-soft); margin-bottom: 14px; flex-wrap: wrap; }
+  .bulk:not(.on) { background: var(--surface-2, var(--bg)); }
+  .bulk:not(.on) #selCount { font-weight: 400; color: var(--muted); }
   tbody tr.click { cursor: pointer; }
   tbody tr.sel { background: var(--accent-soft) !important; }
   .drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
@@ -374,8 +372,9 @@ function draw() {
 function drawBulk() {
   document.body.classList.toggle("has-sel", selected.size > 0);
   $("#bulk").classList.toggle("on", selected.size > 0);
-  $("#selCount").textContent = `${selected.size} ausgewählt`;
-  $("#btnEnroll").disabled = !campaigns.length;
+  $("#selCount").textContent = selected.size ? `${selected.size} ausgewählt` : "Kontakte ankreuzen";
+  $("#btnEnroll").disabled = !campaigns.length || !selected.size;
+  $("#btnDelete").disabled = $("#btnClear").disabled = !selected.size;
 }
 
 // ---- Seitenpanel: Infos und Verlauf ----

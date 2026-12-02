@@ -145,6 +145,7 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
 .ob-who { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; padding-left: 8px; white-space: nowrap; }
 .ob-who .avatar { width: 30px; height: 30px; }
 .ob-runner { position: relative; }
+.ob-runner .rs { display: none; }
 .ob-runner > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; background: var(--surface); }
 .ob-runner > summary::-webkit-details-marker { display: none; }
 .ob-runner .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--side-muted); flex: none; }
@@ -160,6 +161,8 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
   .ob-runner > summary { padding: 7px 10px; }
   .ob-runner .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ob-runner .caret { display: none; }
+  .ob-runner.paused .rs { display: inline; }
+  .ob-bar:has(.ob-account) .ob-runner .rs { display: none; }
   .ob-bar .ob-account { min-width: 0; max-width: 112px; text-overflow: ellipsis; }
 }
 
