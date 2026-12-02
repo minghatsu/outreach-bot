@@ -24,9 +24,9 @@
   const restricted = () => !!me && !me.canConfigure;
   const accountName = () => (me && me.accounts.length > 1 ? me.accounts.find((a) => a.id === me.accountId)?.name ?? "" : "");
   let convs = null, convLoading = false, convFilter = "", liSub = "all", convQuery = "", qTimer = 0;
-  const VIEWS = ["messages", "campaigns", "appts"];
-  const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
-  const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
+  const VIEWS = ["overview", "messages", "campaigns", "contacts", "appts"];
+  const TITLES = { overview: "Übersicht", messages: "Inbox", campaigns: "Kampagnen", contacts: "Kontakte", appts: "Termine" };
+  const TABS = { overview: ["home", "Übersicht"], contacts: ["users", "Kontakte"], messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
   const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
 
   // ---- Laden ----
@@ -65,6 +65,7 @@
   function render() {
     renderCampaigns();
     renderDock();
+    if (view === "overview") renderOverview();
     if (!$("#sheetPlanner").hidden) renderPlanner();
   }
 
@@ -847,6 +848,7 @@
     const items = [
       me && me.accounts.length > 1 ? `<label class="m-acc">${micon("users")}<span>LinkedIn-Konto</span><select id="accSel" aria-label="LinkedIn-Konto">${me.accounts.map((a) => `<option value="${a.id}" ${a.id === me.accountId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : "",
       me?.canManage ? `<a href="/team.html">${icon("users")}Team und Konten</a>` : "",
+      restricted() ? "" : `<button type="button" data-act="appts">${icon("calendar")}Termine</button>`,
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       restricted() ? "" : `<a href="/blocklist.html" data-desktop>${icon("x")}Sperrliste<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
@@ -897,6 +899,7 @@
         } catch (e) { toast(e.message, { err: true }); }
       };
     }
+    $("#menu").querySelector('[data-act="appts"]')?.addEventListener("click", () => { hideSheet(); setView("appts"); });
     $("#menu").querySelector('[data-act="tpl"]')?.addEventListener("click", tplList);
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}
@@ -923,6 +926,43 @@
   const apptTime = (a) => new Date(a.starts_at.replace(" ", "T") + "Z");
   const toSql = (d) => d.toISOString().slice(0, 19).replace("T", " ");
   let appts = [];
+  /** Übersicht: Planer, Kennzahlen, was heute zu tun ist, laufende Kampagnen. */
+  function renderOverview() {
+    if (!data) { $("#overview").innerHTML = ""; return; }
+    const s = plannerState(), paused = data.pause.paused;
+    const todo = open();
+    const running = data.campaigns.filter((k) => k.active);
+    $("#overview").innerHTML = `<div class="m-ov">
+      <div class="m-card m-state"><span class="m-dot ${s.cls}"></span><div><b>${esc(s.title)}</b><span class="sub">${esc(s.sub || "")}</span></div>
+        <button type="button" class="m-big ${paused ? "primary" : ""}" id="ovPlanner">${paused ? icon("play") + "Fortsetzen" : icon("pause") + "Pausieren"}</button></div>
+      <div class="m-kpis"><div class="m-card"><span>Offene Antworten</span><b>${num(todo.length)}</b></div><div class="m-card"><span>Laufende Kampagnen</span><b>${num(running.length)}</b></div></div>
+      <div class="m-card"><h2>Heute zu tun</h2>${todo.length ? todo.slice(0, 3).map((r) => `<button type="button" class="m-todo" data-go="messages"><span class="avatar">${esc(initials(r.first_name, r.last_name))}</span><span><b>${esc(`${r.first_name} ${r.last_name}`.trim() || r.email || "Ohne Namen")}</b><small>${esc(r.campaign)} · ${esc(rel(r.at))}</small></span>${icon("chevron", "m-ico")}</button>`).join("") : `<p class="m-sub">Alles beantwortet.</p>`}</div>
+      <div class="m-card"><h2>Kampagnen</h2>${running.length ? running.slice(0, 4).map((k) => { const pc = k.enrolled ? Math.round(100 * (k.done || 0) / k.enrolled) : 0; return `<div class="m-ovcamp"><b>${esc(k.name)}</b><div class="m-meter"><i style="width:${pc}%"></i></div></div>`; }).join("") : `<p class="m-sub">Gerade läuft keine Kampagne.</p>`}</div></div>`;
+    $("#ovPlanner").onclick = () => $("#dockBtn").click();
+    document.querySelectorAll("#overview [data-go]").forEach((b) => b.onclick = () => setView(b.dataset.go));
+  }
+
+  /** Kontakte: einfache Liste mit Suche (bis 300 neueste). */
+  let contactsData = null;
+  async function loadContacts() {
+    if (!contactsData) {
+      $("#contacts").innerHTML = `<li class="m-empty">Lade …</li>`;
+      try { contactsData = await api("/api/contacts?limit=300"); }
+      catch (e) { $("#contacts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; return; }
+    }
+    drawContacts();
+  }
+  function drawContacts() {
+    const q = $("#contQ").value.trim().toLowerCase();
+    const rows = (contactsData || []).filter((c) => !q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q));
+    $("#contacts").innerHTML = rows.length ? rows.slice(0, 100).map((c) => {
+      const name = `${c.first_name} ${c.last_name}`.trim() || c.email || "Ohne Namen";
+      const sub = [c.position, c.company].filter(Boolean).join(" · ") || c.email || "";
+      return `<li class="m-controw m-crow"><div class="m-main">${avatar(c.avatar_url, initials(c.first_name, c.last_name))}<span class="m-txt"><span class="m-line1"><b>${esc(name)}</b>${c.blocked ? `<span class="m-pillst bad">Gesperrt</span>` : ""}</span>${sub ? `<span class="m-sub">${esc(sub)}</span>` : ""}</span></div></li>`;
+    }).join("") : `<li class="m-empty">${icon("users", "m-ico")}<b>${q ? "Keine Treffer" : "Noch keine Kontakte"}</b>${q ? "" : "Importiere Kontakte am PC oder lege hier einen an."}</li>`;
+  }
+  $("#contQ").oninput = () => drawContacts();
+
   async function loadAppts() {
     try {
       const r = await api("/api/calendar/upcoming");
@@ -1102,7 +1142,7 @@
   // Hauptaktion je Reiter, im Daumenbereich
   function updateFab() {
     const fab = $("#fab");
-    const act = view === "campaigns" && me?.canEdit !== false ? ["userplus", "Kontakt", contactForm] : view === "appts" && canWrite() ? ["plus", "Termin", () => apptForm(null)] : null;
+    const act = (view === "campaigns" || view === "contacts") && me?.canEdit !== false ? ["userplus", "Kontakt", contactForm] : view === "appts" && canWrite() ? ["plus", "Termin", () => apptForm(null)] : null;
     fab.hidden = !act;
     $(".m-body").classList.toggle("has-fab", !!act);
     if (act) { fab.innerHTML = `${icon(act[0])}${act[1]}`; fab.setAttribute("aria-label", act[1] === "Kontakt" ? "Kontakt hinzufügen" : "Termin eintragen"); fab.onclick = act[2]; }
@@ -1112,23 +1152,28 @@
   function setView(v, { push = true } = {}) {
     view = v;
     for (const k of VIEWS) {
-      $("#" + { messages: "tabMessages", campaigns: "tabCampaigns", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
-      $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
+      $("#" + { overview: "tabOverview", messages: "tabMessages", campaigns: "tabCampaigns", contacts: "tabContacts", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
+      $("#" + { overview: "pOverview", messages: "pMessages", campaigns: "pCampaigns", contacts: "pContacts", appts: "pAppts" }[k]).hidden = k !== v;
     }
     if (v === "appts") loadAppts();
+    if (v === "overview") renderOverview();
+    if (v === "contacts") loadContacts();
+    $("#tabMore").setAttribute("aria-pressed", String(v === "appts"));
     updateFab();
     if (v === "messages") OB.scrollFade($("#convSources"));
     if (v === "campaigns" && !restricted()) loadReport();
     // Inbox und Termine gehören zum Hauptkonto, nur die Kampagnen folgen dem gewählten Konto
     $("#title").textContent = TITLES[v] + (v === "campaigns" && accountName() ? ` · ${accountName()}` : "");
     if (v === "messages" && !convs && !restricted()) loadConvs();
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : v === "overview" ? "#uebersicht" : v === "contacts" ? "#kontakte" : location.pathname);
     window.scrollTo({ top: 0 });
   }
   $("#tabCampaigns").innerHTML = tabHtml("campaigns");
   $("#tabAppts").innerHTML = tabHtml("appts");
   $("#tabMessages").innerHTML = tabHtml("messages");
-  document.querySelectorAll(".m-tabs button").forEach((b) => b.onclick = () => setView(b.dataset.view));
+  $("#tabOverview").innerHTML = tabHtml("overview");
+  $("#tabContacts").innerHTML = tabHtml("contacts");
+  document.querySelectorAll(".m-tabs button[data-view]").forEach((b) => b.onclick = () => setView(b.dataset.view));
   $(".m-tabs").addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
@@ -1181,16 +1226,16 @@
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
   OB.team.then((t) => {
     me = t;
-    if (!me) { setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false }); return; }
+    if (!me) { setView(location.hash === "#termine" ? "appts" : location.hash === "#uebersicht" ? "overview" : location.hash === "#kontakte" ? "contacts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false }); return; }
     // veraltete Kontowahl verwerfen, sonst lehnt der Server alles ab
     try { if (localStorage.getItem(OB.ACCOUNT_KEY) && !me.accounts.some((a) => String(a.id) === localStorage.getItem(OB.ACCOUNT_KEY))) { localStorage.removeItem(OB.ACCOUNT_KEY); location.reload(); return; } } catch {}
     if (restricted()) {
-      for (const id of ["#tabMessages", "#tabAppts", "#pMessages", "#pAppts", "#report"]) $(id)?.remove();
+      for (const id of ["#tabOverview", "#tabContacts", "#pOverview", "#pContacts", "#tabMessages", "#tabAppts", "#pMessages", "#pAppts", "#report"]) $(id)?.remove();
       VIEWS.splice(0, VIEWS.length, "campaigns");
       const tabs = $(".m-tabs"); if (tabs) tabs.hidden = true;
       $(".m-foot-hint")?.remove();
     }
-    setView(restricted() ? "campaigns" : location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
+    setView(restricted() ? "campaigns" : location.hash === "#termine" ? "appts" : location.hash === "#uebersicht" ? "overview" : location.hash === "#kontakte" ? "contacts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
   });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };

@@ -27,6 +27,13 @@
 
 <main class="m-body" id="body">
   <div class="m-banner" id="banner" role="alert" hidden></div>
+  <section id="pOverview" role="tabpanel" aria-labelledby="tabOverview" hidden>
+    <div id="overview"></div>
+  </section>
+  <section id="pContacts" role="tabpanel" aria-labelledby="tabContacts" hidden>
+    <div class="m-filters"><div class="m-searchrow"><input class="m-search" id="contQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Name, Firma oder E-Mail suchen" aria-label="Kontakte suchen"></div></div>
+    <ul class="m-list" id="contacts"></ul>
+  </section>
   <section id="pMessages" role="tabpanel" aria-labelledby="tabMessages">
     <div class="m-filters">
       <div class="m-searchrow">
@@ -62,9 +69,11 @@
 <button class="m-fab" id="fab" type="button" hidden></button>
 
 <nav class="m-nav" aria-label="Hauptbereiche"><div class="m-tabs" role="tablist" aria-label="Bereiche">
+  <button role="tab" id="tabOverview" aria-controls="pOverview" aria-selected="false" data-view="overview"></button>
   <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="true" data-view="messages"></button>
   <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns"></button>
-  <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts"></button>
+  <button role="tab" id="tabContacts" aria-controls="pContacts" aria-selected="false" data-view="contacts"></button>
+  <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts" hidden></button>
   <button type="button" id="tabMore" aria-haspopup="dialog" aria-controls="sheetMore"></button>
 </div></nav>
 

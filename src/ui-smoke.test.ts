@@ -299,7 +299,8 @@ test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht
   await p.locator("#sheetForm [data-close]").click();
   await p.waitForSelector("#sheetForm", { state: "hidden" });
   // Termin eintragen, ändern, löschen
-  await p.locator("#tabAppts").click();
+  await p.locator("#tabMore").click();
+  await p.locator('#menu [data-act="appts"]').click();
   await p.locator("#fab").click();
   await p.locator('#fmForm [name="title"]').fill("Kennenlernen Anna");
   await p.locator('#fmForm [type="submit"]').click();
