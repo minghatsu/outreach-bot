@@ -185,7 +185,7 @@ app.post("/api/contacts/import", wrap((req) => {
   try {
   for (const r of rows) {
     const c = mapContact(r);
-    if (c.email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email)) c.email = ""; // Tippfehler nicht als Adresse übernehmen
+    if (c.email && (c.email.length > 254 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email))) c.email = ""; // Tippfehler nicht als Adresse übernehmen
     if (!c.linkedin_url && !c.email) { skipped++; continue; }
     const existing = c.email ? (findByEmail.get(c.email, accountId) as { id: number } | undefined) : undefined;
     if (existing) {
@@ -404,6 +404,7 @@ app.post("/api/app/shutdown", (req, res) => {
 app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (res.headersSent) return next(err);
   const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error(err); // Ursache für die Fehlersuche im Protokoll behalten
   res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? "Die Anfrage war nicht lesbar" : "Interner Fehler" });
 });
 
