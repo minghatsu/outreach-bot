@@ -411,11 +411,8 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-bulk .ba { display: inline-flex; align-items: center; gap: 6px; }
 .mb-bulk .ba svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mb-bulk .ba:disabled { opacity: .45; }
-.mb-list { container-type: inline-size; }
-.mb-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.mb-bulk { flex-wrap: wrap; row-gap: 6px; }
 .mb-bulk .ba { flex: none; min-width: 36px; justify-content: center; padding-left: 9px; padding-right: 9px; }
-.mb-bulk .ba span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@container (min-width: 760px) { .mb-bulk .ba span { position: static; width: auto; height: auto; clip: auto; } .mb-bulk .ba { padding-left: 12px; padding-right: 12px; } }
 @media (max-width: 860px) {
   .mb-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .mb-bulk .ba { min-width: 40px; flex: 1 1 0; }
