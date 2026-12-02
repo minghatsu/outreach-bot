@@ -471,3 +471,6 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 - [ ] Änderungsprotokoll vollständig, ohne Fachwörter
 - [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein
 **Abteilungen:** Produkt, Support, Betrieb
+
+### 55. Design mit frischen Augen (Design)
+Fünf Verbesserungen für ruhiger, moderner, klarer: (1) obere Leiste ohne Rahmen, Konto-Auswahl und „LinkedIn verbinden“ passend, (2) Übersicht am Handy mit drei Zahlen nebeneinander, (3) Pausen-Hinweis und leere Listen ruhiger, (4) Kampagnennamen am Handy nicht mehr abgeschnitten, (5) Inbox-Kopf am Handy aufgeräumt. Bilder: vorher-nachher/frische-augen. Referenzbilder bewusst erneuert.
