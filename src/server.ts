@@ -15,6 +15,7 @@ import { mountWatchdog, startWatchdog } from "./watchdog.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
+import { unreadCount } from "./inbox/store.ts";
 import { calendarRouter, startCalendar } from "./calendar/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
 import { startScheduled } from "./inbox/scheduled.ts";
@@ -130,6 +131,7 @@ app.get("/api/status", wrap(async () => {
       ...usage(t, new Date(), cfg), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
     }])),
     linkedinName: getAccountSetting("linkedinName", ""),
+    unread: unreadCount(),
     accountId: currentAccountId(),
     version: APP_VERSION,
     updateNotice: updateNotice(),
@@ -447,7 +449,8 @@ function appAuthed(req: express.Request, res: express.Response): boolean {
 app.post("/api/app/notifications", (req, res) => {
   if (!appAuthed(req, res)) return;
   const after = Number(req.body?.after);
-  res.json(Number.isFinite(after) && after > 0 ? { items: notificationsAfter(after), last: lastNotificationId() } : { items: [], last: lastNotificationId() });
+  const unread = unreadCount();
+  res.json(Number.isFinite(after) && after > 0 ? { items: notificationsAfter(after), last: lastNotificationId(), unread } : { items: [], last: lastNotificationId(), unread });
 });
 // Vor einem Update: läuft gerade eine LinkedIn- oder E-Mail-Aktion?
 app.post("/api/app/busy", (req, res) => {

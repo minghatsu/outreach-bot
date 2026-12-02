@@ -203,6 +203,7 @@ test("Routen: Inbox, Kalender und Berichte zeigen nur das gewählte Konto", asyn
   assert.equal((await call("GET", "/api/inbox/status")).body.unread, 1);
   assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.items[0].conversation_id, b.id);
   assert.equal((await call("GET", "/api/m/notify?after=0")).body.items.length, 1);
+  assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.unread, 1);
   assert.equal((await call("GET", `/api/inbox/conversations/${b.id}`, B)).status, 200);
 
   const range = "from=2099-01-01%2000:00:00&to=2099-01-02%2000:00:00";

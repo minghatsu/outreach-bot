@@ -75,11 +75,28 @@ public class PollJob extends JobService {
         long latest = j.getLong("latest");
         int total = j.getInt("total");
         JSONArray items = j.getJSONArray("items");
-        if (after >= 0 && total > 0) show(total, items);
+        int unread = j.optInt("unread", 0);
+        if (after >= 0 && total > 0) show(total, items, unread);
+        else syncBadge(unread);
         p.edit().putLong("lastMsg", latest).apply();
     }
 
-    private void show(int total, JSONArray items) throws Exception {
+    /** Ohne neue Nachricht: Zahl am App-Symbol nur nachführen (leise) oder entfernen. */
+    private void syncBadge(int unread) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (unread <= 0) { nm.cancel(1); return; }
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Nachrichten", NotificationManager.IMPORTANCE_HIGH));
+        }
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_stat).setContentTitle(unread + " ungelesen").setNumber(unread)
+            .setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(false);
+        nm.notify(1, b.build());
+    }
+
+    private void show(int total, JSONArray items, int unread) throws Exception {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Nachrichten", NotificationManager.IMPORTANCE_HIGH));
@@ -102,7 +119,7 @@ public class PollJob extends JobService {
         }
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true);
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setNumber(Math.max(unread, total)).setAutoCancel(false);
         nm.notify(1, b.build());
     }
 }

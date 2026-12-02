@@ -1,3 +1,4 @@
+import { unreadCount } from "../inbox/store.ts";
 import express from "express";
 import { db, getAccountSetting } from "../db.ts";
 import { currentAccountId } from "../scope.ts";
@@ -101,7 +102,7 @@ mobileRouter.get("/notify", wrap((req) => {
   const latest = Number((db.prepare("SELECT COALESCE(MAX(m.id), 0) AS n FROM inbox_messages m JOIN inbox_conversations c ON c.id = m.conversation_id WHERE c.account_id = ?").get(currentAccountId()) as { n: number }).n);
   const after = Number(req.query.after);
   // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
-  if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0 };
+  if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0, unread: unreadCount() };
   const rows = db.prepare(
     `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
             COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
@@ -112,15 +113,16 @@ mobileRouter.get("/notify", wrap((req) => {
      ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
   // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
   if (!previewOn()) {
-    if (!rows.length) return { latest, total: 0, items: [] };
+    if (!rows.length) return { latest, total: 0, items: [], unread: unreadCount() };
     // Die App setzt den Titel aus „name“ (eine Nachricht) bzw. aus der Anzahl und den Namen (mehrere)
     const first = { id: rows[0].id, conversation_id: rows[0].conversation_id, channel: rows[0].channel };
     const item = rows.length === 1 ? { ...first, name: NEUTRAL_TITLE, text: NEUTRAL_HINT } : { ...first, name: NEUTRAL_HINT, text: "" };
-    return { latest, total: rows.length, items: [item] };
+    return { latest, total: rows.length, items: [item], unread: unreadCount() };
   }
   return {
     latest,
     total: rows.length,
+    unread: unreadCount(),
     items: rows.slice(0, 5).map((r) => ({ id: r.id, conversation_id: r.conversation_id, channel: r.channel, name: r.name, text: r.body.replace(/\s+/g, " ").trim().slice(0, 140) })),
   };
 }));
