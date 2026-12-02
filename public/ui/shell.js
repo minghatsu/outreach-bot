@@ -360,14 +360,13 @@
   const days = (n) => `${n} ${Number(n) === 1 ? "Tag" : "Tage"}`;
 
 
-  // ---- Schnellstart "Neue Kampagne" (Vorlagen wie in campaigns.html PRESETS) ----
+  // ---- Schnellstart "Neue Kampagne" (Vorlagen aus public/ui/presets.js) ----
   const QUICK = [
-    ["li", "LinkedIn klassisch", "Besuch, Einladung, 2 Nachrichten"],
-    ["invite", "Nur vernetzen", "Besuch und Einladung"],
-    ["multi", "Multichannel", "LinkedIn, ohne Annahme per E-Mail"],
-    ["mail", "Nur E-Mail", "3 E-Mails mit Abständen"],
-    ["cond", "Mit Bedingung", "Angenommen: Nachricht, sonst E-Mail"],
-    ["ab", "A/B-Test", "Zwei Einladungs-Notizen im Vergleich"],
+    ["kalt", "Kaltkontakt B2B", "Vernetzen, zwei Nachrichten, sonst E-Mail"],
+    ["messe", "Messe nachfassen", "Nach dem Gespräch vernetzen und nachfragen"],
+    ["reaktiv", "Wiederaktivierung", "Stille Kontakte freundlich anschreiben"],
+    ["termin", "Terminvereinbarung", "Gespräch vorschlagen, zweimal erinnern"],
+    ["event", "Veranstaltung einladen", "Interesse erfragen, einmal erinnern"],
   ];
   const newCampaignMenu = (cls = "") => `<details class="menu ${cls}"><summary class="btn">${icon("plus")}Neue Kampagne${icon("down", "caret")}</summary>
     <div class="menu-pop"><div class="menu-label">Schnellstart mit Vorlage</div>

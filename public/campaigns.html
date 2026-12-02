@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
 <script src="/ui/library.js"></script>
+<script src="/ui/presets.js"></script>
 <style>
   .camp-card { display: flex; flex-direction: column; gap: 12px; }
   .camp-card h3 { font-size: 15px; margin: 0; }
@@ -29,6 +30,8 @@
   .preset { padding: 5px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
   .preset:hover { color: var(--text); background: var(--surface-2); }
   .preset.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .preset-sep { flex: none; width: 1px; align-self: stretch; margin: 3px 4px; background: var(--line); }
+  .preset-info { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; min-height: 20px; }
   .ed-sec { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 8px; }
   .ed-sec h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .ed-sec .muted { font-size: 13px; }
@@ -242,34 +245,7 @@ const NEW_STEP = {
   follow: () => ({ type: "follow" }), like: () => ({ type: "like" }), endorse: () => ({ type: "endorse" }),
   if: () => ({ type: "if", cond: "accepted", _then: "next", _else: "end" }), end: () => ({ type: "end" }),
 };
-const PRESETS = {
-  li: { name: "LinkedIn klassisch", desc: "Besuch, Einladung, 2 Nachrichten", steps: [
-    { type: "visit" }, { type: "wait", days: 1 },
-    { type: "invite", note: "{Hallo|Hi} {{Vorname}}, ich bin auf dein Profil gestoßen und würde mich gern vernetzen." },
-    { type: "wait_accept", maxDays: 14 },
-    { type: "message", text: "Danke fürs Vernetzen, {{Vorname}}! ..." }, { type: "wait", days: 4 },
-    { type: "message", text: "{{Vorname}}, kurze Nachfrage zu meiner letzten Nachricht: ..." }] },
-  multi: { name: "Multichannel", desc: "LinkedIn, bei Nichtannahme E-Mail", steps: [
-    { type: "visit" }, { type: "invite", note: "" }, { type: "wait_accept", maxDays: 10 },
-    { type: "message", text: "Hallo {{Vorname}}, danke fürs Vernetzen! ..." }, { type: "wait", days: 5 },
-    { type: "email", subject: "Kurze Frage, {{Vorname}}", text: "Hallo {{Vorname}},\n\n..." }] },
-  mail: { name: "Nur E-Mail", desc: "3 E-Mails mit Abständen", steps: [
-    { type: "email", subject: "Kurze Frage zu {{Firma}}", text: "Hallo {{Vorname}},\n\n..." }, { type: "wait", days: 3 },
-    { type: "email", subject: "Re: Kurze Frage zu {{Firma}}", text: "Hallo {{Vorname}},\n\n..." }, { type: "wait", days: 5 },
-    { type: "email", subject: "Re: Kurze Frage zu {{Firma}}", text: "Hallo {{Vorname}},\n\nletzte Nachricht von mir ..." }] },
-  invite: { name: "Nur vernetzen", desc: "Besuch und Einladung ohne Notiz", steps: [
-    { type: "visit" }, { type: "wait", days: 1 }, { type: "invite", note: "" }] },
-  cond: { name: "Mit Bedingung", desc: "Angenommen: Nachricht, sonst E-Mail", steps: [
-    { type: "visit" }, { type: "follow" }, { type: "wait", days: 1 }, { type: "invite", note: "" }, { type: "wait_accept", maxDays: 10 },
-    { type: "if", cond: "accepted", then: "next", else: 8 },
-    { type: "message", text: "Hallo {{Vorname}}, danke fürs Vernetzen! ..." }, { type: "end" },
-    { type: "email", subject: "Kurze Frage, {{Vorname}}", text: "Hallo {{Vorname}},\n\n..." }] },
-  ab: { name: "A/B-Test", desc: "Zwei Einladungs-Notizen im Vergleich", steps: [
-    { type: "visit" }, { type: "wait", days: 1 },
-    { type: "invite", note: "{Hallo|Hi} {{Vorname}}, ich bin auf dein Profil gestoßen.", noteB: "{{Vorname}}, ich arbeite in einem ähnlichen Bereich und würde mich gern vernetzen." },
-    { type: "wait_accept", maxDays: 14 }, { type: "message", text: "Danke fürs Vernetzen, {{Vorname}}! ..." }] },
-  empty: { name: "Leer", desc: "Eigene Sequenz bauen", steps: [] },
-};
+const PRESETS = window.OB_PRESETS; // fertige Vorlagen: public/ui/presets.js
 const VARS = ["Vorname", "Nachname", "Firma", "Position"];
 
 /** Wie src/templates.ts, aber für die Vorschau immer die erste Variante. */
@@ -495,7 +471,7 @@ function setStatus(kind, text) {
 }
 /** Jede Änderung ruft das auf: Entwurf nach kurzer Pause im Browser sichern und den Stand anzeigen. */
 function changed() {
-  dirty = true;
+  dirty = true; if (draft) drawPresetInfo();
   if ($("#draftBar")) { clearTimeout(saveTimer); saveTimer = null; setStatus("err", "Noch nicht gespeichert: oben „Fortsetzen“ oder „Verwerfen“ wählen"); return; }
   setStatus("", "Wird gespeichert …");
   clearTimeout(saveTimer);
@@ -513,8 +489,8 @@ async function showEditor(fromCampaign, presetKey) {
   sample = contacts.find((c) => c.first_name && c.company) ?? { first_name: "Julia", last_name: "Beispiel", company: "Muster GmbH", position: "Geschäftsführerin" };
   let src = null;
   if (fromCampaign) { campaigns = await api("/api/campaigns"); src = campaigns.find((c) => c.id === fromCampaign); }
-  const pk = PRESETS[presetKey] ? presetKey : "li";
-  draft = src ? { name: `${src.name} (Kopie)`, steps: hydrate(stepsOf(src)), preset: null } : { name: "", steps: hydrate(structuredClone(PRESETS[pk].steps)), preset: pk };
+  const pk = Object.hasOwn(PRESETS, presetKey ?? "") ? presetKey : "kalt";
+  draft = src ? { name: `${src.name} (Kopie)`, steps: hydrate(stepsOf(src)), preset: null } : { name: presetName(pk), auto: true, steps: hydrate(structuredClone(PRESETS[pk].steps)), preset: pk };
   dirty = false;
   clearTimeout(saveTimer);
   const old = store.get();
@@ -529,7 +505,8 @@ async function showEditor(fromCampaign, presetKey) {
       <div>
         <label class="f" for="cName" style="margin-top:0">Name der Kampagne</label>
         <input id="cName" class="ed-name" placeholder="z. B. Geschäftsführer Handwerk NRW" value="${esc(draft.name)}" autocomplete="off">
-        ${src ? "" : `<div class="presets" id="presets" role="group" aria-label="Vorlage">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}" title="${esc(p.desc)}" aria-pressed="${k === draft.preset}">${p.name}</button>`).join("")}</div>`}
+        ${src ? "" : `<div class="presets" id="presets" role="group" aria-label="Vorlage">${Object.entries(PRESETS).map(([k, p], i, all) => `${i && p.group !== all[i - 1][1].group ? '<span class="preset-sep" aria-hidden="true"></span>' : ""}<button type="button" class="preset ${k === draft.preset ? "on" : ""}" data-p="${k}" title="${esc(p.desc)}" aria-pressed="${k === draft.preset}">${p.name}</button>`).join("")}</div>
+        <p class="preset-info" id="presetInfo" aria-live="polite"></p>`}
         <div class="ed-sec"><h2>Ablauf</h2><span class="muted" id="stepCount"></span></div>
         <div class="seq" id="steps"></div>
       </div>
@@ -540,21 +517,25 @@ async function showEditor(fromCampaign, presetKey) {
       </aside>
     </div>
     <div class="editbar"><a class="btn sec" href="#">Abbrechen</a><button class="btn" id="saveM">${icon("check")}Kampagne anlegen</button></div>`;
-  $("#cName").oninput = (e) => { draft.name = e.target.value; changed(); };
+  $("#cName").oninput = (e) => { draft.name = e.target.value; draft.auto = false; changed(); };
+  drawPresetInfo();
   document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
-    const mine = draft, before = { steps: draft.steps, preset: draft.preset, sel: selected };
+    const mine = draft, before = { steps: draft.steps, preset: draft.preset, sel: selected, name: draft.name, auto: draft.auto };
     if (dirty) toast("Vorlage gewechselt", "", { action: "Rückgängig", ms: 8000, fn: () => {
       if (draft !== mine) return;
-      draft.steps = before.steps; draft.preset = before.preset; selected = before.sel;
+      draft.steps = before.steps; draft.preset = before.preset; selected = before.sel; draft.name = before.name; draft.auto = before.auto;
+      $("#cName").value = draft.name;
       document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x.dataset.p === draft.preset); x.setAttribute("aria-pressed", x.dataset.p === draft.preset); });
-      drawSteps(); changed();
+      drawPresetInfo(); drawSteps(); changed();
     } });
     draft.preset = b.dataset.p; draft.steps = hydrate(structuredClone(PRESETS[b.dataset.p].steps)); selected = null;
-    document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); drawSteps(); changed();
+    // Den vorgeschlagenen Namen mitwechseln, solange er nicht selbst geändert wurde
+    if (draft.auto || !draft.name.trim()) { draft.name = presetName(draft.preset); draft.auto = true; $("#cName").value = draft.name; }
+    document.querySelectorAll("[data-p]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); drawPresetInfo(); drawSteps(); changed();
   });
   pending = saved;
   $("#draftUse")?.addEventListener("click", () => {
-    draft = { name: saved.name, steps: hydrate(structuredClone(saved.steps)), preset: PRESETS[saved.preset] ? saved.preset : null }; selected = null;
+    draft = { name: saved.name, auto: saved.name === presetName(saved.preset), steps: hydrate(structuredClone(saved.steps)), preset: PRESETS[saved.preset] ? saved.preset : null }; selected = null;
     showEditorWith(); toast("Entwurf geholt"); persist();
   });
   $("#draftDrop")?.addEventListener("click", () => { store.del(); $("#draftBar")?.remove(); pending = null; if (dirty) { persist(); } else setStatus("", "Änderungen werden automatisch gespeichert"); });
@@ -563,11 +544,21 @@ async function showEditor(fromCampaign, presetKey) {
   drawSteps();
 }
 /** Editor nach dem Holen eines Entwurfs neu füllen, ohne die Seite neu zu laden. */
+/** Vorgeschlagener Kampagnenname zur Vorlage; "Leer" bleibt ohne Namen. */
+const presetName = (k) => (k === "empty" ? "" : PRESETS[k]?.name ?? "");
+/** Eine ruhige Zeile unter den Vorlagen: für wen, wie lange, was passiert. */
+function drawPresetInfo() {
+  const el = $("#presetInfo"), p = PRESETS[draft.preset];
+  if (!el) return;
+  if (!p || !draft.steps.length) { el.textContent = p ? p.desc : ""; return; }
+  const d = OB_PRESET_DAYS(exportSteps(draft.steps, true));
+  el.textContent = [p.who, `${OB.seqSummary(draft.steps)}${d ? `, bis zu ${OB.days(d)}` : ""}`].filter(Boolean).join(" · ");
+}
 function showEditorWith() {
   $("#draftBar")?.remove();
   $("#cName").value = draft.name;
   document.querySelectorAll("[data-p]").forEach((x) => { const on = x.dataset.p === draft.preset; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
-  drawSteps(); setStatus("ok", "Entwurf geholt");
+  drawPresetInfo(); drawSteps(); setStatus("ok", "Entwurf geholt");
 }
 
 const EDITABLE = ["invite", "message", "email", "if"];
@@ -820,7 +811,7 @@ const route = guard(async () => {
   if (draft) { if (saveTimer) { clearTimeout(saveTimer); persist(); } draft = null; }
   $("#top").hidden = /^k\d+$/.test(h);
   if (h === "neu") return showEditor();
-  if (/^neu-(li|multi|mail|invite|cond|ab)$/.test(h)) return showEditor(null, h.slice(4));
+  if (/^neu-\w+$/.test(h) && Object.hasOwn(PRESETS, h.slice(4))) return showEditor(null, h.slice(4));
   if (/^dup\d+$/.test(h)) return showEditor(Number(h.slice(3)));
   if (/^k\d+$/.test(h)) return showDetail(Number(h.slice(1)));
   return showList();
