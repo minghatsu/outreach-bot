@@ -58,7 +58,13 @@ test("umgebaute Seiten: nur die betroffenen Aktionen stehen, Klartext, Push nur 
   const br = await launch(t); if (!br) return;
   try {
     const page = await br.newPage();
+    // Ist die Liste umgebaut, lässt sich nicht sehen, was ungelesen ist: dann wird keine Unterhaltung geöffnet (Verlauf-Prüfung hier direkt)
     const r = await runChecks(fakeGo(page, PAGES.neu), 0);
+    assert.equal(status(r, "message-box"), "unknown");
+    await page.setContent(PAGES.neu.thread);
+    const thread = await probePage(page, "thread");
+    for (let i = r.length - 1; i >= 0; i--) if (thread.some((x) => x.id === r[i].id)) r.splice(i, 1);
+    r.push(...thread);
     assert.equal(status(r, "inbox-list"), "broken");
     assert.equal(status(r, "message-box"), "broken");
     assert.equal(status(r, "reaction"), "broken");
@@ -175,4 +181,28 @@ test("eine wartende direkte Antwort geht vor: der Test macht Platz, ohne Sperre 
   const s0 = await runSelfTest(async () => ({ danger: "__platz-machen" }));
   assert.equal(s0.note ?? "", "");
   assert.equal(isPaused().paused, false);
+});
+
+test("ungelesene Unterhaltungen werden nie geöffnet, nur eine gelesene", async (t) => {
+  const br = await launch(t); if (!br) return;
+  try {
+    const page = await br.newPage();
+    const opened: string[] = [];
+    const inbox = (items: string) => `<main><ul>${items}</ul></main>`;
+    const unread = `<li class="msg-conversation-listitem"><span class="notification-badge--show"></span><a href="/messaging/thread/2-neu/">Neu</a></li>`;
+    const read = `<li class="msg-conversation-listitem"><a href="/messaging/thread/2-alt/">Alt</a></li>`;
+    const go = async (url: string) => {
+      const kind = url.includes("/messaging/thread/") ? "thread" : url.includes("invitation-manager") ? "sent" : url.includes("/in/me") ? "profile" : "inbox";
+      if (kind === "thread") opened.push(url);
+      await page.setContent(kind === "inbox" ? inbox(unread + read) : PAGES.gut[kind]);
+      return page;
+    };
+    await runChecks(go, 0);
+    assert.deepEqual(opened, ["https://www.linkedin.com/messaging/thread/2-alt/"]);
+    opened.length = 0;
+    const go2 = async (url: string) => { const p = await go(url); if (!url.includes("thread") && !url.includes("invitation") && !url.includes("/in/me")) await p.setContent(inbox(unread)); return p; };
+    const r = await runChecks(go2, 0);
+    assert.deepEqual(opened, []);
+    assert.equal(status(r, "message-box"), "unknown");
+  } finally { await br.close(); }
 });

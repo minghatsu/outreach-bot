@@ -112,9 +112,17 @@ export async function runChecks(go: Go, settleMs = 3000): Promise<CheckResult[]>
     return page;
   };
   const inbox = await visit("inbox", URLS.inbox);
-  const href = await inbox.locator('a[href*="/messaging/thread/"]').first().getAttribute("href", { timeout: 1500 }).catch(() => null);
+  // Nur eine schon gelesene Unterhaltung öffnen: sonst würde LinkedIn eine ungelesene Nachricht unbemerkt als gelesen markieren
+  const href = await inbox.locator("li.msg-conversation-listitem, li[class*=conversation]").evaluateAll((items) => {
+    for (const it of items) {
+      const a = it.querySelector('a[href*="/messaging/thread/"]') as HTMLAnchorElement | null;
+      const unread = !!it.querySelector("[class*=unread], [class*=notification-badge--show]") || /unread|ungelesen/i.test((it as HTMLElement).innerText ?? "");
+      if (a && !unread) return a.getAttribute("href");
+    }
+    return null;
+  }).catch(() => null);
   if (href) await visit("thread", new URL(href, "https://www.linkedin.com").toString());
-  else for (const p of PROBES.filter((x) => x.page === "thread")) results.push({ id: p.id, label: p.label, status: "unknown", detail: "Keine Unterhaltung zum Prüfen" });
+  else for (const p of PROBES.filter((x) => x.page === "thread")) results.push({ id: p.id, label: p.label, status: "unknown", detail: "Keine gelesene Unterhaltung zum Prüfen" });
   await visit("sent", URLS.sent);
   await visit("profile", URLS.profile);
   return results;
