@@ -4,7 +4,7 @@
  *  - Status automatisch setzen: Antwort → „Geantwortet“, Termin → „Interessiert“ (nur wo noch nichts oder weniger steht)
  *  - Veraltete Kontakte markieren (lange ohne Antwort und Aktivität, oder Profil nicht mehr erreichbar). Es wird nur markiert, nie gelöscht.
  *  - Dubletten-Hinweise mit Zusammenführen auf Knopfdruck
- * Alles hier arbeitet nur in der eigenen Datenbank, es gibt keinen Zugriff auf LinkedIn. Gesperrte Kontakte werden nie angefasst.
+ * Gesperrte Kontakte (Nicht kontaktieren und Sperrlisten für Person, Firma, Domain, Stichwort) werden nie besucht oder markiert.
  */
 import express from "express";
 import { db, getAccountSetting, setAccountSetting } from "./db.ts";
@@ -12,6 +12,7 @@ import { audit } from "./audit.ts";
 import { currentAccountId, withAccount } from "./scope.ts";
 import { mergeContacts } from "./merge.ts";
 import { DUE_SQL } from "./privacy.ts";
+import { matcher } from "./blocklist/store.ts";
 
 export interface CareConfig {
   /** Profildaten (Position, Firma, Ort) holen, sobald eine Einladung angenommen wurde. */
@@ -67,7 +68,9 @@ export function applyRules(): CareResult {
     if (rows.length) careLog(`${rows.length} ${rows.length === 1 ? "Kontakt" : "Kontakte"} nach Termin auf „Interessiert“ gesetzt (Nr. ${ids(rows)})`);
   }
   if (cfg.markStale) {
-    const due = new Set((db.prepare(`SELECT c.id ${DUE_SQL} AND c.account_id = ?`).all(`-${cfg.staleMonths} months`, acc) as { id: number }[]).map((r) => r.id));
+    const blocked = matcher();
+    const due = new Set((db.prepare(`SELECT c.* ${DUE_SQL} AND c.account_id = ?`).all(`-${cfg.staleMonths} months`, acc) as unknown as ({ id: number } & Parameters<typeof blocked>[0])[])
+      .filter((c) => !blocked(c)).map((c) => c.id)); // gesperrte Kontakte werden nie angefasst
     const flagged = db.prepare("SELECT id, stale_why FROM contacts WHERE account_id = ? AND stale_at != ''").all(acc) as { id: number; stale_why: string }[];
     const have = new Set(flagged.map((f) => f.id));
     const add = [...due].filter((id) => !have.has(id)).map((id) => ({ id }));

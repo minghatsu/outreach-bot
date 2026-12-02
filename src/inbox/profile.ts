@@ -13,6 +13,7 @@ import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
 import * as store from "./store.ts";
 import { normalizeLinkedInUrl } from "../csv.ts";
+import { matcher } from "../blocklist/store.ts";
 import { careLog, getCare, markProfileGone } from "../care.ts";
 
 export interface ParsedProfile {
@@ -97,16 +98,18 @@ const catchingUp = () => backlogCount() > CATCHUP_FROM;
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const normUrl = (u: string) => { const m = u.match(/^(https:\/\/www\.linkedin\.com\/in\/[^/?#]+)/); return m ? `${m[1]}/` : ""; };
 
-/** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). */
+/** Nächster Kontakt ohne Profildaten (neueste Unterhaltung zuerst). Wer auf einer Sperrliste steht (Person, Firma, Domain, Stichwort), wird nie besucht. */
 export function nextToEnrich(): { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | null {
-  const r = db.prepare(
-    `SELECT k.id, k.linkedin_url, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
+  const rows = db.prepare(
+    `SELECT k.*, (SELECT c.id FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS conv_id,
             (SELECT c.thread_url FROM inbox_conversations c WHERE c.contact_id = k.id ORDER BY c.last_at DESC LIMIT 1) AS thread_url
      FROM contacts k
      WHERE ${WANTED}
-     ORDER BY COALESCE((SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id), k.connected_at) DESC LIMIT 1`).get(...wantedArgs()) as
-    | { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null } | undefined;
-  return r ?? null;
+     ORDER BY COALESCE((SELECT max(c.last_at) FROM inbox_conversations c WHERE c.contact_id = k.id), k.connected_at) DESC LIMIT 100`).all(...wantedArgs()) as unknown as
+    (Parameters<ReturnType<typeof matcher>>[0] & { id: number; linkedin_url: string; conv_id: number | null; thread_url: string | null })[];
+  const blocked = matcher();
+  const r = rows.find((c) => !blocked(c));
+  return r ? { id: r.id, linkedin_url: r.linkedin_url, conv_id: r.conv_id, thread_url: r.thread_url } : null;
 }
 
 let running = false;

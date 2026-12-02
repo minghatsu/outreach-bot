@@ -304,7 +304,7 @@ function filtered() {
   const q = $("#q").value.trim().toLowerCase(), inList = listFn(listSel);
   const fs = $("#fStatus").value, fc = $("#fConn").value, fk = $("#fContacted").value, fsrc = $("#fSource").value;
   const okExtra = (c) => (!fsrc || (fsrc === "none" ? !c.source : c.source === fsrc)) && (!fs || (fs === "none" ? !c.status : c.status === fs)) && (!fc || c.connection === fc)
-    && (!fk || (fk === "dnc" ? !!c.do_not_contact : fk === "stale" ? !!c.stale_at : fk === "yes" ? !!c.messaged_at : !c.messaged_at));
+    && (!fk || (fk === "dnc" ? !!(c.do_not_contact || c.blocked) : fk === "stale" ? !!c.stale_at : fk === "yes" ? !!c.messaged_at : !c.messaged_at));
   return contacts.filter((c) => inList(c) && okExtra(c) && (!q || fieldMatch(c, q) || noteHit(c.id, q)));
 }
 
@@ -325,7 +325,7 @@ function draw() {
       return `<tr class="click ${c.id === openId ? "sel" : ""}" data-open="${c.id}">
         <td class="chk"><input type="checkbox" data-id="${c.id}" ${selected.has(c.id) ? "checked" : ""} aria-label="Auswählen"></td>
         <td>${person(c, (listQ && !fieldMatch(c, listQ) && noteHit(c.id, listQ)) ? `Notiz: ${noteHit(c.id, listQ)}` : [c.position, c.company].filter(Boolean).join(" · "))}</td>
-        <td class="small state">${c.stale_at && !c.do_not_contact ? '<span class="badge" title="Lange ohne Reaktion oder Profil nicht mehr erreichbar">Veraltet</span> ' : ""}${c.do_not_contact ? '<span class="badge err">Nicht kontaktieren</span>' : c.replied_at ? '<span class="badge ok">Geantwortet</span>' : c.status ? esc(STATUS[c.status] ?? c.status) : c.connection ? esc(CONN[c.connection] ?? c.connection) : c.messaged_at ? '<span class="muted">Angeschrieben</span>' : '<span class="muted">Neu</span>'}</td>
+        <td class="small state">${c.stale_at && !c.do_not_contact && !c.blocked ? '<span class="badge" title="Lange ohne Reaktion oder Profil nicht mehr erreichbar">Veraltet</span> ' : ""}${c.do_not_contact ? '<span class="badge err">Nicht kontaktieren</span>' : c.blocked ? `<span class="badge err" title="${esc(c.blocked)}">Gesperrt</span>` : c.replied_at ? '<span class="badge ok">Geantwortet</span>' : c.status ? esc(STATUS[c.status] ?? c.status) : c.connection ? esc(CONN[c.connection] ?? c.connection) : c.messaged_at ? '<span class="muted">Angeschrieben</span>' : '<span class="muted">Neu</span>'}</td>
         <td class="hide-s"><div class="chans">${OB.isLinkedIn(c.linkedin_url) ? `<span title="LinkedIn" role="img" aria-label="LinkedIn">${icon("link")}</span>` : ""}${c.email ? `<span title="E-Mail" role="img" aria-label="E-Mail">${icon("mail")}</span>` : ""}</div></td>
         <td class="small camps hide-s" title="${esc(m.map((x) => x.name).join(", "))}">${m.length ? m.map((x) => esc(x.name)).join(", ") : '<span class="muted">–</span>'}</td></tr>`;
     }).join("");
@@ -430,8 +430,8 @@ $("#btnClear").onclick = () => { selected.clear(); draw(); };
 $("#btnEnroll").onclick = guard(async () => {
   const id = $("#bulkCamp").value; if (!id) return;
   const r = await post(`/api/campaigns/${id}/enroll`, { contactIds: [...selected] });
-  const skipped = selected.size - r.enrolled;
-  toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt${skipped ? `, ${skipped} waren schon drin` : ""}`);
+  const skipped = selected.size - r.enrolled - (r.blocked || 0);
+  toast(`${r.enrolled} ${r.enrolled === 1 ? "Kontakt" : "Kontakte"} hinzugefügt${skipped > 0 ? `, ${skipped} waren schon drin` : ""}${r.blocked ? `, ${r.blocked} gesperrt und nicht aufgenommen` : ""}`, r.blocked ? "warn" : undefined);
   selected.clear(); load();
 });
 $("#btnDelete").onclick = guard(async () => {
@@ -484,7 +484,7 @@ $("#impGo").onclick = guard(async () => {
   $("#impGo").disabled = true; $("#impGo").textContent = "Importiere …";
   try {
     const r = await api("/api/contacts/import", { method: "POST", headers: { "Content-Type": "text/csv" }, body: csvText });
-    toast(`${r.imported} von ${r.total} Zeilen importiert${r.total - r.imported ? ` (${r.total - r.imported} ohne LinkedIn und E-Mail übersprungen)` : ""}`);
+    toast(`${r.imported} von ${r.total} Zeilen importiert${r.total - r.imported ? ` (${r.total - r.imported} ohne LinkedIn und E-Mail übersprungen)` : ""}${r.blocked ? `. ${r.blocked} stehen auf der Sperrliste und bekommen nie eine Nachricht` : ""}`);
     $("#dlgImport").close(); load();
   } finally { $("#impGo").textContent = "Importieren"; }
 });

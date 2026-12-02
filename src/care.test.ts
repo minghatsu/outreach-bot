@@ -222,3 +222,33 @@ test("Nachbesserungen: Sperre bleibt, Zusammenführen übernimmt Verlauf, Regel 
   assert.equal(get(one).stale_at, ""); assert.notEqual(get(two).stale_at, "");
   withAccount(1, () => setAccountSetting("care", {}));
 });
+
+test("Sperrlisten: gesperrte Personen, Firmen und Domains werden nie besucht oder als veraltet markiert", async () => {
+  const { addRule } = await import("./blocklist/store.ts");
+  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const u = (s: string) => `https://www.linkedin.com/in/${s}-sperre-${process.pid}/`;
+  const mkAcc = (o: Record<string, unknown>) => mk({ connection: "connected", connected_at: now, ...o });
+  const firma = mkAcc({ linkedin_url: u("firma"), company: "Sperrfirma GmbH" });
+  const domain = mkAcc({ linkedin_url: u("domain"), email: "x@gesperrt-domain.example" });
+  const person = mkAcc({ linkedin_url: u("person"), first_name: "Gesperrte", last_name: "Person" });
+  const frei = mkAcc({ linkedin_url: u("frei") });
+  addRule("company", "Sperrfirma GmbH"); addRule("domain", "gesperrt-domain.example"); addRule("person", "Gesperrte Person");
+  const seen: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const n = withAccount(1, () => nextToEnrich());
+    if (!n) break;
+    seen.push(n.id);
+    db.prepare("UPDATE contacts SET enriched_at = datetime('now') WHERE id = ?").run(n.id);
+  }
+  assert.ok(seen.includes(frei));
+  assert.ok(![firma, domain, person].some((id) => seen.includes(id)), "gesperrte werden nie besucht");
+  // veraltet: gesperrte Kontakte bleiben unmarkiert
+  const old = "2023-01-01 10:00:00";
+  const sFirma = mk({ created_at: old, company: "Sperrfirma GmbH" }), sFrei = mk({ created_at: old });
+  for (const id of [sFirma, sFrei]) db.prepare("INSERT INTO actions (type, ok, contact_id, at) VALUES ('invite', 1, ?, ?)").run(id, old);
+  withAccount(1, () => setAccountSetting("care", { markStale: true, statusReplied: false }));
+  withAccount(1, () => care.applyRules());
+  assert.equal(get(sFirma).stale_at, "");
+  assert.notEqual(get(sFrei).stale_at, "");
+  withAccount(1, () => setAccountSetting("care", {}));
+});
