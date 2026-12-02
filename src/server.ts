@@ -19,7 +19,7 @@ import { startInboxSync } from "./inbox/sync.ts";
 import path from "node:path";
 import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
-import { eraseContact, exportContact } from "./privacy.ts";
+import { eraseContact, exportContact, privacyRouter, startRetention } from "./privacy.ts";
 import { teamAccess, teamRouter } from "./team.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { validateSteps, abStats } from "./sequences.ts";
@@ -103,6 +103,7 @@ const wrap =
 app.use("/api/integrations", integrationsRouter());
 app.use("/api/ai", aiRouter);
 // Tägliche Datensicherung und Wiederherstellen (nur am PC)
+app.use("/api/privacy", privacyRouter);
 app.use("/api/backup", backupRouter(() => void shutdown("Wiederherstellen aus Sicherung")));
 
 // ---- Status ----
@@ -380,6 +381,7 @@ app.listen(port, "127.0.0.1", () => {
   startNotifications();
   startWatchdog(li.withSelfTestPages, async () => (await li.sessionStatus()).loggedIn);
   startBackup();
+  startRetention();
   startReports();
 });
 // Zweiter Eingang nur für den Tailscale-Tunnel, mit Login (docs/HANDY.md)

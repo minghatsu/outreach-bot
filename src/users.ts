@@ -7,7 +7,7 @@
  *  member  arbeitet nur an den zugewiesenen Konten (Kontakte, Kampagnen, Warteschlange)
  *  viewer  sieht nur die zugewiesenen Konten, ändert nichts
  */
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { db } from "./db.ts";
 
 export type Role = "admin" | "member" | "viewer";
@@ -108,4 +108,68 @@ export function verifyUser(name: unknown, pw: unknown): User | null {
   if (!row) return null;
   const want = Buffer.from(row.hash, "hex");
   return got.length === want.length && timingSafeEqual(got, want) ? getUser(row.id) : null;
+}
+
+// ---- Einladungen: Link statt Passwort-Weitergabe ----
+// Die eingeladene Person wählt ihr Passwort selbst. Der Link gilt 7 Tage und nur einmal;
+// gespeichert wird nur ein Fingerabdruck davon, nie der Link selbst.
+const INVITE_DAYS = 7;
+const MAX_OPEN_INVITES = 20;
+const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS invites (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  accounts_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+`);
+
+export interface Invite { id: number; name: string; role: Role; expires_at: string }
+
+export function listInvites(): Invite[] {
+  db.prepare("DELETE FROM invites WHERE expires_at < datetime('now')").run();
+  return db.prepare("SELECT id, name, role, expires_at FROM invites ORDER BY id").all() as unknown as Invite[];
+}
+
+export function createInvite(b: { name: unknown; role: unknown; accounts?: unknown }): { id: number; token: string; name: string } {
+  const name = checkName(b.name), role = checkRole(b.role);
+  if (db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)) throw new Error("Diesen Namen gibt es schon");
+  if (db.prepare("SELECT 1 FROM invites WHERE name = ? AND expires_at > datetime('now')").get(name)) throw new Error("Für diesen Namen gibt es schon eine Einladung");
+  if (listInvites().length >= MAX_OPEN_INVITES) throw new Error(`Höchstens ${MAX_OPEN_INVITES} offene Einladungen`);
+  const ids = Array.isArray(b.accounts) ? [...new Set(b.accounts.map(Number))].filter((n) => Number.isInteger(n) && db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(n)) : [];
+  const token = randomBytes(32).toString("base64url");
+  const r = db.prepare("INSERT INTO invites (token_hash, name, role, accounts_json, expires_at) VALUES (?, ?, ?, ?, datetime('now', ?))")
+    .run(tokenHash(token), name, role, JSON.stringify(ids), `+${INVITE_DAYS} days`);
+  return { id: Number(r.lastInsertRowid), token, name };
+}
+
+export function revokeInvite(id: number): void {
+  db.prepare("DELETE FROM invites WHERE id = ?").run(id);
+}
+
+function findInvite(token: unknown): { id: number; name: string; role: Role; accounts_json: string } | null {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
+  return (db.prepare("SELECT id, name, role, accounts_json FROM invites WHERE token_hash = ? AND expires_at > datetime('now')").get(tokenHash(token)) as never) ?? null;
+}
+
+/** Name und Rolle zur Begrüßung, null bei ungültigem oder abgelaufenem Link. */
+export function inviteInfo(token: unknown): { name: string; role: Role } | null {
+  const inv = findInvite(token);
+  return inv ? { name: inv.name, role: inv.role } : null;
+}
+
+/** Legt das Mitglied an und verbraucht den Link. Gibt die neue Nutzernummer zurück. */
+export function acceptInvite(token: unknown, password: unknown): User {
+  const inv = findInvite(token);
+  if (!inv) throw new Error("Der Einladungslink ist abgelaufen oder schon benutzt");
+  const pw = checkPassword(password);
+  // Der Server arbeitet Anfragen nacheinander ab (synchron), zwei Annahmen gleichzeitig sind nicht möglich
+  const id = createUser({ name: inv.name, password: pw, role: inv.role, accounts: JSON.parse(inv.accounts_json) });
+  db.prepare("DELETE FROM invites WHERE id = ?").run(inv.id);
+  return getUser(id)!;
 }

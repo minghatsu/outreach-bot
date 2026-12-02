@@ -8,7 +8,8 @@ import type { NextFunction, Request, Response } from "express";
 import { db } from "./db.ts";
 import { MAIN_ACCOUNT, withAccount } from "./scope.ts";
 import { isPublicPath, sessionUser } from "./remote.ts";
-import { ROLE_TEXT, accountIdsOf, createUser, deleteUser, getUser, listUsers, updateUser, type Role } from "./users.ts";
+import { ROLE_TEXT, accountIdsOf, createInvite, createUser, deleteUser, getUser, listInvites, listUsers, revokeInvite, updateUser, type Role } from "./users.ts";
+import { audit, auditLabel, auditWho, listAudit } from "./audit.ts";
 
 export interface Who { role: "owner" | Role; id: number | null; name: string }
 export const whoOf = (res: Response): Who => res.locals.who as Who;
@@ -17,7 +18,7 @@ export const whoOf = (res: Response): Who => res.locals.who as Who;
 const TEAM_READ = ["/api/status", "/api/contacts", "/api/campaigns", "/api/queue", "/api/insights", "/api/protection", "/api/m/overview", "/api/team/me", "/api/notes", "/api/templates"];
 const MEMBER_WRITE = ["/api/contacts", "/api/campaigns", "/api/pause", "/api/resume", "/api/m/replies", "/api/templates"];
 // Nur der Inhaber
-const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "/api/team/accounts"];
+const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "/api/team/accounts", "/api/team/activity", "/api/privacy"];
 const AUTH_OPEN = ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup"];
 const under = (p: string, prefix: string) => p === prefix || p.startsWith(prefix + "/");
 
@@ -77,6 +78,9 @@ export function teamAccess(req: Request, res: Response, next: NextFunction) {
   }
   res.locals.who = who;
   if (!p.startsWith("/api/")) return next();
+  // Wichtige Änderungen ins Aktivitätsprotokoll, aber nur wenn sie geklappt haben
+  const label = auditLabel(req.method, p);
+  if (label) res.on("finish", () => { if (res.statusCode < 400) audit(who.name, label.kind, label.text); });
   if (!allowed(who.role, req.method, p)) {
     return res.status(403).json({ error: who.role === "viewer" ? "Als Leser darfst du nur ansehen" : "Dafür fehlt dir die Berechtigung" });
   }
@@ -150,7 +154,31 @@ teamRouter.patch("/accounts/:id", wrap((req) => {
 }));
 
 // ---- Team (nur Inhaber) ----
-teamRouter.get("/users", wrap(() => ({ users: listUsers(), roles: ROLE_TEXT })));
-teamRouter.post("/users", wrap((req) => ({ id: createUser(req.body ?? {}) })));
-teamRouter.patch("/users/:id", wrap((req) => { updateUser(idOf(req), req.body ?? {}); }));
-teamRouter.delete("/users/:id", wrap((req) => { deleteUser(idOf(req)); }));
+const ROLE_NAME: Record<string, string> = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };
+const nameOf = (id: number) => getUser(id)?.name ?? `Nr. ${id}`;
+teamRouter.get("/users", wrap(() => ({ users: listUsers(), invites: listInvites(), roles: ROLE_TEXT })));
+teamRouter.post("/users", wrap((req, res) => {
+  const id = createUser(req.body ?? {});
+  audit(whoOf(res).name, "team", `${nameOf(id)} angelegt (${ROLE_NAME[getUser(id)!.role]})`);
+  return { id };
+}));
+teamRouter.post("/users/invite", wrap((req, res) => {
+  const inv = createInvite(req.body ?? {});
+  audit(whoOf(res).name, "team", `${inv.name} eingeladen`);
+  return { id: inv.id, token: inv.token };
+}));
+teamRouter.delete("/users/invite/:id", wrap((req, res) => { revokeInvite(idOf(req)); audit(whoOf(res).name, "team", "Einladung zurückgezogen"); }));
+teamRouter.patch("/users/:id", wrap((req, res) => {
+  const id = idOf(req), b = req.body ?? {}, name = nameOf(id), me = whoOf(res).name;
+  updateUser(id, b);
+  if (b.role !== undefined) audit(me, "team", `Rolle von ${name} auf ${ROLE_NAME[b.role] ?? b.role} gestellt`);
+  if (b.active !== undefined) audit(me, "team", `${name} ${b.active ? "entsperrt" : "gesperrt"}`);
+  if (b.accounts !== undefined) audit(me, "team", `Konten von ${name} geändert`);
+  if (b.password !== undefined) audit(me, "team", `Neues Passwort für ${name} gesetzt`);
+  if (b.name !== undefined) audit(me, "team", `${name} umbenannt`);
+}));
+teamRouter.delete("/users/:id", wrap((req, res) => { const id = idOf(req), name = nameOf(id); deleteUser(id); audit(whoOf(res).name, "team", `${name} entfernt`); }));
+teamRouter.get("/activity", wrap((req) => ({
+  items: listAudit({ who: typeof req.query.who === "string" ? req.query.who : undefined, limit: 100 }),
+  people: auditWho(),
+})));

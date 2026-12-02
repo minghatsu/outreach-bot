@@ -120,6 +120,16 @@
     <div id="bkList" class="small"></div>
   </div>
 
+  <div class="card" id="privacy">
+    <h2>Datenschutz</h2>
+    <p class="muted" style="margin-top:-6px">Einzelne Kontakte löschst oder exportierst du in der Kontaktkarte. Hier stellst du ein, dass Kontakte ohne Antwort nach einer Frist von selbst verschwinden. Wer geantwortet hat, einen Termin hat, in einer laufenden Kampagne ist oder auf der Sperrliste steht, bleibt immer.</p>
+    <label class="f" for="rtMonths">Kontakte ohne Antwort automatisch löschen</label>
+    <div class="row"><select id="rtMonths"><option value="0">Nie (aus)</option></select><span id="rtDue" class="small muted" role="status"></span></div>
+    <h3 style="margin-top:16px">Protokoll der Löschungen</h3>
+    <div class="hint">Enthält keine Namen, nur Nummer, Zeitpunkt und wer gelöscht hat.</div>
+    <ul id="rtLog" style="list-style:none;margin:6px 0 0;padding:0;font-size:14px"></ul>
+  </div>
+
   <div class="card" id="notify">
     <h2>Benachrichtigungen</h2>
     <p class="muted" style="margin-top:-6px">Windows meldet neue Nachrichten rechts unten. Ein Klick darauf öffnet sie im Outreach-Bot.</p>
@@ -355,6 +365,27 @@ async function loadBackup() {
     }));
   } catch (e) { $("#bkState").textContent = e.message; }
 }
+async function loadPrivacy(preview) {
+  try {
+    const d = await api("/api/privacy" + (preview !== undefined ? `?months=${preview}` : ""));
+    const sel = $("#rtMonths");
+    if (sel.options.length === 1) for (const m of d.options) sel.add(new Option(m % 12 === 0 ? `Nach ${m / 12} ${m === 12 ? "Jahr" : "Jahren"}` : `Nach ${m} Monaten`, m));
+    if (preview === undefined) sel.value = String(d.months);
+    const shown = Number(sel.value);
+    $("#rtDue").textContent = !shown ? "" : d.due ? `${d.due} ${d.due === 1 ? "Kontakt wäre" : "Kontakte wären"} jetzt fällig.` : "Im Moment ist nichts fällig.";
+    $("#rtLog").innerHTML = d.log.length ? d.log.map((r) => `<li style="padding:6px 0;border-top:1px solid var(--line)"><span class="muted">${esc(OB.fmtDate(r.at, true))}</span> · ${esc(r.text)} <span class="muted">(${esc(r.who)})</span></li>`).join("") : '<li class="muted">Noch nichts gelöscht.</li>';
+  } catch (e) { $("#rtDue").textContent = e.message; }
+}
+$("#rtMonths").onchange = guard(async () => {
+  const m = Number($("#rtMonths").value);
+  if (m) {
+    const d = await api(`/api/privacy?months=${m}`);
+    if (d.due && !await OB.confirm("Automatisches Löschen einschalten?", `${d.due} ${d.due === 1 ? "Kontakt wird" : "Kontakte werden"} dann beim nächsten Lauf endgültig gelöscht. Das lässt sich nicht rückgängig machen.`, { ok: "Einschalten", danger: true })) { await loadPrivacy(); return; }
+  }
+  await post("/api/privacy/retention", { months: m });
+  toast(m ? "Eingeschaltet" : "Ausgeschaltet"); await loadPrivacy();
+});
+loadPrivacy();
 $("#bkRun").onclick = guard(async () => { await post("/api/backup/run", {}); toast("Gesichert"); loadBackup(); });
 $("#bkSave").onclick = guard(async () => { await post("/api/backup/settings", { extraDir: $("#bkExtra").value }); toast("Gespeichert"); loadBackup(); });
 loadBackup();

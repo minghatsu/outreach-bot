@@ -47,6 +47,16 @@
     <button class="btn" type="submit">Festlegen und anmelden</button>
     <div id="smsg" role="alert" style="min-height:1.5em;margin-top:10px;color:var(--err);font-size:14px"></div>
   </form>
+  <form class="card" id="invite" hidden>
+    <h1 style="font-size:19px;margin-bottom:6px" id="invH">Willkommen</h1>
+    <p class="muted" style="margin-top:0" id="invP"></p>
+    <label class="f" for="ip1">Passwort wählen (mindestens 10 Zeichen)</label>
+    <input id="ip1" type="password" autocomplete="new-password" minlength="10" required>
+    <label class="f" for="ip2" style="margin-top:10px">Noch einmal</label>
+    <input id="ip2" type="password" autocomplete="new-password" minlength="10" required>
+    <button class="btn" type="submit">Passwort festlegen und starten</button>
+    <div id="imsg" role="alert" style="min-height:1.5em;margin-top:10px;color:var(--err);font-size:14px"></div>
+  </form>
 </main>
 <script>
 // Nur auf Pfade dieser App weiterleiten, nie auf fremde Seiten
@@ -61,10 +71,41 @@ const next = safeNext(new URLSearchParams(location.search).get("next"));
 const msg = document.getElementById("msg");
 fetch("/api/auth/status").then((r) => r.json()).then((s) => {
   if (s.teamLogin) document.getElementById("nameRow").hidden = false;
+  if (new URLSearchParams(location.search).has("invite")) return; // Einladung hat Vorrang
   if (s.loggedIn) location.replace(next);
   else if (s.canSetup) { document.getElementById("form").hidden = true; document.getElementById("setup").hidden = false; document.getElementById("sp1").focus(); }
   else if (!s.passwordSet) msg.textContent = "Es ist noch kein Passwort festgelegt. Bitte am PC unter Einstellungen > Zugriff vom Handy festlegen.";
 }).catch(() => {});
+// Einladungslink: Name steht fest, die Person wählt nur das Passwort
+const inviteToken = new URLSearchParams(location.search).get("invite");
+if (inviteToken) {
+  const post = (p, b) => fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  post("/api/auth/invite-info", { token: inviteToken }).then(async (r) => {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = d.error || "Der Einladungslink ist ungültig"; return; }
+    const ROLE = { admin: "Verwalter", member: "Mitarbeiter", viewer: "Leser" };
+    document.getElementById("form").hidden = true; document.getElementById("setup").hidden = true;
+    document.getElementById("invite").hidden = false;
+    document.getElementById("invH").textContent = `Willkommen, ${d.name}`;
+    document.getElementById("invP").textContent = `Du bist als ${ROLE[d.role] ?? d.role} eingeladen. Wähle dein Passwort, eines, das du sonst nirgends benutzt.`;
+    document.getElementById("ip1").focus();
+  }).catch(() => { msg.textContent = "Keine Verbindung"; });
+  document.getElementById("invite").onsubmit = async (e) => {
+    e.preventDefault();
+    const im = document.getElementById("imsg"); im.textContent = "";
+    const a = document.getElementById("ip1").value, b = document.getElementById("ip2").value;
+    if (a.length < 10) { im.textContent = "Das Passwort braucht mindestens 10 Zeichen"; return; }
+    if (a !== b) { im.textContent = "Die beiden Passwörter stimmen nicht überein"; return; }
+    const btn = e.target.querySelector("button"); btn.disabled = true;
+    try {
+      const r = await post("/api/auth/invite-accept", { token: inviteToken, password: a });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt");
+      try { localStorage.removeItem("ob-account"); } catch {}
+      location.replace("/");
+    } catch (err) { im.textContent = err.message; } finally { btn.disabled = false; }
+  };
+}
 document.getElementById("form").onsubmit = async (e) => {
   e.preventDefault();
   msg.textContent = "";

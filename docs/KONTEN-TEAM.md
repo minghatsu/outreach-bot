@@ -4,7 +4,8 @@
 1. **Team und Konten** im Menü öffnen (PC) oder am Handy: Menü (oben rechts) → Team und Konten.
 2. **LinkedIn-Konto anlegen**, dann „Bei LinkedIn anmelden“. Es öffnet sich ein eigenes Browserfenster mit eigenem Profil, die Anmeldung gilt nur für dieses Konto.
 3. Oben rechts (PC) bzw. im Handy-Menü das **Konto wählen**. Alles darunter gehört zu diesem Konto: Kontakte, Kampagnen, Warteschlange, Limits (Einstellungen), Kontoschutz, Pause.
-4. **Team-Mitglied anlegen** mit Name, Passwort (mindestens 10 Zeichen) und Rolle. Am Handy meldet es sich mit Name und Passwort an (Tailscale nötig, wie bei dir).
+4. **Team-Mitglied einladen**: Name und Rolle wählen, „Einladungslink erstellen“, Link kopieren und schicken. Die Person wählt ihr Passwort selbst (mindestens 10 Zeichen). Der Link gilt 7 Tage und nur einmal und wird nur dir gezeigt (gespeichert ist nur ein Fingerabdruck). „Stattdessen mit Passwort anlegen“ geht weiterhin. Am Handy meldet sich das Mitglied mit Name und Passwort an (Tailscale nötig, wie bei dir).
+5. **Rolle ändern, sperren, Konten zuweisen** geht direkt in der Mitgliedskarte, je ein Klick. **Wer hat was getan** steht ganz unten auf der Seite (Anmeldungen, Team-Änderungen, Löschungen, Exporte, Kampagnen, Import, Pause). Das Protokoll enthält keine Kontaktnamen und wird nach 12 Monaten gekürzt, nur Löschnachweise bleiben.
 
 Dein bisheriges Konto heißt jetzt „Hauptkonto“. Nichts ändert sich daran, es gibt keinen Umzug.
 

@@ -20,4 +20,7 @@ Kontaktdaten (Name, Firma, Position, LinkedIn-Adresse, E-Mail), Unterhaltungen u
 - Löschen in Sicherungen: Alte Sicherungen enthalten die Daten bis zu ihrem Ersatz; bei Löschwunsch Frist nennen.
 
 ## Offen (Umsetzung erst nach Abstimmung)
-- Automatische Löschung nach Frist (derzeit nur manuell).
+- Anwalt prüft die Fristen (6 bis 36 Monate wählbar).
+
+## Automatische Löschung (umgesetzt, Standard: aus)
+Einstellungen > Datenschutz. Nach der gewählten Frist ohne Aktivität werden Kontakte gelöscht, bei denen nie etwas zurückkam. Ausgenommen: Antwort (LinkedIn oder Mail), Termin, laufende Kampagne, Sperrliste. Maximal 200 pro Lauf, Läufe alle 6 Stunden. Vor dem Einschalten zeigt das Programm, wie viele sofort fällig wären. Jede Löschung steht im Protokoll (Nummer, Zeit, wer), ohne Namen; Löschnachweise bleiben erhalten.

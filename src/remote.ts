@@ -2,7 +2,8 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import express from "express";
 import type { Request, Response } from "express";
 import { db, getSetting, setSetting } from "./db.ts";
-import { verifyUser } from "./users.ts";
+import { acceptInvite, inviteInfo, verifyUser } from "./users.ts";
+import { audit } from "./audit.ts";
 
 /**
  * Zugriff vom Handy (siehe docs/HANDY.md).
@@ -179,7 +180,7 @@ export function hasTailscaleIdentity(req: Request): boolean {
 export function isPublicPath(p: string): boolean {
   return [
     "/login.html", "/offline.html", "/manifest.webmanifest", "/sw.js", "/ui/app.css", "/ui/shell.js",
-    "/api/auth/login", "/api/auth/status", "/api/auth/setup",
+    "/api/auth/login", "/api/auth/status", "/api/auth/setup", "/api/auth/invite-info", "/api/auth/invite-accept",
   ].includes(p) || /^\/icons\/[\w.-]+\.(png|svg)$/.test(p);
 }
 
@@ -225,6 +226,7 @@ authRouter.post("/login", (req, res) => {
     }
     resetLoginFails();
     createSession(req, res, user.id);
+    audit(user.name, "login", "Angemeldet");
     console.log(`[Fernzugriff] ${user.name} angemeldet`);
     return res.json({ ok: true });
   }
@@ -238,8 +240,27 @@ authRouter.post("/login", (req, res) => {
   }
   resetLoginFails();
   createSession(req, res);
+  audit("Inhaber", "login", "Neues Gerät angemeldet");
   console.log("[Fernzugriff] Neues Gerät angemeldet");
   res.json({ ok: true });
+});
+
+// Einladungslink: Name und Rolle anzeigen, dann Passwort wählen. Der Link ist 256 Bit zufällig, Raten ist aussichtslos.
+authRouter.post("/invite-info", (req, res) => {
+  const info = inviteInfo(req.body?.token);
+  if (!info) return res.status(404).json({ error: "Der Einladungslink ist abgelaufen oder schon benutzt" });
+  res.json(info);
+});
+authRouter.post("/invite-accept", (req, res) => {
+  if (!isRemote(res)) return res.status(403).json({ error: "Bitte den Link am Handy öffnen" });
+  try {
+    const user = acceptInvite(req.body?.token, req.body?.password);
+    createSession(req, res, user.id);
+    audit(user.name, "team", "Einladung angenommen");
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
 });
 
 // Erstes Passwort vom Handy: nur solange keins existiert und nur mit dem eigenen Tailscale-Konto
