@@ -14,7 +14,7 @@ Größe ändern: `LADEZEIT_KONTAKTE=20000 LADEZEIT_UNTERHALTUNGEN=3000 LADEZEIT_
 | Übersicht (Start) | 816 ms | **129 ms** | 11,4 MB → 0,1 MB |
 | Kalender | 768 ms | **113 ms** | Kontaktliste lädt jetzt im Hintergrund |
 | Neue Kampagne (Editor) | 773 ms | **104 ms** | 11,4 MB → 0,2 MB |
-| Kontakte (20.000 Zeilen) | 830 ms | **737 ms** | Liste bleibt nötig (1,3 s → 0,3 MB gepackt) |
+| Kontakte (20.000 Zeilen) | 830 ms | **737 ms** | Liste bleibt nötig (11 MB, gepackt 0,3 MB) |
 | Inbox | 196 ms | 189 ms | unverändert, war schon schnell |
 | Handy-App (gebremst) | 401 ms | 424 ms | unverändert (Schwankung), war schon schnell |
 
