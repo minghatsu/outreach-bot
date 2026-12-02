@@ -381,8 +381,8 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 ### 42. Handbuch und Videos nachziehen (Support)
 **Auftrag:** Handbuch, PDF und Erklärvideos auf den Stand nach Runde 4 bis 6 bringen (Befehlsleiste, Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden). Erst nach Schritt 37, damit die Bilder stimmen.
 **Abnahme:**
-- [ ] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
-- [ ] Videos zeigen den aktuellen Stand
+- [x] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
+- [x] Videos zeigen den aktuellen Stand (sieben Videos)
 **Abteilungen:** Support, Produkt (Texter), Design
 
 # Runde 7 (2.12.2026, Produkt & Planung)
