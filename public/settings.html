@@ -40,7 +40,7 @@
 <div class="ob-top"><h1>Einstellungen</h1></div>
 
 <nav class="set-nav" aria-label="Bereiche">
-  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#watchdog">Selbsttest</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
+  <a href="#connections">Verbindungen</a><a href="#protect">Kontoschutz</a><a href="#care">Kontaktpflege</a><a href="#watchdog">Selbsttest</a><a href="#limits">Limits</a><a href="#hours">Arbeitszeiten</a><a href="#notify">Benachrichtigungen</a><a href="#remote">Handy</a><a href="#backup">Sicherung</a><a href="#keys">Zugänge</a><a href="#designs">Designs</a>
 </nav>
 
 <div class="stack">
@@ -100,6 +100,21 @@
       <div><label class="f" for="pWd">Rückzüge pro Tag höchstens</label><input id="pWd" type="number" min="1" max="30"></div>
     </div>
     <div class="row" style="margin-top:10px"><button class="btn sec" id="btnProt">Speichern</button></div>
+  </div>
+
+  <div class="card" id="care">
+    <h2>Kontaktpflege</h2>
+    <p class="muted" style="margin-top:-6px">Der Bot pflegt deine Kontakte von selbst. Er liest dafür nur ruhig und selten Profile (höchstens 15 am Tag, nur tagsüber) und handelt nie auf fremden Profilen. Gesperrte Kontakte lässt er in Ruhe. Die Regeln gelten für dieses Konto.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cEnrich"> Profildaten holen, sobald eine Einladung angenommen wurde</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cReplied"> Status „Geantwortet“ setzen, wenn jemand antwortet</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cAppt"> Status „Interessiert“ setzen, wenn ein Termin vereinbart ist</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cStale"> Kontakte als „veraltet“ markieren, wenn lange nichts passiert ist</label>
+    <div class="row" style="margin:6px 0 0 26px"><label class="f" for="cMonths" style="margin:0">Nach</label><select id="cMonths" style="width:auto"></select></div>
+    <div class="hint" style="margin-top:6px">Eigene Status ändert der Bot nie (nur „Geantwortet“ kann durch „Interessiert“ ersetzt werden). Veraltete Kontakte werden nur markiert, nie gelöscht.</div>
+    <div id="careState" class="small" style="margin-top:10px" role="status"></div>
+    <h3 style="margin-top:16px">Protokoll</h3>
+    <div class="hint">Enthält keine Namen, nur Nummern, Zeitpunkt und was geschehen ist.</div>
+    <ul id="careLog" style="list-style:none;margin:6px 0 0;padding:0;font-size:14px"></ul>
   </div>
 
   <div class="card" id="keys">
@@ -277,6 +292,27 @@ $("#btnProt").onclick = guard(async () => {
   toast("Kontoschutz gespeichert"); OB.refreshStatus(); loadProtect();
 });
 loadProtect();
+// ---- Kontaktpflege ----
+const careBox = { enrich: "#cEnrich", statusReplied: "#cReplied", statusAppointment: "#cAppt", markStale: "#cStale" };
+async function loadCare() {
+  try {
+    const d = await api("/api/care");
+    for (const [k, id] of Object.entries(careBox)) $(id).checked = d.config[k];
+    const sel = $("#cMonths");
+    if (!sel.options.length) for (const m of d.staleOptions) sel.add(new Option(m % 12 === 0 ? `${m / 12} ${m === 12 ? "Jahr" : "Jahren"} ohne Reaktion` : `${m} Monaten ohne Reaktion`, m));
+    sel.value = String(d.config.staleMonths); sel.disabled = !d.config.markStale;
+    $("#careState").textContent = `${d.duplicates ? `${d.duplicates} mögliche ${d.duplicates === 1 ? "Dublette" : "Dubletten"} (in den Kontakten prüfen)` : "Keine Dubletten"} · ${d.stale} ${d.stale === 1 ? "veralteter Kontakt" : "veraltete Kontakte"}`;
+    $("#careLog").innerHTML = d.log.length ? d.log.map((r) => `<li style="padding:6px 0;border-top:1px solid var(--line)"><span class="muted">${esc(OB.fmtDate(r.at, true))}</span> · ${esc(r.text.replace(/^Konto \d+: /, ""))}</li>`).join("") : '<li class="muted">Noch nichts passiert.</li>';
+  } catch (e) { $("#careState").textContent = e.message; }
+}
+const saveCare = guard(async () => {
+  const body = { enrich: $("#cEnrich").checked, statusReplied: $("#cReplied").checked, statusAppointment: $("#cAppt").checked, markStale: $("#cStale").checked, staleMonths: +$("#cMonths").value };
+  await post("/api/care", body);
+  if (body.statusReplied || body.statusAppointment || body.markStale) await post("/api/care/run", {});
+  toast("Gespeichert"); loadCare();
+});
+for (const id of [...Object.values(careBox), "#cMonths"]) $(id).onchange = saveCare;
+loadCare();
 async function loadNotify() {
   try {
     const [n, acc] = await Promise.all([OB.api("/api/notify/settings"), OB.api("/api/mail/accounts")]);

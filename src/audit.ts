@@ -10,13 +10,13 @@ CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL DEFAULT (datetime('now')),
   who TEXT NOT NULL,
-  kind TEXT NOT NULL,  -- erase | export | team | login | data | privacy
+  kind TEXT NOT NULL,  -- erase | export | team | login | data | privacy | care
   text TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit_log(kind, id);
 `);
 
-export type AuditKind = "erase" | "export" | "team" | "login" | "data" | "privacy";
+export type AuditKind = "erase" | "export" | "team" | "login" | "data" | "privacy" | "care";
 export interface AuditRow { id: number; at: string; who: string; kind: AuditKind; text: string }
 
 export function audit(who: string, kind: AuditKind, text: string): void {
