@@ -150,7 +150,7 @@ body.m {
 .m-dot.paused { background: var(--warn); }
 .m-nav { display: contents; }
 .m-tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   background: var(--surface); border-top: 1px solid var(--line);
   padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
@@ -254,7 +254,7 @@ body.m {
 .m-crow .m-ch { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .m-crow .m-ch svg { width: 12px; height: 12px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; }
 .m-crow .m-ch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-crow .m-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; margin-left: 6px; }
+.m-crow .m-unread { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; margin-left: 6px; }
 .m-sheet-conv { display: flex; flex-direction: column; height: 92dvh; max-height: 92dvh; }
 .m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
 .m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.4; }

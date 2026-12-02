@@ -903,8 +903,8 @@
       location.href = "/login.html?next=%2Fm%2F";
     });
   }
-  $("#btnMore").innerHTML = icon("menu");
-  $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
+  $("#tabMore").innerHTML = icon("dots", "m-tabico") + "<span>Mehr</span>";
+  $("#tabMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
 
   // ---- Rückmeldung ----
   let toastTimer = 0;
