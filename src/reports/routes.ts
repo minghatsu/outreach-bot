@@ -1,4 +1,5 @@
 import express from "express";
+import { buildPdf, buildReportData, parsePeriod, toCsv, type CsvKind } from "./export.ts";
 import { addDays, buildWeek, compare, dayKey, mondayOf, quotas, reportSettings, saveReportSettings, storedWeek, storedWeeks, validDay, metrics } from "./report.ts";
 
 /** Berichte (lesend, außer dem Schalter für die Meldung aufs Handy). Schutz übernimmt localOnly. */
@@ -37,5 +38,35 @@ reportsRouter.get("/api/reports/compare", wrap((req) => {
   const from = addDays(to, -(days - 1));
   return { days, from, to, total: metrics(from, to), campaigns: compare(from, to), quotas: quotas() };
 }));
+
+/**
+ * Kampagnenvergleich für einen eigenen Zeitraum (von/bis) mit Tagesverlauf und A/B-Auswertung.
+ * Dieselben Zahlen wie der Export.
+ */
+reportsRouter.get("/api/reports/range", wrap((req) => buildReportData(parsePeriod(req.query.from, req.query.to))));
+
+const stamp = (from: string, to: string) => `${from}_bis_${to}`;
+const download = (res: express.Response, name: string, type: string, body: string | Buffer) => {
+  res.setHeader("Content-Type", type);
+  res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.send(body);
+};
+
+/** CSV-Export: art=kampagnen (je Kampagne eine Zeile) oder art=tage (je Tag eine Zeile). */
+reportsRouter.get("/api/reports/export.csv", (req, res) => {
+  try {
+    const p = parsePeriod(req.query.from, req.query.to);
+    const kind: CsvKind = req.query.art === "tage" ? "tage" : "kampagnen";
+    download(res, `bericht-${kind}-${stamp(p.from, p.to)}.csv`, "text/csv; charset=utf-8", toCsv(buildReportData(p), kind));
+  } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+});
+
+reportsRouter.get("/api/reports/export.pdf", async (req, res) => {
+  try {
+    const p = parsePeriod(req.query.from, req.query.to);
+    download(res, `bericht-${stamp(p.from, p.to)}.pdf`, "application/pdf", await buildPdf(buildReportData(p)));
+  } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+});
 
 reportsRouter.post("/api/reports/settings", wrap((req) => saveReportSettings({ push: req.body?.push })));
