@@ -19,6 +19,9 @@ import * as ausfall from "./ausfall.ts";
 import { canDo, getLimits } from "./limits.ts";
 import { listProblems, clearProblems } from "./problems.ts";
 import { saveResults } from "./watchdog.ts";
+import { chromium } from "playwright";
+import { existsSync } from "node:fs";
+import { setSetting, getAccountSetting } from "./db.ts";
 import type { Step, StepResult } from "./types.ts";
 
 process.env.MAIL_USER ||= "sascha@firma.de";
@@ -28,6 +31,7 @@ process.env.SENDER_ADDRESS ||= "Musterstraße 1, 12345 Musterstadt";
 process.env.DB_RETRY_MS = "5"; // Tests warten nicht auf echte Sekunden
 process.env.EMAIL_MAX_TEMP_FAILURES = "3";
 
+const initialBusyTimeout = (db.prepare("PRAGMA busy_timeout").get() as { timeout: number }).timeout;
 const ALL_DAY = { start: 0, end: 24, days: [0, 1, 2, 3, 4, 5, 6] };
 const noop = async () => ({ kind: "done" } as StepResult);
 
@@ -91,7 +95,7 @@ const failRows = () => (db.prepare("SELECT COUNT(*) n FROM actions WHERE ok = 0"
 const netErr = (m: string) => new Error(`page.goto: net::${m} at https://www.linkedin.com/in/eva-test`);
 const smtpErr = (code: string, message: string, command?: string) => Object.assign(new Error(message), { code, command });
 
-after(() => { li.__setLinkedInDriver(null); mail.__setTransportFactory(null); db.exec("PRAGMA busy_timeout = 3000"); });
+after(() => { li.__setLinkedInDriver(null); mail.__setTransportFactory(null); db.exec("PRAGMA busy_timeout = 250"); });
 
 /** Zweite Verbindung zur selben Datenbank: hält die Sperre wie ein anderes Programm (Sicherung, zweites Fenster). */
 function locker() {
@@ -404,6 +408,133 @@ test("Wächter meldet einen Umbau: LinkedIn-Schritte warten, E-Mail läuft weite
 });
 
 // =============================================================
+// 6b. Nachbesserungen aus der Abnahme
+// =============================================================
+test("Verbindung verweigert ist kein Internetausfall: zählt als Einstellungsfehler, der Planer pausiert nach drei Versuchen", async () => {
+  fresh();
+  assert.equal(ausfall.isNetworkError("connect ECONNREFUSED 127.0.0.1:587"), false);
+  assert.equal(ausfall.isNetworkError("page.goto: net::ERR_CONNECTION_REFUSED at https://x"), false);
+  assert.equal(ausfall.isNetworkError("ECONNECTION: connect ECONNREFUSED smtp.ionos.de:25"), false);
+  assert.equal(ausfall.isNetworkError("getaddrinfo ENOTFOUND smtp.ionos.de"), true);
+  assert.equal(ausfall.isNetworkError("getaddrinfo ENOTFOUND smtp.ionos.de; connect ECONNREFUSED ::1:587"), true, "gemischte Meldung: ein klares Netzzeichen genügt");
+  const t = campaign([{ type: "email", subject: "Hi", text: "Text" }]);
+  ctl.mailSend = async () => { throw smtpErr("ECONNECTION", "connect ECONNREFUSED smtp.ionos.de:25"); };
+  for (let i = 0; i < 3; i++) { due(t.enr); await engine.tick(); }
+  assert.equal(ausfall.offlineHold(), null, "kein Warten wegen Internet");
+  assert.equal(engine.isPaused().paused, true, "nach drei Fehlern hält der Planer an und nennt die Einstellungen");
+  assert.match(engine.isPaused().reason ?? "", /Postfach/);
+});
+
+test("Wartezeit nach einem Ausfall beginnt beim nächsten Ausfall wieder bei einer Minute", async () => {
+  fresh();
+  const t = campaign([{ type: "visit" }], {}, 2);
+  ctl.visit = async () => { throw netErr("ERR_INTERNET_DISCONNECTED"); };
+  const hold = () => Math.round(((ausfall.offlineHold()?.until ?? 0) - Date.now()) / 60_000);
+  await engine.tick(); assert.equal(hold(), 1);
+  ausfall.__expireHold(); due(t.items[0].enr); await engine.tick(); assert.equal(hold(), 2);
+  ausfall.__expireHold(); due(t.items[0].enr); await engine.tick(); assert.equal(hold(), 5);
+  // Das Netz ist zurück und ein Schritt gelingt, auch bei einem anderen Kontakt
+  ctl.visit = noop;
+  ausfall.__expireHold(); await engine.tick();
+  // Neuer Ausfall: wieder eine Minute, nicht zehn
+  ctl.visit = async () => { throw netErr("ERR_INTERNET_DISCONNECTED"); };
+  due(t.items[0].enr); due(t.items[1].enr); await engine.tick();
+  assert.equal(hold(), 1);
+});
+
+test("Absturz vor dem Senden: der Kontakt gilt in anderen Kampagnen nicht als angeschrieben, das Limit zählt trotzdem", async () => {
+  fresh();
+  const a = campaign([{ type: "message", text: "A" }]);
+  setSetting("inflight", { enrollmentId: a.enr, stepIndex: 0 }); // Vermerk steht, die Aktion lief nie
+  engine.__simulateRestart();
+  assert.equal(state(a.enr).state, "failed");
+  assert.equal(okCount("message"), 1, "zählt zur Sicherheit für das Limit");
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM actions WHERE contact_id IS NOT NULL").get() as { n: number }).n, 0, "ohne Bezug zum Kontakt");
+  const k = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('Zweite', ?)").run(JSON.stringify([{ type: "message", text: "B" }])).lastInsertRowid);
+  const e2 = Number(db.prepare("INSERT INTO enrollments (campaign_id, contact_id, next_run_at) VALUES (?,?,datetime('now','-1 minutes'))").run(k, a.cid).lastInsertRowid);
+  await engine.tick();
+  assert.equal(sent.message, 1, "in der zweiten Kampagne wird der Kontakt angeschrieben");
+  assert.equal(state(e2).state, "done");
+});
+
+test("Datenbank wartet nur kurz auf eine Sperre (die Oberfläche friert nicht ein)", () => {
+  assert.ok(initialBusyTimeout > 0 && initialBusyTimeout <= 500, `Wartezeit ${initialBusyTimeout} ms`);
+});
+
+test("Ein-/Ausgabefehler und „nur lesbar“ gelten als Speicherproblem", async () => {
+  for (const m of ["disk I/O error", "attempt to write a readonly database", "SQLITE_IOERR_WRITE", "unable to open database file"]) {
+    assert.equal(ausfall.storageKind(new Error(m)), "io", m);
+  }
+  assert.equal(ausfall.storageKind(Object.assign(new Error("x"), { errcode: 522 })), "io", "erweiterte Fehlernummer");
+  assert.equal(ausfall.storageKind(new Error("Syntaxfehler")), null);
+  fresh();
+  const t = campaign([{ type: "message", text: "Hallo" }], {}, 2);
+  db.exec("CREATE TRIGGER chaos_voll BEFORE INSERT ON actions BEGIN SELECT RAISE(ABORT, 'attempt to write a readonly database'); END");
+  await engine.tick();
+  assert.equal(engine.isPaused().paused, true);
+  assert.match(engine.isPaused().reason ?? "", /nicht beschreiben/);
+  for (let i = 0; i < 3; i++) await engine.tick();
+  assert.equal(sent.message, 1);
+  db.exec("DROP TRIGGER chaos_voll");
+  await engine.tick();
+  assert.equal(state(t.items[0].enr).state, "done");
+  assert.equal(engine.isPaused().paused, false);
+});
+
+test("Captcha-Warnung bei Speicherausfall geht nicht verloren (Schritt und direkter Aufruf)", async () => {
+  fresh();
+  const t = campaign([{ type: "visit" }]);
+  ctl.visit = async () => ({ kind: "pause", detail: "LinkedIn zeigt ein Captcha" });
+  db.exec("CREATE TRIGGER chaos_voll BEFORE INSERT ON actions BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+  await engine.tick();
+  db.exec("DROP TRIGGER chaos_voll");
+  ctl.visit = noop;
+  await engine.tick(); // speichert das liegengebliebene Ergebnis samt Pause
+  assert.deepEqual(getAccountSetting("pause", { paused: false }).paused, true);
+  assert.match(String(getAccountSetting("pause", { reason: "" }).reason), /Captcha/);
+  assert.equal(sent.visit, 1, "nach der Pause keine zweite Anfrage");
+  void t;
+  // Direkter Aufruf (z. B. aus dem Wächter), während nichts gespeichert werden kann
+  engine.resume();
+  db.exec("CREATE TRIGGER chaos_voll BEFORE INSERT ON settings BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+  db.exec("CREATE TRIGGER chaos_voll2 BEFORE UPDATE ON settings BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+  engine.pause("Sicherheitsabfrage beim Zurückziehen");
+  assert.equal(engine.isPaused().paused, true, "die Pause gilt sofort, auch ungespeichert");
+  assert.match(engine.isPaused().reason ?? "", /Sicherheitsabfrage/);
+  db.exec("DROP TRIGGER chaos_voll; DROP TRIGGER chaos_voll2");
+  await engine.tick();
+  assert.equal(getAccountSetting("pause", { paused: false }).paused, true, "nach dem Speichern steht die Pause in der Datenbank");
+  engine.resume();
+  assert.equal(engine.isPaused().paused, false);
+});
+
+type Br = Awaited<ReturnType<typeof chromium.launch>>;
+async function launchBr(t: import("node:test").TestContext): Promise<Br | null> {
+  const exe = ["/opt/pw-browsers/chromium"].find((x) => existsSync(x));
+  try { return await chromium.launch(exe ? { executablePath: exe } : {}); }
+  catch { t.skip("Kein Browser installiert"); return null; }
+}
+test("Senden-Knopf: erst nach dem Klick gilt die Nachricht als möglicherweise gesendet", async (t) => {
+  const br = await launchBr(t); if (!br) return;
+  try {
+    const p = await br.newPage();
+    // Knopf bleibt ausgegraut: nichts wurde geklickt
+    await p.setContent(`<form class=msg-form><div role=textbox contenteditable=true id=box>Hi</div><button class="msg-form__send-button" disabled>Senden</button></form>`);
+    let dispatched = 0;
+    const r1 = await li.submitTypedMessage(p.locator("form.msg-form"), p.locator("#box"), true, () => { dispatched++; });
+    assert.equal(r1?.kind, "fail");
+    assert.equal(dispatched, 0, "vor dem Klick gescheitert, nichts gesendet");
+    assert.ok(!r1?.unsure);
+    // Knopf klappt, das Feld bleibt gefüllt: unklar
+    await p.setContent(`<form class=msg-form><div role=textbox contenteditable=true id=box>Hi</div><button type=button class="msg-form__send-button">Senden</button></form>`);
+    dispatched = 0;
+    const r2 = await li.submitTypedMessage(p.locator("form.msg-form"), p.locator("#box"), true, () => { dispatched++; });
+    assert.equal(dispatched, 1);
+    assert.equal(r2?.unsure, true);
+  } finally { await br.close(); }
+});
+
+// =============================================================
 // 7. Zufalls-Chaos: viele Störungen gemischt, Regeln müssen immer gelten
 // =============================================================
 function rng(seed: number) {
@@ -447,7 +578,7 @@ test("Zufalls-Chaos: bei beliebigen Störungen geht nie etwas doppelt raus, nie 
       async sendMail(o: { to: string }) {
         sent.mail++; watch();
         const f = fault();
-        if (f === "netz") throw smtpErr("ECONNECTION", "connect ECONNREFUSED smtp.ionos.de:587");
+        if (f === "netz") throw smtpErr("EDNS", "getaddrinfo ENOTFOUND smtp.ionos.de");
         if (f === "vorher") throw smtpErr("EAUTH_NOT", "451 4.3.0 Temporary failure, try again later");
         mailByTo.set(o.to, (mailByTo.get(o.to) ?? 0) + 1);
         if (f === "unklar-ausgeliefert" || f === "unklar-weg") throw smtpErr("ECONNRESET", "read ECONNRESET", "DATA");

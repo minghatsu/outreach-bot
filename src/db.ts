@@ -13,7 +13,7 @@ export const db = new DatabaseSync(path.join(DATA_DIR, "outreach.db"));
 
 db.exec(`
 PRAGMA journal_mode = WAL;
-PRAGMA busy_timeout = 3000;
+PRAGMA busy_timeout = 250; -- kurz: das Warten blockiert sonst die ganze Oberfläche; der Planer wiederholt selbst
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS contacts (

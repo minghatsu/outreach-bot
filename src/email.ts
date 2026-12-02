@@ -224,7 +224,7 @@ export function withFailureLimit(account: string, r: StepResult): StepResult {
   const n = (failures.get(account) ?? 0) + 1;
   failures.set(account, n);
   // Fehlendes Internet ist kein Fehler der Einstellungen: dafür gilt ein höheres Limit (der Planer wartet dann von selbst)
-  const net = isNetworkError(r.detail) || isNetworkError(String(r.detail).split(":")[0]);
+  const net = isNetworkError(r.detail);
   const max = net ? Math.max(1, Number(process.env.EMAIL_MAX_NET_FAILURES ?? 48) || 48) : Math.max(1, Number(process.env.EMAIL_MAX_TEMP_FAILURES ?? 3) || 3);
   if (n >= max) {
     failures.delete(account);
