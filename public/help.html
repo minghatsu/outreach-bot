@@ -64,7 +64,8 @@ openHash(); window.addEventListener("hashchange", openHash);
 document.getElementById("hpQ").addEventListener("input", (e) => {
   const q = e.target.value.trim().toLowerCase();
   let n = 0;
-  for (const d of items) { const hit = !q || d.textContent.toLowerCase().includes(q); d.hidden = !hit; if (hit) n++; d.open = !!q && hit && n <= 3; }
+  for (const d of items) { const hit = !q || d.textContent.toLowerCase().includes(q); d.hidden = !hit; if (hit) n++; if (q) d.open = hit && n <= 3; }
+  if (!q) openHash();
   document.getElementById("hpNone").style.display = n ? "none" : "block";
 });
 </script>

@@ -67,7 +67,7 @@ app.use("/api/push", pushRouter);
 startPush();
 app.use("/api/inbox", inboxRouter);
 app.use("/api/calendar", calendarRouter);
-app.get("/handbuch.pdf", (_req, res) => res.sendFile(path.resolve("docs/HANDBUCH.pdf"), (e) => { if (e) res.status(404).end(); }));
+app.get("/handbuch.pdf", (_req, res) => res.sendFile(path.resolve("docs/HANDBUCH.pdf"), (e) => { if (e && !res.headersSent) res.status(404).end(); }));
 app.use(express.static(path.resolve("public"), {
   // Schriften ändern sich nie: eine Woche im Browser behalten (Seiten, Skripte und Symbole werden weiter geprüft)
   setHeaders: (res, file) => {

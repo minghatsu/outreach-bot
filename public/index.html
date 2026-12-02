@@ -57,8 +57,8 @@ function renderStatus(s) {
   const count = (st) => (s.enrollments ?? []).find((e) => e.state === st)?.n ?? 0;
   const replied = count("replied"), failed = count("failed");
   const rows = [];
-  if (p.paused) rows.push(todoRow("warn", "pause", `<b>Der Planer ist pausiert.</b> <span>${esc((p.reason ?? "").replace(/\.?$/, "."))} Bei einem Sicherheitsstopp zuerst LinkedIn im Browserfenster prüfen. <a href=\"/help.html#stopp\">Was tun?</a></span>`, `<button class="btn sm" id="btnRun">${icon("play")}Fortsetzen</button>`));
-  else if (s.guard && s.guard.level === "stop") rows.push(todoRow("warn", "pause", `<b>Der Planer steht.</b> <span>${esc(s.guard.reason)}</span>`));
+  if (p.paused) rows.push(todoRow("warn", "pause", `<b>Der Planer ist pausiert.</b> <span>${esc((p.reason ?? "").replace(/\.?$/, "."))} Bei einem Sicherheitsstopp zuerst LinkedIn im Browserfenster prüfen. <a href="/help.html#stopp">Was tun?</a></span>`, `<button class="btn sm" id="btnRun">${icon("play")}Fortsetzen</button>`));
+  else if (s.guard && s.guard.level === "stop") rows.push(todoRow("warn", "pause", `<b>Der Planer steht.</b> <span>${esc(s.guard.reason)} <a href="/help.html#stopp">Was tun?</a></span>`));
   if (replied) rows.push(todoRow("hot", "reply", `<b>${replied} ${replied === 1 ? "Kontakt hat" : "Kontakte haben"} geantwortet.</b>`, `<a class="btn sm sec" href="/inbox.html">Zur Inbox</a>`));
   if (failed) rows.push(todoRow("err", "bell", `<b>${failed} ${failed === 1 ? "Kontakt" : "Kontakte"} mit Fehler.</b> <span>Die Kampagne läuft für alle anderen weiter.</span>`, `<a class="btn sm sec" href="/campaigns.html">Ansehen</a>`));
   if (s.guard && s.guard.notes && s.guard.notes.length) rows.push(todoRow("", "msg", `<span>${s.guard.notes.map(esc).join("<br>")}</span>`));
