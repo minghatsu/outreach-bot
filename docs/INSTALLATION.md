@@ -96,6 +96,8 @@ sie herunter, prüft die Prüfsumme und installiert sie still im Hintergrund. Ei
 LinkedIn- oder E-Mail-Aktion wird vorher noch fertig. Danach startet der Bot von selbst neu, das
 dauert etwa eine Minute. Deine Daten bleiben erhalten.
 
+**Sicherheitsnetz:** Vor jedem Update wartet der Bot, bis keine Aktion mehr läuft, sichert die Datenbank und legt die bisherige Version als Kopie zur Seite. Läuft die neue Version nicht (der Server startet nicht oder stürzt in den ersten Minuten ab), kehrt der Bot von selbst zur bisherigen Version zurück und meldet es mit einer Nachricht am Symbol neben der Uhr. Die fehlerhafte Version wird auf diesem Rechner nicht noch einmal geholt, erst die nächste neuere. Die Sicherungen liegen im Datenordner unter *Sicherungen* (Endung „-vorher“).
+
 - Woran du ein Update erkennst: Nach dem Neustart zeigt das Programmfenster einmal „Update auf Version X installiert“ mit den Neuerungen. Die installierte Version steht immer unten links in der Seitenleiste, im Menü des Symbols neben der Uhr und am Handy im Menü.
 - Sofort prüfen: Rechtsklick auf das Symbol neben der Uhr, *Nach Updates suchen*.
 - Abschalten: in der `.env` die Zeile `AUTO_UPDATE=false` eintragen. Das gilt ab der nächsten Prüfung, ein Neustart ist nicht nötig.

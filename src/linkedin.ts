@@ -46,6 +46,8 @@ function pump(): void {
   busy = true;
   next.go();
 }
+/** Läuft oder wartet gerade eine Browser-Aktion? */
+export const browserBusy = (): boolean => busy || waiting.length > 0;
 function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
   const run = new Promise<T>((resolve, reject) => {
     const go = () => { fn().then(resolve, reject).finally(() => { busy = false; pump(); }); };
