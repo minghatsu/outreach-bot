@@ -486,3 +486,20 @@ test("Zufalls-Chaos: bei beliebigen Störungen geht nie etwas doppelt raus, nie 
     assert.equal(engine.isPaused().paused, false, `${where} der Planer hängt am Ende nicht fest`);
   }
 });
+
+test("Zeit läuft ab, während der Schritt noch auf den Browser wartet: er wird später nicht mehr gestartet", async () => {
+  const scope: li.StepScope = { aborted: false, started: true };
+  let ran = 0;
+  let release!: () => void;
+  const blocker = li.exclusive(() => new Promise<void>((r) => { release = r; }));
+  const queued = li.runInScope(scope, () => li.exclusive(async () => { ran++; }));
+  assert.equal(scope.started, false);
+  scope.aborted = true; // Zeitüberschreitung des Planers
+  release();
+  await blocker;
+  await assert.rejects(queued, /Abgebrochen/);
+  assert.equal(ran, 0, "die wartende Aktion läuft nie");
+  // Danach geht die Warteschlange normal weiter
+  await li.exclusive(async () => { ran++; });
+  assert.equal(ran, 1);
+});
