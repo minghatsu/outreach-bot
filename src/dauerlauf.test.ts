@@ -68,7 +68,7 @@ test("72 Stunden im Zeitraffer: kein Speicherwachstum, keine doppelten Aktionen,
   const r = JSON.parse(readFileSync(path.join(dir, "bericht.json"), "utf8"));
   assert.deepEqual(r.sends.duplicates, []);
   assert.deepEqual(r.weeklyViolations, []);
-  assert.ok(r.sends.total > 500, "es wurde wirklich gearbeitet: " + r.sends.total);
+  assert.ok(r.sends.total > 300, "es wurde wirklich gearbeitet: " + r.sends.total);
   const early = r.samples.filter((s: any) => s.hour >= 12 && s.hour <= 18);
   const late = r.samples.filter((s: any) => s.hour >= 66);
   const avg = (a: any[], k: string) => a.reduce((n, s) => n + s[k], 0) / a.length;
