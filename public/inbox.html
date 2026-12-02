@@ -502,7 +502,7 @@ function wireReactions(conv, messages, row, box) {
 
 // Kontaktkarte rechts: Stammdaten aus dem Kontakt, Kampagnen mit Status, Verlauf
 function drawPanel(conv, k, row) {
-  const nd = '<span class="cp-nd">Keine Daten</span>';
+  const nd = '<span class="cp-nd">Noch nicht eingetragen</span>';
   const name = k ? `${k.first_name} ${k.last_name}`.trim() || nameOf(row ?? conv) : row ? nameOf(row) : cleanName(conv.counterpart_name) || conv.counterpart_address || "Unbekannt";
   const profile = k?.linkedin_url || row?.linkedin_url || (conv.channel === "linkedin" ? conv.counterpart_address : null);
   const email = k?.email || (conv.channel === "email" ? conv.counterpart_address : null);

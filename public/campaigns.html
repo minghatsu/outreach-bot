@@ -675,7 +675,7 @@ function drawFlow(focus) {
         <div class="chips">${VARS.map((v) => `<button type="button" class="chip" data-var="${v}">{{${v}}}</button>`).join("")}<button type="button" class="chip" data-var="{Hallo|Hi|Guten Tag}">{Hallo|Hi|Guten Tag}</button></div>`}</div>` : ""}</div>`;
   };
   const root = $("#steps");
-  root.innerHTML = (n ? draft.steps.map((s, i) => (i ? plusMenu(i) : "") + item(s, i)).join("") : `<div class="empty"><b>Noch keine Schritte</b>Füge unten den ersten Schritt hinzu.</div>`)
+  root.innerHTML = (n ? draft.steps.map((s, i) => (i ? plusMenu(i) : "") + item(s, i)).join("") : `<div class="empty"><b>Noch keine Schritte</b>Bitte füge unten mit „Schritt hinzufügen“ den ersten Schritt hinzu.</div>`)
     + `<div class="add-row">${plusMenu(n, "Schritt hinzufügen")}</div>`;
   const q = (sel, fn) => root.querySelectorAll(sel).forEach(fn);
   q("[data-addat]", (b) => b.onclick = () => {

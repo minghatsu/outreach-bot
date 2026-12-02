@@ -55,7 +55,7 @@ test("Ruhezustand wird erkannt und zählt als Lebenszeichen", () => {
 });
 
 test("Hängende Postfach-Abfrage wird nach der Frist abgebrochen", async () => {
-  await assert.rejects(withTimeout(new Promise(() => {}), 50, "Postfach"), /Zeitüberschreitung/);
+  await assert.rejects(withTimeout(new Promise(() => {}), 50, "Postfach"), /zu lange gebraucht/);
   assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
 });
 

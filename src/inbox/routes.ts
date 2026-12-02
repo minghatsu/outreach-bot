@@ -101,7 +101,7 @@ async function mailUnseen(a: ReturnType<typeof loadAccounts>[number]): Promise<n
   const c = unseenCache.get(a.user);
   if (c && Date.now() - c.at < 10_000) return c.n;
   let n: number | null = c?.n ?? null; // bei einem Fehler bleibt die letzte bekannte Zahl
-  try { n = await Promise.race([inboxUnseen(a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung")), 8000).unref())]); } catch { /* Postfach gerade nicht erreichbar */ }
+  try { n = await Promise.race([inboxUnseen(a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Das hat zu lange gedauert. Bitte versuche es noch einmal.")), 8000).unref())]); } catch { /* Postfach gerade nicht erreichbar */ }
   unseenCache.set(a.user, { at: Date.now(), n });
   return n;
 }

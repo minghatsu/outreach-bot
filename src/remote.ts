@@ -73,9 +73,9 @@ export function passwordSet(): boolean {
 
 export function setPassword(pw: string): void {
   if (typeof pw !== "string" || pw.length < MIN_PASSWORD) {
-    throw new Error(`Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen`);
+    throw new Error(`Das Passwort ist zu kurz. Bitte nimm mindestens ${MIN_PASSWORD} Zeichen.`);
   }
-  if (pw.length > 200) throw new Error("Das Passwort ist zu lang");
+  if (pw.length > 200) throw new Error("Das Passwort ist zu lang. Bitte nimm ein kürzeres.");
   const salt = randomBytes(16);
   setSetting("remotePassword", { salt: salt.toString("hex"), hash: hashPassword(pw, salt).toString("hex") });
   // Neues Passwort: alle Geräte müssen sich neu anmelden

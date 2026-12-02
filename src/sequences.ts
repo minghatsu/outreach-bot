@@ -19,14 +19,14 @@ export function validateSteps(steps: unknown): Step[] {
     // Texte müssen Text sein und Zahlen echte Zahlen, sonst stürzt der Planer erst beim Ausführen ab
     for (const f of ["note", "noteB", "text", "textB", "subject", "subjectB"] as const) {
       const v = (s as unknown as Record<string, unknown>)[f];
-      if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`Schritt ${i + 1}: „${f}“ muss ein Text sein`);
+      if (v !== undefined && v !== null && typeof v !== "string") throw new Error(`Schritt ${i + 1}: „${f}“ muss ein Text sein. Bitte schreibe ihn neu.`);
       if (typeof v === "string" && v.length > (f.startsWith("subject") ? 500 : 20000)) throw new Error(`Schritt ${i + 1}: „${f}“ ist zu lang. Bitte kürze ihn.`);
     }
     if (s.type === "wait" && !(Number.isFinite(s.days) && s.days >= 0 && s.days <= 365)) {
-      throw new Error(`Schritt ${i + 1}: Wartezeit muss zwischen 0 und 365 Tagen liegen`);
+      throw new Error(`Schritt ${i + 1}: Wartezeit muss zwischen 0 und 365 Tagen liegen. Bitte ändere die Zahl.`);
     }
     if (s.type === "wait_accept" && !(Number.isFinite(s.maxDays) && s.maxDays >= 0 && s.maxDays <= 365)) {
-      throw new Error(`Schritt ${i + 1}: Wartezeit auf die Annahme muss zwischen 0 und 365 Tagen liegen`);
+      throw new Error(`Schritt ${i + 1}: Wartezeit auf die Annahme muss zwischen 0 und 365 Tagen liegen. Bitte ändere die Zahl.`);
     }
     if (s.type === "invite") {
       if (s.note && s.note.length > 300) throw new Error("Die Einladungsnotiz ist zu lang. Bitte kürze sie auf höchstens 300 Zeichen.");

@@ -136,7 +136,7 @@ teamRouter.get("/accounts", wrap(() => ({
 })));
 teamRouter.post("/accounts", wrap((req) => {
   const name = String(req.body?.name ?? "").trim();
-  if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen");
+  if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen. Bitte gib einen passenden Namen ein.");
   if ((db.prepare("SELECT COUNT(*) AS n FROM accounts").get() as { n: number }).n >= 20) throw new Error("Es gibt schon 20 Konten. Bitte entferne ein altes, bevor du ein neues anlegst.");
   return { id: Number(db.prepare("INSERT INTO accounts (name) VALUES (?)").run(name).lastInsertRowid) };
 }));
@@ -145,7 +145,7 @@ teamRouter.patch("/accounts/:id", wrap((req) => {
   if (!db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(id)) throw new Error("Dieses Konto gibt es nicht mehr. Bitte lade die Seite neu.");
   if (req.body?.name !== undefined) {
     const name = String(req.body.name).trim();
-    if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen");
+    if (name.length < 2 || name.length > 60) throw new Error("Der Name braucht 2 bis 60 Zeichen. Bitte gib einen passenden Namen ein.");
     db.prepare("UPDATE accounts SET name = ? WHERE id = ?").run(name, id);
   }
   if (req.body?.active !== undefined) {
