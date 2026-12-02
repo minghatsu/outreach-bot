@@ -65,7 +65,8 @@ Run $csc @(
   "/win32icon:$(Join-Path $PSScriptRoot 'outreach-bot.ico')",
   '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
   "/out:$(Join-Path $win 'OutreachBot.exe')",
-  (Join-Path $PSScriptRoot 'OutreachBot.cs')
+  (Join-Path $PSScriptRoot 'OutreachBot.cs'),
+  (Join-Path $PSScriptRoot 'UpdateGuard.cs')
 )
 
 Write-Host '== Installer bauen'

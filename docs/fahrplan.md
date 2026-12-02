@@ -228,8 +228,8 @@ Leitlinie von Sascha: gutes Design und fehlerfreier Code vor neuen Funktionen. J
 ### 23. Update-Sicherheit
 **Auftrag:** Automatisches Update mit Rückfall: schlägt der Start nach einem Update fehl, kehrt die App selbst zur letzten funktionierenden Version zurück und meldet es. Datensicherung vor jedem Update.
 **Abnahme:**
-- [ ] Absichtlich kaputtes Update wird zurückgerollt, App läuft weiter
-- [ ] Vor jedem Update liegt eine Sicherung
+- [x] Absichtlich kaputtes Update wird zurückgerollt, App läuft weiter
+- [x] Vor jedem Update liegt eine Sicherung
 **Abteilungen:** Betrieb, Entwicklung, Qualität
 
 ### 24. Teamansicht und Rechte feinschleifen

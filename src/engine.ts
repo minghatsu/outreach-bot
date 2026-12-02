@@ -399,6 +399,9 @@ function track<T>(p: Promise<T>): Promise<T> {
   });
 }
 
+/** Läuft gerade eine Aktion? Dann wartet das Windows-Programm mit dem Update. */
+export const loopBusy = (): boolean => current !== null;
+
 export async function startLoop(): Promise<void> {
   if (running) return;
   running = true;

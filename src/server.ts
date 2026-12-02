@@ -24,7 +24,7 @@ import { teamAccess, teamRouter } from "./team.ts";
 import { parseCsv, mapContact } from "./csv.ts";
 import { validateSteps, abStats } from "./sequences.ts";
 import { DEFAULT_LIMITS, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
-import { isPaused, pause, resume, startLoop, stopLoop } from "./engine.ts";
+import { isPaused, loopBusy, pause, resume, startLoop, stopLoop } from "./engine.ts";
 import { timingSafeEqual } from "node:crypto";
 import * as li from "./linkedin.ts";
 import * as mail from "./email.ts";
@@ -45,7 +45,7 @@ import { reportsRouter } from "./reports/routes.ts";
 import { startReports } from "./reports/report.ts";
 import { sleep } from "./util.ts";
 import { backupRouter } from "./backup/routes.ts";
-import { startBackup } from "./backup/backup.ts";
+import { runBackup, startBackup } from "./backup/backup.ts";
 
 const app = express();
 // Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding), gilt für alle Routen und Module
@@ -341,26 +341,39 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 // Nur für das Windows-Programm: es setzt OB_SHUTDOWN_TOKEN beim Start und schickt ihn hier mit.
 // Nie über den Handy-Zugang erreichbar.
 const shutdownToken = process.env.OB_SHUTDOWN_TOKEN ?? "";
-// Windows-Programm holt neue Meldungen ab (Toast), gleicher Token wie beim Beenden
-app.post("/api/app/notifications", (req, res) => {
+// Nur lokal und nur mit dem Token des Windows-Programms
+function appAuthed(req: express.Request, res: express.Response): boolean {
   const given = Buffer.from(String(req.body?.token ?? ""));
   const want = Buffer.from(shutdownToken);
   if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
-    return res.status(404).json({ error: "Nicht gefunden" });
+    res.status(404).json({ error: "Nicht gefunden" });
+    return false;
   }
+  return true;
+}
+// Windows-Programm holt neue Meldungen ab (Toast), gleicher Token wie beim Beenden
+app.post("/api/app/notifications", (req, res) => {
+  if (!appAuthed(req, res)) return;
   const after = Number(req.body?.after);
   res.json(Number.isFinite(after) && after > 0 ? { items: notificationsAfter(after), last: lastNotificationId() } : { items: [], last: lastNotificationId() });
+});
+// Vor einem Update: läuft gerade eine LinkedIn- oder E-Mail-Aktion?
+app.post("/api/app/busy", (req, res) => {
+  if (!appAuthed(req, res)) return;
+  res.json({ busy: loopBusy() || li.browserBusy() });
+});
+// Vor einem Update: Datenbank sichern (bleibt als "-vorher"-Sicherung liegen)
+app.post("/api/app/backup", async (req, res) => {
+  if (!appAuthed(req, res)) return;
+  try { res.json({ ok: true, name: (await runBackup("-vorher")).name }); }
+  catch (e) { res.status(500).json({ ok: false, error: (e as Error).message }); }
 });
 app.get("/api/keys", wrap(() => keyStatus()));
 app.post("/api/keys", wrap((req) => saveKeys(req.body ?? {})));
 app.get("/api/notify/settings", wrap(() => notifySettings()));
 app.post("/api/notify/settings", wrap((req) => saveNotifySettings(req.body ?? {})));
 app.post("/api/app/shutdown", (req, res) => {
-  const given = Buffer.from(String(req.body?.token ?? ""));
-  const want = Buffer.from(shutdownToken);
-  if (res.locals.remote || want.length < 32 || given.length !== want.length || !timingSafeEqual(given, want)) {
-    return res.status(404).json({ error: "Nicht gefunden" });
-  }
+  if (!appAuthed(req, res)) return;
   // Erst die Antwort fertig senden, dann beenden
   res.on("finish", () => void shutdown("Programm beendet"));
   res.json({ ok: true });

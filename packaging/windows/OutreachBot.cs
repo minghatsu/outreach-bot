@@ -63,6 +63,20 @@ static class Program
         string mailto = null;
         foreach (string a in args) if (a.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) mailto = a;
 
+        // Hilfsprozess für den Rückweg: eine Kopie dieser Datei, die den Programmordner zurückspielt
+        if (args.Length >= 6 && args[0] == "--rollback")
+        {
+            try
+            {
+                UpdateGuard.RunRestore(int.Parse(args[1]), args[2], args[3], args[4], args[5]);
+            }
+            catch (Exception e)
+            {
+                try { File.AppendAllText(Path.Combine(args[4], "logs", "outreach-bot.log"), "Rückkehr zur alten Version fehlgeschlagen: " + e.Message + "\r\n"); } catch { }
+            }
+            return;
+        }
+
         bool createdNew;
         Mutex mutex = new Mutex(true, MutexName, out createdNew);
         if (!createdNew)
@@ -186,6 +200,13 @@ static class Program
         tray.BalloonTipClicked += delegate { if (lastToastUrl != null) OpenUi(lastToastUrl, true); };
         Microsoft.Win32.SystemEvents.SessionEnding += delegate { Quit(); };
 
+        string notice = UpdateGuard.TakeNotice(homeDir);
+        if (notice != null) { WriteLog(notice); tray.ShowBalloonTip(15000, Title, notice, ToolTipIcon.Warning); }
+        // Nach einem Update: läuft die neue Version nicht, kehrt der Bot zur letzten guten zurück
+        string guard = UpdateGuard.OnStart(homeDir, VersionText(), 3);
+        if (guard == "zurueck") { Rollback("Die neue Version startete dreimal nicht bis zum Ende."); return; }
+        guarding = guard == "pruefen";
+
         StartNode(!autostart, false);
         StartUpdater();
         StartNotifier();
@@ -288,6 +309,7 @@ static class Program
         node = p;
         TieToJob(p);
         WritePidFile(p);
+        if (guarding && !guardStarted) { guardStarted = true; WatchNewVersion(p); }
 
         if (openWindow)
         {
@@ -311,6 +333,8 @@ static class Program
         try { code = p.ExitCode; } catch { }
         WriteLog("Server beendet, Code " + code);
         node = null;
+        // Gleich nach einem Update beendet: die neue Version taugt nicht
+        if (guarding) { Rollback("Der Server der neuen Version ist abgestürzt (Code " + code + ")."); return; }
 
         if (DateTime.Now - restartWindowStart > TimeSpan.FromMinutes(10))
         {
@@ -641,6 +665,12 @@ static class Program
             if (manual) Balloon("Du hast die neueste Version (" + current + ").", ToolTipIcon.Info);
             return;
         }
+        if (UpdateGuard.IsBlocked(homeDir, latest.ToString()))
+        {
+            // Diese Version lief auf diesem Rechner schon einmal nicht; erst eine neuere wird geholt
+            if (manual) Balloon("Version " + latest + " lief hier nicht und wird übersprungen. Es wartet eine neuere Version.", ToolTipIcon.Info);
+            return;
+        }
 
         string exeUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe");
         string shaUrl = AssetUrl(json, "OutreachBot-Setup-" + tag.Groups[1].Value + ".exe.sha256");
@@ -651,8 +681,8 @@ static class Program
 
         string dir = Path.Combine(homeDir, "updates");
         Directory.CreateDirectory(dir);
-        foreach (string old in Directory.GetFiles(dir)) { try { File.Delete(old); } catch { } }
         string file = Path.Combine(dir, "OutreachBot-Setup-" + latest + ".exe");
+        foreach (string old in Directory.GetFiles(dir)) { if (old != file) { try { File.Delete(old); } catch { } } }
         WriteLog("Update " + current + " -> " + latest + " wird heruntergeladen");
         HttpDownload(exeUrl, file);
 
@@ -670,6 +700,15 @@ static class Program
             throw new Exception("Prüfsumme des Updates stimmt nicht, Update verworfen");
         }
 
+        // Nicht mitten in einer Aktion: läuft gerade etwas, kommt der nächste Versuch in 10 Minuten
+        if (ServerBusy())
+        {
+            WriteLog("Update " + latest + " wartet, weil gerade eine Aktion läuft");
+            if (manual) Balloon("Es läuft gerade eine Aktion. Das Update kommt, sobald sie fertig ist.", ToolTipIcon.Info);
+            return;
+        }
+        PrepareRollback(current.ToString(), latest.ToString());
+
         WriteLog("Update auf " + latest + " wird installiert");
         Balloon("Update auf Version " + latest + " wird installiert. Der Outreach-Bot startet danach von selbst neu.", ToolTipIcon.Info);
         ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
@@ -677,6 +716,117 @@ static class Program
         using (Process.Start(psi)) { }
         installerStarted = true;
         // Der Installer ruft "OutreachBot.exe --quit" auf; das beendet uns sauber.
+    }
+
+    // Fragt den Server, ob gerade eine LinkedIn- oder E-Mail-Aktion läuft. Antwortet er nicht, gilt: nichts läuft.
+    static bool ServerBusy()
+    {
+        string body;
+        return PostApp("/api/app/busy", 5000, out body) && body.Replace(" ", "").Contains("\"busy\":true");
+    }
+
+    static bool PostApp(string path, int timeoutMs, out string response)
+    {
+        response = "";
+        try
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path);
+            req.Proxy = null;
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.Timeout = timeoutMs;
+            byte[] body = Encoding.UTF8.GetBytes("{\"token\":\"" + token + "\"}");
+            req.ContentLength = body.Length;
+            using (Stream s = req.GetRequestStream()) s.Write(body, 0, body.Length);
+            using (HttpWebResponse res = (HttpWebResponse)req.GetResponse())
+            using (StreamReader r = new StreamReader(res.GetResponseStream(), Encoding.UTF8))
+                response = r.ReadToEnd();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // Vor jedem Update: Datenbank sichern und die jetzige Version als Rückfall zur Seite legen
+    static void PrepareRollback(string from, string to)
+    {
+        string res;
+        if (PostApp("/api/app/backup", 120000, out res)) WriteLog("Datensicherung vor dem Update: " + res);
+        else
+        {
+            // Antwortet der Server nicht (vielleicht ist es gerade er, der kaputt ist), die Dateien direkt kopieren
+            string copy = UpdateGuard.CopyDatabase(dataDir, homeDir);
+            if (copy == null) WriteLog("Datensicherung vor dem Update: keine Datenbank gefunden");
+            else WriteLog("Datensicherung vor dem Update (ohne Server): " + copy);
+        }
+        UpdateGuard.Snapshot(appDir, homeDir);
+        UpdateGuard.WritePending(homeDir, from, to);
+        WriteLog("Letzte Version " + from + " liegt als Rückfall bereit");
+    }
+
+    // ---- Gesundheitsprüfung nach einem Update ----
+    // Die neue Version gilt als gut, wenn der Server innerhalb von 90 Sekunden antwortet und danach
+    // 3 Minuten ohne Absturz läuft. Sonst kehrt der Bot zur gesicherten letzten Version zurück.
+
+    static volatile bool guarding;
+    static bool guardStarted;
+    static bool rollingBack;
+
+    static void WatchNewVersion(Process p)
+    {
+        Thread t = new Thread(delegate ()
+        {
+            if (!WaitForServer(p, 90))
+            {
+                if (!quitting && guarding)
+                    ui.BeginInvoke((MethodInvoker)delegate { Rollback("Der Server der neuen Version antwortet nicht."); });
+                return;
+            }
+            for (int i = 0; i < 180 && guarding && !quitting; i++) Thread.Sleep(1000);
+            if (!guarding || quitting) return;
+            ui.BeginInvoke((MethodInvoker)delegate
+            {
+                if (!guarding) return;
+                guarding = false;
+                UpdateGuard.Clear(homeDir);
+                WriteLog("Die neue Version " + VersionText() + " läuft stabil, die Kopie der alten wurde entfernt");
+            });
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static void Rollback(string why)
+    {
+        if (rollingBack) return;
+        rollingBack = true;
+        guarding = false;
+        quitting = true;
+        string failed = VersionText();
+        try
+        {
+            string snap = UpdateGuard.SnapDir(homeDir);
+            if (!Directory.Exists(snap)) { WriteLog("Rückkehr nicht möglich: keine Kopie der letzten Version"); rollingBack = false; quitting = false; return; }
+            WriteLog("Update auf " + failed + " fehlgeschlagen: " + why + " Rückkehr zur letzten Version.");
+            UpdateGuard.Block(homeDir, failed);
+            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
+            // Die laufende Datei ist gesperrt: eine Kopie davon spielt den Ordner zurück, sobald wir beendet sind
+            string helper = Path.Combine(Path.GetTempPath(), "outreach-bot-rueckkehr-" + Process.GetCurrentProcess().Id + ".exe");
+            File.Copy(Application.ExecutablePath, helper, true);
+            StopNode();
+            CloseAppWindow();
+            ProcessStartInfo psi = new ProcessStartInfo(helper,
+                "--rollback " + Process.GetCurrentProcess().Id + " " + Quote(snap) + " " + Quote(appDir) + " " + Quote(homeDir) + " " + failed);
+            psi.UseShellExecute = false;
+            Process.Start(psi);
+            tray.Visible = false;
+            Environment.Exit(0);
+        }
+        catch (Exception e)
+        {
+            WriteLog("Rückkehr fehlgeschlagen: " + e.Message);
+            rollingBack = false;
+            quitting = false;
+        }
     }
 
     static string AssetUrl(string json, string name)
