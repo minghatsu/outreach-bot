@@ -476,7 +476,7 @@ export async function tick(): Promise<boolean> {
     r = await withTimeout(runStep(e, step, c, steps), stepTimeoutMs(), "Schritt");
   } catch (err) {
     const msg = (err as Error).message;
-    if (/Zeitüberschreitung/.test(msg)) {
+    if ((err as { timeout?: boolean }).timeout) {
       timedOut = true; // der Schritt läuft im Hintergrund vielleicht noch: der Vermerk bleibt stehen, bis der Neustart nachgesehen hat
       // Hängt eine Antwort (Postfach, Browser), ist unklar, ob etwas rausging: nicht wiederholen, anhalten, melden
       const who = step.type === "email" ? "Das Postfach" : "LinkedIn";
