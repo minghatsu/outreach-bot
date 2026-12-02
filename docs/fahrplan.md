@@ -150,9 +150,10 @@ Schritte 1 bis 11 sind erledigt. Runde 2 schließt die bekannten offenen Punkte.
 
 ### 16. Erklärvideos
 **Auftrag:** Kurze deutsche Videos (hyperframes) zu: Installation, erste Kampagne, Handy-App, Sicherheit. Einbindung im Handbuch. Nichts wird veröffentlicht.
+**Stand 1.12.:** Fünf Videos (Installation, erste Kampagne, Mail und Inbox, Handy-App, Sicherheit) liegen unter `docs/videos` (je unter 70 Sekunden, ohne Ton, mit Untertiteln, aus der Beispiel-App ohne echte Daten). Handbuch und PDF sind auf dem aktuellen Stand und verweisen auf sie.
 **Abnahme:**
-- [ ] Vier Videos unter zwei Minuten liegen als Dateien vor
-- [ ] Handbuch verweist auf sie
+- [x] Vier Videos unter zwei Minuten liegen als Dateien vor (es sind fünf)
+- [x] Handbuch verweist auf sie
 **Abteilungen:** Support, Design, Produkt (Texter)
 
 ### 17. Notizen und Vorlagen-Bibliothek (aus Schritt 12)

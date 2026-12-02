@@ -1,0 +1,24 @@
+import { record } from "./lib.mjs";
+await record("2-erste-kampagne", { outDir: process.argv[2], run: async (a) => {
+  await a.go("/");
+  await a.card("2", "Deine erste Kampagne", "Eine Kampagne ist eine Folge von Schritten,\ndie für jede Person nacheinander abläuft.", 3400);
+  await a.cap("Auf der Übersicht siehst du, was der Bot gerade macht.", 2800);
+  await a.nav(".ob-nav a[data-id='campaigns']", "/campaigns.html");
+  await a.cap("Unter „Kampagnen“ stehen alle deine Folgen mit Stand und Antwortquote.", 3200);
+  await a.click("summary.btn", 900);
+  await a.cap("„Neue Kampagne“ bietet Vorlagen zum schnellen Start.", 3200);
+  await a.click(".menu-pop a >> nth=0", 1600);
+  await a.cap("Die Vorlage „LinkedIn klassisch“: Besuch, Einladung, zwei Nachrichten.", 3600);
+  await a.type("#cName", "Handwerker Frühjahr", 900);
+  await a.cap("Gib der Kampagne einen Namen. Änderungen speichern sich selbst.", 3200);
+  await a.scroll(null, 380, 1000);
+  await a.cap("Jeder Schritt lässt sich zu- und aufklappen. Platzhalter wie {{firstName}} setzt der Bot pro Person ein.", 4200);
+  await a.uncap();
+  await a.go("/contacts.html");
+  await a.cap("Unter „Kontakte“ wählst du Personen aus, die in die Kampagne sollen.", 3600);
+  await a.go("/campaigns.html");
+  await a.go("/campaigns.html#k1", 1500);
+  await a.cap("Wer antwortet, wird in allen Kampagnen automatisch gestoppt.", 3600);
+  await a.uncap();
+  await a.card("✓", "Fertig", "Kampagne starten, Kontakte zuweisen, abwarten.\nDer Bot hält die Tageslimits und Arbeitszeiten ein.", 3600);
+}});
