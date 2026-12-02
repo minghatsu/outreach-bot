@@ -297,7 +297,7 @@ app.patch("/api/contacts/:id", wrap((req) => {
     if (v.length > max) throw new Error(`Der Text im Feld „${k}“ ist zu lang. Bitte kürze ihn auf höchstens ${max} Zeichen.`);
     if (k === "email" && v) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error("Die E-Mail-Adresse sieht nicht richtig aus. Bitte prüfe sie noch einmal.");
-      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ?").get(v, id)) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt. Bitte führe die beiden unter Kontakte → Dubletten zusammen.");
+      if (db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND id != ? AND account_id = ?").get(v, id, currentAccountId())) throw new Error("Diese E-Mail-Adresse gehört schon zu einem anderen Kontakt. Bitte führe die beiden unter Kontakte → Dubletten zusammen.");
     }
     // Tags einheitlich speichern: "a, b" ohne Leerstellen vor dem Komma und ohne Doppelte
     const val = k === "tags" ? [...new Set(v.split(",").map((t) => t.trim()).filter(Boolean))].join(", ") : v;
