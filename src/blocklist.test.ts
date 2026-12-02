@@ -142,7 +142,27 @@ test("Zeitversetzte Serienmail: Eintrag nach dem Einplanen verhindert den Versan
   const r = db.prepare("SELECT status, error FROM mail_outbox WHERE id=?").get(id) as any;
   assert.equal(r.status, "canceled");
   assert.match(r.error, /Gesperrt/);
-  assert.equal((db.prepare("SELECT status FROM mail_outbox WHERE id=?").get(single) as any).status, "queued", "eine einzeln geschriebene Mail bleibt Saschas Entscheidung");
+  const r2 = db.prepare("SELECT status, error FROM mail_outbox WHERE id=?").get(single) as any;
+  assert.equal(r2.status, "queued", "noch nicht fällig");
+  // Auch eine einzeln geschriebene, zeitversetzte Mail wird beim Senden geprüft
+  db.prepare("UPDATE mail_outbox SET send_at = ? WHERE id = ?").run(Date.now() - 1000, single);
+  assert.equal(await outbox.processDue(), 0);
+  const r3 = db.prepare("SELECT status, error FROM mail_outbox WHERE id=?").get(single) as any;
+  assert.equal(r3.status, "canceled");
+  assert.match(r3.error, /Gesperrt/);
+});
+
+test("Antworten aus der Inbox und LinkedIn-Unterhaltungen prüfen die Sperrliste", async () => {
+  const id = contact("Lena", "https://www.linkedin.com/in/lena/", "lena@frei.de", "Beispiel GmbH");
+  assert.equal(bl.blockReasonForConversation(id, "Lena Muster"), null);
+  bl.addRule("company", "Beispiel GmbH");
+  assert.match(bl.blockReasonForConversation(id, "Lena Muster")!, /Firma/);
+  // ohne verknüpften Kontakt gilt der Name der Gegenseite
+  bl.addRule("person", "Max Mustermann");
+  assert.match(bl.blockReasonForConversation(null, "Max  Mustermann")!, /Person/);
+  assert.equal(bl.blockReasonForConversation(null, "Einzelname"), null);
+  const sync = await import("./inbox/email-sync.ts");
+  await assert.rejects(sync.replyByEmail({ id: 1, channel: "email", account: "sascha@example.de", counterpart_address: "lena@frei.de" } as any, "Hallo"), /gesperrt/);
 });
 
 test("Sperre aufheben: beendete Teilnahmen laufen wieder an", () => {
@@ -165,9 +185,28 @@ test("Liste ohne Kopfzeile: Namen gehören zur gewählten Art, Adressen und Doma
     { kind: "person", raw: "Anna Beispiel" }, { kind: "person", raw: "a@b.de" }, { kind: "domain", raw: "firma.de" }]);
 });
 
-test("Doppelte Adresse in zwei Kontakten: nur die Adresse zählt", () => {
+test("Doppelte Adresse in zwei Kontakten: ist einer gesperrt, ist die Adresse gesperrt", () => {
   contact("A", "https://www.linkedin.com/in/a/", "dup@x.de", "ACME");
   db.prepare("UPDATE contacts SET do_not_contact = 1 WHERE first_name = 'A'").run();
   contact("B", "https://www.linkedin.com/in/b/", "dup@x.de", "ACME");
-  assert.equal(bl.blockReasonForEmail("dup@x.de"), null);
+  assert.match(bl.blockReasonForEmail("dup@x.de")!, /Nicht kontaktieren/);
+});
+
+test("Team: Mitarbeiter und Leser kommen nicht an die Sperrliste", async () => {
+  const { allowed } = await import("./team.ts");
+  for (const role of ["member", "viewer"] as const) {
+    for (const [method, p] of [["GET", "/api/blocklist"], ["POST", "/api/blocklist"], ["POST", "/api/blocklist/import"], ["DELETE", "/api/blocklist/1"]]) {
+      assert.equal(allowed(role, method!, p!), false, `${role} ${method} ${p}`);
+    }
+  }
+  assert.equal(allowed("owner", "GET", "/api/blocklist"), true);
+});
+
+test("Stichwörter gelten nur als ganzes Wort, Firmennamen mit Umlauten bleiben unterscheidbar", () => {
+  bl.addRule("keyword", "CTO");
+  const m = bl.matcher();
+  assert.match(m({ position: "CTO & Gründer" })!, /Stichwort/);
+  assert.equal(m({ position: "Director of Sales" }), null);
+  assert.equal(m({ position: "Doktor" }), null);
+  assert.notEqual(bl.normCompany("Käse GmbH"), bl.normCompany("Kä AG"));
 });

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS blocklist (
   UNIQUE (kind, value)
 );`);
 
-const LEGAL = /\b(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt)\b/g;
+const LEGAL = /(?<![\p{L}\p{N}])(gmbh|mbh|ag|ug|kg|ohg|se|ltd|limited|inc|llc|corp|co|kgaa|gbr|ev|e v|haftungsbeschränkt)(?![\p{L}\p{N}])/gu;
 
 /** Firmennamen vergleichbar machen: ohne Rechtsform, Satzzeichen und Groß-/Kleinschreibung. */
 export function normCompany(s: string): string {
@@ -85,7 +85,7 @@ export function matcher(): (c: Person) => string | null {
   const persons = new Set(all.filter((r) => r.kind === "person").map((r) => r.value));
   const companies = new Set(all.filter((r) => r.kind === "company").map((r) => r.value));
   const domains = all.filter((r) => r.kind === "domain").map((r) => r.value);
-  const keywords = all.filter((r) => r.kind === "keyword").map((r) => r.value);
+  const keywords = all.filter((r) => r.kind === "keyword").map((r) => ({ k: r.value, re: new RegExp(`(?<![\\p{L}\\p{N}])${r.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u") }));
   const unsub = new Set((db.prepare("SELECT email FROM unsubscribes").all() as { email: string }[]).map((r) => r.email.toLowerCase()));
   return (c) => {
     if (c.do_not_contact) return "Nicht kontaktieren";
@@ -102,8 +102,8 @@ export function matcher(): (c: Person) => string | null {
     if (dom) for (const d of domains) if (dom === d || dom.endsWith("." + d)) return "Domain auf der Sperrliste";
     if (keywords.length) {
       const hay = [c.company, c.position, c.headline, c.tags].map((x) => (x ?? "").toLowerCase()).join(" \n ");
-      const hit = keywords.find((k) => hay.includes(k));
-      if (hit) return `Stichwort „${hit}“ auf der Sperrliste`;
+      const hit = keywords.find((x) => x.re.test(hay));
+      if (hit) return `Stichwort „${hit.k}“ auf der Sperrliste`;
     }
     return null;
   };
@@ -111,12 +111,23 @@ export function matcher(): (c: Person) => string | null {
 
 export const blockReason = (c: Person): string | null => matcher()(c);
 
-/** Für Versand an eine reine Adresse (z. B. Serienmail): gibt es dazu einen Kontakt, gelten auch dessen Firma und Stichwörter. */
+/** Für Versand an eine reine Adresse (Serienmail, direkter Versand, Antwort): gibt es dazu Kontakte, gilt die Sperre, sobald einer davon gesperrt ist. */
 export function blockReasonForEmail(email: string): string | null {
   const e = email.trim().toLowerCase();
-  // Nur bei genau einem Kontakt zur Adresse gelten dessen Firma und Stichwörter, sonst nur die Adresse selbst
-  const found = db.prepare("SELECT * FROM contacts WHERE lower(email) = ? LIMIT 2").all(e) as unknown as Person[];
-  return matcher()(found.length === 1 ? found[0]! : { email: e });
+  const m = matcher();
+  const found = db.prepare("SELECT * FROM contacts WHERE lower(email) = ?").all(e) as unknown as Person[];
+  return m({ email: e }) ?? found.map((c) => m(c)).find(Boolean) ?? null;
+}
+
+/** Für Antworten in einer LinkedIn-Unterhaltung: verknüpfter Kontakt, sonst nur der Name der Gegenseite. */
+export function blockReasonForConversation(contactId: number | null | undefined, counterpartName?: string | null): string | null {
+  const m = matcher();
+  if (contactId) {
+    const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(contactId) as unknown as Person | undefined;
+    if (c) return m(c);
+  }
+  const [first = "", ...rest] = (counterpartName ?? "").trim().split(/\s+/);
+  return rest.length ? m({ first_name: first, last_name: rest.join(" ") }) : null;
 }
 
 /** Nach dem Entfernen einer Sperre: Teilnahmen, die nur deswegen beendet wurden und jetzt frei sind, laufen wieder an. */
