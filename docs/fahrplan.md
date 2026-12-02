@@ -491,8 +491,8 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 ### 56. Geschwindigkeit und Ladezeit (Qualität)
 **Auftrag:** Ladezeit und Reaktionszeit der Hauptseiten messen (Handy über Tailscale, PC), große Dateien verkleinern, lange Listen (Mails, Kontakte) flüssig halten. Messwerte als Grenzwerte im Test festhalten.
 **Abnahme:**
-- [ ] Messbericht vorher/nachher, Hauptseiten unter 2 Sekunden bis bedienbar
-- [ ] Grenzwert-Test im CI
+- [x] Messbericht vorher/nachher in docs/ladezeit.md, Hauptseiten unter 2 Sekunden bis bedienbar (bei 20.000 Kontakten)
+- [x] Grenzwert-Test im CI (src/ladezeit.test.ts, läuft wo ein Browser da ist; Schnittstellen-Test in src/performance.test.ts immer)
 **Abteilungen:** Qualität (Leitung code-review, Performance), Entwicklung
 
 ### 57. Code aufräumen (Entwicklung)

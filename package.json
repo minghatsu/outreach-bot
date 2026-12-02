@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --import ./src/test-setup.ts --test \"src/**/*.test.ts\"",
     "bundle": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.mjs",
+    "ladezeit": "tsx scripts/ladezeit.ts",
     "test:bild": "tsx --import ./src/test-setup.ts --test src/visual.test.ts",
     "bild-referenz": "tsx scripts/bild-referenz.ts"
   },

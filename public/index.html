@@ -147,8 +147,8 @@ $("#fDays").onchange = loadInsights;
 $("#fCamp").onchange = loadInsights;
 
 const load = guard(async () => {
-  const [c, k] = await Promise.all([api("/api/campaigns"), api("/api/contacts")]);
-  campaigns = c; contactsCount = k.length >= 2000 ? "2000+" : k.length;
+  const [c, k] = await Promise.all([api("/api/campaigns"), api("/api/contacts/count")]);
+  campaigns = c; contactsCount = k.count;
   renderCampaigns();
   await loadInsights();
 });

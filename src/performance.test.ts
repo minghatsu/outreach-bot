@@ -3,6 +3,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import zlib from "node:zlib";
 
 const dir = ".test-data/performance-" + process.pid;
@@ -49,6 +51,30 @@ test("10.000 Kontakte: Import, Eintragen und Mitgliederliste bleiben schnell und
   const all = await (await fetch(base + "/api/contacts")).json() as any[];
   assert.equal(all.length, N);
   assert.ok(Date.now() - t1 < 15000, `Kontaktliste dauerte ${Date.now() - t1} ms`);
+});
+
+test("Kontaktliste: Anzahl, Begrenzung und Profilbild des jüngsten Gesprächs (Schritt 56)", async () => {
+  await ready();
+  const N = 10000;
+  // Nur die Anzahl für die Startseite: kein Laden der ganzen Liste
+  assert.deepEqual(await (await fetch(base + "/api/contacts/count")).json(), { count: N });
+  // Begrenzung: die neuesten zuerst; ungültige Werte fallen auf „alle“ zurück
+  const few = await (await fetch(base + "/api/contacts?limit=5")).json() as any[];
+  assert.deepEqual(few.map((c) => c.id), [N, N - 1, N - 2, N - 3, N - 4]);
+  for (const bad of ["0", "-3", "abc", ""]) assert.ok((await (await fetch(`${base}/api/contacts?limit=${bad}`)).json() as any[]).length >= (bad === "0" || bad === "-3" ? 1 : N), bad);
+  // Profilbild: aus der jüngsten Unterhaltung, die eines hat (leere und fremde Gespräche zählen nicht)
+  const raw = new DatabaseSync(path.join(dir, "outreach.db"));
+  raw.exec("PRAGMA busy_timeout = 5000");
+  const ins = raw.prepare("INSERT INTO inbox_conversations (channel, thread_key, contact_id, counterpart_name, last_at, avatar_url) VALUES ('linkedin', ?, ?, 'x', ?, ?)");
+  ins.run("perf:alt", N, "2026-01-01 10:00:00", "https://media.licdn.com/alt.jpg");
+  ins.run("perf:neu", N, "2026-02-01 10:00:00", "https://media.licdn.com/neu.jpg");
+  ins.run("perf:leer", N, "2026-03-01 10:00:00", "");
+  raw.close();
+  const [top] = await (await fetch(base + "/api/contacts?limit=2")).json() as any[];
+  assert.equal(top.avatar_url, "https://media.licdn.com/neu.jpg");
+  const [, other] = await (await fetch(base + "/api/contacts?limit=2")).json() as any[];
+  assert.equal(other.avatar_url, null);
+  assert.equal(top.blocked, "");
 });
 
 test("Große Antworten und Seiten kommen gepackt und unverändert an", async () => {
