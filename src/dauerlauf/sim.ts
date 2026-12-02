@@ -185,7 +185,6 @@ export async function runSoak(opts: SoakOptions): Promise<SoakReport> {
       }
       advance(stepMs);
       if (wake && elapsedMs >= wake.until) {
-        const lim = getLimits();
         afterWake.push({ hour: wake.hour, actionsInFirst30Min: countActions() - wake.base, limit: Math.ceil(30 * 60_000 / PACE_MS) + 1 });
         wake = null;
       }

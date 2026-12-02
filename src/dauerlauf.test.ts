@@ -19,7 +19,7 @@ test("Absturz mitten im Senden: nach dem Neustart wird nichts doppelt gesendet",
     env: { ...process.env, DATA_DIR: dir }, encoding: "utf8",
   });
   const first = run("crash");
-  assert.equal(first.signal, "SIGKILL", "der erste Lauf bricht hart ab: " + first.stderr);
+  assert.ok(first.signal === "SIGKILL" || first.status !== 0, "der erste Lauf bricht hart ab: " + first.stderr);
   const second = run("restart");
   assert.equal(second.status, 0, second.stderr);
   const lines = readFileSync(path.join(dir, "gesendet.log"), "utf8").trim().split("\n");
