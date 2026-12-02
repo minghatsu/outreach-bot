@@ -2,8 +2,8 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "../db.ts";
 import { insights } from "../insights/routes.ts";
-import { addDays, dayKey } from "./report.ts";
-import { buildPdf, buildReportData, cell, niceMax, parsePeriod, toCsv } from "./export.ts";
+import { addDays, dayKey, ensureWeeklyReport, storedWeek } from "./report.ts";
+import { buildPdf, buildReportData, cell, latin, niceMax, parsePeriod, toCsv } from "./export.ts";
 import { reportsRouter } from "./routes.ts";
 
 const act = (type: string, ok: number, day: string, contact: number | null, camp: number | null, detail: string | null = null) =>
@@ -105,4 +105,26 @@ test("Schnittstelle: Export-Anfragen mit falschem Zeitraum geben 400, gültige l
   const pdf = await call("/api/reports/export.pdf", { from: t, to: t });
   assert.equal(pdf.headers["Content-Type"], "application/pdf");
   assert.equal((pdf.body as Buffer).subarray(0, 4).toString(), "%PDF");
+});
+
+test("Antworten je Tag: eine Person zählt nur einmal, die Tage ergeben die Summe", () => {
+  const t = today();
+  act("reply_detected", 1, addDays(t, -2), 1, 1); act("reply_detected", 1, t, 1, 1); act("reply_detected", 1, t, 2, 1);
+  const data = buildReportData({ from: addDays(t, -3), to: t });
+  assert.equal(data.daily.reduce((s, r) => s + r.replied, 0), 2);
+  assert.equal(data.total.replied, 2);
+});
+
+test("Gespeicherte Woche: Export zeigt dieselben Zahlen wie der gespeicherte Bericht, auch wenn sich Daten später ändern", async () => {
+  act("invite", 1, "2026-12-02", 1, 1);
+  await ensureWeeklyReport(new Date(2026, 11, 7, 9), false);
+  assert.ok(storedWeek("2026-11-30"));
+  act("invite", 1, "2026-12-03", 2, 1); // nachträglich
+  const data = buildReportData({ from: "2026-11-30", to: "2026-12-06" });
+  assert.equal(data.total.sent.invite, 1);
+  assert.equal(data.campaigns.find((k) => k.id === 1)!.invited, 1);
+});
+
+test("PDF-Schrift: Zeichen außerhalb Latin-1 werden ersetzt, deutsche bleiben", () => {
+  assert.equal(latin("🚀 Messe Ärger–Süß"), "? Messe Ärger–Süß".replace("–", "–"));
 });

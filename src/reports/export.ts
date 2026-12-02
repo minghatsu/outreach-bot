@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import { db } from "../db.ts";
 import { currentAccountId } from "../scope.ts";
 import { abStats, type AbResult } from "../sequences.ts";
-import { addDays, compare, dayKey, metrics, validDay, type CampaignRow, type Metrics } from "./report.ts";
+import { addDays, compare, storedWeek, dayKey, metrics, validDay, type CampaignRow, type Metrics } from "./report.ts";
 
 /** Export der Berichte als CSV und PDF. Die Zahlen kommen aus denselben Funktionen wie die Oberfläche (report.ts). */
 
@@ -30,15 +30,22 @@ export function dailySeries(from: string, to: string): DayRow[] {
   const rows = db.prepare(
     `SELECT date(at, 'localtime') AS day,
             SUM(ok = 1 AND type IN ('visit','invite','message','email')) AS sent,
-            COUNT(DISTINCT CASE WHEN ok = 1 AND type = 'reply_detected' THEN contact_id END) AS replied,
             SUM(ok = 0 AND type IN ('visit','invite','message','email')) AS errors
      FROM actions WHERE date(at, 'localtime') BETWEEN ? AND ? AND account_id = ? GROUP BY day`,
-  ).all(from, to, currentAccountId()) as { day: string; sent: number | null; replied: number; errors: number | null }[];
+  ).all(from, to, currentAccountId()) as { day: string; sent: number | null; errors: number | null }[];
+  // Antworten: je Person einmal, am Tag der ersten Antwort im Zeitraum (so ergibt die Summe der Tage die Zahl im Bericht)
+  const replies = db.prepare(
+    `SELECT day, COUNT(*) AS n FROM (
+       SELECT contact_id, MIN(date(at, 'localtime')) AS day FROM actions
+       WHERE ok = 1 AND type = 'reply_detected' AND contact_id IS NOT NULL AND date(at, 'localtime') BETWEEN ? AND ? AND account_id = ?
+       GROUP BY contact_id) GROUP BY day`,
+  ).all(from, to, currentAccountId()) as { day: string; n: number }[];
+  const rep = new Map(replies.map((r) => [r.day, r.n]));
   const by = new Map(rows.map((r) => [r.day, r]));
   const out: DayRow[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const r = by.get(d);
-    out.push({ day: d, sent: r?.sent ?? 0, replied: r?.replied ?? 0, errors: r?.errors ?? 0 });
+    out.push({ day: d, sent: r?.sent ?? 0, replied: rep.get(d) ?? 0, errors: r?.errors ?? 0 });
   }
   return out;
 }
@@ -46,8 +53,10 @@ export function dailySeries(from: string, to: string): DayRow[] {
 export function buildReportData({ from, to }: Period, now = new Date()): ReportData {
   const campaigns = compare(from, to);
   const ab = campaigns.flatMap((k) => { const result = abStats(k.id); return result ? [{ id: k.id, name: k.name, result }] : []; });
+  // Eine volle Woche mit gespeichertem Bericht: genau dessen Zahlen (die Oberfläche zeigt auch sie), damit Export und Bildschirm übereinstimmen
+  const stored = to === addDays(from, 6) ? storedWeek(from) : null;
   const acc = db.prepare("SELECT name FROM accounts WHERE id = ?").get(currentAccountId()) as { name: string } | undefined;
-  return { from, to, account: acc?.name ?? "", generatedAt: now.toISOString(), total: metrics(from, to), daily: dailySeries(from, to), campaigns, ab };
+  return { from, to, account: acc?.name ?? "", generatedAt: now.toISOString(), total: stored?.current ?? metrics(from, to), daily: dailySeries(from, to), campaigns: stored?.campaigns ?? campaigns, ab };
 }
 
 // ---------- CSV ----------
@@ -107,6 +116,9 @@ export function buildPdf(d: ReportData): Promise<Buffer> {
   });
 }
 
+/** Die eingebaute PDF-Schrift kennt nur Latin-1 (deutsche Zeichen ja, Emoji und andere Schriften nein): Rest wird zu "?". */
+export const latin = (t: string) => t.replace(/[^\x20-\x7e\xa0-\xff–—„“”‚‘’•€…]/gu, "?");
+
 function fit(doc: PDFKit.PDFDocument, text: string, width: number): string {
   if (doc.widthOfString(text) <= width) return text;
   let s = text;
@@ -159,7 +171,7 @@ function draw(doc: PDFKit.PDFDocument, d: ReportData) {
 
   // A/B
   if (d.ab.length) {
-    h2("A/B-Tests");
+    h2("A/B-Tests (gesamte Laufzeit der Kampagne)");
     for (const { name, result: r } of d.ab) abBlock(doc, name, r, W, ensure);
   }
 
@@ -221,7 +233,7 @@ function campaignTable(doc: PDFKit.PDFDocument, rows: CampaignRow[], W: number, 
     const vals = ["", de(r.invited), de(r.accepted), de(r.messaged), de(r.replied), de(r.appointments), de(r.errors)];
     let x = M;
     doc.font("Helvetica").fontSize(9.5).fillColor(C.text);
-    doc.text(fit(doc, r.name + (best?.id === r.id ? " *" : ""), cols[0].w - 6), x + 3, y, { width: cols[0].w - 6, lineBreak: false });
+    doc.text(fit(doc, latin(r.name) + (best?.id === r.id ? " *" : ""), cols[0].w - 6), x + 3, y, { width: cols[0].w - 6, lineBreak: false });
     cols.slice(1, 7).forEach((c, i) => {
       x += cols[i].w;
       doc.fillColor(c.h === "Fehler" && r.errors ? C.err : C.text).text(vals[i + 1], x + 3, y, { width: c.w - 6, align: "right", lineBreak: false });
@@ -243,7 +255,7 @@ function campaignTable(doc: PDFKit.PDFDocument, rows: CampaignRow[], W: number, 
 function abBlock(doc: PDFKit.PDFDocument, name: string, r: AbResult, W: number, ensure: (h: number) => void) {
   ensure(80);
   const y = doc.y;
-  doc.font("Helvetica-Bold").fontSize(10).fillColor(C.text).text(fit(doc, name, W), M, y, { lineBreak: false });
+  doc.font("Helvetica-Bold").fontSize(10).fillColor(C.text).text(fit(doc, latin(name), W), M, y, { lineBreak: false });
   const what = r.metric === "accepted" ? "angenommen" : "geantwortet";
   const verdict = r.winner === "A" || r.winner === "B" ? `Variante ${r.winner} gewinnt` : r.winner === "none" ? "kein klarer Unterschied" : `noch zu wenig Daten (ab ${r.minSample} je Variante)`;
   doc.font("Helvetica").fontSize(9.5).fillColor(C.muted).text(`Schritt ${r.stepIndex + 1}, gemessen an „${what}“ · ${verdict}`, M, y + 14, { lineBreak: false });

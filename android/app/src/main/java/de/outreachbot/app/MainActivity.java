@@ -60,6 +60,12 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "OutreachApp");
         // Berichte als PDF/CSV: Datei mit der Anmeldung der App in den Downloads-Ordner laden
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
+            // Android 9 und älter brauchen zum Speichern in Downloads eine Erlaubnis
+            if (Build.VERSION.SDK_INT <= 28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, 2);
+                Toast.makeText(this, "Bitte erlauben und dann nochmal tippen.", Toast.LENGTH_LONG).show();
+                return;
+            }
             try {
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
                 String cookie = CookieManager.getInstance().getCookie(url);

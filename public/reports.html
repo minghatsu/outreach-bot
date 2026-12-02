@@ -189,10 +189,12 @@ function abCard(list) {
       <span class="num">${s.rate === null ? "–" : pct(s.rate)} <span class="muted">· ${num(s.success)} von ${num(s.reached)}</span></span></div>`;
     return `<div class="rp-ab"><b>${esc(name)}</b> <span class="muted">· Schritt ${r.stepIndex + 1}, gemessen an „${what}“ · ${verdict}</span>${side(r.a, "a")}${side(r.b, "b")}</div>`;
   }).join("");
-  return `<div class="card" style="margin-top:20px"><div class="card-head"><h2>A/B-Tests</h2></div>${rows}</div>`;
+  return `<div class="card" style="margin-top:20px"><div class="card-head"><h2>A/B-Tests <span class="muted" style="font-weight:400">· gesamte Laufzeit der Kampagne</span></h2></div>${rows}</div>`;
 }
 
+let cmpSeq = 0;
 const loadCompare = guard(async () => {
+  const seq = ++cmpSeq;
   const v = $("#daysSel").value, custom = v === "custom";
   $("#dates").hidden = !custom;
   let from, to;
@@ -203,6 +205,7 @@ const loadCompare = guard(async () => {
     if (!from || !to || from > to) { $("#cmpBody").innerHTML = `<div class="card"><p class="muted" style="margin:0">Bitte ein Startdatum vor dem Enddatum wählen.</p></div>`; $("#cmpDl").innerHTML = ""; return; }
   } else { to = daysAgo(0); from = daysAgo(+v - 1); }
   const r = await api(`/api/reports/range?from=${from}&to=${to}`);
+  if (seq !== cmpSeq) return; // eine neuere Auswahl läuft schon
   $("#cmpNote").textContent = `${dmy(r.from)} bis ${dmy(r.to)}`;
   $("#cmpDl").innerHTML = dl(r.from, r.to);
   $("#cmpBody").innerHTML = `

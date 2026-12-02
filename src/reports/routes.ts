@@ -55,18 +55,20 @@ const download = (res: express.Response, name: string, type: string, body: strin
 
 /** CSV-Export: art=kampagnen (je Kampagne eine Zeile) oder art=tage (je Tag eine Zeile). */
 reportsRouter.get("/api/reports/export.csv", (req, res) => {
+  let p;
+  try { p = parsePeriod(req.query.from, req.query.to); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
   try {
-    const p = parsePeriod(req.query.from, req.query.to);
     const kind: CsvKind = req.query.art === "tage" ? "tage" : "kampagnen";
     download(res, `bericht-${kind}-${stamp(p.from, p.to)}.csv`, "text/csv; charset=utf-8", toCsv(buildReportData(p), kind));
-  } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  } catch (e) { res.status(500).json({ error: (e as Error).message }); }
 });
 
 reportsRouter.get("/api/reports/export.pdf", async (req, res) => {
+  let p;
+  try { p = parsePeriod(req.query.from, req.query.to); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
   try {
-    const p = parsePeriod(req.query.from, req.query.to);
     download(res, `bericht-${stamp(p.from, p.to)}.pdf`, "application/pdf", await buildPdf(buildReportData(p)));
-  } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  } catch (e) { res.status(500).json({ error: (e as Error).message }); }
 });
 
 reportsRouter.post("/api/reports/settings", wrap((req) => saveReportSettings({ push: req.body?.push })));
