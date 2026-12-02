@@ -575,3 +575,28 @@ test("Vorlage beim Antworten: Inbox am PC und Unterhaltung am Handy füllen die 
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+// Befehlsleiste (Strg+K): findet Seiten und Aktionen, Enter öffnet, in Hell und Dunkel gleich lesbar.
+test("Befehlsleiste: Suche, Enter öffnet die Seite, Aktion pausiert den Planer", async (t) => {
+  if (!br) return t.skip(reason);
+  for (const scheme of ["light", "dark"] as const) {
+    const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/contacts.html`, { waitUntil: "networkidle" });
+    await p.keyboard.press("Control+k");
+    await p.keyboard.type("warte");
+    await p.keyboard.press("Enter");
+    await p.waitForURL(/queue\.html/);
+    await p.keyboard.press("Control+k");
+    // Der Server startet pausiert: erst fortsetzen, dann wieder pausieren (Zustand bleibt für spätere Tests gleich).
+    await p.keyboard.type("fortsetz");
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(`!document.querySelector(".ob-runner")?.classList.contains("paused")`);
+    await p.keyboard.press("Control+k");
+    await p.keyboard.type("pausier");
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(`document.querySelector(".ob-runner")?.classList.contains("paused")`);
+    await ctx.close();
+  }
+});

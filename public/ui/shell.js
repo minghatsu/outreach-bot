@@ -179,6 +179,7 @@
     { id: "settings", href: "/settings.html", label: "Einstellungen", icon: "gear" },
     { id: "help", href: "/help.html", label: "Hilfe", icon: "help" },
   ];
+  const SUBICON = { campaigns: "rocket", queue: "calendar", reports: "file" };
   const NAV_FLAT = NAV.flatMap((n) => n.sub ?? [n]).filter((n) => n.id);
   // Seiten mit eigener linker Spalte starten mit eingeklappter Leiste (wie bei Waalaxy)
   const MINI_PAGES = [];
@@ -277,31 +278,57 @@
   /** Befehlsleiste (Strg+K / Cmd+K): "Gehe zu …" per Tastatur. Pfeile wählen, Enter öffnet, Esc schließt. */
   function openPalette() {
     if (document.querySelector("dialog.ob-pal")) return;
+    const paused = !!lastStatus?.pause?.paused;
     const cmds = [
-      ...NAV_FLAT.map((n) => ({ label: n.label, href: n.href, hint: "Gehe zu" })),
-      { label: "Neue Kampagne", href: "/campaigns.html#neu", hint: "Anlegen" },
-      { label: "Kontakte importieren", href: "/contacts.html", hint: "Anlegen" },
-      { label: "Postfach öffnen", href: "/mail.html", hint: "Gehe zu" },
-      { label: "Dunkles oder helles Design wechseln", run: () => document.querySelector(".ob-theme")?.click(), hint: "Ansicht" },
-    ];
+      ...NAV_FLAT.map((n) => ({ label: n.label, href: n.href, group: "Gehe zu", icon: n.icon ?? SUBICON[n.id] ?? "rocket", words: n.id + " " + (n.words ?? "") })),
+      { label: "Postfach öffnen", href: "/mail.html", group: "Gehe zu", icon: "mail", words: "mail email" },
+      { label: "Erste Schritte", href: "/start.html", group: "Gehe zu", icon: "play", words: "start anfang" },
+      { label: "Team und Konten", href: "/team.html", group: "Gehe zu", icon: "users", words: "konten mitarbeiter" },
+      { label: "Neue Kampagne", href: "/campaigns.html#neu", group: "Anlegen", icon: "plus", words: "kampagne erstellen" },
+      { label: "Kontakte importieren", href: "/contacts.html", group: "Anlegen", icon: "upload", words: "csv import" },
+      { label: "Termin eintragen", href: "/calendar.html", group: "Anlegen", icon: "calendar", words: "kalender meeting" },
+      { label: "Neue Mail schreiben", href: "/mail-compose.html", group: "Anlegen", icon: "mail", words: "email verfassen" },
+      { label: lastStatus ? (paused ? "Planer fortsetzen" : "Planer pausieren") : "Planer pausieren oder fortsetzen", group: "Aktionen", icon: paused ? "play" : "pause", words: "bot pause pausieren fortsetzen stopp start anhalten",
+        run: async () => {
+          await refreshStatus();
+          const now = !!lastStatus?.pause?.paused;
+          await post(now ? "/api/resume" : "/api/pause");
+          toast(now ? "Planer läuft wieder" : "Planer pausiert"); refreshStatus();
+        } },
+      { label: "Dunkles oder helles Design wechseln", run: () => document.querySelector(".ob-theme")?.click(), group: "Ansicht", icon: "moon", words: "dunkelmodus hell dunkel theme" },
+      { label: "Handbuch (PDF)", href: "/handbuch.pdf", group: "Hilfe", icon: "help", words: "anleitung" },
+    ].filter((c, i, all) => !c.href || all.findIndex((x) => x.href === c.href && x.label === c.label) === i);
+    /** Treffer: Wortanfang schlägt Teilstück; Suchwörter zählen schwächer als die Beschriftung. */
+    const score = (c, t) => {
+      if (!t) return 1;
+      const l = c.label.toLowerCase();
+      if (l.startsWith(t)) return 4;
+      if (l.split(/\s+/).some((w) => w.startsWith(t))) return 3;
+      if (l.includes(t)) return 2;
+      return String(c.words ?? "").toLowerCase().includes(t) ? 1 : 0;
+    };
+    const mark = (label, t) => { const i = t ? label.toLowerCase().indexOf(t) : -1; return i < 0 ? esc(label) : `${esc(label.slice(0, i))}<mark>${esc(label.slice(i, i + t.length))}</mark>${esc(label.slice(i + t.length))}`; };
     const d = document.createElement("dialog");
     d.className = "ob-pal"; d.setAttribute("aria-label", "Befehle");
     d.innerHTML = `<input class="ob-pal-q" role="combobox" aria-expanded="true" aria-controls="ob-pal-l" aria-autocomplete="list" aria-label="Befehl suchen" placeholder="Wohin möchtest du? Tippen, dann Enter" autocomplete="off">
       <ul class="ob-pal-l" id="ob-pal-l" role="listbox" aria-label="Treffer"></ul>
-      <p class="ob-pal-h muted">↑ ↓ wählen · Enter öffnen · Esc schließen</p>`;
+      <p class="ob-pal-h muted"><kbd>↑</kbd> <kbd>↓</kbd> wählen · <kbd>Enter</kbd> öffnen · <kbd>Esc</kbd> schließen</p>`;
     const q = d.querySelector("input"), ul = d.querySelector("ul");
     let shown = [], at = 0;
     const draw = () => {
       const t = q.value.trim().toLowerCase();
-      shown = cmds.filter((c) => !t || c.label.toLowerCase().includes(t));
+      shown = cmds.map((c) => ({ c, s: score(c, t) })).filter((x) => x.s).sort((x, y) => y.s - x.s).map((x) => x.c);
       at = Math.min(at, Math.max(0, shown.length - 1));
-      ul.innerHTML = shown.length
-        ? shown.map((c, i) => `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${esc(c.label)}</span><small>${esc(c.hint)}</small></li>`).join("")
-        : '<li class="ob-pal-none" role="presentation">Nichts gefunden</li>';
+      let last = "", html = "";
+      shown.forEach((c, i) => {
+        if (!t && c.group !== last) { last = c.group; html += `<li class="ob-pal-g" role="presentation">${esc(c.group)}</li>`; }
+        html += `<li role="option" id="ob-pal-${i}" aria-selected="${i === at}" data-i="${i}"><span>${c.icon ? icon(c.icon) : ""}${mark(c.label, t)}</span><small>${t ? esc(c.group) : ""}</small></li>`;
+      });
+      ul.innerHTML = html || '<li class="ob-pal-none" role="presentation">Nichts gefunden. Versuch ein anderes Wort.</li>';
       if (shown.length) q.setAttribute("aria-activedescendant", `ob-pal-${at}`); else q.removeAttribute("aria-activedescendant");
       ul.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     };
-    const go = (c) => { d.close(); if (!c) return; if (c.run) c.run(); else location.href = c.href; };
+    const go = (c) => { d.close(); if (!c) return; if (c.run) guard(c.run)(); else location.href = c.href; };
     q.oninput = () => { at = 0; draw(); };
     q.onkeydown = (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (shown.length) { at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length; draw(); } }
