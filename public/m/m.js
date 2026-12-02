@@ -210,7 +210,7 @@
 
   function renderPlanner() {
     const s = plannerState();
-    $("#plSub").textContent = data.pause.paused || s.cls === "paused" ? `${s.title}: ${s.sub}` : `${s.title}. ${(data.guard?.notes ?? []).join(" ")}`.trim();
+    $("#plSub").textContent = data.pause.paused || s.cls === "paused" ? (data.pause.paused ? `Der Planer ist pausiert. ${data.pause.reason && data.pause.reason !== "Manuell pausiert" ? data.pause.reason : "Es wird nichts gesendet."}` : `${s.title}: ${s.sub}`) : `${s.title}. ${(data.guard?.notes ?? []).join(" ")}`.trim();
     $("#quota").innerHTML = Object.entries(ACT).map(([t, names]) => {
       const u = data.usage[t];
       const p = u.quota ? Math.min(100, (100 * u.today) / u.quota) : 0;
@@ -902,7 +902,7 @@
       const open = (a, inner) => canWrite() ? `<button type="button" class="m-appt-open" data-appt="${a.id}" aria-label="${esc(a.title)} bearbeiten">${inner}</button>` : inner;
       $("#appts").innerHTML = (r.requests ? `<li class="m-empty"><b>${r.requests} Terminanfrage${r.requests > 1 ? "n" : ""}</b>warten auf eine Zeit.<a class="m-big" href="/calendar.html" data-desktop>${icon("monitor")}In der PC-Ansicht beantworten</a></li>` : "")
         + (r.items.length ? r.items.map((a) => `<li class="m-appt">${open(a, `<b>${esc(a.title)}</b><span>${esc(fmt(a))} Uhr${a.contact_name ? " · " + esc(a.contact_name) : ""}</span>`)}${a.link && /^https:\/\//.test(a.link) ? `<span><a href="${esc(a.link)}" target="_blank" rel="noopener">Videolink öffnen</a></span>` : ""}</li>`).join("")
-        : `<li class="m-empty">${icon("calendar", "m-ico")}<b>Keine anstehenden Termine</b>Trag einen Termin ein oder warte auf Zusagen aus Nachrichten.</li>`);
+        : `<li class="m-empty">${icon("calendar", "m-ico")}<b>Keine anstehenden Termine</b>Zusagen aus Nachrichten erscheinen hier von selbst. Du kannst auch selbst einen Termin eintragen.</li>`);
       document.querySelectorAll("#appts [data-appt]").forEach((b) => b.onclick = () => apptForm(appts.find((x) => x.id === +b.dataset.appt)));
       document.querySelectorAll("#appts [data-desktop]").forEach((a) => a.onclick = () => { try { localStorage.setItem("ob-desktop", "1"); } catch {} });
     } catch (e) { $("#appts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; }
