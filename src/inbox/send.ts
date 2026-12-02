@@ -1,4 +1,5 @@
 import { logAction } from "../db.ts";
+import { recordActionFailure } from "../problems.ts";
 import { canDo } from "../limits.ts";
 import { isPaused, pause } from "../engine.ts";
 import * as li from "../linkedin.ts";
@@ -32,6 +33,7 @@ export async function sendReply(conv: store.Conversation, text: string, note = "
   if (block) throw new NotSentError(block);
   const r = await liReply(conv.thread_url!, text);
   logAction("message", r.kind === "done", r.kind === "done" ? note : (r as { detail?: string }).detail ?? null, conv.contact_id ?? undefined);
+  if (r.kind === "fail") recordActionFailure("message", r.detail);
   if (r.kind === "pause") pause(r.detail);
   if (r.kind !== "done") throw new NotSentError((r as { detail?: string }).detail ?? "Senden fehlgeschlagen");
   store.addMessage(conv.id, {

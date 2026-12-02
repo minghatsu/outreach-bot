@@ -50,6 +50,7 @@ import { reportsRouter } from "./reports/routes.ts";
 import { startReports } from "./reports/report.ts";
 import { sleep } from "./util.ts";
 import { startSleepWatch } from "./sleepwatch.ts";
+import { captureProblems, problemsRouter } from "./problems.ts";
 import { backupRouter } from "./backup/routes.ts";
 import { runBackup, startBackup } from "./backup/backup.ts";
 
@@ -112,6 +113,7 @@ app.use("/api/integrations", integrationsRouter());
 app.use("/api/ai", aiRouter);
 // Tägliche Datensicherung und Wiederherstellen (nur am PC)
 app.use("/api/privacy", privacyRouter);
+app.use(problemsRouter);
 app.use("/api/backup", backupRouter(() => void shutdown("Wiederherstellen aus Sicherung")));
 
 // ---- Status ----
@@ -465,6 +467,7 @@ app.use((err: Error & { status?: number }, _req: express.Request, res: express.R
   res.status(status).json({ error: status === 413 ? "Die Datei ist zu groß" : status < 500 ? "Die Anfrage war nicht lesbar" : "Interner Fehler" });
 });
 
+captureProblems();
 applyStoredKeys();
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "127.0.0.1", () => {

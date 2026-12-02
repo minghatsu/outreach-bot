@@ -18,7 +18,7 @@ export const whoOf = (res: Response): Who => res.locals.who as Who;
 const TEAM_READ = ["/api/status", "/api/contacts", "/api/campaigns", "/api/queue", "/api/insights", "/api/protection", "/api/m/overview", "/api/team/me", "/api/notes", "/api/templates"];
 const MEMBER_WRITE = ["/api/contacts", "/api/campaigns", "/api/pause", "/api/resume", "/api/m/replies", "/api/templates"];
 // Nur der Inhaber
-const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "/api/team/accounts", "/api/team/activity", "/api/privacy"];
+const OWNER_ONLY = ["/api/keys", "/api/backup", "/api/app", "/api/team/users", "/api/team/accounts", "/api/team/activity", "/api/privacy", "/api/problems"];
 const AUTH_OPEN = ["/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/invite-info", "/api/auth/invite-accept"];
 const under = (p: string, prefix: string) => p === prefix || p.startsWith(prefix + "/");
 
