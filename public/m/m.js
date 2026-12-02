@@ -370,9 +370,16 @@
       ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("Headline", k?.headline)}${row("Region", k?.region)}${row("Telefon", k?.phone)}${row("Geburtstag", k?.birthday)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
       ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
     </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>
+      ${k?.id ? `<button class="m-big m-remove" type="button" id="cvDnc">${icon("x", "m-ico")}${k.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>` : ""}
       <button class="m-big m-remove" type="button" id="cvRemove">${icon("trash", "m-ico")}${conv.channel === "email" ? "E-Mail löschen" : "Aus der Inbox entfernen"}</button>`;
     notesBox($("#cvInfo"), k?.id);
     // gleiche Aktion wie Nach-links-Wischen, für alle, die nicht wischen können oder wollen
+    const dnc = $("#cvDnc");
+    if (dnc) dnc.onclick = async () => {
+      const on = !k.do_not_contact;
+      try { await api(`/api/contacts/${k.id}`, { method: "PATCH", body: JSON.stringify({ do_not_contact: on }) }); k.do_not_contact = on ? 1 : 0; dnc.lastChild.textContent = on ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"; toast(on ? "Gesperrt. Diese Person bekommt keine Nachricht mehr." : "Wieder freigegeben"); }
+      catch (e) { toast(e.message, { err: true }); }
+    };
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {

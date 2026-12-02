@@ -348,7 +348,9 @@ async function showDetail(id) {
       <td>${stateBadge(e.state)}</td>
       <td class="small">${e.state === "active" ? `<span title="${esc(fmtDate(e.next_run_at))}">${esc(rel(e.next_run_at))}</span>` : ""}</td>
       <td class="small muted">${esc(e.last_error ?? "")}</td></tr>`).join("") + (list.length > shownE ? `<tr><td colspan="5"><button class="btn sec sm" id="moreE" type="button">Weitere ${list.length - shownE} anzeigen</button></td></tr>` : "")
-      : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte passen zum Filter.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge über „Bearbeiten“ alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.`}</div></td></tr>`;
+      : `<tr><td colspan="5"><div class="empty">${rows.length ? (stepFilter !== null ? "Gerade ist niemand in diesem Schritt." : "Keine Kontakte passen zum Filter.") : `${OB.art("contacts")}<b>Noch keine Kontakte in dieser Kampagne</b>Füge alle neuen Kontakte hinzu oder wähle sie unter <a href="/contacts.html">Kontakte</a> gezielt aus.<div style="margin-top:12px"><button class="btn" type="button" id="enrollEmpty">Alle neuen Kontakte hinzufügen</button></div>`}</div></td></tr>`;
+    const enrollEmpty = $("#enrollEmpty");
+    if (enrollEmpty) enrollEmpty.onclick = () => $("#enrollAll").click();
     const moreE = $("#moreE");
     if (moreE) moreE.onclick = () => { shownE += 200; draw(); };
     document.querySelectorAll("#stateTabs button").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));

@@ -397,6 +397,7 @@ const openPanel = guard(async (id) => {
       ${c.email ? `<a class="btn sec" href="mailto:${esc(c.email)}">${icon("mail")}E-Mail schreiben</a>` : ""}
       <a class="btn sec" href="/calendar.html#neu=${c.id}">${icon("calendar")}Termin eintragen</a>
       <a class="btn ghost" href="/api/contacts/${c.id}/export" download>${icon("download")}Daten exportieren</a>
+      <button class="btn ${c.do_not_contact ? "" : "ghost"}" id="pDnc" type="button" aria-pressed="${c.do_not_contact ? "true" : "false"}" title="Diese Person bekommt keine Nachricht mehr, in keiner Kampagne">${icon("x")}${c.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>
       <button class="btn ghost" id="pDel">${icon("trash")}Löschen</button>
     </div>
     <div class="box"><div class="cap">Kampagnen</div>${m.length ? m.map((x) => `<div class="row between" style="margin-top:6px"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<div class="muted" style="margin-top:4px">In keiner Kampagne. Wähle den Kontakt in der Tabelle aus, um ihn hinzuzufügen.</div>`}</div>
@@ -411,7 +412,6 @@ const openPanel = guard(async (id) => {
       <dt>${icon("link")}Verbindung</dt><dd>${c.connection ? esc(CONN[c.connection] ?? c.connection) : nd}</dd>
       <dt>${icon("msg")}Angeschrieben</dt><dd>${c.messaged_at ? (c.messaged_at.startsWith("1970") ? "Ja, Datum unbekannt" : esc(c.messaged_at)) : nd}</dd>
       <dt>${icon("reply")}Geantwortet</dt><dd>${c.replied_at ? (c.replied_at.startsWith("1970") ? "Ja, Datum unbekannt" : esc(c.replied_at)) : nd}</dd>
-      <dt>${icon("x")}Kontakt sperren</dt><dd><label><input type="checkbox" id="pDnc" ${c.do_not_contact ? "checked" : ""}> Nicht kontaktieren</label></dd>
       <dt>${icon("clock")}Hinzugefügt</dt><dd>${esc(fmtDate(c.created_at, false))}</dd>
     </dl></div>
     <div id="pNotes"></div>
@@ -429,7 +429,7 @@ const openPanel = guard(async (id) => {
     onChange: (n) => { noteCount(n); api(`/api/contacts/${id}/history`).then((h) => { if (openId === id && $("#pHist")) $("#pHist").innerHTML = histHtml(h); }).catch(() => {}); },
   }).then((m) => { if (openId === id) noteCount(m.notes()); });
   $("#pStatus").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: $("#pStatus").value }) }); c.status = $("#pStatus").value; toast("Status gespeichert"); draw(); });
-  $("#pDnc").onchange = guard(async () => { await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do_not_contact: $("#pDnc").checked }) }); c.do_not_contact = $("#pDnc").checked ? 1 : 0; toast("Gespeichert"); draw(); });
+  $("#pDnc").onclick = guard(async () => { const on = !c.do_not_contact; await api("/api/contacts/" + c.id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do_not_contact: on }) }); c.do_not_contact = on ? 1 : 0; toast(on ? "Gesperrt. Diese Person bekommt keine Nachricht mehr." : "Wieder freigegeben"); draw(); openPanel(c.id); });
   $("#pDel").onclick = guard(async () => {
     if (!(await OB.confirm("Kontakt löschen?", `${name} wird samt Unterhaltungen, Terminen und Protokoll dauerhaft gelöscht.`, { ok: "Löschen", danger: true }))) return;
     await api("/api/contacts/" + c.id, { method: "DELETE" }); selected.delete(c.id); toast("Kontakt gelöscht"); closePanel(); load();

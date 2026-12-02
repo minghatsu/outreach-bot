@@ -543,6 +543,7 @@ function drawPanel(conv, k, row) {
       ${isLinkedIn(profile) ? `<a class="btn sec" href="${esc(profile)}" target="_blank" rel="noopener">${icon("link")}Auf LinkedIn ansehen</a>` : ""}
       ${conv.thread_url ? `<a class="btn sec" href="${esc(conv.thread_url)}" target="_blank" rel="noopener">${icon("msg")}Unterhaltung in LinkedIn</a>` : ""}
       ${k ? `<a class="btn sec" href="/calendar.html#neu=${k.id}">${icon("calendar")}Termin eintragen</a>` : ""}
+      ${k ? `<button class="btn ${k.do_not_contact ? "" : "sec"}" id="cpDnc" type="button" title="Diese Person bekommt keine Nachricht mehr, in keiner Kampagne">${icon("x")}${k.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>` : ""}
     </div>
     <div class="cp-box"><div class="cap">Tags</div>${tagList.length ? tagList.map((t) => `<span class="badge">${esc(t)}</span>`).join(" ") : `<span class="muted">Kein Tag</span>`}</div>
     <div class="cp-box"><div class="cap">Kampagnen</div>${camps.length ? camps.map((x) => `<div class="r"><a href="/campaigns.html#k${x.id}">${esc(x.name)}</a>${stateBadge(x.state)}</div>`).join("") : `<span class="muted">In keiner Kampagne</span>`}</div>
@@ -557,6 +558,13 @@ function drawPanel(conv, k, row) {
     onChange: (n) => { noteCount(n); api(`/api/contacts/${k.id}/history`).then((h) => { if ($("#cpHist")) $("#cpHist").innerHTML = histRows(h.slice(0, 30)); }).catch(() => {}); },
   }).then((m) => noteCount(m.notes()));
   const showEdit = (on) => { $("#cpInfo").hidden = on; $("#cpEditBox").hidden = !on; };
+  const dnc = $("#cpDnc");
+  if (dnc) dnc.onclick = guard(async () => {
+    const on = !k.do_not_contact;
+    await api(`/api/contacts/${k.id}`, { method: "PATCH", body: JSON.stringify({ do_not_contact: on }) });
+    toast(on ? "Gesperrt. Diese Person bekommt keine Nachricht mehr." : "Wieder freigegeben");
+    await openConv(current);
+  });
   $("#cpEdit").onclick = () => showEdit(true);
   $("#cpCancel").onclick = () => showEdit(false);
   $("#cpAdd").onclick = () => $("#cpCustom").insertAdjacentHTML("beforeend", `<div class="row" style="gap:6px"><input data-n placeholder="Name" maxlength="60"><input data-v placeholder="Wert" maxlength="500"></div>`);
