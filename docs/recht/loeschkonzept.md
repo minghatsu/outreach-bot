@@ -10,7 +10,7 @@ Kontaktdaten (Name, Firma, Position, LinkedIn-Adresse, E-Mail), Unterhaltungen u
 |---|---|
 | Kontakte ohne Antwort und ohne Geschäftsbeziehung | Löschen nach [12] Monaten Inaktivität |
 | Unterhaltungen mit Interessenten/Kunden | Solange Beziehung besteht, danach nach [3] Jahren (Verjährung) bzw. gesetzliche Aufbewahrung für Geschäftsbriefe [6] Jahre |
-| Aktionsprotokoll | [12] Monate |
+| Aktionsliste (Kampagnenaktionen je Kontakt) | [12] Monate (Vorschlag, automatische Kürzung noch nicht umgesetzt; beim Löschen des Kontakts sofort entfernt) |
 | Sperrliste (Abmeldungen) | Dauerhaft, nur die Adresse (Art. 17 Abs. 3 DSGVO, Nachweis und Schutz vor erneutem Anschreiben) |
 | Webhook-/HubSpot-Zustellprotokoll (Kopie der Nutzdaten) | 30 Tage (umgesetzt); beim Löschen des Kontakts sofort |
 | Fertige Mail-Aufträge im Postausgang (.eml) | 30 Tage (umgesetzt) |

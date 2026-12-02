@@ -15,7 +15,7 @@ Alle Punkte liegen lokal beim Nutzer (Datenbank, Sicherungsordner, Browser-Profi
 |---|---|---|---|
 | Kontakte, Import (CSV, Waalaxy-Export, Chrome-Erweiterung) | Name, Firma, Position, Ort, LinkedIn-Adresse, E-Mail, Listen/Tags | Ansprache vorbereiten | bis Löschung, optional automatische Frist (Abschnitt 9) |
 | Notizen | Freitext des Nutzers zu einer Person | Gesprächsvorbereitung | wie der Kontakt |
-| Kontaktpflege / Profilbesuche | Profildaten (Position, Firma, Ort) werden nach Annahme einer Einladung vom öffentlich sichtbaren LinkedIn-Profil gelesen; Status „geantwortet“/„Interessiert“; Markierung „veraltet“ (nur markiert, nie automatisch gelöscht) | Daten aktuell halten | wie der Kontakt; je Konto abschaltbar |
+| Kontaktpflege / Profilbesuche | Profildaten (Position, Firma, Ort) werden nach Annahme einer Einladung (innerhalb der folgenden 60 Tage) vom öffentlich sichtbaren LinkedIn-Profil gelesen; Status „geantwortet“/„Interessiert“; Markierung „veraltet“ (nur markiert, nie automatisch gelöscht) | Daten aktuell halten | wie der Kontakt; je Konto abschaltbar |
 | Kampagnen, zeitversetztes Senden | Nachrichtentexte, Sendezeitpunkt, Sendestatus | Versand zum gewählten Zeitpunkt | Aufträge bleiben bis zum Versand in der Datenbank; fertige Mail-Aufträge werden nach 30 Tagen entfernt |
 | Inbox, Mail-Programm | LinkedIn-Unterhaltungen, Mails (Eingang/Gesendet), Anhänge im Mailpostfach | Antworten verwalten | wie der Kontakt; Mails bleiben zusätzlich im Postfach beim Mail-Anbieter |
 | Kalender | Termine, Meeting-Link, Teilnehmername | Termine verwalten | wie der Kontakt |
@@ -46,7 +46,7 @@ Diese Dienste verarbeitet der Nutzer in **eigener Verantwortung**; wir sind nich
 - E-Mail-Postfächer (z. B. IONOS, GMX)
 - E-Mail-Finder (Dropcontact, Hunter), KI-Assistent (Anthropic API): Es werden nur die zum Zweck nötigen Daten an den jeweils vom Nutzer eingetragenen Schlüssel/Dienst gesendet.
 - Webhooks, Zapier, Make, n8n, HubSpot: Der Nutzer trägt Zieladresse bzw. HubSpot-Token selbst ein; ab dann gehen Kontaktdaten (Abschnitt 2a) an dieses Ziel. Für Empfänger und Drittlandübermittlung ist der Nutzer verantwortlich (HubSpot, Zapier u. a. sitzen teils außerhalb der EU; Standardvertragsklauseln des jeweiligen Anbieters prüfen).
-- Push-Benachrichtigungen: laufen über den Push-Dienst des Geräts (Google, Apple, Mozilla, Microsoft); die Meldungen enthalten nur kurze Hinweise [Inhalt vor Veröffentlichung prüfen].
+- Push-Benachrichtigungen: laufen über den Push-Dienst des Geräts (Google, Apple, Mozilla, Microsoft); die Meldungen enthalten den **Namen des Absenders und eine Vorschau der Nachricht** (Titel „Name · LinkedIn/E-Mail“). Diese Inhalte laufen also über Google/Apple/Mozilla/Microsoft [Inhalt kürzen oder abschaltbar machen, Anwalt]. Windows-Meldungen auf dem Rechner bleiben lokal.
 - Tailscale (privates Netz für den Handy-Zugriff): Verbindungsdaten beim Anbieter Tailscale [Anbieter prüfen].
 
 ## 6. [Nur bei gehostetem Betrieb] Verarbeitung für Kunden
@@ -67,4 +67,4 @@ Siehe [loeschkonzept.md](loeschkonzept.md): automatische Löschung nicht aktivie
 ## 10. Offene Punkte für den Anwalt
 1. Rechtsgrundlage und Transparenz für das Lesen öffentlicher LinkedIn-Profile (Kontaktpflege): Art. 6 Abs. 1 lit. f, Art. 14, LinkedIn-Bedingungen.
 2. Weitergabe an HubSpot/Zapier: Wer ist Verantwortlicher, Drittlandübermittlung, Hinweis in der Oberfläche ausreichend?
-3. Push-Meldungen mit Namen über Google/Apple: Inhalt kürzen?
+3. Push-Meldungen mit Namen und Nachrichtenvorschau über Google/Apple: Inhalt kürzen oder abschaltbar machen? (Das ist Stand des Codes, nicht mehr nur eine Annahme.)

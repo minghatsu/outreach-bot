@@ -30,7 +30,7 @@ Das Protokoll enthält **keine** Kontaktnamen und Nachrichteninhalte. Es wird na
 ## 4. Hinweise für den Betrieb
 - Handy-Zugriff nur mit eigenem Passwort pro Mitglied über das private Netz; Gerät sperren und bei Verlust das Mitglied in der Team-Seite sperren.
 - Teammitglieder arbeiten teils mit **Daten Dritter** (Kontakte): Verpflichtung auf Vertraulichkeit/Datengeheimnis schriftlich [Vorlage].
-- Das Handy der Mitglieder bekommt Push-Meldungen über den Push-Dienst des Geräts (Google/Apple); Inhalt kurz halten.
+- Das Handy der Mitglieder bekommt Push-Meldungen über den Push-Dienst des Geräts (Google/Apple). Die Meldung zeigt Absendername und Nachrichtenvorschau; das Handy daher mit Bildschirmsperre schützen; Meldungen lassen sich derzeit nicht je Kanal abschalten (nur Push insgesamt per Abmeldung) [Anwalt/Produkt: Vorschau abschaltbar machen].
 
 ## 5. Offene Fragen für den Anwalt
 1. Reicht der Hinweistext in der Einladung oder braucht es eine eigene Datenschutzinformation für Beschäftigte?

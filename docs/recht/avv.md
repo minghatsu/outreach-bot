@@ -34,7 +34,7 @@ Nach Art. 82 DSGVO; vertragliche Begrenzung: [Anwalt].
 ## Anlage 1: Technisch-organisatorische Maßnahmen (Vorschlag aus dem Stand der Software, Betriebsteil [konkretisieren])
 - **Zugang:** Passwort-Anmeldung (scrypt), Sitzung per Cookie `__Host-`, HttpOnly, Secure, SameSite=Strict, Sperre nach 5 Fehlversuchen (15 Minuten); Einladung nur per Einmal-Link (7 Tage). Rollen Inhaber, Verwalter, Mitarbeiter, Leser; Sperre oder Rollenwechsel meldet alle Geräte ab.
 - **Zugriff:** Daten strikt je LinkedIn-Konto getrennt; Mitarbeiter und Leser sehen weder Inbox noch Mail noch Berichte.
-- **Weitergabe:** Server lauscht nur lokal; Handy-Zugriff nur über privates Netz (Tailscale); Update nur von der eigenen Release-Adresse mit SHA-256-Prüfung; API-Schlüssel werden der Oberfläche nie zurückgegeben.
+- **Weitergabe:** Server lauscht nur lokal; Handy-Zugriff nur über privates Netz (Tailscale); Windows-Update nur von der eigenen Release-Adresse mit SHA-256-Prüfung (die Prüfsumme liegt im selben Release, sie schützt vor Übertragungsfehlern, nicht vor einem gekaperten GitHub-Konto); Android-Update ohne eigene Prüfsumme, Schutz durch die Signatur; Windows-Installer nicht mit Zertifikat signiert; API-Schlüssel werden der Oberfläche nie zurückgegeben.
 - **Eingabe/Nachvollziehbarkeit:** Aktivitätsprotokoll (wer, wann, was) ohne Kontaktnamen, 12 Monate; Löschnachweise dauerhaft.
 - **Verfügbarkeit:** automatische Sicherungen (Standard 14), Sicherung vor jedem Update, Rückfall auf letzte funktionierende Version.
 - **Trennung/Löschung:** Kontakt löschen entfernt Unterhaltungen, Termine, Protokoll, KI-Notizen, Webhook-Kopien; Sperrliste bleibt bewusst.
