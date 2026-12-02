@@ -80,11 +80,11 @@ Unter **Einstellungen → Datensicherung** kannst du:
   Bot startet danach kurz neu.
 
 Nicht gesichert wird die Datei `.env` (steht nur dort etwas, das nicht unter Einstellungen →
-Zugänge eingetragen ist, bitte selbst aufheben). Die Sicherung enthält Zugangsdaten, also nur in
-einen privaten Ordner legen.
+Zugänge eingetragen ist, bitte selbst aufheben). Zugangsdaten stehen in der Sicherung nur
+verschlüsselt. Den Wiederherstellungs-Schlüssel (Einstellungen → Datensicherung) bitte getrennt aufheben.
 
 **Neuer Rechner?** Den neuesten Ordner `sicherung-…` in `%LOCALAPPDATA%\OutreachBot\data\Sicherungen`
-legen und im Bot unter **Einstellungen → Datensicherung** wiederherstellen. Schritt für Schritt steht es im
+legen und im Bot unter **Einstellungen → Datensicherung** mit dem Wiederherstellungs-Schlüssel vom alten Laptop wiederherstellen. Schritt für Schritt steht es im
 Handbuch unter „Neuer Laptop oder Neuinstallation“.
 
 **Bisher mit `npm start` gearbeitet?** Bot beenden, dann den Ordner `data` und die Datei `.env` aus

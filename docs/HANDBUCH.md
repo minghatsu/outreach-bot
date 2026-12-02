@@ -362,27 +362,29 @@ Ausführlich: [HANDY.md](HANDY.md)
 
 ## 14. Datensicherung
 
-Der Bot sichert sich **einmal am Tag** selbst: Kontakte, Kampagnen, Nachrichten, die LinkedIn-Anmeldung, eigene Designs und den Postausgang. Die letzten 14 Stände bleiben, ältere werden gelöscht. Die Sicherungen liegen im Datenordner unter `Sicherungen`.
+Der Bot sichert sich **einmal am Tag** selbst: Kontakte, Kampagnen, Nachrichten, die LinkedIn-Anmeldung, eigene Designs und den Postausgang. Passwörter, Schlüssel und Anmeldungen liegen in der Sicherung nur verschlüsselt. Die letzten 14 Stände bleiben, ältere werden gelöscht. Die Sicherungen liegen im Datenordner unter `Sicherungen`.
 
 Unter **Einstellungen → Datensicherung** kannst du:
 
 - **Jetzt sichern** drücken.
 - Einen **zweiten Speicherort** eintragen, am besten ein anderes Laufwerk oder die Synology, zum Beispiel `\\DS218\backup`. Der Bot prüft, ob er dort schreiben kann.
+- Den **Wiederherstellungs-Schlüssel** anzeigen. Schreib ihn einmal auf oder speichere ihn in deinem Passwort-Manager, nicht im Ordner der Sicherung. Du brauchst ihn nur beim Umzug auf einen neuen Laptop.
 - Mit **Wiederherstellen** einen alten Stand zurückholen. Den aktuellen Stand sichert der Bot vorher noch einmal, danach startet er kurz neu.
 
 ### Neuer Laptop oder Neuinstallation
 
 So holst du alles auf einen neuen Rechner. Du brauchst nur die Sicherung, am besten vom zweiten Speicherort (Synology oder USB-Stick). Die Wiederherstellung wird regelmäßig automatisch geübt: Auf einer leeren Installation kommen Kontakte, Kampagnen, Notizen, Einstellungen, Zugänge, LinkedIn-Anmeldungen (auch weitere Konten), eigene Designs und der Postausgang identisch zurück. Bei 2000 Kontakten dauert das Einspielen unter einer Sekunde.
 
+0. Halte den **Wiederherstellungs-Schlüssel** von deinem alten Laptop bereit (Einstellungen, Datensicherung). Ohne ihn kommen Kontakte und Kampagnen zurück, aber die Zugänge (Postfächer, Schlüssel, LinkedIn-Anmeldung) musst du neu eintragen.
 1. Den Bot auf dem neuen Rechner installieren und einmal starten (Anleitung Installation). Danach beenden: Rechtsklick auf das Symbol neben der Uhr, *Beenden*.
 2. Im Explorer `%LOCALAPPDATA%\OutreachBot\data` öffnen und dort den Ordner `Sicherungen` anlegen, falls er fehlt.
 3. Aus der Sicherung den **neuesten Ordner** (er heißt `sicherung-Datum_Uhrzeit`) komplett in diesen Ordner `Sicherungen` kopieren.
-4. Den Bot wieder starten, **Einstellungen → Datensicherung** öffnen, den kopierten Stand bei **Wiederherstellen** wählen und bestätigen. Der Bot startet kurz neu.
+4. Den Bot wieder starten, **Einstellungen → Datensicherung** öffnen, den Schlüssel in das Feld **Schlüssel vom alten Laptop** einfügen, den kopierten Stand bei **Wiederherstellen** wählen und bestätigen. Der Bot startet kurz neu.
 5. Prüfen: Kontakte und Kampagnen sind da. Wenn du eine Einstellungsdatei `.env` selbst aufgehoben hast, sie jetzt nach `%LOCALAPPDATA%\OutreachBot` kopieren.
 6. LinkedIn: Das Programmfenster öffnen. Die Anmeldung kommt aus der Sicherung. Fragt LinkedIn trotzdem nach der Anmeldung, einmal normal anmelden.
 7. Am Handy: Tailscale auf dem neuen Rechner mit demselben Konto anmelden und die neue Adresse eintragen, wie in der Installationsanleitung unter „Handy“ beschrieben (Schritte 3 bis 6). Die Adresse ändert sich auf dem neuen Rechner, die Handy-App danach einmal neu öffnen.
 
-**Nicht gesichert** wird die Datei `.env`. Steht dort noch etwas, das nicht unter Einstellungen, Zugänge eingetragen ist, hebe es bitte selbst auf. Die Sicherung enthält Zugangsdaten. Lege sie nur in einen privaten Ordner.
+**Nicht gesichert** wird die Datei `.env`. Steht dort noch etwas, das nicht unter Einstellungen, Zugänge eingetragen ist, hebe es bitte selbst auf. Die Zugangsdaten in der Sicherung sind verschlüsselt. Ältere Sicherungen aus der Zeit davor sind es noch nicht und lassen sich trotzdem wiederherstellen; lege sie nur in einen privaten Ordner. Der Schlüssel selbst liegt nie in der Sicherung.
 
 ## 15. Wenn etwas nicht klappt
 

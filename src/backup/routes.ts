@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { backupStatus, prepareRestore, runBackup, saveBackupSettings, type TargetId } from "./backup.ts";
+import { backupStatus, prepareRestore, recoveryKey, runBackup, saveBackupSettings, type TargetId } from "./backup.ts";
 import { klartext } from "../texte.ts";
 
 export function backupRouter(restart: () => void): Router {
@@ -11,10 +11,11 @@ export function backupRouter(restart: () => void): Router {
       try { res.json(await fn(req)); } catch (e) { res.status(400).json({ error: klartext(e) }); }
     };
   r.get("/status", wrap(() => backupStatus()));
+  r.get("/schluessel", wrap(() => ({ key: recoveryKey() })));
   r.post("/run", wrap(async () => ({ ...(await runBackup()), ...backupStatus() })));
   r.post("/settings", wrap((req) => { saveBackupSettings(req.body ?? {}); return backupStatus(); }));
   r.post("/restore", wrap(async (req) => {
-    await prepareRestore(req.body?.target as TargetId, String(req.body?.name ?? ""));
+    await prepareRestore(req.body?.target as TargetId, String(req.body?.name ?? ""), typeof req.body?.schluessel === "string" ? req.body.schluessel : undefined);
     // Antwort rausschicken, dann neu starten (das Windows-Programm startet den Bot automatisch wieder)
     setTimeout(restart, 300);
     return { ok: true };
