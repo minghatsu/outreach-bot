@@ -682,7 +682,7 @@ function drawFlow(focus) {
     const [i, k] = b.dataset.addat.split(":"); const st = NEW_STEP[k]();
     draft.steps.splice(+i, 0, st); if (EDITABLE.includes(k)) selected = st;
     drawSteps(`.stp[data-i="${i}"] .stp-main`); changed();
-    root.querySelector(`.stp[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    root.querySelector(`.stp[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
   q("[data-rm]", (b) => b.onclick = () => removeWithUndo(+b.dataset.rm));
   q("[data-up]", (b) => b.onclick = () => { if (!b.disabled) moveStep(+b.dataset.up, +b.dataset.up - 1); });
