@@ -588,12 +588,12 @@ test("Später senden: planen, ändern und abbrechen (PC), planen (Handy)", async
   pc.on("pageerror", (e) => errs.push(e.message));
   await pc.goto(`${BASE}/inbox.html`, { waitUntil: "networkidle" });
   await pc.locator("#list [data-id]").first().click();
-  await pc.locator("#text").fill("Bis später!");
+  await pc.waitForLoadState("networkidle");
   await pc.locator("#schedBtn").click();
+  await pc.locator("dialog.ob-sched-dlg textarea").fill("Bis später!");
   await pc.locator("dialog.ob-sched-dlg input[type=datetime-local]").fill(when(3, 9));
   await pc.locator("dialog.ob-sched-dlg [data-ok]").click();
   await pc.locator("#schedHost .ob-sched-row").waitFor();
-  assert.equal(await pc.locator("#text").inputValue(), "", "Feld ist nach dem Planen leer");
   assert.match(await pc.locator("#schedHost").innerText(), /Bis später!/);
   await pc.locator("#schedHost [data-edit]").click();
   await pc.locator("dialog.ob-sched-dlg textarea").fill("Neuer Text");
@@ -612,8 +612,8 @@ test("Später senden: planen, ändern und abbrechen (PC), planen (Handy)", async
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
   await p.locator("[data-conv]").first().click();
-  await p.locator("#cvText").fill("Handy-Nachricht");
   await p.locator("#cvLater").click();
+  await p.locator("dialog.ob-sched-dlg textarea").fill("Handy-Nachricht");
   await p.locator("dialog.ob-sched-dlg input[type=datetime-local]").fill(when(3, 9));
   await p.locator("dialog.ob-sched-dlg [data-ok]").click();
   await p.locator("#cvSched .ob-sched-row").waitFor();
