@@ -167,7 +167,7 @@ export function compare(from: string, to: string): CampaignRow[] {
 export function quotas(now = new Date()) {
   const cfg = getLimits();
   return TYPES.map((type) => {
-    const u = usage(type, now);
+    const u = usage(type, now, cfg);
     return { type, today: u.today, dailyQuota: dailyQuota(cfg, type, now), week: u.week, weeklyQuota: weeklyQuota(cfg, type, now) };
   });
 }

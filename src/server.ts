@@ -126,7 +126,7 @@ app.get("/api/status", wrap(async () => {
     guard: guardStatus({ loggedIn: session.loggedIn }),
     limits: cfg,
     usage: Object.fromEntries(types.map((t) => [t, {
-      ...usage(t), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
+      ...usage(t, new Date(), cfg), dailyQuota: dailyQuota(cfg, t), weeklyQuota: weeklyQuota(cfg, t),
     }])),
     linkedinName: getAccountSetting("linkedinName", ""),
     accountId: currentAccountId(),

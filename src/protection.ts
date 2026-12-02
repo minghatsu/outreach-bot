@@ -6,7 +6,7 @@ import express from "express";
 import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
 import { lastWake } from "./sleepwatch.ts";
-import { getLimits, isWorkingTime, toSqlUtc, usage, dailyQuota } from "./limits.ts";
+import { getLimits, isWorkingTime, limitDayStart, toSqlUtc, usage, dailyQuota } from "./limits.ts";
 import { isPaused, loopInfo } from "./engine.ts";
 import { guardNotes } from "./watchdog.ts";
 import type { Contact } from "./types.ts";
@@ -119,7 +119,7 @@ export function withdrawCandidates(now = new Date()): Contact[] {
 }
 
 export function withdrawnToday(now = new Date()): number {
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
+  const start = limitDayStart(getLimits(), now);
   return (db.prepare("SELECT COUNT(*) AS n FROM actions WHERE type = 'withdraw' AND ok = 1 AND at >= ? AND account_id = ?")
     .get(toSqlUtc(start), currentAccountId()) as { n: number }).n;
 }
@@ -160,7 +160,7 @@ export function guardStatus(opts: { loggedIn?: boolean | null; now?: Date } = {}
   notes.push(...guardNotes());
   const open = openInvites();
   if (open >= prot.maxOpenInvites) notes.push(`Keine neuen Einladungen: ${open} offene Einladungen, erlaubt sind ${prot.maxOpenInvites}. Alte werden zurückgezogen.`);
-  const inv = usage("invite", now);
+  const inv = usage("invite", now, cfg);
   if (inv.today >= dailyQuota(cfg, "invite", now)) notes.push(`Einladungen: Tageslimit erreicht (${inv.today} von ${dailyQuota(cfg, "invite", now)}).`);
 
   const p = isPaused();
