@@ -165,11 +165,12 @@
     #cpToggle { display: inline-flex; }
   }
   @media (max-width: 900px) {
-    .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .inbox { grid-template-columns: minmax(0, 1fr); height: auto; flex: none; }
     .inbox:not(.nopanel) .inbox-list, .inbox:not(.nopanel) .inbox-detail { display: flex; }
     .inbox:not(.nopanel) #cpanel { order: 3; }
     .inbox > .card + .card, .inbox:not(.nopanel) #cpanel { border-left: 0; border-top: 1px solid var(--line); }
     .inbox-list { max-height: 60vh; }
+    #list { flex: 1 1 auto; }
     .inbox-detail { min-height: 60vh; }
     .msg { max-width: 92%; }
   }
