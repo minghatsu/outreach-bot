@@ -19,6 +19,13 @@ test("Aufbewahrungsfrist löscht nur stille Kontakte und protokolliert ohne Name
   db.prepare("UPDATE contacts SET replied_at = datetime('now', '-29 months') WHERE id = ?").run(replied);
   const blocked = mk(`Gesperrt${RUN}`);
   db.prepare("UPDATE contacts SET do_not_contact = 1 WHERE id = ?").run(blocked);
+  const declined = mk(`Absage${RUN}`);
+  db.prepare("UPDATE contacts SET status = 'not_interested' WHERE id = ?").run(declined);
+  const finalized = mk(`Fertig${RUN}`);
+  db.prepare("UPDATE contacts SET status = 'finalized' WHERE id = ?").run(finalized);
+  const unlinked = mk(`Lose${RUN}`);
+  const conv = Number(db.prepare("INSERT INTO inbox_conversations (account_id, channel, thread_key, counterpart_address) VALUES (1, 'email', ?, ?)").run(`tk-${RUN}`, `lose${RUN}-${RUN}@example.org`).lastInsertRowid);
+  db.prepare("INSERT INTO inbox_messages (conversation_id, external_id, direction, at) VALUES (?, ?, 'in', datetime('now', '-29 months'))").run(conv, `ex-${RUN}`);
   const never = mk(`Nie${RUN}`); // nie angeschrieben, nur importiert
   const active = mk(`Laufend${RUN}`);
   const camp = Number(db.prepare("INSERT INTO campaigns (name, steps_json) VALUES ('K', '[]')").run().lastInsertRowid);
@@ -28,6 +35,7 @@ test("Aufbewahrungsfrist löscht nur stille Kontakte und protokolliert ohne Name
   const mailed = mk(`Mail${RUN}`);
   db.prepare("INSERT INTO email_inbound (key, account, from_email, kind) VALUES (?, 'x', ?, 'reply')").run(`ret-${RUN}`, `mail${RUN}-${RUN}@example.org`.toLowerCase());
 
+  for (const id of [replied, blocked, mailed, declined, finalized, unlinked]) db.prepare("INSERT INTO actions (type, ok, contact_id, at) VALUES ('invite', 1, ?, datetime('now', '-29 months'))").run(id);
   setSetting("retention_months", 0);
   assert.equal(runRetention(), 0, "aus = nichts passiert");
   assert.ok(db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(stale));
@@ -37,7 +45,7 @@ test("Aufbewahrungsfrist löscht nur stille Kontakte und protokolliert ohne Name
   runRetention();
   const exists = (id: number) => db.prepare("SELECT 1 FROM contacts WHERE id = ?").get(id) !== undefined;
   assert.equal(exists(stale), false);
-  for (const id of [fresh, replied, blocked, active, recent, mailed, never]) assert.ok(exists(id), `Kontakt ${id} bleibt`);
+  for (const id of [fresh, replied, blocked, active, recent, mailed, never, declined, finalized, unlinked]) assert.ok(exists(id), `Kontakt ${id} bleibt`);
   const log = listAudit({ kind: "erase", limit: 500 }).find((r) => r.text.includes(`Kontakt ${stale} `));
   assert.ok(log);
   assert.equal(log.who, "Automatik");
