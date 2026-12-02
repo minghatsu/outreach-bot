@@ -3,7 +3,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -34,11 +34,14 @@ test("Neuer Laptop: Sicherung in leeren Datenordner kopieren, wiederherstellen, 
   assert.equal(leer.tables.contacts.rows, 0, "frische Installation ist leer");
 
   const t0 = Date.now();
-  child(neu, "restore");                         // Knopf "Wiederherstellen"
+  const schluessel = readFileSync(path.join(alt, "sicherung-schluessel.txt"), "utf8"); // steht in den Einstellungen, vom alten Laptop notiert
+  assert.throws(() => child(neu, "restore"), /Wiederherstellungs-Schlüssel/, "ohne Schlüssel geht es auf dem neuen Laptop nicht");
+  child(neu, "restore", schluessel);              // Knopf "Wiederherstellen"
   const nachher = child(neu, "fingerprint");      // Neustart des Bots spielt die Sicherung ein
   const dauer = Date.now() - t0;
   assert.deepEqual(nachher.out.tables, vorher.tables, "Tabellen: Zahlen und Inhalte identisch");
   assert.equal(nachher.out.settings, vorher.settings, "Einstellungen identisch");
+  assert.ok(existsSync(path.join(neu, "sicherung-schluessel.txt")), "Schlüssel bleibt für die nächsten Sicherungen erhalten");
   assert.deepEqual(nachher.out.files, vorher.files, "Dateien identisch (Sitzung, Designs, Postausgang, zweites Konto)");
   assert.ok(!existsSync(path.join(neu, "accounts", "2", "browser-profile")), "großer Browser-Ordner wird nicht mitgesichert");
   assert.equal(child(neu, "open").out.integrity, "ok");
@@ -49,17 +52,12 @@ test("Kaputtes Update: beschädigte Datenbank, Wiederherstellung am selben Ort, 
   const dir = fresh();
   const vorher = child(dir, "seed", "500").out;
   child(dir, "backup");
-  // Absturz/kaputtes Update: Datenbank abgeschnitten, Nebendateien weg
+  // Wiederherstellung vorbereiten wie es der Knopf tut, dann Absturz/kaputtes Update: Datenbank abgeschnitten, Nebendateien weg
+  child(dir, "restore");
   truncateSync(path.join(dir, "outreach.db"), 4096);
   rmSync(path.join(dir, "outreach.db-wal"), { force: true });
   rmSync(path.join(dir, "outreach.db-shm"), { force: true });
   writeFileSync(path.join(dir, "linkedin-session.json"), "kaputt");
-  // Der Bot lässt sich nicht mehr starten; Ersatz: Wiederherstellung von Hand vorbereiten wie es der Knopf tut
-  const pend = path.join(dir, "wiederherstellen-vorbereitet");
-  const sich = readdirSync(path.join(dir, "Sicherungen")).find((n) => /^sicherung-.*\d$/.test(n))!;
-  mkdirSync(pend, { recursive: true });
-  cpSync(path.join(dir, "Sicherungen", sich, "outreach.db"), path.join(pend, "outreach.db"));
-  cpSync(path.join(dir, "Sicherungen", sich, "dateien"), path.join(pend, "dateien"), { recursive: true });
   const t0 = Date.now();
   const nachher = child(dir, "fingerprint");
   console.log(`# Übung kaputte Datenbank: ${Date.now() - t0} ms`);

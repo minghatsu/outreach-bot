@@ -145,8 +145,12 @@
     <div id="bkState" class="small"></div>
     <div class="row" style="margin-top:10px"><button class="btn sec" id="bkRun">Jetzt sichern</button></div>
     <h3 style="margin-top:16px">Zweiter Speicherort (empfohlen)</h3>
-    <div class="hint">Zum Beispiel der Ordner auf deiner Synology: <code>\\DS218\backup</code> oder ein Laufwerk wie <code>D:\Sicherung</code>. Leer lassen, dann wird nur auf diesem Laptop gesichert. Die Sicherung enthält deine Zugänge, bitte nur einen privaten Ordner wählen.</div>
+    <div class="hint">Zum Beispiel der Ordner auf deiner Synology: <code>\\DS218\backup</code> oder ein Laufwerk wie <code>D:\Sicherung</code>. Leer lassen, dann wird nur auf diesem Laptop gesichert. Deine Zugänge sind darin verschlüsselt, trotzdem bitte nur einen privaten Ordner wählen.</div>
     <div style="display:flex;gap:6px;max-width:560px;margin-top:6px"><input id="bkExtra" placeholder="Ordnerpfad" spellcheck="false" style="flex:1"><button class="btn sec" id="bkSave" type="button">Speichern</button></div>
+    <h3 style="margin-top:16px">Wiederherstellungs-Schlüssel</h3>
+    <div class="hint">Passwörter und Anmeldungen liegen in der Sicherung nur verschlüsselt. Den Schlüssel brauchst du nur, wenn du auf einen <b>neuen Laptop</b> umziehst. Schreib ihn einmal auf oder speichere ihn in deinem Passwort-Manager, aber nicht im selben Ordner wie die Sicherung.</div>
+    <div style="display:flex;gap:6px;max-width:560px;margin-top:6px;flex-wrap:wrap"><button class="btn sec" id="bkKeyShow" type="button">Schlüssel anzeigen</button><code id="bkKeyOut" hidden style="user-select:all;word-break:break-all;align-self:center"></code></div>
+    <div style="display:flex;gap:6px;max-width:560px;margin-top:10px"><input id="bkKeyIn" placeholder="Nur auf einem neuen Laptop: Schlüssel vom alten Laptop" spellcheck="false" autocomplete="off" aria-label="Schlüssel vom alten Laptop" style="flex:1"></div>
     <h3 style="margin-top:16px">Vorhandene Sicherungen</h3>
     <div id="bkList" class="small"></div>
   </div>
@@ -437,13 +441,20 @@ async function loadBackup() {
     const last = b.lastOk ? new Date(b.lastOk).toLocaleString("de-DE") : null;
     $("#bkState").innerHTML = (last ? `<span class="badge ok">Letzte Sicherung: ${esc(last)}</span>` : '<span class="badge warn">Noch keine Sicherung</span>')
       + (b.lastError ? ` <span class="badge err">${esc(b.lastError)}</span>` : "")
+      + (b.keyShown ? "" : ' <span class="badge warn">Bitte Wiederherstellungs-Schlüssel aufschreiben (weiter unten)</span>')
       + (b.extraReachable === false ? ' <span class="badge err">Zweiter Ordner nicht erreichbar</span>' : "");
     if (document.activeElement !== $("#bkExtra")) $("#bkExtra").value = b.settings.extraDir;
     $("#bkList").innerHTML = b.backups.length ? `<div class="bk-list">${b.backups.map((x) => `<div class="bk-row"><div class="bk-main"><b>${esc(new Date(x.at).toLocaleString("de-DE"))}</b>${x.name.endsWith("-vorher") ? " (vor Wiederherstellung)" : ""}<div class="muted small">${x.contacts} Kontakte · ${fmtBytes(x.bytes)} · ${x.target === "extra" ? "Zweiter Ordner" : "Dieser Laptop"}</div></div>
       <button class="btn sec" data-t="${x.target}" data-n="${esc(x.name)}" data-at="${esc(new Date(x.at).toLocaleString("de-DE"))}" type="button">Wiederherstellen</button></div>`).join("")}</div>` : "Noch keine Sicherung vorhanden.";
     $("#bkList").querySelectorAll("[data-n]").forEach((btn) => btn.onclick = guard(async () => {
       if (!(await OB.confirm("Stand vom " + btn.dataset.at + " wiederherstellen?", "Der aktuelle Stand wird vorher selbst gesichert. Danach startet der Bot kurz neu.", { ok: "Wiederherstellen", danger: true }))) return;
-      await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n });
+      try { await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n, schluessel: $("#bkKeyIn").value }); }
+      catch (e) {
+        if (!/Schlüssel/.test(e.message)) throw e;
+        // Schlüssel fehlt oder passt nicht: Rückfall ohne Zugangsdaten anbieten
+        if (!(await OB.confirm("Ohne Zugangsdaten wiederherstellen?", e.message + " Kontakte, Kampagnen und Nachrichten kommen trotzdem zurück. Postfächer, Schlüssel und die LinkedIn-Anmeldung trägst du danach neu ein.", { ok: "Ohne Zugangsdaten" }))) return;
+        await post("/api/backup/restore", { target: btn.dataset.t, name: btn.dataset.n, ohneZugang: true });
+      }
       toast("Wiederherstellung läuft, der Bot startet neu …");
       setTimeout(() => location.reload(), 8000);
     }));
@@ -487,6 +498,7 @@ $("#rtMonths").onchange = guard(async () => {
   toast(m ? "Eingeschaltet" : "Ausgeschaltet"); await loadPrivacy();
 });
 loadPrivacy();
+$("#bkKeyShow").onclick = guard(async () => { const k = await api("/api/backup/schluessel"); $("#bkKeyOut").textContent = k.key; $("#bkKeyOut").hidden = false; });
 $("#bkRun").onclick = guard(async () => { await post("/api/backup/run", {}); toast("Gesichert"); loadBackup(); });
 $("#bkSave").onclick = guard(async () => { await post("/api/backup/settings", { extraDir: $("#bkExtra").value }); toast("Gespeichert"); loadBackup(); });
 loadBackup();
