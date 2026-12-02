@@ -1,5 +1,6 @@
 /** API des Mailprogramms (public/mail.html, mail-view.html, mail-compose.html). Alles live per IMAP/SMTP vom Postfach. */
 import { mailTemplates, saveMailTemplates } from "../library.ts";
+import { blockReasonForEmail } from "../blocklist/store.ts";
 import express from "express";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -161,6 +162,10 @@ function whenOf(b: Record<string, unknown>): number {
 mailRouter.post("/api/mail/send", wrap(async (req) => {
   const { a, m } = await outMail(req);
   const at = whenOf(req.body ?? {});
+  for (const addr of im.envelopeOf(m)) {
+    const why = blockReasonForEmail(addr);
+    if (why) throw new Error(`Nicht gesendet, ${addr} ist gesperrt: ${why}`);
+  }
   const rep = req.body?.replyTo as { folder?: unknown; uid?: unknown } | undefined;
   const id = outbox.enqueue(a.user, m, await im.buildRaw(a, m), at, null, rep?.uid ? { folder: folderOf(rep.folder), uid: uidOf(rep.uid) } : null);
   return { ok: true, id, sendAt: at };

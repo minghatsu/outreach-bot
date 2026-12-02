@@ -8,7 +8,7 @@ import { withAccount, currentAccountId } from "../scope.ts";
 import { getLimits, isWorkingTime, randomDelayMs } from "../limits.ts";
 import { isPaused } from "../engine.ts";
 import * as store from "./store.ts";
-import { blockReasonForConversation } from "../blocklist/store.ts";
+import { blockReasonForScheduled } from "../blocklist/store.ts";
 import { sendReply, linkedInReplyBlocker, NotSentError } from "./send.ts";
 
 db.exec(`
@@ -146,7 +146,7 @@ export async function runDue(now = new Date()): Promise<number> {
       const conv = store.getConversationInScope(job.conversation_id);
       if (!conv) { db.prepare("UPDATE inbox_scheduled SET status = 'failed', reason = ? WHERE id = ?").run("Die Unterhaltung gibt es nicht mehr", job.id); return; }
       // Sperrliste gilt im Moment des Sendens, nicht nur beim Planen
-      const blocked = blockReasonForConversation(conv);
+      const blocked = blockReasonForScheduled(conv);
       if (blocked) { db.prepare("UPDATE inbox_scheduled SET status = 'failed', reason = ?, done_at = datetime('now') WHERE id = ? AND status = 'pending'").run(`Nicht gesendet: ${blocked}`, job.id); return; }
       const wait = waitReason(conv, now) ?? (conv.channel === "linkedin" && now.getTime() < liNotBefore ? "Kurze Pause zwischen zwei Nachrichten" : null);
       if (wait) { if (job.reason !== wait) db.prepare("UPDATE inbox_scheduled SET reason = ? WHERE id = ? AND status = 'pending'").run(wait, job.id); return; }

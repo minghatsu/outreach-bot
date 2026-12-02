@@ -11,6 +11,7 @@ import * as sched from "./scheduled.ts";
 import { getTemplate, renderTemplate } from "../library.ts";
 import { generateReply, isConfigured } from "../ai/claude.ts";
 import { getProfile } from "../ai/store.ts";
+import { blockReasonForConversation } from "../blocklist/store.ts";
 import { trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
@@ -175,6 +176,10 @@ inboxRouter.post("/conversations/:id/reply", wrap(async (req) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text) throw new Error("Bitte einen Text eingeben");
   if (text.length > 8000) throw new Error("Text ist zu lang (max. 8000 Zeichen)");
+  if (conv.channel !== "email") {
+    const why = blockReasonForConversation(conv.contact_id, conv.counterpart_name);
+    if (why) throw new Error(`Nicht gesendet, die Person ist gesperrt: ${why}`);
+  }
   await sendReply(conv, text);
   return { ok: true, messages: store.messagesWithReactions(conv.id) };
 }));
