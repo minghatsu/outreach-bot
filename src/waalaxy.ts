@@ -1,6 +1,7 @@
 import { db } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
 import { normalizeLinkedInUrl } from "./csv.ts";
+import type { Problem } from "./importlog.ts";
 
 /** Erkennt die Exportdatei von Waalaxy (Spalte "linkedinUrl" plus "profileStatus"). */
 export const isWaalaxyExport = (rows: Record<string, string>[]) =>
@@ -41,13 +42,17 @@ export function importWaalaxy(rows: Record<string, string>[]) {
   const emailTaken = db.prepare("SELECT 1 FROM contacts WHERE lower(email) = lower(?) AND linkedin_url IS NOT ?");
 
   let created = 0, updated = 0, skipped = 0, alreadyContacted = 0;
+  const createdIds: number[] = [];
+  const problems: Problem[] = [];
+  const skip = (i: number, reason: string) => { skipped++; problems.push({ row: i + 2, reason, skipped: true }); };
   const lists = new Map<string, number>();
   db.exec("BEGIN");
   try {
-    for (const r of rows) {
+    for (const [i, r] of rows.entries()) {
       const url = normalizeLinkedInUrl(r.linkedinUrl ?? "");
       const first = clip(r.firstName ?? "", 100), last = clip(r.lastName ?? "", 100);
-      if (!url || (!first && !last)) { skipped++; continue; }
+      if (!url) { skip(i, r.linkedinUrl ? "Die LinkedIn-Adresse ist kein Profil-Link" : "Keine LinkedIn-Adresse"); continue; }
+      if (!first && !last) { skip(i, "Kein Name"); continue; }
       let email = clip(r.linkedinEmail || r.proEmail || "", 200);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || emailTaken.get(email, url)) email = "";
       const list = clip(r.prospectList ?? "", 80);
@@ -67,7 +72,7 @@ export function importWaalaxy(rows: Record<string, string>[]) {
       const extra = clip(r.tags ?? "", 200).split(/[,;]/).map((t) => t.trim()).filter(Boolean);
       const existing = find.get(url) as { id: number; tags: string; account_id: number } | undefined;
       // Gehört die Person schon zu einem anderen LinkedIn-Konto, bleibt sie dort (nie zwei Konten auf dieselbe Person)
-      if (existing && existing.account_id !== currentAccountId()) { skipped++; continue; }
+      if (existing && existing.account_id !== currentAccountId()) { skip(i, "Gehört schon zu einem anderen LinkedIn-Konto"); continue; }
       const tags = [...new Set([...(existing?.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean), ...(list ? [list] : []), ...extra])].join(", ");
       if (list) lists.set(list, (lists.get(list) ?? 0) + 1);
       if (existing) {
@@ -75,9 +80,10 @@ export function importWaalaxy(rows: Record<string, string>[]) {
           tags, state, conn, date(r.connectionRequestDate ?? ""), date(r.connectedAt ?? ""), messaged, replied, existing.id);
         updated++;
       } else {
-        insert.run(first, last, f.company, f.position, url, email || null, f.phone, f.region, f.headline, gender, avatar,
+        const res = insert.run(first, last, f.company, f.position, url, email || null, f.phone, f.region, f.headline, gender, avatar,
           tags, state, conn, date(r.connectionRequestDate ?? ""), date(r.connectedAt ?? ""), messaged, replied,
           f.headline || f.region ? new Date().toISOString().replace("T", " ").slice(0, 19) : "", currentAccountId());
+        createdIds.push(Number(res.lastInsertRowid));
         created++;
       }
     }
@@ -86,5 +92,5 @@ export function importWaalaxy(rows: Record<string, string>[]) {
     db.exec("ROLLBACK");
     throw e;
   }
-  return { source: "waalaxy", imported: created + updated, created, updated, skipped, alreadyContacted, total: rows.length, lists: Object.fromEntries(lists) };
+  return { source: "waalaxy", imported: created + updated, created, updated, skipped, alreadyContacted, total: rows.length, lists: Object.fromEntries(lists), createdIds, problems };
 }

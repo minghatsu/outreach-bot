@@ -23,7 +23,8 @@ import { db, getAccountSetting, setAccountSetting } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
 import { eraseContact, exportContact, privacyRouter, startRetention } from "./privacy.ts";
 import { teamAccess, teamRouter } from "./team.ts";
-import { parseCsv, mapContact } from "./csv.ts";
+import { parseCsv, mapContact, applyMapping, rawField } from "./csv.ts";
+import { recordBatch, lastBatch, undoLastImport, type Problem } from "./importlog.ts";
 import { validateSteps, abStats } from "./sequences.ts";
 import { DEFAULT_LIMITS, type LimitConfig, sanitizeLimits, getLimits, usage, dailyQuota, weeklyQuota } from "./limits.ts";
 import { isPaused, loopBusy, pause, resume, startLoop, stopLoop } from "./engine.ts";
@@ -173,13 +174,30 @@ app.get("/api/contacts", wrap(() => {
   return rows.map((r) => ({ ...r, blocked: m(r as Parameters<typeof m>[0]) ?? "" }));
 }));
 
+const MAX_PROBLEMS = 1000;
+app.get("/api/contacts/import/last", wrap(() => lastBatch(currentAccountId())));
+app.post("/api/contacts/import/undo", wrap((req) => undoLastImport(currentAccountId(), Number.isInteger(req.body?.batch) ? req.body.batch : undefined)));
 app.post("/api/contacts/import", wrap((req) => {
-  const rows = parseCsv(String(req.body ?? ""));
-  const isBlocked = blockMatcher();
-  if (isWaalaxyExport(rows)) {
-    const blocked = rows.filter((r) => isBlocked({ first_name: r.firstName, last_name: r.lastName, linkedin_url: r.linkedinUrl, email: r.linkedinEmail || r.proEmail, company: r.company_name, position: r.occupation, headline: r.job_title, tags: r.prospectList })).length;
-    return { ...importWaalaxy(rows), blocked };
+  let rows = parseCsv(String(req.body ?? ""));
+  // Eigene Spaltenzuordnung aus dem Import-Assistenten: {"first_name":"Spaltenname", …}
+  let map: Record<string, unknown> | null = null;
+  if (typeof req.query.map === "string") {
+    try { map = JSON.parse(req.query.map); } catch { throw new Error("Die Spaltenzuordnung ist ungültig"); }
+    if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Die Spaltenzuordnung ist ungültig");
   }
+  const filename = typeof req.query.name === "string" ? req.query.name : "";
+  const isBlocked = blockMatcher();
+  const finish = (res: { createdIds: number[]; problems: Problem[]; skipped: number; updated: number }) => {
+    let batch = 0;
+    try { batch = recordBatch(currentAccountId(), filename, res.createdIds, { updated: res.updated, skipped: res.skipped }); } catch (e) { console.error("Import-Protokoll nicht gespeichert", e); }
+    return { batch, created: res.createdIds.length, problems: res.problems.slice(0, MAX_PROBLEMS), problemsTotal: res.problems.length };
+  };
+  if (!map && isWaalaxyExport(rows)) {
+    const blocked = rows.filter((r) => isBlocked({ first_name: r.firstName, last_name: r.lastName, linkedin_url: r.linkedinUrl, email: r.linkedinEmail || r.proEmail, company: r.company_name, position: r.occupation, headline: r.job_title, tags: r.prospectList })).length;
+    const { createdIds, problems, ...stats } = importWaalaxy(rows);
+    return { ...stats, blocked, ...finish({ createdIds, problems, skipped: stats.skipped, updated: stats.updated }) };
+  }
+  if (map) rows = applyMapping(rows, map);
   const ins = db.prepare(
     `INSERT INTO contacts (first_name, last_name, company, position, linkedin_url, email, account_id)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -189,19 +207,32 @@ app.post("/api/contacts/import", wrap((req) => {
      WHERE contacts.account_id = excluded.account_id`);
   const accountId = currentAccountId();
   const findByEmail = db.prepare("SELECT id FROM contacts WHERE lower(email) = lower(?) AND account_id = ? LIMIT 1");
+  const findByUrl = db.prepare("SELECT account_id FROM contacts WHERE linkedin_url = ?");
   const fillLinkedIn = db.prepare(
     "UPDATE contacts SET linkedin_url = COALESCE(linkedin_url, ?), company = COALESCE(NULLIF(company, ''), ?) WHERE id = ?");
   let foreign = 0;
   let n = 0;
   let skipped = 0;
   let blocked = 0;
+  let updated = 0;
+  const createdIds: number[] = [];
+  const problems: Problem[] = [];
   // Alles in einem Zug: bei großen Listen viel schneller, und ein Abbruch lässt keine halbe Liste zurück
   db.exec("BEGIN");
   try {
-  for (const r of rows) {
+  for (const [i, r] of rows.entries()) {
     const c = mapContact(r);
+    const line = i + 2; // Zeile in der Datei (Zeile 1 ist die Kopfzeile)
+    const rawUrl = rawField(r, "linkedin_url"), rawEmail = c.email;
     if (c.email && (c.email.length > 254 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.email))) c.email = ""; // Tippfehler nicht als Adresse übernehmen
-    if (!c.linkedin_url && !c.email) { skipped++; continue; }
+    if (!c.linkedin_url && !c.email) {
+      skipped++;
+      const reasons = [rawUrl && "Die LinkedIn-Adresse ist kein Profil-Link", rawEmail && "Die E-Mail-Adresse sieht nicht richtig aus"].filter(Boolean);
+      problems.push({ row: line, reason: reasons.join(" und ") || "Weder LinkedIn-Adresse noch E-Mail", skipped: true });
+      continue;
+    }
+    if (rawEmail && !c.email) problems.push({ row: line, reason: "Die E-Mail-Adresse sieht nicht richtig aus und wurde weggelassen", skipped: false });
+    if (rawUrl && !c.linkedin_url) problems.push({ row: line, reason: "Die LinkedIn-Adresse ist kein Profil-Link und wurde weggelassen", skipped: false });
     // Gesperrte kommen mit in die Liste (damit sie nicht erneut auftauchen), bekommen aber nie eine Ansprache
     if (isBlocked(c)) blocked++;
     const existing = c.email ? (findByEmail.get(c.email, accountId) as { id: number } | undefined) : undefined;
@@ -210,18 +241,21 @@ app.post("/api/contacts/import", wrap((req) => {
       try {
         fillLinkedIn.run(c.linkedin_url || null, c.company, existing.id);
       } catch {
-        // LinkedIn-URL gehört schon zu einem anderen Kontakt
+        // LinkedIn-Adresse gehört schon zu einem anderen Kontakt
       }
+      updated++;
     } else {
       try {
         // Gehört die Person schon zu einem anderen LinkedIn-Konto, bleibt sie dort
-        const owner = c.linkedin_url ? (db.prepare("SELECT account_id FROM contacts WHERE linkedin_url = ?").get(c.linkedin_url) as { account_id: number } | undefined) : undefined;
-        if (owner && owner.account_id !== accountId) { foreign++; continue; }
-        ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null, accountId);
+        const owner = c.linkedin_url ? (findByUrl.get(c.linkedin_url) as { account_id: number } | undefined) : undefined;
+        if (owner && owner.account_id !== accountId) { foreign++; problems.push({ row: line, reason: "Gehört schon zu einem anderen LinkedIn-Konto", skipped: true }); continue; }
+        const res = ins.run(c.first_name, c.last_name, c.company, c.position, c.linkedin_url || null, c.email || null, accountId);
+        if (owner) updated++; else createdIds.push(Number(res.lastInsertRowid));
         n++;
       } catch (e) {
         if (!/constraint/i.test((e as Error).message)) throw e; // echte Fehler nicht als „anderes Konto“ verstecken
         foreign++; // gleiche E-Mail-Adresse gehört zu einem anderen Konto
+        problems.push({ row: line, reason: "Diese E-Mail-Adresse gehört schon zu einem anderen Konto", skipped: true });
       }
       continue;
     }
@@ -232,7 +266,7 @@ app.post("/api/contacts/import", wrap((req) => {
     db.exec("ROLLBACK");
     throw e;
   }
-  return { imported: n, total: rows.length, otherAccount: foreign, skipped, blocked };
+  return { imported: n, total: rows.length, otherAccount: foreign, skipped, blocked, ...finish({ createdIds, problems, skipped: skipped + foreign, updated }) };
 }));
 
 /** Kontaktkarte bearbeiten: nur bekannte Felder, mit Längengrenzen. */

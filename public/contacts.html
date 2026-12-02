@@ -50,10 +50,31 @@
   .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
   .drop.over, .drop:hover { border-color: var(--accent); color: var(--accent); }
   .drop svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; display: block; margin: 0 auto 6px; }
-  .map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; font-size: 13px; }
-  .map span { padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); display: flex; gap: 6px; align-items: center; }
-  .map svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.4; flex: none; }
-  .map span.hit { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .imp-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  #dlgImport[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+  #dlgImport .dlg-body { overflow: auto; }
+  #dlgImport .dlg-foot { flex-wrap: wrap; }
+  .imp-file > svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; color: var(--muted); }
+  .imp-file b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .imp-file .grow { flex: 1; min-width: 0; }
+  .imp-map { display: grid; gap: 10px; margin: 14px 0 4px; }
+  .imp-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+  .imp-row label { font-size: 14px; font-weight: 500; }
+  .imp-row select { width: 100%; }
+  .imp-row .ex { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 560px) { .imp-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } .imp-row .ex { min-height: 0; } }
+  .imp-note { margin: 12px 0 0; font-size: 13px; display: flex; gap: 8px; align-items: flex-start; }
+  .imp-note svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.2; flex: none; margin-top: 1px; }
+  .imp-note.ok { color: var(--ok); } .imp-note.warn { color: var(--warn); }
+  .imp-last { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .imp-last span { flex: 1; min-width: 0; }
+  .imp-done { text-align: center; padding: 8px 0 4px; }
+  .imp-done .big { font-size: 34px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
+  .imp-done p { margin: 6px 0 0; color: var(--muted); }
+  .imp-problems { margin: 16px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 10px; max-height: 180px; overflow: auto; font-size: 13px; }
+  .imp-problems li { display: flex; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); }
+  .imp-problems li:first-child { border-top: 0; }
+  .imp-problems b { flex: none; min-width: 64px; font-weight: 600; }
   td.chk, th.chk { width: 40px; padding-right: 0; }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
   /* Seitenpanel */
@@ -151,15 +172,12 @@
   <div class="pb" id="pBody"></div>
 </aside>
 
-<dialog id="dlgImport" class="wide">
+<dialog id="dlgImport" class="wide" aria-labelledby="impTitle">
   <div class="dlg-body">
-    <h2>Kontakte aus CSV importieren</h2>
-    <p class="muted" style="margin-top:0">Erkannte Spalten (Deutsch oder Englisch): Vorname, Nachname, Firma, Position, LinkedIn (Profil-URL), E-Mail. Komma oder Semikolon als Trenner. Gleiche LinkedIn-URLs werden zusammengeführt, nicht doppelt angelegt.</p>
-    <label class="drop" id="drop"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>
-      <span id="dropText">CSV-Datei hierher ziehen oder klicken</span><input type="file" id="file" accept=".csv,text/csv" class="sr"></label>
-    <div id="importPreview"></div>
+    <h2 id="impTitle">Kontakte importieren</h2>
+    <div id="impStep"></div>
   </div>
-  <div class="dlg-foot"><button class="btn sec" id="impCancel">Abbrechen</button><button class="btn" id="impGo" disabled>Importieren</button></div>
+  <div class="dlg-foot" id="impFoot"></div>
 </dialog>
 
 <dialog id="dlgDup" class="dups" aria-labelledby="dupTitle">
@@ -175,7 +193,7 @@
 const { api, post, esc, fmtDate, rel, person, icon, toast, guard, stateBadge, initials, ACTION } = OB;
 const $ = (s) => document.querySelector(s);
 const PAGE = 100;
-let contacts = [], campaigns = [], member = new Map(), selected = new Set(), limit = PAGE, csvText = "", listSel = "all", openId = null;
+let contacts = [], campaigns = [], member = new Map(), selected = new Set(), limit = PAGE, listSel = "all", openId = null;
 
 const ALIASES = {
   first_name: ["first_name", "firstname", "first name", "vorname"],
@@ -440,11 +458,12 @@ $("#btnDelete").onclick = guard(async () => {
   toast(`${selected.size} Kontakte gelöscht`); selected.clear(); load();
 });
 
-// ---- Import ----
+// ---- Import-Assistent: Datei wählen → Spalten zuordnen → Ergebnis mit Fehlerbericht und Rückgängig ----
 function splitCsv(text) {
   text = text.replace(/^﻿/, "");
   const first = text.split(/\r?\n/, 1)[0] ?? "";
-  const d = (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const n = (c) => first.split(c).length - 1;
+  const d = [";", "\t", ","].reduce((best, c) => (n(c) > n(best) ? c : best), ",");
   const rows = []; let row = [], f = "", q = false;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -457,37 +476,144 @@ function splitCsv(text) {
   row.push(f); if (row.some((x) => x.trim())) rows.push(row);
   return rows;
 }
-window.openImport = () => { csvText = ""; $("#file").value = ""; $("#importPreview").innerHTML = ""; $("#dropText").textContent = "CSV-Datei hierher ziehen oder klicken"; $("#impGo").disabled = true; $("#dlgImport").showModal(); };
+const IMP_ORDER = ["first_name", "last_name", "company", "position", "linkedin_url", "email"];
+let imp = null, lastImport = null, openSeq = 0;
+const impStep = () => $("#impStep"), impFoot = () => $("#impFoot");
+const dlButton = (id, label, cls = "btn sec") => `<button class="${cls}" id="${id}" type="button">${label}</button>`;
+
+function impFile() {
+  imp = null;
+  impFoot().innerHTML = dlButton("impCancel", "Abbrechen");
+  impStep().innerHTML = `
+    <p class="muted" style="margin-top:0">Eine CSV-Datei aus dem Sales Navigator, aus Excel oder ein Waalaxy-Export. Die Spalten ordnest du im nächsten Schritt zu.</p>
+    <label class="drop" id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>
+      <span>CSV-Datei hierher ziehen oder auswählen</span><input type="file" id="file" accept=".csv,text/csv" class="sr"></label>
+    ${lastImport ? `<div class="imp-last"><span>Letzter Import: <b>${esc(lastImport.filename || "ohne Namen")}</b>, ${lastImport.created} neue Kontakte</span><button class="btn sec" id="impUndoOld" type="button">Rückgängig</button></div>` : ""}`;
+  $("#impCancel").onclick = () => $("#dlgImport").close();
+  $("#file").onchange = (e) => readFile(e.target.files[0]);
+  const drop = $("#drop");
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); };
+  if (lastImport) $("#impUndoOld").onclick = guard(() => undoImport());
+}
+async function openImport() {
+  $("#dlgImport").showModal();
+  const mine = ++openSeq;
+  lastImport = null;
+  impFile();
+  try { const r = await api("/api/contacts/import/last"); if (r.id && mine === openSeq && !imp) { lastImport = r; impFile(); } } catch {}
+}
+window.openImport = openImport;
+
 async function readFile(f) {
   if (!f) return;
-  csvText = await f.text();
-  const rows = splitCsv(csvText);
-  const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
-  const hits = Object.fromEntries(Object.entries(ALIASES).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))]));
+  const text = await f.text();
+  const rows = splitCsv(text);
+  const seen = {};
+  const header = (rows[0] ?? []).map((h) => { const k = h.trim(); seen[k] = (seen[k] ?? 0) + 1; return seen[k] > 1 ? `${k} (${seen[k]})` : k; }); // wie auf dem Server
   const data = rows.slice(1);
-  const ok = hits.linkedin_url >= 0 || hits.email >= 0;
-  $("#dropText").textContent = `${f.name}: ${data.length} Zeilen`;
-  $("#importPreview").innerHTML = `
-    <div class="map">${Object.entries(FIELD_LABEL).map(([k, l]) => `<span class="${hits[k] >= 0 ? "hit" : ""}">${hits[k] >= 0 ? icon("check") : icon("x")} ${l}${hits[k] >= 0 ? ` ← „${esc(rows[0][hits[k]].trim())}“` : ""}</span>`).join("")}</div>
-    ${ok ? "" : `<div class="banner err" style="margin:12px 0 0">Keine Spalte für LinkedIn-URL oder E-Mail gefunden. Ohne eine davon kann kein Kontakt angelegt werden.</div>`}
-    ${data.length ? `<h3 style="margin-top:16px">Vorschau der ersten Zeilen</h3><div class="table-wrap" style="margin:0"><table><thead><tr>${["first_name", "last_name", "company", "linkedin_url", "email"].map((k) => `<th>${FIELD_LABEL[k]}</th>`).join("")}</tr></thead>
-      <tbody>${data.slice(0, 5).map((r) => `<tr>${["first_name", "last_name", "company", "linkedin_url", "email"].map((k) => `<td class="small">${hits[k] >= 0 ? esc((r[hits[k]] ?? "").slice(0, 40)) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
-  $("#impGo").disabled = !ok || !data.length;
+  const lower = header.map((h) => h.toLowerCase());
+  const waalaxy = lower.includes("linkedinurl") && (lower.includes("profilestatus") || lower.includes("prospectlist"));
+  // Vorbelegung aus den bekannten Spaltennamen; jede Spalte nur einmal
+  const map = {}, used = new Set();
+  for (const k of IMP_ORDER) {
+    const i = lower.findIndex((h, j) => !used.has(j) && ALIASES[k].includes(h));
+    if (i >= 0) { map[k] = header[i]; used.add(i); } else map[k] = "";
+  }
+  imp = { name: f.name, text, header, data, map, waalaxy };
+  impMapping();
 }
-$("#file").onchange = (e) => readFile(e.target.files[0]);
-const drop = $("#drop");
-drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
-drop.ondragleave = () => drop.classList.remove("over");
-drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); };
-$("#impCancel").onclick = () => $("#dlgImport").close();
-$("#impGo").onclick = guard(async () => {
-  $("#impGo").disabled = true; $("#impGo").textContent = "Importiere …";
+
+function impStats() {
+  const col = (k) => imp.map[k] ? imp.header.indexOf(imp.map[k]) : -1;
+  const iu = col("linkedin_url"), ie = col("email");
+  const usable = (r) => (iu >= 0 && /linkedin\.com\/in\/[^/?#\s]+/i.test(r[iu] ?? "")) || (ie >= 0 && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test((r[ie] ?? "").trim()));
+  const bad = imp.data.filter((r) => !usable(r)).length;
+  return { bad, col };
+}
+
+function impMapping() {
+  const { name, header, data, map, waalaxy } = imp;
+  impFoot().innerHTML = dlButton("impCancel", "Abbrechen") + dlButton("impGo", "Importieren", "btn");
+  $("#impCancel").onclick = () => $("#dlgImport").close();
+  const fileBar = `<div class="imp-file">${icon("upload")}<div class="grow"><b>${esc(name)}</b><div class="muted">${data.length} Zeilen</div></div><button class="btn sec" id="impOther" type="button">Andere Datei</button></div>`;
+  if (!data.length) {
+    impStep().innerHTML = fileBar + `<div class="imp-note warn">${icon("x")}In dieser Datei stehen keine Kontakte.</div>`;
+    $("#impGo").disabled = true;
+  } else if (waalaxy) {
+    impStep().innerHTML = fileBar + `<div class="imp-note ok">${icon("check")}Waalaxy-Export erkannt. Listen, Status und frühere Nachrichten werden automatisch übernommen, wer schon angeschrieben wurde, bekommt nichts doppelt.</div>`;
+  } else {
+    const first = data[0] ?? [];
+    const opts = (sel) => `<option value="">– nicht importieren –</option>` + header.map((h) => `<option value="${esc(h)}"${h === sel ? " selected" : ""}>${esc(h || "(ohne Namen)")}</option>`).join("");
+    impStep().innerHTML = fileBar + `
+      <div class="imp-map" role="group" aria-label="Spalten zuordnen">${IMP_ORDER.map((k) => `
+        <div class="imp-row"><label for="m_${k}">${FIELD_LABEL[k]}</label><select id="m_${k}" data-k="${k}">${opts(map[k])}</select><span class="ex" id="ex_${k}"></span></div>`).join("")}</div>
+      <div id="impNote"></div><div id="impPrev"></div>`;
+    impStep().querySelectorAll("select[data-k]").forEach((sel) => sel.onchange = () => { imp.map[sel.dataset.k] = sel.value; impPreview(); });
+    impPreview();
+  }
+  $("#impOther").onclick = impFile;
+  $("#impGo").onclick = guard(runImport);
+}
+
+function impPreview() {
+  const { data, map } = imp, { bad, col } = impStats();
+  for (const k of IMP_ORDER) { const i = col(k); $(`#ex_${k}`).textContent = i >= 0 ? (data[0]?.[i] ?? "").trim() : ""; }
+  const ok = col("linkedin_url") >= 0 || col("email") >= 0;
+  $("#impNote").innerHTML = !ok
+    ? `<div class="imp-note warn">${icon("x")}Wähle mindestens eine Spalte für LinkedIn oder E-Mail, sonst kann kein Kontakt angelegt werden.</div>`
+    : bad
+      ? `<div class="imp-note warn">${icon("x")}${bad} von ${data.length} Zeilen haben keine brauchbare LinkedIn-Adresse oder E-Mail und werden voraussichtlich übersprungen. Danach gibt es einen Fehlerbericht.</div>`
+      : `<div class="imp-note ok">${icon("check")}Alle ${data.length} Zeilen sehen auf den ersten Blick gut aus.</div>`;
+  const shown = IMP_ORDER.filter((k) => col(k) >= 0);
+  $("#impPrev").innerHTML = shown.length ? `<div class="table-wrap" style="margin:14px 0 0"><table><thead><tr>${shown.map((k) => `<th>${FIELD_LABEL[k]}</th>`).join("")}</tr></thead>
+    <tbody>${data.slice(0, 3).map((r) => `<tr>${shown.map((k) => `<td class="small">${esc((r[col(k)] ?? "").trim().slice(0, 40))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
+  $("#impGo").disabled = !ok;
+}
+
+async function runImport() {
+  const go = $("#impGo"); go.disabled = true; go.textContent = "Importiere …";
   try {
-    const r = await api("/api/contacts/import", { method: "POST", headers: { "Content-Type": "text/csv" }, body: csvText });
-    toast(`${r.imported} von ${r.total} Zeilen importiert${r.total - r.imported ? ` (${r.total - r.imported} ohne LinkedIn und E-Mail übersprungen)` : ""}${r.blocked ? `. ${r.blocked} stehen auf der Sperrliste und bekommen nie eine Nachricht` : ""}`);
-    $("#dlgImport").close(); load();
-  } finally { $("#impGo").textContent = "Importieren"; }
-});
+    const q = new URLSearchParams({ name: imp.name });
+    if (!imp.waalaxy) q.set("map", JSON.stringify(imp.map));
+    const r = await api("/api/contacts/import?" + q, { method: "POST", headers: { "Content-Type": "text/csv" }, body: imp.text });
+    imp.result = r;
+    impResult();
+    load();
+  } catch (e) { go.disabled = false; go.textContent = "Importieren"; throw e; }
+}
+
+function impResult() {
+  const r = imp.result, skipped = (r.skipped ?? 0) + (r.otherAccount ?? 0);
+  const upd = r.updated ?? Math.max(0, (r.imported ?? 0) - (r.created ?? 0));
+  const parts = [upd ? `${upd} ergänzt` : "", skipped ? `${skipped} übersprungen` : "", r.blocked ? `${r.blocked} auf der Sperrliste, sie bekommen nie eine Nachricht` : ""].filter(Boolean);
+  impStep().innerHTML = `<div class="imp-done"><div class="big">${r.created} neue Kontakte</div><p>${parts.length ? esc(parts.join(" · ")) : "Alles wurde übernommen."}</p></div>
+    ${r.problems?.length ? `<ul class="imp-problems" aria-label="Hinweise zu einzelnen Zeilen">${r.problems.slice(0, 50).map((p) => `<li><b>Zeile ${p.row}</b><span>${esc(p.reason)}</span></li>`).join("")}</ul>
+      ${r.problemsTotal > 50 ? `<p class="muted" style="margin:6px 0 0">Es gibt insgesamt ${r.problemsTotal} Hinweise, der Fehlerbericht enthält die ersten ${r.problems.length}.</p>` : ""}` : ""}`;
+  impFoot().innerHTML = (r.created ? dlButton("impUndo", "Rückgängig") : "") + (r.problems?.length ? dlButton("impReport", `${icon("download")}Fehlerbericht`) : "") + dlButton("impDone", "Fertig", "btn");
+  $("#impDone").onclick = () => $("#dlgImport").close();
+  if (r.problems?.length) $("#impReport").onclick = downloadReport;
+  if (r.created) $("#impUndo").onclick = guard(() => undoImport());
+}
+
+function downloadReport() {
+  const cell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = ["Zeile;Ergebnis;Grund", ...(imp.result.problemsTotal > imp.result.problems.length ? [`"";"";"Nur die ersten ${imp.result.problems.length} von ${imp.result.problemsTotal} Hinweisen sind aufgeführt"`] : []), ...imp.result.problems.map((p) => [p.row, p.skipped ? "übersprungen" : "übernommen mit Hinweis", p.reason].map(cell).join(";"))];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `fehlerbericht-${imp.name.replace(/\.csv$/i, "")}.csv`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function undoImport() {
+  const batch = imp?.result?.batch || lastImport?.id;
+  const r = await api("/api/contacts/import/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ batch }) });
+  toast(`${r.removed} Kontakte entfernt${r.kept ? `. ${r.kept} bleiben, weil es schon Nachrichten oder Aktionen zu ihnen gibt` : ""}`);
+  lastImport = null; imp = null;
+  $("#dlgImport").close(); load();
+}
 $("#btnImport").onclick = openImport;
 
 const firstLoad = () => load().catch((e) => { console.error(e); OB.loadFail($("#rows"), firstLoad, 5); });
