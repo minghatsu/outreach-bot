@@ -26,17 +26,17 @@
       <button class="btn sm sec" id="fFlag" title="Nur markierte">★</button>
       <button class="btn sm sec" id="reload" title="Neu laden" aria-label="Neu laden"><span class="rl" aria-hidden="true">↻</span></button>
     </div>
-    <div class="mb-tools" id="bulkbar" hidden>
-      <span id="selN"></span>
+    <div class="mb-tools mb-bulk" id="bulkbar" role="toolbar" aria-label="Aktionen für ausgewählte Mails">
+      <span id="selN" aria-live="polite">Keine ausgewählt</span>
       <button class="btn sm sec" data-b="allfolder" id="allFolder" hidden></button>
-      <button class="btn sm sec" data-b="read">Gelesen</button>
-      <button class="btn sm sec" data-b="unread">Ungelesen</button>
-      <button class="btn sm sec" data-b="flag">★ Markieren</button>
-      <button class="btn sm sec" data-b="archive">Archiv</button>
-      <button class="btn sm sec" data-b="junk">Spam</button>
-      <button class="btn sm sec" data-b="trash">Löschen</button>
-      <button class="btn sm sec" data-b="moveto">Verschieben ▾</button>
-      <button class="btn sm ghost" data-b="none">Auswahl aufheben</button>
+      <button class="btn sm sec ba" data-b="read" title="Als gelesen markieren" aria-label="Als gelesen markieren" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z"/><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/></svg><span>Gelesen</span></button>
+      <button class="btn sm sec ba" data-b="unread" title="Als ungelesen markieren" aria-label="Als ungelesen markieren" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Ungelesen</span></button>
+      <button class="btn sm sec ba" data-b="flag" title="Mit Stern markieren" aria-label="Mit Stern markieren" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg><span>Markieren</span></button>
+      <button class="btn sm sec ba" data-b="archive" title="Ins Archiv verschieben" aria-label="Ins Archiv verschieben" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg><span>Archiv</span></button>
+      <button class="btn sm sec ba" data-b="junk" title="Als Spam melden" aria-label="Als Spam melden" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></svg><span>Spam</span></button>
+      <button class="btn sm sec ba" data-b="trash" title="In den Papierkorb" aria-label="In den Papierkorb" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg><span>Löschen</span></button>
+      <button class="btn sm sec ba" data-b="moveto" title="In einen anderen Ordner verschieben" aria-label="In einen anderen Ordner verschieben" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 13h12"/><path d="m11 10 3 3-3 3"/></svg><span>Verschieben</span></button>
+      <button class="btn sm ghost ba" data-b="none" title="Auswahl aufheben" aria-label="Auswahl aufheben" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Auswahl aufheben</span></button>
     </div>
     <div class="mb-rows" id="rows"></div>
   </section>
@@ -284,8 +284,9 @@
     drawRows();
   }
   function bulk() {
-    $("#bulkbar").hidden = !state.sel.size; mb.classList.toggle("has-sel", state.sel.size > 0);
-    $("#selN").textContent = `${state.sel.size} ausgewählt`;
+    mb.classList.toggle("has-sel", state.sel.size > 0);
+    document.querySelectorAll("#bulkbar .ba").forEach((b) => (b.disabled = !state.sel.size));
+    $("#selN").textContent = state.sel.size ? `${state.sel.size} ausgewählt` : "Keine ausgewählt";
     const all = $("#selAll"); all.checked = !!state.items.length && state.sel.size >= state.items.length; all.indeterminate = state.sel.size > 0 && state.sel.size < state.items.length;
     const af = $("#allFolder"), more = state.total - state.items.length;
     af.hidden = !(state.sel.size >= state.items.length && more > 0 && state.items.length);

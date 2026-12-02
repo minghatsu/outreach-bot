@@ -405,3 +405,24 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-gi { overflow: hidden; min-height: 0; }
 .mb-g-m .mb-day { position: static; background: none; }
 @media (prefers-reduced-motion: reduce) { .mb-gb, .mb-g.open > .mb-gb, .mb-gc { transition: none; } }
+
+/* Aktionsleiste: immer sichtbar, ohne Auswahl ausgegraut; Symbole mit Beschriftung (Handy: nur Symbol) */
+.mb-bulk #selN { font-size: 13px; color: var(--muted); margin-right: 4px; white-space: nowrap; }
+.mb-bulk .ba { display: inline-flex; align-items: center; gap: 6px; }
+.mb-bulk .ba svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mb-bulk .ba:disabled { opacity: .45; }
+.mb-list { container-type: inline-size; }
+.mb-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.mb-bulk .ba { flex: none; min-width: 36px; justify-content: center; padding-left: 9px; padding-right: 9px; }
+.mb-bulk .ba span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@container (min-width: 760px) { .mb-bulk .ba span { position: static; width: auto; height: auto; clip: auto; } .mb-bulk .ba { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 860px) {
+  .mb-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .mb-bulk .ba { min-width: 40px; flex: 1 1 0; }
+  .mb-bulk #selN { display: none; }
+  .mb.has-sel .mb-bulk #selN { display: inline; }
+  .mb-bulk .ba[data-b=none] { display: none; }
+  .mb.has-sel .mb-bulk .ba[data-b=none] { display: inline-flex; }
+  .mb-bulk .ba span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mb-bulk .ba svg { width: 20px; height: 20px; }
+}
