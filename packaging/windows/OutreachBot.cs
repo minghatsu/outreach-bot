@@ -66,9 +66,13 @@ static class Program
         // Hilfsprozess für den Rückweg: eine Kopie dieser Datei, die den Programmordner zurückspielt
         if (args.Length >= 6 && args[0] == "--rollback")
         {
+            // Der Helfer hält die Sperre gegen Doppelstart, bis der Programmordner zurückgespielt ist
+            Mutex held = new Mutex(false, MutexName);
+            try { held.WaitOne(130000); } catch (AbandonedMutexException) { }
             try
             {
-                UpdateGuard.RunRestore(int.Parse(args[1]), args[2], args[3], args[4], args[5]);
+                UpdateGuard.RunRestore(int.Parse(args[1]), args[2], args[3], args[4], args[5],
+                    delegate { try { held.ReleaseMutex(); } catch { } });
             }
             catch (Exception e)
             {
@@ -340,7 +344,8 @@ static class Program
         node = null;
         // Gleich nach einem Update beendet: die neue Version taugt nicht
         // (Schlägt der Rückweg fehl, läuft es unten mit dem normalen Neustart weiter)
-        if (guarding && Rollback("Der Server der neuen Version ist abgestürzt (Code " + code + ").")) return;
+        // Beim ersten Absturz im Prüffenster gibt es einen normalen Neustart (unten), erst der zweite löst den Rückweg aus
+        if (guarding && ++guardExits >= 2 && Rollback("Der Server der neuen Version ist abgestürzt (Code " + code + ").")) return;
 
         if (DateTime.Now - restartWindowStart > TimeSpan.FromMinutes(10))
         {
@@ -671,6 +676,8 @@ static class Program
             if (manual) Balloon("Du hast die neueste Version (" + current + ").", ToolTipIcon.Info);
             return;
         }
+        // Eine frisch eingespielte Version ist noch nicht als gut bestätigt: ihre Rückfall-Kopie nicht überschreiben
+        if (guarding) return;
         if (UpdateGuard.IsBlocked(homeDir, latest.ToString()))
         {
             // Diese Version lief auf diesem Rechner schon einmal nicht; erst eine neuere wird geholt
@@ -776,10 +783,11 @@ static class Program
     }
 
     // ---- Gesundheitsprüfung nach einem Update ----
-    // Die neue Version gilt als gut, wenn der Server innerhalb von 90 Sekunden antwortet und danach
+    // Die neue Version gilt als gut, wenn der Server innerhalb von 180 Sekunden antwortet und danach
     // 3 Minuten ohne Absturz läuft. Sonst kehrt der Bot zur gesicherten letzten Version zurück.
 
     static volatile bool guarding;
+    static int guardExits;
     static bool rollingBack;
 
     static void WatchNewVersion(Process p)
@@ -830,14 +838,14 @@ static class Program
             File.Copy(Application.ExecutablePath, helper, true);
             guarding = false;
             quitting = true;
-            UpdateGuard.Block(homeDir, failed);
-            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
             StopNode();
             CloseAppWindow();
             ProcessStartInfo psi = new ProcessStartInfo(helper,
                 "--rollback " + Process.GetCurrentProcess().Id + " " + Quote(snap) + " " + Quote(appDir) + " " + Quote(homeDir) + " " + failed);
             psi.UseShellExecute = false;
             Process.Start(psi);
+            UpdateGuard.Block(homeDir, failed);
+            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
             tray.Visible = false;
             Environment.Exit(0);
             return true;

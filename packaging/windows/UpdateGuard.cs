@@ -31,32 +31,47 @@ static class UpdateGuard
     }
 
     // Spiegelt die Kopie zurück in den Programmordner (Dateien, die nicht dazugehören, verschwinden).
+    // Eine gesperrte Datei hält den Rest nicht auf; der Fehler wird am Ende gemeldet.
     public static void Restore(string snap, string app)
     {
         if (!Directory.Exists(snap)) throw new DirectoryNotFoundException("Keine Kopie der letzten Version: " + snap);
-        Mirror(snap, app);
+        List<string> errors = new List<string>();
+        Mirror(snap, app, errors);
+        if (errors.Count > 0) throw new IOException(errors.Count + " Datei(en) nicht zurückgespielt, z. B. " + errors[0]);
     }
 
-    static void Mirror(string from, string to)
+    static void Try(List<string> errors, string what, Action act)
+    {
+        try { Retry(act); } catch (Exception e) { errors.Add(what + " (" + e.Message + ")"); }
+    }
+
+    static void Mirror(string from, string to, List<string> errors)
     {
         Directory.CreateDirectory(to);
         HashSet<string> keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string f in Directory.GetFiles(from))
+        List<string> files = new List<string>(Directory.GetFiles(from));
+        // version.txt zuletzt: bricht der Rückweg ab, nennt sie weiter die neue Version, und der nächste Start versucht es noch einmal
+        files.Sort(delegate (string x, string y)
         {
-            string name = Path.GetFileName(f);
-            keep.Add(name);
-            Retry(delegate { File.Copy(f, Path.Combine(to, name), true); });
-        }
+            int ax = Path.GetFileName(x) == "version.txt" ? 1 : 0, ay = Path.GetFileName(y) == "version.txt" ? 1 : 0;
+            return ax != ay ? ax - ay : string.CompareOrdinal(x, y);
+        });
         foreach (string d in Directory.GetDirectories(from))
         {
             string name = Path.GetFileName(d);
             keep.Add(name);
-            Mirror(d, Path.Combine(to, name));
+            Mirror(d, Path.Combine(to, name), errors);
+        }
+        foreach (string f in files)
+        {
+            string name = Path.GetFileName(f), src = f, dst = Path.Combine(to, name);
+            keep.Add(name);
+            Try(errors, dst, delegate { File.Copy(src, dst, true); });
         }
         foreach (string f in Directory.GetFiles(to))
-            if (!keep.Contains(Path.GetFileName(f))) { string x = f; Retry(delegate { File.Delete(x); }); }
+            if (!keep.Contains(Path.GetFileName(f))) { string x = f; Try(errors, x, delegate { File.Delete(x); }); }
         foreach (string d in Directory.GetDirectories(to))
-            if (!keep.Contains(Path.GetFileName(d))) DeleteDir(d);
+            if (!keep.Contains(Path.GetFileName(d))) { string x = d; Try(errors, x, delegate { DeleteDir(x); }); }
     }
 
     static void CopyDir(string from, string to)
@@ -123,11 +138,14 @@ static class UpdateGuard
     // und Starten in den ersten Minuten fälschlich den Rückweg aus)
     public static void ResetStarts(string home)
     {
-        Pending p = ReadPending(home);
-        if (p == null || p.Starts == 0) return;
-        p.Starts = 0;
-        File.WriteAllText(Path.Combine(home, PendingName),
-            "from=" + p.From + "\nto=" + p.To + "\nstarts=0\n", Encoding.UTF8);
+        try
+        {
+            Pending p = ReadPending(home);
+            if (p == null || p.Starts == 0) return;
+            File.WriteAllText(Path.Combine(home, PendingName),
+                "from=" + p.From + "\nto=" + p.To + "\nstarts=0\n", Encoding.UTF8);
+        }
+        catch (Exception) { /* der Zähler bleibt eben stehen */ }
     }
 
     // Die neue Version läuft: Marker und Kopie werden nicht mehr gebraucht
@@ -199,15 +217,43 @@ static class UpdateGuard
     // ---- Der Rückweg selbst ----
     // Läuft in einer Kopie von OutreachBot.exe (die echte Datei ist gesperrt, solange sie läuft).
 
-    public static void RunRestore(int pid, string snap, string app, string home, string failedVersion)
+    // Beendet übrig gebliebene node.exe aus dem Programmordner (sie sperren node.exe und die Serverdateien).
+    public static void KillStrays(string app)
+    {
+        string prefix = app.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        foreach (Process p in Process.GetProcessesByName("node"))
+        {
+            try
+            {
+                string path = p.MainModule.FileName;
+                if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(5000); }
+            }
+            catch (Exception) { /* fremder oder schon beendeter Prozess */ }
+            finally { p.Dispose(); }
+        }
+    }
+
+    // beforeStart: gibt z. B. die Sperre gegen Doppelstart frei, bevor der Bot wieder anläuft (darf null sein).
+    // Scheitert das Zurückspielen (gesperrte Dateien), startet der Bot trotzdem; Marker und Kopie bleiben liegen,
+    // dann versucht der nächste Start den Rückweg noch einmal.
+    public static void RunRestore(int pid, string snap, string app, string home, string failedVersion, Action beforeStart)
     {
         try { using (Process p = Process.GetProcessById(pid)) p.WaitForExit(120000); } catch (ArgumentException) { }
-        // Noch gesperrte Dateien (Virenscanner, ausklingender Server): ein zweiter Anlauf nach kurzer Pause
-        try { Restore(snap, app); }
-        catch (Exception) { Thread.Sleep(5000); Restore(snap, app); }
-        if (!string.IsNullOrEmpty(failedVersion)) Block(home, failedVersion);
-        try { File.Delete(Path.Combine(home, PendingName)); } catch { }
-        try { DeleteDir(snap); } catch { }
+        Exception err = null;
+        try { KillStrays(app); Restore(snap, app); }
+        catch (Exception)
+        {
+            // Noch gesperrte Dateien (Virenscanner, ausklingender Server): ein zweiter Anlauf nach kurzer Pause
+            Thread.Sleep(5000);
+            try { KillStrays(app); Restore(snap, app); } catch (Exception e) { err = e; }
+        }
+        if (err == null)
+        {
+            if (!string.IsNullOrEmpty(failedVersion)) Block(home, failedVersion);
+            try { File.Delete(Path.Combine(home, PendingName)); } catch { }
+            try { DeleteDir(snap); } catch { }
+        }
+        if (beforeStart != null) beforeStart();
         string exe = Path.Combine(app, "OutreachBot.exe");
         if (File.Exists(exe))
         {
@@ -219,5 +265,6 @@ static class UpdateGuard
             }
             catch (Exception) { /* beim nächsten Anmelden startet er ohnehin von selbst */ }
         }
+        if (err != null) throw err;
     }
 }

@@ -18,6 +18,8 @@ static class UpdateGuardTest
         return app;
     }
 
+    static void Restore2(string snap, string app) { UpdateGuard.Restore(snap, app); }
+
     static int Main()
     {
         string root = Path.Combine(Path.GetTempPath(), "ob-guard-" + Guid.NewGuid().ToString("N"));
@@ -42,7 +44,7 @@ static class UpdateGuardTest
         Check(UpdateGuard.OnStart(home, "0.4.11", 3) == "zurueck", "4. Start: zurück zur alten Version");
 
         // 3) Rückkehr
-        UpdateGuard.RunRestore(0x7fffffff, UpdateGuard.SnapDir(home), app, home, "0.4.11");
+        UpdateGuard.RunRestore(0x7fffffff, UpdateGuard.SnapDir(home), app, home, "0.4.11", null);
         Check(Read(Path.Combine(app, "version.txt")) == "0.4.10", "Programmordner hat wieder 0.4.10");
         Check(Read(Path.Combine(app, "app", "dist", "server.mjs")) == "gut", "kaputte Serverdatei ist ersetzt");
         Check(!File.Exists(Path.Combine(app, "app", "neue-datei.txt")), "Datei der neuen Version ist weg");
@@ -50,6 +52,17 @@ static class UpdateGuardTest
         Check(UpdateGuard.IsBlocked(home, "0.4.11"), "0.4.11 wird nicht noch einmal geholt");
         Check(!UpdateGuard.IsBlocked(home, "0.4.12"), "0.4.12 darf wieder kommen");
         Check(UpdateGuard.ReadPending(home) == null && !Directory.Exists(UpdateGuard.SnapDir(home)), "Marker und Kopie aufgeräumt");
+
+        // 3b) Eine gesperrte Datei hält den Rest nicht auf, version.txt bleibt dann beim neuen Stand
+        UpdateGuard.Snapshot(app, home);
+        File.WriteAllText(Path.Combine(app, "version.txt"), "0.4.99");
+        File.WriteAllText(Path.Combine(app, "app", "dist", "server.mjs"), "KAPUTT2");
+        File.WriteAllText(Path.Combine(app, "OutreachBot.exe"), "exe-neu");
+        bool threw = false;
+        try { Restore2(UpdateGuard.SnapDir(home), app); } catch (IOException) { threw = true; }
+        Check(!threw, "Rückspielen ohne Sperre gelingt");
+        Check(Read(Path.Combine(app, "version.txt")) == "0.4.10" && Read(Path.Combine(app, "app", "dist", "server.mjs")) == "gut", "alles wieder da");
+        UpdateGuard.Clear(home);
 
         // 4) Gutes Update: Marker weg, kein Rückweg
         UpdateGuard.Snapshot(app, home);
