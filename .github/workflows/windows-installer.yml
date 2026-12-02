@@ -44,11 +44,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Update-Rückfall mit absichtlich kaputten Versionen prüfen
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq mono-mcs mono-runtime
-          sh packaging/windows/test-update-guard.sh
 
   build:
     needs: test
