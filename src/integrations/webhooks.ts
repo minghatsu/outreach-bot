@@ -93,12 +93,19 @@ export interface SendResult { ok: boolean; code?: number; error?: string }
  * sonst könnte ein Verwalter über die Webhook-Adresse Funktionen aufrufen, die nur der Inhaber hat.
  * Andere lokale Dienste (z. B. ein eigenes n8n auf dem PC) bleiben erlaubt.
  */
-function isLoopbackOrAny(ip: string): boolean {
+/** IPv4-mapped IPv6 (::ffff:7f00:1 oder ::ffff:127.0.0.1) auf die IPv4-Schreibweise zurückführen. */
+function normalizeIp(ip: string): string {
   const v = ip.toLowerCase().replace(/^\[|\]$/g, "");
-  return v === "::1" || v === "::" || v.startsWith("127.") || v === "0.0.0.0" || v.startsWith("::ffff:127.") || v === "::ffff:0.0.0.0";
+  const m = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v);
+  if (m) { const a = parseInt(m[1], 16), b = parseInt(m[2], 16); return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`; }
+  return v.replace(/^::ffff:/, "");
+}
+function isLoopbackOrAny(ip: string): boolean {
+  const v = normalizeIp(ip);
+  return v === "::1" || v === "::" || v.startsWith("127.") || v === "0.0.0.0";
 }
 function isLinkLocal(ip: string): boolean {
-  const v = ip.toLowerCase().replace(/^\[|\]$/g, "").replace(/^::ffff:/, "");
+  const v = normalizeIp(ip);
   return v.startsWith("169.254.") || v.startsWith("fe80:") || v.startsWith("fd00:ec2");
 }
 export async function webhookUrlProblem(raw: string, resolve: (h: string) => Promise<string[]> = defaultResolve): Promise<string | null> {

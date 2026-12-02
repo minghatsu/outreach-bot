@@ -101,7 +101,10 @@ test("Webhook-Adressen: nicht auf den Bot selbst, nicht auf Cloud-Metadaten", as
   assert.match((await webhookUrlProblem("http://localhost:3001/", noDns))!, /Bot selbst/);
   assert.match((await webhookUrlProblem("http://[::1]:3000/", noDns))!, /Bot selbst/);
   assert.match((await webhookUrlProblem("http://169.254.169.254/latest", noDns))!, /nicht erlaubt/);
-  assert.match((await webhookUrlProblem("https://rebind.example/", async () => ["127.0.0.1"]) ?? "x"), /x/);
+  assert.match((await webhookUrlProblem("http://[::ffff:127.0.0.1]:3000/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("http://[::ffff:169.254.169.254]/", noDns))!, /nicht erlaubt/);
+  assert.match((await webhookUrlProblem("http://2130706433:3000/", noDns))!, /Bot selbst/);
+  assert.match((await webhookUrlProblem("https://rebind.example:3000/", async () => ["::ffff:7f00:1"]))!, /Bot selbst/);
   assert.match((await webhookUrlProblem("http://x:3000/", async () => ["127.0.0.1"]))!, /Bot selbst/);
   assert.match((await webhookUrlProblem("https://user:pw@example.org/", noDns))!, /Zugangsdaten/);
   assert.equal(await webhookUrlProblem("http://localhost:5678/webhook", noDns), null, "eigenes n8n auf dem PC bleibt möglich");
