@@ -78,6 +78,17 @@ function build(tmp: string): { contacts: number } {
     if (e.isFile() && !e.name.startsWith("outreach.db")) cpSync(path.join(DATA_DIR, e.name), path.join(tmp, "dateien", e.name));
     else if (e.isDirectory() && EXTRA_DIRS.includes(e.name)) cpSync(path.join(DATA_DIR, e.name), path.join(tmp, "dateien", e.name), { recursive: true });
   }
+  // Weitere LinkedIn-Konten: nur die gesicherte Anmeldung, nicht den großen Browser-Ordner
+  const accDir = path.join(DATA_DIR, "accounts");
+  if (existsSync(accDir)) {
+    for (const a of readdirSync(accDir, { withFileTypes: true })) {
+      const f = path.join(accDir, a.name, "linkedin-session.json");
+      if (a.isDirectory() && existsSync(f)) {
+        mkdirSync(path.join(tmp, "dateien", "accounts", a.name), { recursive: true });
+        cpSync(f, path.join(tmp, "dateien", "accounts", a.name, "linkedin-session.json"));
+      }
+    }
+  }
   writeFileSync(path.join(tmp, "info.json"), JSON.stringify({ at: new Date().toISOString(), contacts, bytes: dirBytes(tmp) }));
   return { contacts };
 }

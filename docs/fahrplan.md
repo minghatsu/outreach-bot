@@ -366,8 +366,8 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 ### 40. Wiederherstellungsübung (Betrieb)
 **Auftrag:** Automatisierter Test, der aus einer Sicherung eine frische Installation herstellt und die Daten vergleicht; Update-Rückfall (Schritt 23) im CI mit absichtlich kaputtem Update. Anleitung „Neuer Laptop“ im Handbuch Schritt für Schritt geprüft.
 **Abnahme:**
-- [ ] CI-Test stellt Sicherung her, Zahlen und Inhalte identisch
-- [ ] „Neuer Laptop“-Anleitung ohne Rückfrage durchführbar
+- [x] CI-Test stellt Sicherung her, Zahlen und Inhalte identisch (src/backup/restore-drill.test.ts; Update-Rückfall-Test läuft jetzt auch im CI)
+- [x] „Neuer Laptop“-Anleitung ohne Rückfrage durchführbar (Handbuch Abschnitt 14, Schritte entsprechen dem automatisierten Test)
 **Abteilungen:** Betrieb (Leitung run), Qualität, Support
 
 ### 41. Rechtstexte an neue Funktionen anpassen (Recht, nur Entwurf)
