@@ -337,3 +337,49 @@ Rückblick Runde 4: 25 Fehlerjagd (#202, #204, #207), 26 Design-Feinschliff (#20
 - [ ] 72-Stunden-Lauf ohne Speicherwachstum über Schwelle, Logs begrenzt
 - [ ] Nach Ruhezustand und Neustart setzt der Planer sauber fort, keine doppelten Aktionen
 **Abteilungen:** Betrieb (Leitung run), Qualität, Entwicklung
+
+# Runde 6 (2.12.2026, Produkt & Planung)
+
+Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#215), 34 Import-Assistent (#217), 35 Berichte exportieren (#218, #219), 36 Dauerlauf (#220, #221) sind in main. 31 Echtlauf Teil 2 wartet auf Saschas Freigabe; Sascha will ausdrücklich keinen Emoji-Echttest, der entfällt. Priorität bleibt: Design und Fehlerfreiheit vor neuen Funktionen. Höchstens zwei bis drei Rollen gleichzeitig.
+
+### 37. Gesamt-Design-Audit mit frischem Blick (Design)
+**Auftrag:** Alle Seiten und Dialoge noch einmal Hell und Dunkel, PC und Handy durchgehen (impeccable, emil-design-eng): einheitliche Abstände, Mikrotexte in einfachem Deutsch (stop-slop), Fokusrahmen, Hover- und Druckzustände, Fehlermeldungen, leere und volle Listen, Dialoge. Neue Seiten aus Runde 4 und 5 (Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden) besonders prüfen. Funde umsetzen, größere Umbauten sind erlaubt.
+**Abnahme:**
+- [ ] Screenshots aller Seiten vorher/nachher, Hell und Dunkel, Handy und PC
+- [ ] Keine Abweichung von DESIGN.md, keine unübersetzten oder technischen Texte
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Produkt (Texte), Qualität
+
+### 38. Tiefentests der Kernlogik (Qualität)
+**Auftrag:** Planer, Limits, Sequenzbedingungen, Sperrlisten, Konten-Trennung und zeitversetztes Senden mit zufallsbasierten Tests (viele Eingaben, Zeitsprünge, Zeitumstellung) und Mutationstests prüfen. Zählt der Planer nie zu viele Aktionen, wird nie doppelt gesendet, hält nie ein Limit nicht? Gefundene Fehler mit Test beheben.
+**Abnahme:**
+- [ ] Mindestens 30 neue Eigenschaftstests, alle grün
+- [ ] Mutationsbericht: Zahl überlebender Mutanten sinkt, Rest begründet
+**Abteilungen:** Qualität (Leitung code-review), Entwicklung
+
+### 39. Fehlermeldung und Diagnose in der App (Entwicklung)
+**Auftrag:** Unter Einstellungen ein Bereich „Probleme“: Protokoll in Klartext (nicht technisch), Knopf „Diagnose speichern“ (lokale Datei ohne Zugangsdaten und ohne Nachrichteninhalte), Hinweis, was Sascha tun kann. Nichts wird automatisch gesendet.
+**Abnahme:**
+- [ ] Diagnosedatei enthält keine Passwörter, Schlüssel oder Nachrichtentexte (Test)
+- [ ] Protokoll zeigt Fehler mit verständlichem Satz und Zeit
+**Abteilungen:** Entwicklung, Sicherheit & Datenschutz, Design, Qualität
+
+### 40. Wiederherstellungsübung (Betrieb)
+**Auftrag:** Automatisierter Test, der aus einer Sicherung eine frische Installation herstellt und die Daten vergleicht; Update-Rückfall (Schritt 23) im CI mit absichtlich kaputtem Update. Anleitung „Neuer Laptop“ im Handbuch Schritt für Schritt geprüft.
+**Abnahme:**
+- [ ] CI-Test stellt Sicherung her, Zahlen und Inhalte identisch
+- [ ] „Neuer Laptop“-Anleitung ohne Rückfrage durchführbar
+**Abteilungen:** Betrieb (Leitung run), Qualität, Support
+
+### 41. Rechtstexte an neue Funktionen anpassen (Recht, nur Entwurf)
+**Auftrag:** Datenschutzerklärung, AVV und Lizenz-Entwurf (Schritt 11) an Notizen, Sperrlisten, Kontaktpflege, Löschfristen, zeitversetztes Senden, Konten und Team anpassen. Weiter nur Entwürfe, Anwaltsprüfung vermerkt, nichts veröffentlicht.
+**Abnahme:**
+- [ ] Jede neue Funktion mit Datenbezug ist in den Entwürfen genannt
+- [ ] Entwürfe als Entwurf markiert
+**Abteilungen:** Recht (Leitung adobe-document-review), Sicherheit & Datenschutz
+
+### 42. Handbuch und Videos nachziehen (Support)
+**Auftrag:** Handbuch, PDF und Erklärvideos auf den Stand nach Runde 4 bis 6 bringen (Befehlsleiste, Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden). Erst nach Schritt 37, damit die Bilder stimmen.
+**Abnahme:**
+- [ ] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
+- [ ] Videos zeigen den aktuellen Stand
+**Abteilungen:** Support, Produkt (Texter), Design
