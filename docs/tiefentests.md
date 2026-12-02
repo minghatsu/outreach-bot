@@ -21,7 +21,7 @@ Stand: 50 von 50 eingebauten Fehlern erkannt (zuerst 35 von 50, die 15 Lücken w
 ## Gefundene und behobene Fehler
 - Sperrliste, Stichwort: ein Stichwort wie „Head of Sales“ traf nicht, wenn im Profiltext doppelte Leerzeichen oder ein Zeilenumbruch standen.
 - Sperrliste, Firma: „Müller & Söhne“ traf „Mueller und Soehne“ nicht. Umlaute werden jetzt vereinheitlicht; ältere gespeicherte Regeln wirken weiter.
+- Arbeitszeit über Mitternacht (z. B. 20 bis 3 Uhr) wird nicht mehr still gekürzt: Die Einstellungen lehnen sie mit klarer Meldung ab (Oberfläche und Server).
 
 ## Bekannte Eigenheit (kein Fehler, nur gemerkt)
-- Arbeitszeit über Mitternacht (z. B. 20 bis 3 Uhr) wird zu „20 bis 21 Uhr“ gekürzt, weil Ende nach Anfang liegen muss.
 - Eine Sperre für `max+x@firma.de` trifft `max@firma.de` nicht (umgekehrt schon).

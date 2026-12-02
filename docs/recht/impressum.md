@@ -1,6 +1,6 @@
 # Impressum (ENTWURF)
 
-> **ENTWURF, keine Rechtsberatung.** Vor jeder Nutzung oder Veröffentlichung prüft ein Fachanwalt (IT-/Datenschutzrecht). Platzhalter in [eckigen Klammern] sind auszufüllen. Stand: 1.12.2026.
+> **ENTWURF, keine Rechtsberatung.** Vor jeder Nutzung oder Veröffentlichung prüft ein Fachanwalt (IT-/Datenschutzrecht). Platzhalter in [eckigen Klammern] sind auszufüllen. Stand: 2.12.2026.
 
 Nur nötig, sobald eine Website/App öffentlich angeboten wird. Rechtsgrundlage: § 5 DDG (früher TMG).
 

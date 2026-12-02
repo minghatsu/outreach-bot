@@ -298,6 +298,18 @@ Unter **Einstellungen → Datensicherung** kannst du:
 - Einen **zweiten Speicherort** eintragen, am besten ein anderes Laufwerk oder die Synology, zum Beispiel `\\DS218\backup`. Der Bot prüft, ob er dort schreiben kann.
 - Mit **Wiederherstellen** einen alten Stand zurückholen. Den aktuellen Stand sichert der Bot vorher noch einmal, danach startet er kurz neu.
 
+### Neuer Laptop oder Neuinstallation
+
+So holst du alles auf einen neuen Rechner. Du brauchst nur die Sicherung, am besten vom zweiten Speicherort (Synology oder USB-Stick). Die Wiederherstellung wird regelmäßig automatisch geübt: Auf einer leeren Installation kommen Kontakte, Kampagnen, Notizen, Einstellungen, Zugänge, LinkedIn-Anmeldungen (auch weitere Konten), eigene Designs und der Postausgang identisch zurück. Bei 2000 Kontakten dauert das Einspielen unter einer Sekunde.
+
+1. Den Bot auf dem neuen Rechner installieren und einmal starten (Anleitung Installation). Danach beenden: Rechtsklick auf das Symbol neben der Uhr, *Beenden*.
+2. Im Explorer `%LOCALAPPDATA%\OutreachBot\data` öffnen und dort den Ordner `Sicherungen` anlegen, falls er fehlt.
+3. Aus der Sicherung den **neuesten Ordner** (er heißt `sicherung-Datum_Uhrzeit`) komplett in diesen Ordner `Sicherungen` kopieren.
+4. Den Bot wieder starten, **Einstellungen → Datensicherung** öffnen, den kopierten Stand bei **Wiederherstellen** wählen und bestätigen. Der Bot startet kurz neu.
+5. Prüfen: Kontakte und Kampagnen sind da. Wenn du eine Einstellungsdatei `.env` selbst aufgehoben hast, sie jetzt nach `%LOCALAPPDATA%\OutreachBot` kopieren.
+6. LinkedIn: Das Programmfenster öffnen. Die Anmeldung kommt aus der Sicherung. Fragt LinkedIn trotzdem nach der Anmeldung, einmal normal anmelden.
+7. Am Handy: Tailscale auf dem neuen Rechner mit demselben Konto anmelden und die neue Adresse eintragen, wie in der Installationsanleitung unter „Handy“ beschrieben (Schritte 3 bis 6). Die Adresse ändert sich auf dem neuen Rechner, die Handy-App danach einmal neu öffnen.
+
 **Nicht gesichert** wird die Datei `.env`. Steht dort noch etwas, das nicht unter Einstellungen, Zugänge eingetragen ist, hebe es bitte selbst auf. Die Sicherung enthält Zugangsdaten. Lege sie nur in einen privaten Ordner.
 
 ## 15. Wenn etwas nicht klappt

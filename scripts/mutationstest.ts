@@ -78,24 +78,31 @@ const only = process.argv[2]?.toLowerCase();
 const list = only ? MUTANTS.filter((m) => m.name.toLowerCase().includes(only)) : MUTANTS;
 const results: { name: string; status: "erkannt" | "ÜBERLEBT" | "nicht anwendbar"; by?: string }[] = [];
 
+// Bei Abbruch (Strg+C, Beenden) immer die Originaldatei zurückschreiben
+let restore: (() => void) | null = null;
+for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { restore?.(); process.exit(130); });
+
 for (const m of list) {
   const src = readFileSync(m.file, "utf8");
   const n = src.split(m.from).length - 1;
   if (n !== 1) { results.push({ name: m.name, status: "nicht anwendbar", by: `Fundstellen: ${n}` }); console.log(`? ${m.name} (Fundstellen: ${n})`); continue; }
+  restore = () => writeFileSync(m.file, src);
   writeFileSync(m.file, src.replace(m.from, () => m.to));
   try {
     const r = spawnSync("npx", ["tsx", "--import", "./src/test-setup.ts", "--test", "src/tiefentests.test.ts", "src/nachtschicht.test.ts"], { encoding: "utf8", timeout: 170_000, maxBuffer: 50_000_000 });
+    if (r.error || r.signal) { results.push({ name: m.name, status: "nicht anwendbar", by: "Zeitüberschreitung" }); console.log(`? ${m.name} (Zeitüberschreitung)`); continue; }
     const failed = (r.stdout.match(/^not ok \d+ - (.*)$/gm) ?? []).map((l) => l.replace(/^not ok \d+ - /, ""));
     const typeErr = /SyntaxError|TransformError/.test(r.stderr + r.stdout);
     if (typeErr) { results.push({ name: m.name, status: "nicht anwendbar", by: "Syntaxfehler" }); console.log(`? ${m.name} (Syntaxfehler)`); continue; }
     if (r.status !== 0 || failed.length) { results.push({ name: m.name, status: "erkannt", by: failed[0] ?? "Abbruch/Zeitüberschreitung" }); console.log(`✓ ${m.name}  ← ${failed[0] ?? "Abbruch"}`); }
     else { results.push({ name: m.name, status: "ÜBERLEBT" }); console.log(`✗ ÜBERLEBT: ${m.name}`); }
   } finally {
-    writeFileSync(m.file, src);
+    restore();
+    restore = null;
   }
 }
 const killed = results.filter((r) => r.status === "erkannt").length;
 const valid = results.filter((r) => r.status !== "nicht anwendbar").length;
 console.log(`\nErkannt: ${killed} von ${valid} eingebauten Fehlern (${valid ? Math.round((killed / valid) * 100) : 0} %)`);
 for (const r of results.filter((r) => r.status !== "erkannt")) console.log(`  ${r.status}: ${r.name}${r.by ? " – " + r.by : ""}`);
-process.exit(results.some((r) => r.status === "ÜBERLEBT") ? 1 : 0);
+process.exit(results.some((r) => r.status !== "erkannt") ? 1 : 0);

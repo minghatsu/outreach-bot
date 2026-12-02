@@ -83,6 +83,10 @@ Nicht gesichert wird die Datei `.env` (steht nur dort etwas, das nicht unter Ein
 Zugänge eingetragen ist, bitte selbst aufheben). Die Sicherung enthält Zugangsdaten, also nur in
 einen privaten Ordner legen.
 
+**Neuer Rechner?** Den neuesten Ordner `sicherung-…` in `%LOCALAPPDATA%\OutreachBot\data\Sicherungen`
+legen und im Bot unter **Einstellungen → Datensicherung** wiederherstellen. Schritt für Schritt steht es im
+Handbuch unter „Neuer Laptop oder Neuinstallation“.
+
 **Bisher mit `npm start` gearbeitet?** Bot beenden, dann den Ordner `data` und die Datei `.env` aus
 deinem alten Projektordner nach `%LOCALAPPDATA%\OutreachBot` kopieren und vorhandene Dateien
 ersetzen. Danach den Bot wieder starten. Bitte nicht beide Varianten gleichzeitig laufen lassen,
