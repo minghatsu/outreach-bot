@@ -114,11 +114,11 @@ body.ob-mini .ob-app { grid-template-columns: 84px minmax(0, 1fr); }
 .ob-nav .count { margin-left: auto; font-size: 11px; background: var(--err); color: #fff; border-radius: 99px; min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 6px; font-weight: 700; }
 .ob-nav svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ob-side-foot { margin-top: auto; padding-top: 16px; display: grid; gap: 4px; }
-.ob-credit { display: block; margin: 6px 8px 0; font-size: 11px; color: var(--side-muted); text-decoration: none; }
+.ob-credit { display: block; margin: 6px 8px 0; font-size: 12px; color: var(--side-muted); text-decoration: none; }
 .ob-theme, .ob-collapse { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 8px; color: var(--side-muted); font: inherit; font-size: 12.5px; cursor: pointer; padding: 6px 12px; white-space: nowrap; }
 .ob-theme:hover, .ob-collapse:hover { color: var(--text); background: var(--side-hover); }
 .ob-theme svg, .ob-collapse svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.ob-ver { padding: 0 12px; font-size: 11px; color: var(--side-muted); font-variant-numeric: tabular-nums; }
+.ob-ver { padding: 0 12px; font-size: 12px; color: var(--side-muted); font-variant-numeric: tabular-nums; }
 dialog.ob-update ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
 /* eingeklappt: nur Symbole, wie auf den Detailseiten von Waalaxy */
@@ -445,7 +445,7 @@ details.menu[open] > summary .caret { transform: rotate(180deg); }
 .ins-tiles span:last-child { font-size: 13px; color: var(--muted); }
 .ins-title { font-size: 13px; font-weight: 650; color: var(--muted); margin: 22px 0 6px; }
 .ins-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
-.ins-y { display: flex; flex-direction: column; justify-content: space-between; height: 200px; font-size: 11px; color: var(--muted); text-align: right; }
+.ins-y { display: flex; flex-direction: column; justify-content: space-between; height: 200px; font-size: 12px; color: var(--muted); text-align: right; }
 .ins-plot { position: relative; }
 .ins-line { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 200px; overflow: visible; }
 .ins-line .stroke { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
@@ -455,7 +455,7 @@ details.menu[open] > summary .caret { transform: rotate(180deg); }
 .ins-bars .bar { flex: 1; height: 100%; cursor: default; }
 .ins-cross { position: absolute; top: 0; height: 200px; width: 1px; background: var(--muted); opacity: .4; pointer-events: none; }
 .ins-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
-.ins-x { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.ins-x { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .ins-tip { position: absolute; top: -8px; transform: translateY(-100%); background: #1d2029; color: #fff; font-size: 12px; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
 @media (max-width: 640px) {
   .ins-rates { grid-template-columns: minmax(0, 1fr); }
@@ -570,7 +570,7 @@ table.q td a:not(.btn):hover { color: var(--accent); text-decoration: underline;
 
 /* Befehlsleiste (Strg+K) */
 .ob-cmd { margin-left: auto; }
-.ob-cmd kbd { font: inherit; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+.ob-cmd kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
 .ob-cmd + .ob-runner { margin-left: 0; }
 dialog.ob-pal { margin-top: 12vh; overflow: hidden; }
 .ob-pal-q { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 18px; font-size: 16px; background: transparent; color: var(--text); }
