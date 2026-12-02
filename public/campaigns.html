@@ -146,7 +146,7 @@
   .more .menu-pop button:hover, .more .menu-pop a:hover { background: var(--surface-2); }
   .more .menu-pop svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .camp-list { padding: 0; overflow: visible; }
-  .cl-head, .cl-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 110px 110px 40px; gap: 16px; align-items: center; padding: 14px 20px; }
+  .cl-head, .cl-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 110px 110px 120px; gap: 16px; align-items: center; padding: 14px 20px; }
   .cl-head { font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
   .cl-row + .cl-row { border-top: 1px solid var(--line); }
   .cl-row:hover { background: var(--surface-2); }
@@ -157,11 +157,12 @@
   .cl-name .body span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cl-prog .meter { margin: 0 0 4px; }
   .cl-num b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .cl-act { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
   .cl-row .more { position: relative; }
   .cl-row .more summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 8px; color: var(--muted); }
   .cl-row .more summary::-webkit-details-marker { display: none; }
   .cl-row .more summary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
-  @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) 40px; } .cl-prog, .cl-num { display: none; } }
+  @media (max-width: 900px) { .cl-head { display: none; } .cl-row { grid-template-columns: minmax(0, 1fr) auto; } .cl-prog, .cl-num { display: none; } }
   @media (max-width: 560px) { .cl-name { flex-wrap: wrap; row-gap: 8px; } .cl-name .body { flex-basis: calc(100% - 60px); } .cl-name .body a { white-space: normal; overflow: visible; } .cl-name .spill { margin-left: 54px; } }
   .ab-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
   .varblock { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
@@ -308,10 +309,10 @@ async function showList() {
       <div class="cl-prog" title="${c.finished_n} von ${c.enrolled} abgeschlossen"><div class="meter"><i style="width:${pc}%"></i></div><span class="muted small">${pc} %</span></div>
       <div class="cl-num"><b>${OB.num(c.enrolled)}</b><span class="muted small">${c.active_n} aktiv</span></div>
       <div class="cl-num"><b>${OB.num(c.replied)}</b><span class="muted small">${c.enrolled ? OB.num(100 * c.replied / c.enrolled, 1) : 0} %</span></div>
-      <details class="menu more"><summary aria-label="Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
+      <div class="cl-act"><button class="btn sec sm" data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
+      <details class="menu more"><summary aria-label="Weitere Aktionen für ${esc(c.name)}">${icon("dots")}</summary>
         <div class="menu-pop"><a href="#k${c.id}">${icon("eye")}Details</a>
-          <button data-toggle="${c.id}" data-active="${c.active ? 0 : 1}">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
-          <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details>
+          <a href="#dup${c.id}">${icon("copy")}Duplizieren</a></div></details></div>
     </div>`; }).join("")}</div>`;
   document.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = guard(async () => {
     await post(`/api/campaigns/${b.dataset.toggle}/active`, { active: b.dataset.active === "1" });
@@ -383,6 +384,7 @@ async function showDetail(id) {
       </div>
       <div class="r2">
         <div class="rr"><div class="lbl">Antwortquote<b class="num">${OB.num(100 * replyQ, 1)} %</b></div><div class="meter"><i style="width:${Math.min(100, 100 * replyQ)}%"></i></div></div>
+        <button class="btn sec" id="tglBtn" type="button">${c.active ? icon("pause") + "Stoppen" : icon("play") + "Starten"}</button>
         <details class="menu"><summary class="btn">${icon("pencil")}Bearbeiten${icon("down", "caret")}</summary>
           <div class="menu-pop" style="left:0;right:auto;width:280px">
             <a href="#" id="enrollAll"><b>Alle neuen Kontakte hinzufügen</b><span>starten gestreut in den nächsten zwei Stunden</span></a>
@@ -438,7 +440,7 @@ async function showDetail(id) {
   document.querySelectorAll("#stateTabs button").forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
   $("#q").oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
   drawLeft();
-  $("#tgl").onclick = guard(async (e) => { e.preventDefault(); await post(`/api/campaigns/${id}/active`, { active: !c.active }); toast(c.active ? "Kampagne gestoppt" : "Kampagne gestartet"); showDetail(id); });
+  $("#tgl").onclick = $("#tglBtn").onclick = guard(async (e) => { e.preventDefault(); await post(`/api/campaigns/${id}/active`, { active: !c.active }); toast(c.active ? "Kampagne gestoppt" : "Kampagne gestartet"); showDetail(id); });
   $("#enrollAll").onclick = guard(async (e) => {
     e.preventDefault();
     if (!(await OB.confirm("Alle neuen Kontakte hinzufügen?", "Alle Kontakte, die noch nicht in dieser Kampagne sind, starten zeitlich gestreut in den nächsten zwei Stunden.", { ok: "Hinzufügen" }))) return;

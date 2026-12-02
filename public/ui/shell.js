@@ -499,7 +499,7 @@
     const p = lastStatus.pause, wh = lastStatus.limits.workingHours;
     const idle = !p.paused && (lastStatus.activeCampaigns ?? 1) === 0;
     el.className = `ob-runner ${p.paused ? "paused" : idle ? "idle" : "run"}`;
-    el.innerHTML = `<summary><span class="dot"></span><span class="rl">${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}</span>${icon("down", "caret")}</summary>
+    el.innerHTML = `<summary><span class="dot"></span><span class="rl">${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}</span>${p.paused ? `<span class="rs" aria-hidden="true">Pausiert</span>` : ""}${icon("down", "caret")}</summary>
       <div class="pop">${p.paused
         ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
         : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${esc(lastStatus.guard?.reason ?? "")}${(lastStatus.guard?.notes ?? []).map((n) => `<br>${esc(n)}`).join("")}<br>${wh.start}–${wh.end} Uhr${wh.end < wh.start ? " (über Mitternacht)" : ""}, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
@@ -689,7 +689,7 @@
     app.className = "ob-app";
     // E-Mail gehört zur Inbox (ein gemeinsamer Menüpunkt, die Postfächer wählt man über die Reiter)
     const isOn = (id) => id === page || (id === "inbox" && page === "email");
-    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" title="${esc(n.label)}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
     const nav = NAV.map((n) => n.sub
       ? `<details class="${n.sub.some((x) => x.id === page) ? "on" : ""}" ${n.sub.some((x) => x.id === page) ? "open" : ""}><summary title="${esc(n.label)}">${icon(n.icon)}<span>${esc(n.label)}</span>${icon("down", "caret")}</summary>
           <div class="sub">${n.sub.map((x) => link(x, true)).join("")}</div></details>`
