@@ -371,7 +371,7 @@ async function typeFast(target: Locator, text: string): Promise<void> {
  * Bei der Einstellung „Mit Eingabetaste senden“ gibt es keinen solchen Knopf, dann wird Enter gedrückt.
  * Danach muss das Textfeld leer sein, sonst gilt die Nachricht als nicht gesendet.
  */
-export async function submitTypedMessage(scope: Locator, box: Locator, fast = false): Promise<StepResult | null> {
+export async function submitTypedMessage(scope: Locator, box: Locator, fast = false, onDispatched?: () => void): Promise<StepResult | null> {
   const wait = (a: number, b: number) => (fast ? sleep(100 + Math.random() * 60) : human(a, b));
   const send = await firstVisible(
     scope.getByRole("button", { name: /^(senden|send)$/i }),
@@ -381,8 +381,12 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
     // Knopf ist da, aber evtl. noch ausgegraut: kurz warten statt Enter zu drücken
     for (let i = 0; i < (fast ? 20 : 6) && !(await send.isEnabled().catch(() => false)); i++) await wait(400, 600);
     if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Die Nachricht konnte nicht gesendet werden, nichts ist weg. Bitte schau im LinkedIn-Verlauf nach und versuche es später noch einmal." };
+    onDispatched?.(); // ab hier kann die Nachricht raus sein (auch wenn der Klick selbst danach noch einen Fehler meldet)
     await send.click();
-  } else await box.press("Enter");
+  } else {
+    onDispatched?.();
+    await box.press("Enter");
+  }
   for (let i = 0; i < (fast ? 60 : 16); i++) {
     await wait(400, 600);
     // Lesefehler (Feld neu aufgebaut o. Ä.) zählt nicht als „gesendet“, es wird weiter geprüft
@@ -724,20 +728,25 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
   }
   await typeHuman(box, text);
   await human();
-  // Ab hier kann die Nachricht schon raus sein: ein Fehler danach darf nie zu einem zweiten Versuch führen
-  let afterSend = "";
+  // Erst nach dem Klick auf „Senden“ kann die Nachricht raus sein: ein Fehler danach darf nie zu einem zweiten Versuch führen
+  let stage: "vor" | "abgeschickt" | "bestaetigt" = "vor";
   try {
-    const failed = await submitTypedMessage(chat, box);
+    const failed = await submitTypedMessage(chat, box, false, () => { stage = "abgeschickt"; });
     if (failed) return failed;
-    afterSend = "gesendet";
+    stage = "bestaetigt";
     await human(1500, 3000);
     await closeAllChats(page);
     const danger = await detectDanger(page);
     if (danger) return { kind: "pause", detail: danger, delivered: true };
     return { kind: "done" };
   } catch (err) {
-    if (afterSend) return { kind: "done", detail: "Gesendet, danach gab es einen Fehler beim Aufräumen" };
-    return { kind: "fail", unsure: true, detail: `Es ist unklar, ob die Nachricht angekommen ist (${(err as Error).message.split("\n")[0].slice(0, 120)}). Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest.` };
+    if (stage === "bestaetigt") return { kind: "done", detail: "Gesendet, danach gab es einen Fehler beim Aufräumen" };
+    const msg = (err as Error).message.split("\n")[0].slice(0, 120);
+    // Der Fehler kam, bevor „Senden“ gedrückt wurde: dann ist nichts gesendet und ein neuer Versuch ist sicher
+    if (stage === "vor") {
+      return { kind: "fail", detail: "Die Nachricht konnte nicht abgeschickt werden, es wurde nichts gesendet. Bitte versuche es später noch einmal." };
+    }
+    return { kind: "fail", unsure: true, detail: `Es ist unklar, ob die Nachricht angekommen ist (${msg}). Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest.` };
   }
 }
 
