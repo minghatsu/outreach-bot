@@ -62,7 +62,7 @@ export function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
   if (scope) scope.started = false; // bis der Browser frei ist
   const run = new Promise<T>((resolve, reject) => {
     const go = () => {
-      if (scope?.aborted) { busy = false; reject(new Error("Abgebrochen, bevor der Schritt begann")); pump(); return; }
+      if (scope?.aborted) { busy = false; reject(new Error("Der Schritt wurde nicht gestartet, weil der Browser lange belegt war. Der Bot versucht es später noch einmal.")); pump(); return; }
       if (scope) scope.started = true;
       fn().then(resolve, reject).finally(() => { busy = false; pump(); });
     };

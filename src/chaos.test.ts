@@ -497,7 +497,7 @@ test("Zeit läuft ab, während der Schritt noch auf den Browser wartet: er wird 
   scope.aborted = true; // Zeitüberschreitung des Planers
   release();
   await blocker;
-  await assert.rejects(queued, /Abgebrochen/);
+  await assert.rejects(queued, /nicht gestartet/);
   assert.equal(ran, 0, "die wartende Aktion läuft nie");
   // Danach geht die Warteschlange normal weiter
   await li.exclusive(async () => { ran++; });
