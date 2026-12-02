@@ -1,6 +1,6 @@
 # LinkedIn-Nutzungsbedingungen: Risikoeinschätzung (ENTWURF)
 
-> **ENTWURF, keine Rechtsberatung.** Vor jeder Nutzung oder Veröffentlichung prüft ein Fachanwalt (IT-/Datenschutzrecht). Platzhalter in [eckigen Klammern] sind auszufüllen. Stand: 1.12.2026.
+> **ENTWURF, keine Rechtsberatung.** Vor jeder Nutzung oder Veröffentlichung prüft ein Fachanwalt (IT-/Datenschutzrecht). Platzhalter in [eckigen Klammern] sind auszufüllen. Stand: 2.12.2026.
 
 Quellenlage: Die Hilfeseite von LinkedIn zu "Prohibited software and extensions" war für die Recherche nicht abrufbar (robots.txt). Aussagen unten stützen sich auf die bekannte Nutzervereinbarung, Presse- und Rechtsquellen und sind vor Nutzung am Originaltext zu prüfen: [LinkedIn-Hilfe](https://www.linkedin.com/help/linkedin/answer/a1341387).
 

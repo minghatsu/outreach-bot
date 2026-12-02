@@ -376,6 +376,7 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 - [ ] Jede neue Funktion mit Datenbezug ist in den Entwürfen genannt
 - [ ] Entwürfe als Entwurf markiert
 **Abteilungen:** Recht (Leitung adobe-document-review), Sicherheit & Datenschutz
+**Stand 2.12. (Recht):** Entwürfe in `docs/recht/` auf Stand Runde 4 bis 6 gebracht (Datenschutzerklärung mit Funktionstabelle, AVV mit Anlagen, Löschkonzept, AGB, neu Beschäftigtendatenschutz, Funktionsmatrix im README). Alles Entwurf, Anwaltsprüfung vermerkt, nichts veröffentlicht.
 
 ### 42. Handbuch und Videos nachziehen (Support)
 **Auftrag:** Handbuch, PDF und Erklärvideos auf den Stand nach Runde 4 bis 6 bringen (Befehlsleiste, Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden). Erst nach Schritt 37, damit die Bilder stimmen.
