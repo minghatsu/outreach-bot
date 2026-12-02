@@ -600,3 +600,22 @@ test("Befehlsleiste: Suche, Enter öffnet die Seite, Aktion pausiert den Planer"
     await ctx.close();
   }
 });
+
+// Ladefehler: kein endloses Skelett, sondern Meldung mit "Nochmal versuchen", das danach wirklich lädt.
+test("Ladefehler zeigt Meldung mit Nochmal versuchen (Inbox, Kontakte)", async (t) => {
+  if (!br) return t.skip(reason);
+  const ctx = await br.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript("try{localStorage.setItem('ob-desktop','1')}catch(e){}");
+  const p = await ctx.newPage();
+  for (const [page, api, box] of [["inbox.html", "**/api/inbox/conversations**", "#list"], ["contacts.html", "**/api/contacts", "#rows"]] as const) {
+    const block = (r: { abort: () => Promise<void> }) => r.abort();
+    await p.route(api, block);
+    await p.goto(`${BASE}/${page}`);
+    await p.waitForSelector(`${box} [role=alert]`);
+    assert.equal(await p.locator(`${box} .skel`).count(), 0);
+    await p.unroute(api, block);
+    await p.locator(`${box} button`).click();
+    await p.waitForSelector(`${box} [role=alert]`, { state: "detached" });
+  }
+  await ctx.close();
+});

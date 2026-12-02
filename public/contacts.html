@@ -424,7 +424,8 @@ $("#impGo").onclick = guard(async () => {
 });
 $("#btnImport").onclick = openImport;
 
-guard(load)();
+const firstLoad = () => load().catch((e) => { console.error(e); OB.loadFail($("#rows"), firstLoad, 5); });
+firstLoad();
 if (location.hash === "#import") { history.replaceState(null, "", location.pathname); openImport(); }
 
 </script>
