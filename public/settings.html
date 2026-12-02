@@ -183,6 +183,8 @@
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nWin"> Windows-Benachrichtigungen insgesamt</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nMail"> Neue E-Mails</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nLi"> LinkedIn-Nachrichten und Antworten</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nPreview"> Absender und Nachrichtentext in Meldungen zeigen</label>
+    <p class="muted" style="margin:2px 0 0 26px">Aus: Windows und Handy melden nur „Neue Nachricht“, ohne Namen und Text. Praktisch, wenn der Bildschirm oder das Handy von anderen gesehen wird.</p>
     <h3 style="margin-top:12px">Pro Postfach</h3>
     <div id="nAcc"></div>
   </div>
@@ -348,10 +350,10 @@ loadCare();
 async function loadNotify() {
   try {
     const [n, acc] = await Promise.all([OB.api("/api/notify/settings"), OB.api("/api/mail/accounts")]);
-    $("#nWin").checked = n.windows; $("#nMail").checked = n.email; $("#nLi").checked = n.linkedin;
+    $("#nWin").checked = n.windows; $("#nMail").checked = n.email; $("#nLi").checked = n.linkedin; $("#nPreview").checked = n.showPreview;
     $("#nAcc").innerHTML = acc.accounts.map((a) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-acc="${OB.esc(a.user)}" ${n.mutedAccounts.includes(a.user) ? "" : "checked"}> ${OB.esc(a.user)}</label>`).join("") || '<span class="muted">Noch kein Postfach.</span>';
     const save = OB.guard(async () => {
-      await OB.post("/api/notify/settings", { windows: $("#nWin").checked, email: $("#nMail").checked, linkedin: $("#nLi").checked,
+      await OB.post("/api/notify/settings", { windows: $("#nWin").checked, email: $("#nMail").checked, linkedin: $("#nLi").checked, showPreview: $("#nPreview").checked,
         mutedAccounts: [...document.querySelectorAll("[data-acc]")].filter((c) => !c.checked).map((c) => c.dataset.acc) });
       OB.toast("Gespeichert");
     });

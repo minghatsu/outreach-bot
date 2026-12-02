@@ -9,32 +9,41 @@ export interface NotifySettings {
   windows: boolean;
   email: boolean;
   linkedin: boolean;
+  /** Absender und Nachrichtentext in Meldungen zeigen; aus = neutrale Meldung („Neue Nachricht“) */
+  showPreview: boolean;
   /** Postfächer, für die nichts gemeldet wird */
   mutedAccounts: string[];
 }
-export const notifySettings = (): NotifySettings => ({ windows: true, email: true, linkedin: true, mutedAccounts: [], ...getSetting<Partial<NotifySettings>>("notifySettings", {}) });
+export const notifySettings = (): NotifySettings => ({ windows: true, email: true, linkedin: true, showPreview: true, mutedAccounts: [], ...getSetting<Partial<NotifySettings>>("notifySettings", {}) });
 export function saveNotifySettings(p: Partial<NotifySettings>): NotifySettings {
   const cur = notifySettings();
   const next: NotifySettings = {
     windows: p.windows ?? cur.windows, email: p.email ?? cur.email, linkedin: p.linkedin ?? cur.linkedin,
+    showPreview: typeof p.showPreview === "boolean" ? p.showPreview : cur.showPreview,
     mutedAccounts: Array.isArray(p.mutedAccounts) ? p.mutedAccounts.map((x) => String(x).toLowerCase()).slice(0, 30) : cur.mutedAccounts,
   };
   setSetting("notifySettings", next);
   return next;
 }
 
+/** Text einer neutralen Meldung, wenn die Vorschau aus ist: kein Name, kein Nachrichtentext. */
+export const NEUTRAL_HINT = "Zum Lesen die App öffnen";
+export const NEUTRAL_TITLE = "Neue Nachricht";
+export const previewOn = () => notifySettings().showPreview;
+
 export interface Notification { id: number; title: string; text: string; url: string; channel: "email" | "linkedin" | "system"; at: number }
 const buf: Notification[] = [];
 let nextId = Date.now();
 
 /** Legt eine Meldung für das Windows-Programm ab, wenn sie laut Einstellungen erwünscht ist. */
-export function pushNotification(n: { channel: Notification["channel"]; account?: string; title: string; text: string; url: string }): Notification | null {
+export function pushNotification(n: { channel: Notification["channel"]; account?: string; title: string; text: string; url: string; neutral?: { title: string; text: string } }): Notification | null {
   const s = notifySettings();
   if (!s.windows) return null;
   if (n.channel === "email" && !s.email) return null;
   if (n.channel === "linkedin" && !s.linkedin) return null;
   if (n.account && s.mutedAccounts.includes(n.account.toLowerCase())) return null;
-  const item: Notification = { id: ++nextId, title: n.title.slice(0, 60), text: n.text.replace(/\s+/g, " ").trim().slice(0, 240), url: n.url, channel: n.channel, at: Date.now() };
+  const shown = !s.showPreview && n.neutral ? n.neutral : n;
+  const item: Notification = { id: ++nextId, title: shown.title.slice(0, 60), text: shown.text.replace(/\s+/g, " ").trim().slice(0, 240), url: n.url, channel: n.channel, at: Date.now() };
   buf.push(item);
   while (buf.length > 100) buf.shift();
   return item;
@@ -46,6 +55,7 @@ export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId
     channel: e.channel, account: e.account ?? undefined,
     title: e.channel === "email" ? `Neue E-Mail von ${e.name}` : `LinkedIn: ${e.name}`,
     text: e.preview, url: `/inbox.html#c${e.conversationId}`,
+    neutral: { title: NEUTRAL_TITLE, text: NEUTRAL_HINT },
   });
 }
 

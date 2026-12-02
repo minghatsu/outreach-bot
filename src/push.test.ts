@@ -20,12 +20,40 @@ test("nur echte Push-Dienste sind als Ziel erlaubt", () => {
 
 test("Benachrichtigungstext: einzeln mit Absender, mehrere gebündelt", () => {
   const e = (name: string, id: number): NewInbound => ({ channel: "linkedin", conversationId: id, name, preview: "Hallo", account: null });
-  assert.deepEqual(pushPayloadFor([e("Anna", 7)]), { title: "Anna · LinkedIn", body: "Hallo", tag: "conv-7" });
+  assert.deepEqual(pushPayloadFor([e("Anna", 7)]), { title: "Anna · LinkedIn", body: "Hallo", tag: "conv-7", neutral: { title: "Neue Nachricht", body: "Zum Lesen die App öffnen" } });
   const p = pushPayloadFor([e("A", 1), e("B", 2), e("C", 3), e("D", 4), e("A", 1)]);
   assert.equal(p.title, "5 neue Nachrichten");
   assert.equal(p.body, "A, B, C und 1 weitere");
   assert.equal(pushPayloadFor([e("Anna", 1), e("Jonas", 2)]).body, "Anna und Jonas");
   assert.equal(pushPayloadFor([e("A", 1), e("B", 2), e("C", 3)]).body, "A, B und C");
+});
+
+test("Vorschau aus: Push enthält weder Name noch Text, an: wie bisher", async () => {
+  const { saveNotifySettings } = await import("./notify.ts");
+  db.prepare("DELETE FROM push_subscriptions").run();
+  db.prepare("INSERT INTO push_subscriptions (endpoint, p256dh, auth) VALUES ('https://fcm.googleapis.com/fcm/send/neutral', 'a', 'b')").run();
+  const sent: string[] = [];
+  const fake = (async (_s: unknown, body: string) => { sent.push(body); return {} as never; }) as unknown as typeof webpush.sendNotification;
+  const e = (name: string, id: number): NewInbound => ({ channel: "email", conversationId: id, name, preview: "Streng geheim", account: null });
+  try {
+    saveNotifySettings({ showPreview: false });
+    await sendPush(pushPayloadFor([e("Anna Muster", 7)]), fake);
+    await sendPush(pushPayloadFor([e("Anna Muster", 7), e("Jonas", 8)]), fake);
+    await sendPush({ title: "Termin: Anna", body: "10:00 · Anna Muster", neutral: { title: "Termin-Erinnerung", body: "Zum Lesen die App öffnen" } }, fake);
+    for (const b of sent) assert.ok(!/Anna|Jonas|geheim|Muster/.test(b), b);
+    assert.equal(JSON.parse(sent[0]).title, "Neue Nachricht");
+    assert.equal(JSON.parse(sent[1]).title, "2 neue Nachrichten");
+    assert.equal(JSON.parse(sent[2]).title, "Termin-Erinnerung");
+    // Meldungen ohne neutralen Ersatz (Bericht, Selbsttest) bleiben unverändert
+    await sendPush({ title: "Wochenbericht", body: "5 Antworten" }, fake);
+    assert.equal(JSON.parse(sent[3]).body, "5 Antworten");
+    saveNotifySettings({ showPreview: true });
+    await sendPush(pushPayloadFor([e("Anna Muster", 7)]), fake);
+    assert.equal(JSON.parse(sent[4]).title, "Anna Muster · E-Mail");
+  } finally {
+    saveNotifySettings({ showPreview: true });
+    db.prepare("DELETE FROM push_subscriptions").run();
+  }
 });
 
 test("Schnittstelle: Anmelden, Status, Abmelden, ungültige Anmeldung", async () => {

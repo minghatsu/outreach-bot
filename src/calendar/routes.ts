@@ -1,6 +1,6 @@
 import express from "express";
 import { getAccountSetting, setAccountSetting } from "../db.ts";
-import { pushNotification } from "../notify.ts";
+import { NEUTRAL_HINT, pushNotification } from "../notify.ts";
 import { sendPush } from "../push.ts";
 import * as cal from "./store.ts";
 import { startDetection, sqlToLocalText } from "./detect.ts";
@@ -50,8 +50,10 @@ calendarRouter.delete("/:id", wrap((req) => { cal.remove(idOf(req)); }));
 const announce = (a: cal.Appointment, text: string) => {
   const who = a.contact_name || a.linked_name || "";
   const body = a.starts_at ? `${sqlToLocalText(a.starts_at)}${who ? ` · ${who}` : ""}` : who;
-  pushNotification({ channel: "system", title: text, text: body || a.title, url: "/calendar.html" });
-  sendPush({ title: text, body: body || a.title, url: "/m/#termine", tag: `appt-${a.id}` }).catch(() => {});
+  // Terminname und Kontakt gehören zur Vorschau: aus = nur „Termin-Erinnerung“ ohne Namen
+  const title = text.startsWith("Termin:") ? "Termin-Erinnerung" : text;
+  pushNotification({ channel: "system", title: text, text: body || a.title, url: "/calendar.html", neutral: { title, text: NEUTRAL_HINT } });
+  sendPush({ title: text, body: body || a.title, url: "/m/#termine", tag: `appt-${a.id}`, neutral: { title, body: NEUTRAL_HINT } }).catch(() => {});
 };
 
 let timer: NodeJS.Timeout | null = null;
