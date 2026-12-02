@@ -188,7 +188,7 @@ window.editHook = (id) => {
   $("#hActive").checked = h.active;
   document.querySelectorAll("#hEvents input").forEach((i) => (i.checked = h.events.includes(i.value)));
   $("#formTitle").textContent = `„${h.name}“ bearbeiten`; $("#btnCancel").style.display = ""; $("#formMsg").textContent = "";
-  $("#formCard").open = true; $("#formTitle").scrollIntoView({ behavior: "smooth" });
+  $("#formCard").open = true; $("#formTitle").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 };
 $("#btnCancel").onclick = resetForm;
 $("#btnSave").onclick = async () => {
