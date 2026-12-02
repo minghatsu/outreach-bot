@@ -162,6 +162,7 @@ body.ob-mini .ob-navgroup + a, body.ob-mini .ob-navgroup { margin-top: 0; }
   .ob-runner .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ob-runner .caret { display: none; }
   .ob-runner.paused .rs { display: inline; }
+  .ob-bar:has(.ob-account) .ob-runner .rs { display: none; }
   .ob-bar .ob-account { min-width: 0; max-width: 112px; text-overflow: ellipsis; }
 }
 
