@@ -466,6 +466,7 @@ export async function tick(): Promise<boolean> {
   let r: StepResult;
   let pauseAfter: string | undefined;
   let timedOut = false;
+  const scope: li.StepScope = { aborted: false, started: true };
   const sending = SENDING.includes(step.type);
   // Erst der Vermerk, dann die Aktion: geht der Vermerk nicht (Datenbank gesperrt), wird gar nichts gesendet
   if (sending) {
@@ -473,15 +474,21 @@ export async function tick(): Promise<boolean> {
     catch (err) { if (!noteStorageError(err)) throw err; return false; }
   }
   try {
-    r = await withTimeout(runStep(e, step, c, steps), stepTimeoutMs(), "Schritt");
+    r = await withTimeout(li.runInScope(scope, () => runStep(e, step, c, steps)), stepTimeoutMs(), "Schritt");
   } catch (err) {
     const msg = (err as Error).message;
     if ((err as { timeout?: boolean }).timeout) {
+      scope.aborted = true; // wartet er noch auf den Browser, wird er gar nicht mehr gestartet
       timedOut = true; // der Schritt läuft im Hintergrund vielleicht noch: der Vermerk bleibt stehen, bis der Neustart nachgesehen hat
       // Hängt eine Antwort (Postfach, Browser), ist unklar, ob etwas rausging: nicht wiederholen, anhalten, melden
       const who = step.type === "email" ? "Das Postfach" : "LinkedIn";
       pauseAfter = `${who} hat nicht rechtzeitig geantwortet. Der Bot hat zur Sicherheit angehalten. Prüfe die Internetverbindung und starte ihn dann wieder.`;
-      r = sending
+      if (!scope.started && step.type !== "email") {
+        // Der Schritt hat den Browser nie bekommen (andere Aufgabe hielt ihn): es ging nichts raus, später noch einmal versuchen
+        pauseAfter = undefined;
+        timedOut = false;
+        r = { kind: "retry_later", minutes: 10, detail: "LinkedIn war lange mit anderem beschäftigt.", silent: true };
+      } else r = sending
         ? { kind: "fail", unsure: true, detail: `Unklar, ob dieser Schritt noch gesendet wurde, weil ${who === "LinkedIn" ? "LinkedIn" : "das Postfach"} nicht rechtzeitig geantwortet hat. Bitte im Verlauf nachsehen, es wurde nichts doppelt gesendet.` }
         : { kind: "retry_later", minutes: 30, detail: `${who} hat nicht rechtzeitig geantwortet.`, silent: true };
     } else {

@@ -8,6 +8,7 @@
  */
 import { chromium, type BrowserContext, type Page, type Locator } from "playwright";
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import { MAIN_ACCOUNT, currentAccountId, withAccount } from "./scope.ts";
@@ -48,9 +49,23 @@ function pump(): void {
 }
 /** Läuft oder wartet gerade eine Browser-Aktion? */
 export const browserBusy = (): boolean => busy || waiting.length > 0;
-function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+/**
+ * Der Planer gibt jedem Schritt einen Rahmen mit. Läuft die Zeit ab, bevor der Schritt den Browser bekam,
+ * wird er nicht mehr gestartet (sonst ginge er später noch raus, obwohl der Planer ihn schon abgehakt hat).
+ */
+export interface StepScope { aborted: boolean; started: boolean }
+const scopeStore = new AsyncLocalStorage<StepScope>();
+export const runInScope = <T>(scope: StepScope, fn: () => Promise<T>): Promise<T> => scopeStore.run(scope, fn);
+
+export function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+  const scope = scopeStore.getStore();
+  if (scope) scope.started = false; // bis der Browser frei ist
   const run = new Promise<T>((resolve, reject) => {
-    const go = () => { fn().then(resolve, reject).finally(() => { busy = false; pump(); }); };
+    const go = () => {
+      if (scope?.aborted) { busy = false; reject(new Error("Der Schritt wurde nicht gestartet, weil der Browser lange belegt war. Der Bot versucht es später noch einmal.")); pump(); return; }
+      if (scope) scope.started = true;
+      fn().then(resolve, reject).finally(() => { busy = false; pump(); });
+    };
     const at = urgent ? waiting.findIndex((w) => !w.urgent) : -1;
     if (at < 0) waiting.push({ fn, urgent, go }); else waiting.splice(at, 0, { fn, urgent, go });
     pump();
