@@ -27,7 +27,7 @@
   const VIEWS = ["overview", "messages", "campaigns", "contacts", "appts"];
   const TITLES = { overview: "Übersicht", messages: "Inbox", campaigns: "Kampagnen", contacts: "Kontakte", appts: "Termine" };
   const TABS = { overview: ["home", "Übersicht"], contacts: ["users", "Kontakte"], messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
-  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
+  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}`;
 
   // ---- Laden ----
   async function load({ quiet = false } = {}) {
@@ -311,7 +311,7 @@
     const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
     sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
     if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
-    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
     OB.scrollFade($("#convSources"));
     bindSourceDrag();
     // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
