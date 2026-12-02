@@ -246,6 +246,7 @@
     try {
       const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
       convs = list;
+      window.OutreachApp?.badge?.(st.unread | 0);
       renderConvs(st);
       setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
@@ -1222,6 +1223,14 @@
   window.addEventListener("scroll", () => $(".m-head").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true }); });
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
+  // Zahl am App-Symbol (Android-Hülle): sofort beim Öffnen, beim Verlassen und nach jeder Änderung
+  async function syncBadge() {
+    if (!window.OutreachApp?.badge) return;
+    try { window.OutreachApp.badge((await api("/api/inbox/status")).unread | 0); } catch { /* nächstes Mal */ }
+  }
+  syncBadge();
+  setInterval(syncBadge, 30000);
+  document.addEventListener("visibilitychange", syncBadge);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
   OB.team.then((t) => {

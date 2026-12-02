@@ -39,10 +39,16 @@ public class PollJob extends JobService {
             .build());
     }
 
+    /** Jetzt sofort abfragen (App wird verlassen), ohne auf den 15-Minuten-Takt zu warten. */
+    static void pollNow(Context ctx) {
+        final Context app = ctx.getApplicationContext();
+        new Thread(() -> { try { poll(app); } catch (Exception ignored) { } }).start();
+    }
+
     @Override
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
-            try { poll(); } catch (Exception ignored) { /* nächstes Mal wieder */ }
+            try { poll(this); } catch (Exception ignored) { /* nächstes Mal wieder */ }
             jobFinished(params, false);
         }).start();
         return true;
@@ -51,8 +57,8 @@ public class PollJob extends JobService {
     @Override
     public boolean onStopJob(JobParameters params) { return true; }
 
-    private void poll() throws Exception {
-        SharedPreferences p = getSharedPreferences("outreach", MODE_PRIVATE);
+    static void poll(Context ctx) throws Exception {
+        SharedPreferences p = ctx.getSharedPreferences("outreach", Context.MODE_PRIVATE);
         String host = p.getString("host", "");
         if (host.isEmpty()) return;
         String base = "https://" + host;
@@ -76,32 +82,32 @@ public class PollJob extends JobService {
         int total = j.getInt("total");
         JSONArray items = j.getJSONArray("items");
         int unread = j.optInt("unread", 0);
-        if (after >= 0 && total > 0) show(total, items, unread);
-        else syncBadge(unread);
+        if (after >= 0 && total > 0) show(ctx, total, items, unread);
+        else syncBadge(ctx, unread);
         p.edit().putLong("lastMsg", latest).apply();
     }
 
     /** Ohne neue Nachricht: Zahl am App-Symbol nur nachführen (leise) oder entfernen. */
-    private void syncBadge(int unread) {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+    static void syncBadge(Context ctx, int unread) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (unread <= 0) { nm.cancel(1); return; }
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Nachrichten", NotificationManager.IMPORTANCE_HIGH));
         }
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(unread + " ungelesen").setNumber(unread)
             .setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(false);
         nm.notify(1, b.build());
     }
 
-    private void show(int total, JSONArray items, int unread) throws Exception {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+    private static void show(Context ctx, int total, JSONArray items, int unread) throws Exception {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Nachrichten", NotificationManager.IMPORTANCE_HIGH));
         }
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String title, text;
         if (total == 1) {
@@ -117,7 +123,7 @@ public class PollJob extends JobService {
             }
             text = sb.toString();
         }
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setNumber(Math.max(unread, total)).setAutoCancel(false);
         nm.notify(1, b.build());
