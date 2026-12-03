@@ -26,7 +26,7 @@
 .mb-row .date { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .mb-row .subj { grid-column: 3 / 5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text); }
 .mb-row .star { cursor: pointer; color: var(--line); font-size: 16px; line-height: 1; background: none; border: 0; padding: 0; }
-.mb-row .star.on { color: #f5a623; }
+.mb-row .star.on { color: var(--warn); }
 .mb-row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); justify-self: center; }
 .mb-row:not(.unseen) .dot { visibility: hidden; }
 .mb-more { padding: 10px; text-align: center; }
@@ -84,9 +84,9 @@ body.win { background: var(--surface); margin: 0; }
 .menu { min-width: 220px; }
 .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: var(--text); }
 .menu button:hover { background: var(--accent-soft); }
-.mb-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #1d2029; color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 99; box-shadow: var(--shadow-hi); display: flex; gap: 12px; align-items: center; font-size: 14px; }
-.mb-toast.err { background: var(--err); }
-.mb-toast button { background: none; border: 0; color: #9fb0ff; font-weight: 700; cursor: pointer; font: inherit; }
+.mb-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #111314; color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 99; box-shadow: var(--shadow-hi); display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.mb-toast.err { background: var(--err); color: var(--on-err); }
+.mb-toast button { background: none; border: 0; color: #a5c8d1; font-weight: 700; cursor: pointer; font: inherit; }
 
 .mb-out .it > div:last-child { white-space: normal; }
 

@@ -555,7 +555,7 @@
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
     addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
-    addHead("meta", { name: "theme-color", content: "#f6f6f3" });
+    addHead("meta", { name: "theme-color", content: "#f4f5f3" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "apple-mobile-web-app-title", content: "Tria" });
@@ -698,7 +698,7 @@
     app.innerHTML = `
       <aside class="ob-side" aria-label="Seitenleiste">
         <a class="ob-brand" href="/">
-          <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#3f56e8"/><path d="M256 150L168 340M256 150L344 340M168 340H344" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" fill="none"/><circle cx="256" cy="150" r="46" fill="#ffffff"/><circle cx="168" cy="340" r="46" fill="#ffffff"/><circle cx="344" cy="340" r="46" fill="#ffffff"/></svg>
+          <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#005b8d"/><path d="M256 150L168 340M256 150L344 340M168 340H344" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" fill="none"/><circle cx="256" cy="150" r="46" fill="#ffffff"/><circle cx="168" cy="340" r="46" fill="#ffffff"/><circle cx="344" cy="340" r="46" fill="#ffffff"/></svg>
           <span>Tria</span>
         </a>
         <nav class="ob-nav" aria-label="Hauptmenü">${nav}</nav>

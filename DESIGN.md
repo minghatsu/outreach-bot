@@ -2,30 +2,30 @@
 name: Tria
 description: Ruhiges, dichtes Arbeitswerkzeug für LinkedIn- und E-Mail-Kampagnen
 colors:
-  bg: "#f7f7f9"
+  bg: "#f4f5f3"
   surface: "#ffffff"
-  surface-2: "#f3f4f7"
-  text: "#16181d"
-  muted: "#5d6270"
-  line: "#e3e5eb"
-  accent: "#3f56e8"
-  accent-soft: "#eceffd"
-  side: "#f7f7f9"
-  side-on: "#e8ebfb"
-  ok: "#138a52"
-  ok-soft: "#e3f6ec"
-  warn: "#a64b08"
-  warn-soft: "#fdf3e3"
-  err: "#c9303f"
-  err-soft: "#fdebed"
-  info: "#3f56e8"
-  info-soft: "#eceffd"
-  dark-bg: "#101116"
-  dark-surface: "#181a21"
-  dark-text: "#e9eaee"
-  dark-accent: "#8a9bff"
-  dark-muted: "#9a9eab"
-  dark-line: "#2a2d37"
+  surface-2: "#e8eae9"
+  text: "#111314"
+  muted: "#4f5c60"
+  line: "#d8dddc"
+  accent: "#005b8d"
+  accent-soft: "#edf4f6"
+  side: "#f4f5f3"
+  side-on: "#dde9ee"
+  ok: "#007971"
+  ok-soft: "#e0f3f1"
+  warn: "#92680c"
+  warn-soft: "#fff6e3"
+  err: "#ad493e"
+  err-soft: "#f8eae9"
+  info: "#005b8d"
+  info-soft: "#edf4f6"
+  dark-bg: "#111314"
+  dark-surface: "#181c1e"
+  dark-text: "#e9ecec"
+  dark-accent: "#a5c8d1"
+  dark-muted: "#a6aeb0"
+  dark-line: "#222c30"
 typography:
   body:
     fontFamily: "Inter, Segoe UI, system-ui, -apple-system, sans-serif"
@@ -119,7 +119,7 @@ Quelle der Wahrheit sind `public/ui/app.css` (Tokens und Bausteine) und `public/
 
 ## Overview
 
-Ein Arbeitswerkzeug (Operate-Modus), kein Marketing. Helle, neutrale Fläche in einem Grauton für PC und Handy, flache Seitenleiste links, ein einziger Akzent in Indigo; Daten tragen das Layout, Linien statt Kästen, Schatten nur für Schwebendes (Menü, Dialog, Blatt). Die Oberfläche soll vertraut wirken und in der Aufgabe verschwinden; Charakter entsteht durch Präzision: saubere Tabellen, ehrliche Zustände, klare deutsche Texte. Eigene Gestaltung, bewusst ohne Anlehnung an Waalaxy (kein Lila, keine Maskottchen, keine Weltraum-Motive).
+Ein Arbeitswerkzeug (Operate-Modus), kein Marketing. Helle, neutrale Fläche in einem Grauton für PC und Handy, flache Seitenleiste links, ein einziger Akzent in Helvetia Blue, Farben aus „wada-colours“; Daten tragen das Layout, Linien statt Kästen, Schatten nur für Schwebendes (Menü, Dialog, Blatt). Die Oberfläche soll vertraut wirken und in der Aufgabe verschwinden; Charakter entsteht durch Präzision: saubere Tabellen, ehrliche Zustände, klare deutsche Texte. Eigene Gestaltung, bewusst ohne Anlehnung an Waalaxy (kein Lila, keine Maskottchen, keine Weltraum-Motive).
 
 ## Colors
 
