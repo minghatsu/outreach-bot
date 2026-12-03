@@ -52,6 +52,7 @@ inboxRouter.get("/status", wrap(async () => ({
   mailboxes: loadAccounts().map((a) => ({
     user: a.user,
     label: (PROVIDERS.find((p) => p.imapHost && p.imapHost === a.imapHost)?.label ?? a.user).split(/[ /]/)[0],
+    unread: store.unreadCount("email", a.user),
   })),
 })));
 
