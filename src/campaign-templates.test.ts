@@ -88,3 +88,7 @@ test("Wiederaktivierung erreicht auch früher Angeschriebene", () => {
   const msgs = PRESETS.reaktiv.steps.filter((s) => s.type === "message");
   assert.ok(msgs.length >= 2 && msgs.every((s) => s.type === "message" && s.again === true));
 });
+
+test("Bausteine mit E-Mail nach LinkedIn zeigen den Rechtshinweis", () => {
+  for (const k of ["multi", "cond"]) assert.match((PRESETS[k] as Preset & { note?: string }).note ?? "", /Einwilligung/, `${k}: Hinweis fehlt`);
+});

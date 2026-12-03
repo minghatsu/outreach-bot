@@ -203,6 +203,7 @@
     </div>
     <button class="il-sched" type="button" id="schedLink" hidden></button>
     <div id="list" aria-label="Unterhaltungen"><span class="sr-only">Lädt …</span><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:55%"></span><span class="skel" style="width:80%;margin-top:8px"></span></span></div><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:40%"></span><span class="skel" style="width:70%;margin-top:8px"></span></span></div><div class="skel-conv" aria-hidden="true"><span class="skel av"></span><span><span class="skel" style="width:60%"></span><span class="skel" style="width:50%;margin-top:8px"></span></span></div></div>
+    <p class="kbd-hint"><kbd>J</kbd> nächste · <kbd>K</kbd> vorige · <kbd>E</kbd> archivieren</p>
   </div>
   <div class="card inbox-detail" id="detail"></div>
   <aside class="card" id="cpanel" aria-label="Kontaktdetails"></aside>
@@ -631,6 +632,16 @@ firstLoad();
 // Umschalt+Strg+Enter erstellt die KI-Antwort, auch wenn der Cursor nicht im Textfeld steht
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && e.target.id !== "text") { e.preventDefault(); document.querySelector("#aiReply")?.click(); }
+});
+// Tastenkürzel wie im Postfach: J nächste, K vorige Unterhaltung, E archivieren (nur außerhalb von Eingabefeldern)
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || document.querySelector("dialog[open]")) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable], summary, [role=combobox]")) return;
+  const k = e.key.toLowerCase();
+  if (k !== "j" && k !== "k" && k !== "e") return;
+  if (k === "e") { const b = document.querySelector("#archBtn"); if (b) { e.preventDefault(); b.click(); } return; }
+  const i = convs.findIndex((c) => c.id === current), n = convs[i + (k === "j" ? 1 : -1)];
+  if (n) { e.preventDefault(); openConv(n.id).then(() => document.querySelector(`#list [data-id="${n.id}"]`)?.scrollIntoView({ block: "nearest" })); }
 });
 setInterval(() => { if (!document.hidden) { loadList().catch(() => {}); loadStatus().catch(() => {}); } }, 60000);
 </script>

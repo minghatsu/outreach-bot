@@ -663,6 +663,10 @@ dialog.ob-sched-dlg .dlg-body { display: grid; gap: 12px; }
 /* Touch-Geräte haben keine Tasten: Kürzel-Zeile ausblenden */
 @media (pointer: coarse) { .ob-pal-h { display: none; } }
 
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.kbd-hint { padding: 6px 18px 12px; font-size: 12px; color: var(--muted); }
+.kbd-hint kbd { font: inherit; font-size: 11px; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+@media (hover: none), (max-width: 860px) { .kbd-hint { display: none; } }
 /* ---------- Frische Augen (Schritt 55): ruhiger, weniger Rahmen ---------- */
 /* 1 Obere Leiste: Schaltflächen ohne Rahmen, Konto-Auswahl und Anmelde-Hinweis passend dazu */
 .ob-bar .btn.sec, .ob-bar .ob-runner > summary { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
