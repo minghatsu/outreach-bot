@@ -108,6 +108,9 @@ test("LinkedIn-Unterhaltung: Import, keine Duplikate, Antwort stoppt Sequenz", (
   assert.deepEqual(msgs.map((m) => m.direction), ["out", "in"], "eigene Nachricht nicht doppelt");
   const e = db.prepare("SELECT state FROM enrollments WHERE contact_id = ?").get(c.id) as { state: string };
   assert.equal(e.state, "replied");
+  // neue eigene Nachricht (Senden): „Gesehen“ gilt nicht mehr
+  store.addMessage(conv.id, { externalId: "li:test-neu", direction: "out", senderName: "Sascha Mustermann", body: "Noch eine Frage", at: new Date(Date.now() + 60_000) });
+  assert.equal(store.getConversation(conv.id)!.out_seen, 0);
 });
 
 test("alte LinkedIn-Nachrichten stoppen keine Sequenz und zählen nicht als ungelesen", () => {
