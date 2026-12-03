@@ -509,6 +509,16 @@ export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }
 
+/** Gleicht „ungelesen“ mit dem Posteingang ab: Unterhaltungen ohne ungelesene Mail dort gelten als gelesen. */
+export function reconcileEmailUnread(account: string, unseenIds: Set<string>): void {
+  const rows = db.prepare("SELECT id FROM inbox_conversations WHERE channel = 'email' AND account = ? AND unread > 0").all(account) as { id: number }[];
+  for (const { id } of rows) {
+    const mids = (db.prepare("SELECT message_id FROM inbox_messages WHERE conversation_id = ? AND direction = 'in'").all(id) as { message_id: string | null }[]).map((m) => m.message_id);
+    if (!mids.length || mids.some((m) => !m) || mids.some((m) => m && unseenIds.has(m))) continue; // ohne Message-ID nicht entscheidbar
+    db.prepare("UPDATE inbox_conversations SET unread = 0 WHERE id = ?").run(id);
+  }
+}
+
 /** Ungelesene Unterhaltungen des aktuellen Kontos, optional nur ein Kanal und bei E-Mail nur ein Postfach. */
 export function unreadCount(channel?: Channel, mailbox?: string): number {
   fireReminders();

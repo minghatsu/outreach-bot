@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
+import { syncReadState } from "../inbox/email-sync.ts";
 import * as outbox from "./outbox.ts";
 import { mailEvents } from "./watch.ts";
 import { getSetting, setSetting } from "../db.ts";
@@ -71,6 +72,7 @@ mailRouter.get("/api/mail/messages", wrap((req) =>
 
 mailRouter.get("/api/mail/message", wrap(async (req) => {
   const m = await im.getMessage(acc(req), folderOf(req.query.folder), uidOf(req.query.uid));
+  await syncReadState(acc(req));
   const remote = req.query.images === "1";
   const body = m.html ? m.html : `<div style="white-space:normal">${textToSafeHtml(m.text)}</div>`;
   const { html, text, ...rest } = m;
@@ -95,8 +97,10 @@ const uidList = (v: unknown) => {
   return l;
 };
 
-mailRouter.post("/api/mail/flags", wrap((req) =>
-  im.setFlags(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String))));
+mailRouter.post("/api/mail/flags", wrap(async (req) => {
+  await im.setFlags(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String));
+  await syncReadState(acc(req)); // Zahl am Reiter gleich mitführen
+}));
 
 mailRouter.post("/api/mail/move", wrap(async (req) => ({
   result: await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? "")),

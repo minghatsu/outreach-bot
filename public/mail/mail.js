@@ -163,6 +163,7 @@
     try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
     catch (e) { clearTimeout(sk); box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
     clearTimeout(sk);
+    window.OBTabs?.reload(); // Zahl am Reiter nach dem Öffnen nachführen
     if (box._seq !== seq) return null; // inzwischen wurde eine andere Mail geöffnet
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };

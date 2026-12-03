@@ -235,8 +235,8 @@
   // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
   const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   // Vorschau als lesbarer Text: Adressen werden zur Domain, Zitat-Zeichen am Anfang entfallen
-  const plain = (t) => String(t ?? "").replace(/https?:\/\/(?:www\.)?([^\s/?#]+)\S*/g, "$1").replace(/\b(\S+\.\S+)(?:\s+\1)+/g, "$1").replace(/^[>\s]+/, "");
-  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+  const plain = (t) => String(t ?? "").replace(/https?:\/\/(?:www\.)?([^\s/?#]+)\S*/g, "$1").replace(/\s+htt\S*$/, "").replace(/\S+@\S+/g, "").replace(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?:\s+\1)+/gi, "$1").replace(/\s{2,}/g, " ").replace(/^[>\s]+/, "").trim();
+  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || (c.counterpart_name || c.counterpart_address || "").replace(/^[^@\s]*@/, "") || "Unbekannt";
   async function setSchedCount() {
     const n = await OB.scheduled.count(), b = $("#schedLink");
     b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
