@@ -384,12 +384,16 @@
     };
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
-    // Mails: Leerzeilen zusammenfassen, lange Tracking-Links kürzen, lange Texte einklappen
+    // Mails: Leerzeilen zusammenfassen, lange Tracking-Links als antippbare Links mit Domain, lange Texte einklappen
     const mailBubble = (b) => {
-      const t = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n")
-        .replace(/https?:\/\/[^\s<>]{40,}/g, (u) => { try { return `🔗 ${new URL(u).hostname.replace(/^www\./, "")}`; } catch { return u.slice(0, 40) + "…"; } }).trim();
+      const t = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      const html = t.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => {
+        if (i % 2 === 0) return esc(part);
+        let host = part; try { host = new URL(part).hostname.replace(/^www\./, ""); } catch { /* bleibt */ }
+        return `<a class="m-lnk" href="${esc(part)}" target="_blank" rel="noopener noreferrer">${part.length >= 40 ? `${micon("link", "m-ico")}${esc(host)}` : esc(part)}</a>`;
+      }).join("");
       const long = t.length > 600 || t.split("\n").length > 14;
-      return `<span class="${long ? "m-clamp" : ""}">${esc(t)}</span>${long ? `<button type="button" class="m-more" aria-expanded="false">Mehr anzeigen</button>` : ""}`;
+      return `<span class="${long ? "m-clamp" : ""}">${html}</span>${long ? `<button type="button" class="m-more" aria-expanded="false"><span>Mehr anzeigen</span>${micon("chevron", "m-ico")}</button>` : ""}`;
     };
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
       const rx = m.reactions ?? { me: [], them: [] };
@@ -399,7 +403,7 @@
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
     $("#cvMsgs").querySelectorAll(".m-more").forEach((b) => b.addEventListener("click", () => {
       const open = b.previousElementSibling.classList.toggle("m-clamp") === false;
-      b.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; b.setAttribute("aria-expanded", String(open));
+      b.firstElementChild.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; b.setAttribute("aria-expanded", String(open));
     }));
     if (canReact) wireReactions(conv, messages, c, k); else if ($("#cvMsgs")._rx) $("#cvMsgs")._rx = null;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
