@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 import type { Condition, Contact, Enrollment, Step, Target } from "./types.ts";
 
 const TYPES = ["visit", "invite", "wait_accept", "message", "email", "wait", "follow", "like", "endorse", "if", "end"];
-export const CONDITIONS: Condition[] = ["accepted", "has_email", "has_linkedin"];
+const CONDITIONS: Condition[] = ["accepted", "has_email", "has_linkedin"];
 
 const validTarget = (t: unknown, i: number, n: number): boolean =>
   t === "next" || t === "end" || (Number.isInteger(t) && (t as number) > i && (t as number) < n);
@@ -94,7 +94,7 @@ export interface AbResult {
   winner: "A" | "B" | "none" | null;
 }
 
-export const AB_MIN_SAMPLE = 20;
+const AB_MIN_SAMPLE = 20;
 
 /** Auswertung des A/B-Tests einer Kampagne; null, wenn kein Schritt zwei Fassungen hat. */
 export function abStats(campaignId: number): AbResult | null {

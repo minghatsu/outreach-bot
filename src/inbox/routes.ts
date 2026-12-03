@@ -16,7 +16,6 @@ import { blockReasonForConversation } from "../blocklist/store.ts";
 import { trashEmailConversation } from "./email-sync.ts";
 import { loadAccounts } from "../email/accounts.ts";
 import { PROVIDERS } from "../email/providers.ts";
-import { inboxUnseen } from "../mailclient/imap.ts";
 import { MANUAL_PAUSE, inboxSettings, linkedInBlocker, runEmailSync, runLinkedInSync, saveInboxSettings, type InboxSettings } from "./sync.ts";
 import { klartext } from "../texte.ts";
 
@@ -42,10 +41,10 @@ const idOf = (req: express.Request) => {
   return conv;
 };
 
-inboxRouter.get("/status", wrap(() => ({
+inboxRouter.get("/status", wrap(async () => ({
   sync: store.syncStatus(),
   settings: inboxSettings(),
-  unread: store.unreadCount(),
+  unread: await totalUnread(),
   unreadLinkedin: store.unreadCount("linkedin"),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
@@ -53,6 +52,7 @@ inboxRouter.get("/status", wrap(() => ({
   mailboxes: loadAccounts().map((a) => ({
     user: a.user,
     label: (PROVIDERS.find((p) => p.imapHost && p.imapHost === a.imapHost)?.label ?? a.user).split(/[ /]/)[0],
+    unread: store.unreadCount("email", a.user),
   })),
 })));
 
@@ -96,26 +96,14 @@ inboxRouter.get("/conversations/:id", wrap((req) => {
 }));
 
 /** Reiter der Inbox: LinkedIn und jedes Postfach, mit Zahl der Ungelesenen, in der gespeicherten Reihenfolge. */
-const unseenCache = new Map<string, { at: number; n: number | null }>();
-async function mailUnseen(a: ReturnType<typeof loadAccounts>[number]): Promise<number | null> {
-  const c = unseenCache.get(a.user);
-  if (c && Date.now() - c.at < 10_000) return c.n;
-  let n: number | null = c?.n ?? null; // bei einem Fehler bleibt die letzte bekannte Zahl
-  try { n = await Promise.race([inboxUnseen(a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Das hat zu lange gedauert. Bitte versuche es noch einmal.")), 8000).unref())]); } catch { /* Postfach gerade nicht erreichbar */ }
-  unseenCache.set(a.user, { at: Date.now(), n });
-  return n;
-}
-inboxRouter.get("/tabs", wrap(async () => {
+/** Die Reiter samt Zahlen (Grundlage für die Ansicht und für die Gesamtzahl). */
+async function buildTabs() {
   const tabs: { id: string; kind: "linkedin" | "mail"; label: string; sub?: string; unread: number | null }[] = [
     { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
   ];
   const accounts = loadAccounts();
-  // Mehrere Konten: jedes sieht nur die Mails, die zu seinen Kontakten passen.
-  // (Gibt es mehrere Konten, gilt für alle der Stand der eigenen Unterhaltungen; sonst der Stand direkt im Postfach.)
-  const own = currentAccountId() !== MAIN_ACCOUNT || (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
-  const counts = own
-    ? accounts.map((a) => store.unreadCount("email", a.user))
-    : await Promise.all(accounts.map((a) => mailUnseen(a)));
+  // Zahlen immer aus den eigenen Unterhaltungen: so passen Reiter, Gesamtzahl und blaue Punkte in der Liste zusammen.
+  const counts = accounts.map((a) => store.unreadCount("email", a.user));
   accounts.forEach((a, i) => {
     const prov = PROVIDERS.find((p) => p.imapHost === a.imapHost) ?? PROVIDERS.find((p) => p.domains.includes(a.user.split("@")[1] ?? ""));
     tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: counts[i] });
@@ -123,7 +111,13 @@ inboxRouter.get("/tabs", wrap(async () => {
   const order = getSetting<string[]>("inboxTabOrder", []);
   const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? 1e6 : i; };
   return tabs.map((t, i) => ({ t, i })).sort((x, y) => rank(x.t.id) - rank(y.t.id) || x.i - y.i).map((x) => x.t);
-}));
+}
+inboxRouter.get("/tabs", wrap(() => buildTabs()));
+
+/** Gesamtzahl der Ungelesenen = Summe der Zahlen an den Reitern (Seitenleiste, Taskleiste, App-Symbol). */
+export async function totalUnread(): Promise<number> {
+  return (await buildTabs()).reduce((n, t) => n + (t.unread ?? 0), 0);
+}
 
 inboxRouter.post("/tabs/order", wrap((req) => {
   const o = req.body?.order;

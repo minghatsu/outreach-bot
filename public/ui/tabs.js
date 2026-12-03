@@ -64,7 +64,8 @@
     window.addEventListener("hashchange", () => { active = activeFromPage() ?? active; draw(); });
   }
   // Zahlen nach Änderungen im Postfach auffrischen (höchstens alle 3 Sekunden)
-  const soon = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 3000); };
+  let reloadTimer2 = 0;
+  const soon = () => { clearTimeout(reloadTimer); clearTimeout(reloadTimer2); reloadTimer = setTimeout(load, 3000); reloadTimer2 = setTimeout(load, 9000); }; // zweites Nachladen, falls der Abgleich im Postfach länger braucht
   window.OBTabs = { active(id) { active = id; draw(); }, reload: soon };
   const start = () => setTimeout(mount, 0);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

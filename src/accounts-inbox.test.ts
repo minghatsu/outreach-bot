@@ -19,6 +19,7 @@ const { calendarRouter } = await import("./calendar/routes.ts");
 const { reportsRouter } = await import("./reports/routes.ts");
 const { insightsRouter, insights } = await import("./insights/routes.ts");
 const { mobileRouter } = await import("./mobile/routes.ts");
+const { totalUnread } = await import("./inbox/routes.ts");
 assert.match(process.env.DATA_DIR!, /\.test-data/);
 after(() => rmSync(process.env.DATA_DIR!, { recursive: true, force: true }));
 
@@ -203,6 +204,7 @@ test("Routen: Inbox, Kalender und Berichte zeigen nur das gewählte Konto", asyn
   assert.equal((await call("GET", "/api/inbox/status")).body.unread, 1);
   assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.items[0].conversation_id, b.id);
   assert.equal((await call("GET", "/api/m/notify?after=0")).body.items.length, 1);
+  assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.unread, 1);
   assert.equal((await call("GET", `/api/inbox/conversations/${b.id}`, B)).status, 200);
 
   const range = "from=2099-01-01%2000:00:00&to=2099-01-02%2000:00:00";
@@ -236,4 +238,18 @@ test("Rechte: Mitarbeiter und Leser nie Inbox, Kalender, Mail oder Berichte; Ver
   assert.deepEqual(team.visibleAccounts({ role: "admin", id: 5, name: "V" }).map((x) => x.id), [A, B]);
   // Pfad-Tricks (Groß-/Kleinschreibung, Kodierung) umgehen die Sperre nicht
   assert.ok(!a("member", "GET", team.canonPath("/API/Inbox/conversations")) && !a("member", "GET", team.canonPath("/api/%69nbox/conversations")));
+});
+
+test("Gesamtzahl der Ungelesenen = Summe der Reiter, überall dieselbe Zahl", async () => {
+  const sum = async (acc?: number) => ((await call("GET", "/api/inbox/tabs", acc)).body as { unread: number | null }[]).reduce((n, t) => n + (t.unread ?? 0), 0);
+  assert.equal(await sum(B), 0);
+  assert.equal((await call("GET", "/api/inbox/status", B)).body.unread, 0);
+  assert.equal(await withAccount(B, () => totalUnread()), 0);
+  conv("li:t1", B, "Tina");
+  conv("li:t2", B, "Tom");
+  assert.equal(await sum(B), 2);
+  assert.equal((await call("GET", "/api/inbox/status", B)).body.unread, 2);
+  assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.unread, 2);
+  assert.equal(await withAccount(B, () => totalUnread()), 2);
+  assert.equal((await call("GET", "/api/inbox/status")).body.unread, await sum());
 });

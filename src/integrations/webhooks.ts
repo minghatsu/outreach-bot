@@ -33,7 +33,7 @@ export interface EventPayload {
   campaign: { id: number; name: string } | null;
 }
 
-export function buildPayload(ev: IntegrationEvent): EventPayload | null {
+function buildPayload(ev: IntegrationEvent): EventPayload | null {
   const c = db.prepare("SELECT * FROM contacts WHERE id = ?").get(ev.contactId) as unknown as Contact | undefined;
   if (!c) return null;
   const k = ev.campaignId == null
@@ -209,7 +209,7 @@ async function sendHubspot(h: WebhookRow, p: EventPayload): Promise<SendResult> 
       p.campaign ? `Kampagne: ${escapeHtml(p.campaign.name)}` : "",
       p.detail ? escapeHtml(p.detail) : "",
       p.contact.linkedin_url ? `LinkedIn: ${escapeHtml(p.contact.linkedin_url)}` : "",
-      "(Outreach-Bot)",
+      "(Tria)",
     ].filter(Boolean);
     const note = await hubspot(h.secret, "/crm/v3/objects/notes", {
       properties: { hs_timestamp: p.occurred_at, hs_note_body: lines.join("<br>") },
@@ -315,10 +315,6 @@ export function startDispatcher(intervalMs = 30_000): void {
   timer.unref();
 }
 
-export function stopDispatcher(): void {
-  if (timer) clearInterval(timer);
-  timer = null;
-}
 
 /** Beispiel-Ereignis für "Testen"-Knopf in der Oberfläche. */
 export function samplePayload(type: IntegrationEventType = "replied"): EventPayload {
@@ -327,7 +323,7 @@ export function samplePayload(type: IntegrationEventType = "replied"): EventPayl
     event: type,
     event_label: EVENT_LABELS[type],
     occurred_at: new Date().toISOString(),
-    detail: "Test aus dem Outreach-Bot",
+    detail: "Test aus Tria",
     channel: type === "replied" ? "linkedin" : null,
     contact: {
       id: 0,

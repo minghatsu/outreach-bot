@@ -299,7 +299,8 @@ test("Handy-Ansicht: Kampagne ansehen, Kontakt und Termin eintragen, Chips nicht
   await p.locator("#sheetForm [data-close]").click();
   await p.waitForSelector("#sheetForm", { state: "hidden" });
   // Termin eintragen, ändern, löschen
-  await p.locator("#tabAppts").click();
+  await p.locator("#tabMore").click();
+  await p.locator('#menu [data-act="appts"]').click();
   await p.locator("#fab").click();
   await p.locator('#fmForm [name="title"]').fill("Kennenlernen Anna");
   await p.locator('#fmForm [type="submit"]').click();
@@ -539,8 +540,10 @@ for (const [name, w, h] of SIZES) {
       await p.waitForSelector("dialog.ob-lib .ob-lib-item", { state: n > 1 ? "attached" : "detached" });
     }
     await p.waitForSelector("dialog.ob-lib .ob-lib-empty");
-    await p.locator("dialog.ob-lib [data-x]").click();
     assert.match(await p.locator("dialog.ob-lib").innerText(), /Noch keine Vorlagen/);
+    // Das X schließt und entfernt den Dialog; erst danach ist er weg (vorher darauf zu lesen war ein Zufallstreffer)
+    await p.locator("dialog.ob-lib [data-x]").click();
+    await p.waitForSelector("dialog.ob-lib", { state: "detached" });
     // Absichtlich ausgelöste 400er (leerer Name, doppelter Name) sind keine Fehler der Seite
     assert.deepEqual(errs.filter((e) => !/status of 400/.test(e)), []);
     await ctx.close();

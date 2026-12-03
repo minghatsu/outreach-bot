@@ -74,7 +74,7 @@ export const liThreadKey = (threadId: string, accountId = currentAccountId()) =>
 export const liThreadId = (threadKey: string) => threadKey.slice(3).replace(/@a\d+$/, "");
 
 /** Tags eines Kontakts: kommagetrennt gespeichert, hier als Liste. */
-export const parseTags = (t: unknown): string[] => String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const parseTags = (t: unknown): string[] => String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 export function allTags(): string[] {
   const set = new Set<string>();
   for (const r of db.prepare("SELECT tags FROM contacts WHERE tags != '' AND account_id = ?").all(currentAccountId()) as { tags: string }[]) for (const t of parseTags(r.tags)) set.add(t);
@@ -141,7 +141,7 @@ export interface Message {
   at: string;
 }
 
-export const MAX_BODY = 20_000;
+const MAX_BODY = 20_000;
 
 export function sha(s: string): string {
   return createHash("sha1").update(s).digest("hex").slice(0, 24);
@@ -194,9 +194,6 @@ export function contactRowByEmail(email: string): { id: number; account_id: numb
     | { id: number; account_id: number }
     | undefined;
   return r ?? null;
-}
-export function contactByEmail(email: string): number | null {
-  return contactRowByEmail(email)?.id ?? null;
 }
 export function accountOfContact(contactId: number): number {
   const r = db.prepare("SELECT account_id FROM contacts WHERE id = ?").get(contactId) as { account_id: number } | undefined;
@@ -365,6 +362,8 @@ export function addMessage(convId: number, m: {
       last_snippet: snippet(body || m.subject || ""),
       last_direction: m.direction,
     });
+    // neue letzte Nachricht: „Gesehen“ galt der vorherigen
+    db.prepare("UPDATE inbox_conversations SET out_seen = 0 WHERE id = ?").run(convId);
   }
   if (m.direction === "in") {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam
@@ -508,6 +507,19 @@ export function contactDetail(contactId: number | null) {
 
 export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
+}
+
+/** Gleicht „ungelesen“ mit dem Posteingang ab: Unterhaltungen ohne ungelesene Mail dort gelten als gelesen. */
+export function reconcileEmailUnread(account: string, unseenIds: Set<string>, raise = false): void {
+  // raise: eine Mail wurde ausdrücklich auf „ungelesen“ gesetzt, dann auch Unterhaltungen mit ungelesener Mail wieder anheben
+  const rows = db.prepare(`SELECT id, unread FROM inbox_conversations WHERE channel = 'email' AND account = ?${raise ? "" : " AND unread > 0"}`).all(account) as { id: number; unread: number }[];
+  for (const { id, unread } of rows) {
+    const mids = (db.prepare("SELECT message_id FROM inbox_messages WHERE conversation_id = ? AND direction = 'in'").all(id) as { message_id: string | null }[]).map((m) => m.message_id);
+    if (!mids.length || mids.some((m) => !m)) continue; // ohne Message-ID nicht entscheidbar
+    const open = mids.some((m) => m && unseenIds.has(m));
+    if (open && raise && !unread) db.prepare("UPDATE inbox_conversations SET unread = 1 WHERE id = ?").run(id);
+    else if (!open && unread) db.prepare("UPDATE inbox_conversations SET unread = 0 WHERE id = ?").run(id);
+  }
 }
 
 /** Ungelesene Unterhaltungen des aktuellen Kontos, optional nur ein Kanal und bei E-Mail nur ein Postfach. */

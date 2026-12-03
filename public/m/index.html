@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Outreach-Bot</title>
-<meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101116" media="(prefers-color-scheme: dark)">
+<title>Tria</title>
+<meta name="theme-color" content="#f4f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111314" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/ui/app.css">
 <link rel="stylesheet" href="/m/m.css">
@@ -20,7 +20,6 @@
     <button class="m-pill" id="dockInfo" type="button" aria-haspopup="dialog" aria-controls="sheetPlanner">
       <span class="m-dot" id="dockDot"></span><b id="dockTitle">Lade …</b><span id="dockSub" hidden></span>
     </button>
-    <button class="m-iconbtn" id="btnMore" type="button" aria-label="Mehr"></button>
   </div>
 </header>
 
@@ -28,6 +27,13 @@
 
 <main class="m-body" id="body">
   <div class="m-banner" id="banner" role="alert" hidden></div>
+  <section id="pOverview" role="tabpanel" aria-labelledby="tabOverview" hidden>
+    <div id="overview"></div>
+  </section>
+  <section id="pContacts" role="tabpanel" aria-labelledby="tabContacts" hidden>
+    <div class="m-filters"><div class="m-searchrow"><input class="m-search" id="contQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Name, Firma oder E-Mail suchen" aria-label="Kontakte suchen"></div></div>
+    <ul class="m-list" id="contacts"></ul>
+  </section>
   <section id="pMessages" role="tabpanel" aria-labelledby="tabMessages">
     <div class="m-filters">
       <div class="m-searchrow">
@@ -38,6 +44,7 @@
     </div>
     <button class="il-sched" type="button" id="schedLink" hidden></button>
     <ul class="m-list" id="convs"></ul>
+    <p class="m-foot-hint">Nach links wischen entfernt eine Unterhaltung, nach rechts wischen antwortet.</p>
     <p class="m-foot-hint" id="convHint"></p>
   </section>
   <section id="pCampaigns" role="tabpanel" aria-labelledby="tabCampaigns" hidden>
@@ -62,9 +69,12 @@
 <button class="m-fab" id="fab" type="button" hidden></button>
 
 <nav class="m-nav" aria-label="Hauptbereiche"><div class="m-tabs" role="tablist" aria-label="Bereiche">
+  <button role="tab" id="tabOverview" aria-controls="pOverview" aria-selected="false" data-view="overview"></button>
   <button role="tab" id="tabMessages" aria-controls="pMessages" aria-selected="true" data-view="messages"></button>
   <button role="tab" id="tabCampaigns" aria-controls="pCampaigns" aria-selected="false" data-view="campaigns"></button>
-  <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts"></button>
+  <button role="tab" id="tabContacts" aria-controls="pContacts" aria-selected="false" data-view="contacts"></button>
+  <button role="tab" id="tabAppts" aria-controls="pAppts" aria-selected="false" data-view="appts" hidden></button>
+  <button type="button" id="tabMore" aria-haspopup="dialog" aria-controls="sheetMore"></button>
 </div></nav>
 
 <div class="m-scrim" id="scrim" hidden></div>

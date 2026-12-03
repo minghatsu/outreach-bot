@@ -8,7 +8,7 @@ import { db } from "./db.ts";
 import { currentAccountId } from "./scope.ts";
 import { klartext } from "./texte.ts";
 
-export const MAX_NOTE = 5000;
+const MAX_NOTE = 5000;
 const MAX_PER_CONTACT = 200;
 
 export interface Note { id: number; contact_id: number; body: string; author: string; edited: number; created_at: string; updated_at: string }
@@ -33,7 +33,7 @@ function cleanBody(v: unknown): string {
   return body;
 }
 
-export function notesOf(contactId: number): Note[] {
+function notesOf(contactId: number): Note[] {
   return db.prepare(
     `SELECT id, contact_id, body, author, edited, created_at, updated_at FROM contact_notes
      WHERE contact_id = ? AND account_id = ? ORDER BY created_at DESC, id DESC`).all(contactId, currentAccountId()) as unknown as Note[];

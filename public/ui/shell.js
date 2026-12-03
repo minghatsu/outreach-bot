@@ -1,5 +1,5 @@
 /*
- * Outreach-Bot: gemeinsame Hülle (Seitenleiste, Planer-Status, Hilfsfunktionen).
+ * Tria: gemeinsame Hülle (Seitenleiste, Planer-Status, Hilfsfunktionen).
  *
  * So bindet eine Seite die Hülle ein (siehe docs/UI.md):
  *   <link rel="stylesheet" href="/ui/app.css">
@@ -193,14 +193,14 @@
   async function api(path, opts = {}) {
     let res;
     try { res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers ?? {}), "X-Outreach": "1" } }); }
-    catch { throw new TypeError("Der Outreach-Bot antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
+    catch { throw new TypeError("Tria antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && data.login) {
       // Fernzugriff: Sitzung abgelaufen, zur Anmeldung und danach zurück
       location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
       throw new Error("Bitte melde dich an.");
     }
-    if (!res.ok) throw Object.assign(new Error(data.error || (res.status >= 500 ? "Im Outreach-Bot ist etwas schiefgelaufen. Bitte versuche es noch einmal." : "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal.")), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || (res.status >= 500 ? "In Tria ist etwas schiefgelaufen. Bitte versuche es noch einmal." : "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal.")), { status: res.status });
     return data;
   }
   const post = (p, body) => api(p, { method: "POST", body: JSON.stringify(body ?? {}) });
@@ -493,13 +493,13 @@
     const wasOpen = el.open;
     if (offline || !lastStatus) {
       el.className = "ob-runner";
-      el.innerHTML = `<summary><span class="dot"></span>Keine Verbindung</summary><div class="pop"><div class="why">Das Programm im Hintergrund antwortet nicht. Starte den Outreach-Bot neu.</div></div>`;
+      el.innerHTML = `<summary><span class="dot"></span>Keine Verbindung</summary><div class="pop"><div class="why">Das Programm im Hintergrund antwortet nicht. Starte Tria neu.</div></div>`;
       return;
     }
     const p = lastStatus.pause, wh = lastStatus.limits.workingHours;
     const idle = !p.paused && (lastStatus.activeCampaigns ?? 1) === 0;
     el.className = `ob-runner ${p.paused ? "paused" : idle ? "idle" : "run"}`;
-    el.innerHTML = `<summary><span class="dot"></span><span class="rl">${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}</span>${icon("down", "caret")}</summary>
+    el.innerHTML = `<summary><span class="dot"></span><span class="rl">${p.paused ? "Planer pausiert" : idle ? "Planer bereit" : "Planer läuft"}</span>${p.paused ? `<span class="rs" aria-hidden="true">Pausiert</span>` : ""}${icon("down", "caret")}</summary>
       <div class="pop">${p.paused
         ? `<b>Pausiert</b><div class="why">${esc(p.reason ?? "")}</div><button class="btn sm" data-act="resume">${icon("play")}Fortsetzen</button>`
         : `<b>${idle ? "Bereit, noch keine Kampagne aktiv" : "Arbeitet automatisch"}</b><div class="why">${esc(lastStatus.guard?.reason ?? "")}${(lastStatus.guard?.notes ?? []).map((n) => `<br>${esc(n)}`).join("")}<br>${wh.start}–${wh.end} Uhr${wh.end < wh.start ? " (über Mitternacht)" : ""}, ${dayList(wh.days)}</div><button class="btn sm sec" data-act="pause">${icon("pause")}Pausieren</button>`}</div>`;
@@ -517,10 +517,10 @@
       const [a, b] = name.split(/\s+/);
       who.innerHTML = name ? `<span class="avatar">${esc(initials(a, b))}</span>${esc(name)}` : `<a href="/settings.html">LinkedIn verbinden</a>`;
     }
-    const replied = (lastStatus.enrollments ?? []).find((e) => e.state === "replied")?.n ?? 0;
+    const replied = lastStatus.unread ?? 0;
     for (const inbox of document.querySelectorAll('.ob-nav a[data-id="inbox"]')) {
       inbox.querySelector(".count")?.remove();
-      if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied}</span>`);
+      if (replied) inbox.insertAdjacentHTML("beforeend", `<span class="count">${replied > 99 ? "99+" : replied}</span>`);
     }
   }
   const DAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
@@ -555,10 +555,10 @@
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
     addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
-    addHead("meta", { name: "theme-color", content: "#f7f7f9" });
+    addHead("meta", { name: "theme-color", content: "#f4f5f3" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
-    addHead("meta", { name: "apple-mobile-web-app-title", content: "Outreach" });
+    addHead("meta", { name: "apple-mobile-web-app-title", content: "Tria" });
     addHead("meta", { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" });
     // Bildschirmränder (Notch, Home-Balken) per CSS berücksichtigen
     const vp = document.head.querySelector('meta[name="viewport"]');
@@ -689,7 +689,7 @@
     app.className = "ob-app";
     // E-Mail gehört zur Inbox (ein gemeinsamer Menüpunkt, die Postfächer wählt man über die Reiter)
     const isOn = (id) => id === page || (id === "inbox" && page === "email");
-    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    const link = (n, sub = false) => `<a href="${n.href}" data-id="${n.id}" title="${esc(n.label)}" class="${isOn(n.id) ? "on" : ""}" ${isOn(n.id) ? 'aria-current="page"' : ""}>${sub ? "" : icon(n.icon)}<span>${esc(n.label)}</span></a>`;
     const nav = NAV.map((n) => n.sub
       ? `<details class="${n.sub.some((x) => x.id === page) ? "on" : ""}" ${n.sub.some((x) => x.id === page) ? "open" : ""}><summary title="${esc(n.label)}">${icon(n.icon)}<span>${esc(n.label)}</span>${icon("down", "caret")}</summary>
           <div class="sub">${n.sub.map((x) => link(x, true)).join("")}</div></details>`
@@ -698,8 +698,8 @@
     app.innerHTML = `
       <aside class="ob-side" aria-label="Seitenleiste">
         <a class="ob-brand" href="/">
-          <svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="#3f56e8"/><path d="M7 13.5h6.5M13.5 13.5l-3-3M13.5 13.5l-3 3M15 8.5h4v10h-4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Outreach-Bot</span>
+          <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#005b8d"/><path d="M256 150L168 340M256 150L344 340M168 340H344" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" fill="none"/><circle cx="256" cy="150" r="46" fill="#ffffff"/><circle cx="168" cy="340" r="46" fill="#ffffff"/><circle cx="344" cy="340" r="46" fill="#ffffff"/></svg>
+          <span>Tria</span>
         </a>
         <nav class="ob-nav" aria-label="Hauptmenü">${nav}</nav>
         <div class="ob-side-foot">
@@ -773,7 +773,7 @@
 
   /** Ladefehler statt endlosem Skelett: kurze Meldung mit "Nochmal versuchen". cols: Spaltenzahl, wenn el eine Tabelle ist. */
   function loadFail(el, retry, cols) {
-    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Der Outreach-Bot antwortet gerade nicht. Bitte versuche es gleich noch einmal.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
+    const box = `<div class="empty" role="alert"><b>Das hat nicht geklappt</b>Tria antwortet gerade nicht. Bitte versuche es gleich noch einmal.<br><button type="button" class="btn sec sm" style="margin-top:12px">Nochmal versuchen</button></div>`;
     el.innerHTML = cols ? `<tr><td colspan="${cols}">${box}</td></tr>` : el.tagName === "UL" ? `<li>${box}</li>` : box;
     const b = el.querySelector("button");
     b.onclick = async () => { b.disabled = true; b.textContent = "Versuche …"; try { await retry(); } catch { loadFail(el, retry, cols); } };

@@ -48,7 +48,7 @@ export interface Scheduled {
 
 const sql = (d: Date) => store.sqlTime(d);
 /** UTC-Zeit aus der Datenbank als ISO-Text für den Browser. */
-export const toIso = (t: string) => `${t.replace(" ", "T")}Z`;
+const toIso = (t: string) => `${t.replace(" ", "T")}Z`;
 
 function parseAt(at: unknown, now = new Date()): Date {
   const d = new Date(typeof at === "string" ? at : NaN);
@@ -83,7 +83,7 @@ function get(id: number): Scheduled | undefined {
   return db.prepare("SELECT * FROM inbox_scheduled WHERE id = ?").get(id) as Scheduled | undefined;
 }
 /** Nur Aufträge des gewählten Kontos: fremde Nummern sind „nicht gefunden“. */
-export function getInScope(id: number): Scheduled {
+function getInScope(id: number): Scheduled {
   const s = db.prepare("SELECT * FROM inbox_scheduled WHERE id = ? AND account_id = ?").get(id, currentAccountId()) as Scheduled | undefined;
   if (!s) throw new Error("Diese geplante Nachricht gibt es nicht mehr. Bitte lade die Seite neu.");
   return s;
@@ -188,4 +188,3 @@ export function startScheduled(): void {
   };
   timer = setTimeout(() => void tick(), 10_000);
 }
-export function stopScheduled(): void { if (timer) clearTimeout(timer); timer = null; }

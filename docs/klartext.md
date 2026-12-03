@@ -27,5 +27,5 @@ Alle Meldungen, die in der App erscheinen (PC, Handy, Push), folgen einem Muster
 | Keine Verbindung zur Claude-API | Die KI ist gerade nicht erreichbar. Bitte prüfe das Internet und versuche es gleich noch einmal. |
 | Kein E-Mail-Finder eingerichtet: API-Key in .env eintragen | Für die Suche nach E-Mail-Adressen fehlt der Zugang. Bitte trage ihn unter Einstellungen → Zugänge ein. |
 | HTTP 404 … | Das andere Programm hat die Daten nicht angenommen (Status 404). Bitte prüfe die Internetadresse und den Zugangsschlüssel in dieser Verbindung. |
-| 500 Internal Server Error | Im Outreach-Bot ist etwas schiefgelaufen. Bitte versuche es noch einmal. |
+| 500 Internal Server Error | In Tria ist etwas schiefgelaufen. Bitte versuche es noch einmal. |
 | fetch failed | Die Verbindung hat nicht geklappt. Bitte prüfe das Internet und versuche es gleich noch einmal. |

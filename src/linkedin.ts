@@ -8,6 +8,7 @@
  */
 import { chromium, type BrowserContext, type Page, type Locator } from "playwright";
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { DATA_DIR } from "./db.ts";
 import { MAIN_ACCOUNT, currentAccountId, withAccount } from "./scope.ts";
@@ -48,9 +49,23 @@ function pump(): void {
 }
 /** Läuft oder wartet gerade eine Browser-Aktion? */
 export const browserBusy = (): boolean => busy || waiting.length > 0;
-function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+/**
+ * Der Planer gibt jedem Schritt einen Rahmen mit. Läuft die Zeit ab, bevor der Schritt den Browser bekam,
+ * wird er nicht mehr gestartet (sonst ginge er später noch raus, obwohl der Planer ihn schon abgehakt hat).
+ */
+export interface StepScope { aborted: boolean; started: boolean }
+const scopeStore = new AsyncLocalStorage<StepScope>();
+export const runInScope = <T>(scope: StepScope, fn: () => Promise<T>): Promise<T> => scopeStore.run(scope, fn);
+
+export function exclusive<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+  const scope = scopeStore.getStore();
+  if (scope) scope.started = false; // bis der Browser frei ist
   const run = new Promise<T>((resolve, reject) => {
-    const go = () => { fn().then(resolve, reject).finally(() => { busy = false; pump(); }); };
+    const go = () => {
+      if (scope?.aborted) { busy = false; reject(new Error("Der Schritt wurde nicht gestartet, weil der Browser lange belegt war. Der Bot versucht es später noch einmal.")); pump(); return; }
+      if (scope) scope.started = true;
+      fn().then(resolve, reject).finally(() => { busy = false; pump(); });
+    };
     const at = urgent ? waiting.findIndex((w) => !w.urgent) : -1;
     if (at < 0) waiting.push({ fn, urgent, go }); else waiting.splice(at, 0, { fn, urgent, go });
     pump();
@@ -74,7 +89,7 @@ const hasAuth = (cs: Cookie[], now = Date.now() / 1000) =>
   cs.some((c) => c.name === "li_at" && c.value && (c.expires === -1 || c.expires > now));
 
 /** Sichert die LinkedIn-Cookies, wenn eine Anmeldung da ist. */
-export async function saveSession(force = false): Promise<boolean> {
+async function saveSession(force = false): Promise<boolean> {
   const state = st();
   const ctx = state.context;
   if (!ctx || (!force && Date.now() - state.lastSave < SAVE_EVERY_MS)) return false;
@@ -166,7 +181,7 @@ async function getPage(opts: { visible?: boolean } = {}): Promise<Page> {
 }
 
 /** Schließt den Browser des aktuellen Kontos. */
-export async function closeBrowser(): Promise<void> {
+async function closeBrowser(): Promise<void> {
   const state = st();
   // Auch einen Browser schließen, der gerade erst startet, sonst bleibt das Profil gesperrt
   const ctx = state.context ?? (state.contextPromise ? await state.contextPromise.catch(() => null) : null);
@@ -356,7 +371,7 @@ async function typeFast(target: Locator, text: string): Promise<void> {
  * Bei der Einstellung „Mit Eingabetaste senden“ gibt es keinen solchen Knopf, dann wird Enter gedrückt.
  * Danach muss das Textfeld leer sein, sonst gilt die Nachricht als nicht gesendet.
  */
-export async function submitTypedMessage(scope: Locator, box: Locator, fast = false): Promise<StepResult | null> {
+export async function submitTypedMessage(scope: Locator, box: Locator, fast = false, onDispatched?: () => void): Promise<StepResult | null> {
   const wait = (a: number, b: number) => (fast ? sleep(100 + Math.random() * 60) : human(a, b));
   const send = await firstVisible(
     scope.getByRole("button", { name: /^(senden|send)$/i }),
@@ -366,20 +381,24 @@ export async function submitTypedMessage(scope: Locator, box: Locator, fast = fa
     // Knopf ist da, aber evtl. noch ausgegraut: kurz warten statt Enter zu drücken
     for (let i = 0; i < (fast ? 20 : 6) && !(await send.isEnabled().catch(() => false)); i++) await wait(400, 600);
     if (!(await send.isEnabled().catch(() => false))) return { kind: "fail", detail: "Die Nachricht konnte nicht gesendet werden, nichts ist weg. Bitte schau im LinkedIn-Verlauf nach und versuche es später noch einmal." };
+    onDispatched?.(); // ab hier kann die Nachricht raus sein (auch wenn der Klick selbst danach noch einen Fehler meldet)
     await send.click();
-  } else await box.press("Enter");
+  } else {
+    onDispatched?.();
+    await box.press("Enter");
+  }
   for (let i = 0; i < (fast ? 60 : 16); i++) {
     await wait(400, 600);
     // Lesefehler (Feld neu aufgebaut o. Ä.) zählt nicht als „gesendet“, es wird weiter geprüft
     const left = await box.innerText({ timeout: 1000 }).then((t) => t.trim(), () => null);
     if (left === "") return null;
   }
-  return { kind: "fail", detail: "Es ist unklar, ob die Nachricht angekommen ist. Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest." };
+  return { kind: "fail", unsure: true, detail: "Es ist unklar, ob die Nachricht angekommen ist. Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest." };
 }
 
 export type ConnectionState = "connected" | "pending" | "not_connected" | "unknown";
 
-export async function connectionState(page: Page): Promise<ConnectionState> {
+async function connectionState(page: Page): Promise<ConnectionState> {
   const card = topCard(page);
   if (await firstVisible(card.getByRole("button", { name: /ausstehend|pending/i }))) return "pending";
   const degree = (await card.innerText().catch(() => "")).match(/·\s*(1\.|1st)/i);
@@ -514,7 +533,7 @@ async function sendInviteInner(url: string, note?: string): Promise<StepResult> 
   await human(2000, 4000);
 
   const danger = await detectDanger(page);
-  if (danger) return { kind: "pause", detail: danger };
+  if (danger) return { kind: "pause", detail: danger, delivered: true };
   if (!note) return { kind: "done" };
   return { kind: "done", detail: noteUsed ? "mit Notiz" : "ohne Notiz (LinkedIn erlaubt gerade keine Notiz)" };
 }
@@ -709,14 +728,26 @@ async function sendMessageInner(url: string, text: string, fullName: string): Pr
   }
   await typeHuman(box, text);
   await human();
-  const failed = await submitTypedMessage(chat, box);
-  if (failed) return failed;
-  await human(1500, 3000);
-  await closeAllChats(page);
-
-  const danger = await detectDanger(page);
-  if (danger) return { kind: "pause", detail: danger };
-  return { kind: "done" };
+  // Erst nach dem Klick auf „Senden“ kann die Nachricht raus sein: ein Fehler danach darf nie zu einem zweiten Versuch führen
+  let stage: "vor" | "abgeschickt" | "bestaetigt" = "vor";
+  try {
+    const failed = await submitTypedMessage(chat, box, false, () => { stage = "abgeschickt"; });
+    if (failed) return failed;
+    stage = "bestaetigt";
+    await human(1500, 3000);
+    await closeAllChats(page);
+    const danger = await detectDanger(page);
+    if (danger) return { kind: "pause", detail: danger, delivered: true };
+    return { kind: "done" };
+  } catch (err) {
+    if (stage === "bestaetigt") return { kind: "done", detail: "Gesendet, danach gab es einen Fehler beim Aufräumen" };
+    const msg = (err as Error).message.split("\n")[0].slice(0, 120);
+    // Der Fehler kam, bevor „Senden“ gedrückt wurde: dann ist nichts gesendet und ein neuer Versuch ist sicher
+    if (stage === "vor") {
+      return { kind: "fail", detail: "Die Nachricht konnte nicht abgeschickt werden, es wurde nichts gesendet. Bitte versuche es später noch einmal." };
+    }
+    return { kind: "fail", unsure: true, detail: `Es ist unklar, ob die Nachricht angekommen ist (${msg}). Bitte schau im LinkedIn-Verlauf nach, bevor du sie noch einmal sendest.` };
+  }
 }
 
 /**
@@ -1038,9 +1069,11 @@ export function readThreadDom(page: Page): Promise<LiThread> {
       // nur Bilder aus dem Kopf der offenen Unterhaltung; ohne Treffer kein Bild (sonst käme das der ersten Listenzeile)
       const pics = [...document.querySelectorAll<HTMLImageElement>(".msg-entity-lockup img, .msg-thread__link-to-profile img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
       const avatarUrl = pics[0]?.currentSrc || pics[0]?.src;
-      // „Gesehen“: kleines Profilbild/Hinweis unter der letzten Nachricht
-      const seen = !!document.querySelector('[class*="seen-receipt"], [class*="read-receipt"]') ||
-        /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");
+      // „Gesehen“ nur, wenn unter der allerletzten Nachricht ein echtes Profilbild bzw. der Text steht (leere Hüllen und ältere Nachrichten zählen nicht)
+      const lastLi = [...document.querySelectorAll<HTMLElement>("li.msg-s-message-list__event")].pop();
+      const seen = !!lastLi && (
+        [...lastLi.querySelectorAll<HTMLImageElement>('[class*="seen-receipt"] img, [class*="read-receipt"] img')].some((i) => !!(i.currentSrc || i.src)) ||
+        /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test(lastLi.innerText ?? ""));
       return { name, profileUrl: prof?.href ?? null, messages, avatarUrl, seen };
     });
   }

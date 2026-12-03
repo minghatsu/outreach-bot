@@ -14,7 +14,7 @@ import { klartext } from "../texte.ts";
 export const DESIGNS_DIR = () => path.join(DATA_DIR, "Eigene Designs");
 
 /** Platz in der Oberfläche (OB.art) → Dateiname ohne Endung, wie Sascha ihn vergibt. */
-export const SLOTS = {
+const SLOTS = {
   campaign: { file: "kampagnen", label: "Kampagnen (noch keine Kampagne)" },
   contacts: { file: "kontakte", label: "Kontakte (noch keine Kontakte)" },
   done: { file: "erledigt", label: "Inbox und Lead-Finder (alles erledigt)" },

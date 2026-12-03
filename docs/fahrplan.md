@@ -381,8 +381,8 @@ Rückblick Runde 5: 32 Gesamtprüfung Sicherheit (#216), 33 Design Handy-App (#2
 ### 42. Handbuch und Videos nachziehen (Support)
 **Auftrag:** Handbuch, PDF und Erklärvideos auf den Stand nach Runde 4 bis 6 bringen (Befehlsleiste, Import-Assistent, Berichte, Sperrlisten, Kontaktpflege, zeitversetztes Senden). Erst nach Schritt 37, damit die Bilder stimmen.
 **Abnahme:**
-- [ ] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
-- [ ] Videos zeigen den aktuellen Stand
+- [x] Jede neue Funktion hat einen Abschnitt, Screenshots aktuell
+- [x] Videos zeigen den aktuellen Stand (sieben Videos)
 **Abteilungen:** Support, Produkt (Texter), Design
 
 # Runde 7 (2.12.2026, Produkt & Planung)
@@ -471,3 +471,65 @@ Rückblick Runde 7: 43 Push-Vorschau (#235), 44 Arbeitszeiten über Mitternacht 
 - [ ] Änderungsprotokoll vollständig, ohne Fachwörter
 - [ ] Versionsanzeige in der App stimmt mit dem Protokoll überein
 **Abteilungen:** Produkt, Support, Betrieb
+
+
+## Runde 9 (Schritte 54 bis 58): aufräumen, Feinschliff, Dauerlauf
+
+### 54. Offene Pull Requests aufräumen (Betrieb, Qualität)
+**Auftrag:** Alle offenen älteren Pull Requests einzeln klären: fehlende Zuständigkeit setzen, Merge-Konflikte durch Zusammenführen von main lösen oder den PR schließen, wenn spätere Änderungen ihn überholt haben. Bei sauberen, grünen PRs, die trotzdem offen bleiben, die Ursache im Auto-Merge-Ablauf finden und dokumentieren (Zusammenhang mit der wartenden Workflow-Änderung #228 prüfen).
+**Abnahme:**
+- [ ] Keine veralteten PRs mehr offen, jeder geschlossene mit Begründung
+- [ ] Ursache für nicht gemergte, saubere PRs benannt und behoben oder mit Plan versehen
+**Abteilungen:** Betrieb (Leitung run), Qualität
+
+### 55. Design mit frischen Augen (Design, Recherche)
+**Auftrag:** Alle Hauptseiten auf Handy und PC neu betrachten (Screenshots), mit Vorbildern aus Mobbin vergleichen und die zehn auffälligsten Unruhen beheben: Abstände, Schriftgrößen, Farbflächen, Leerzustände, Bedienelemente, die Sascha nicht sofort versteht. Weniger Elemente, klarere Reihenfolge.
+**Abnahme:**
+- [ ] Vorher/Nachher-Bilder der zehn Änderungen im Vorher-Nachher-Ordner
+- [ ] Bildvergleichstests (Schritt 49) bewusst erneuert, Leitung Design zufrieden
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Recherche, Entwicklung
+
+### 56. Geschwindigkeit und Ladezeit (Qualität)
+**Auftrag:** Ladezeit und Reaktionszeit der Hauptseiten messen (Handy über Tailscale, PC), große Dateien verkleinern, lange Listen (Mails, Kontakte) flüssig halten. Messwerte als Grenzwerte im Test festhalten.
+**Abnahme:**
+- [x] Messbericht vorher/nachher in docs/ladezeit.md, Hauptseiten unter 2 Sekunden bis bedienbar (bei 20.000 Kontakten)
+- [x] Grenzwert-Test im CI (src/ladezeit.test.ts, läuft wo ein Browser da ist; Schnittstellen-Test in src/performance.test.ts immer)
+**Abteilungen:** Qualität (Leitung code-review, Performance), Entwicklung
+
+### 57. Code aufräumen (Entwicklung)
+**Auftrag:** Doppelten, toten und zu langen Code mit den Skills simplify und code-review bereinigen, ohne Verhalten zu ändern. Kleine PRs, nach jedem Schritt laufen alle Tests.
+**Abnahme:**
+- [ ] Alle Tests unverändert grün, kein Verhalten geändert
+- [ ] Liste der entfernten und zusammengeführten Teile
+- [ ] Kurze CLAUDE.md im Repo (Projekt-Steckbrief, Regeln, wichtigste Pfade), damit neue Threads schneller starten
+**Abteilungen:** Entwicklung (Leitung code-review + simplify), Qualität
+
+### 58. Dauerlauf im Testmodus (Betrieb, Qualität)
+**Auftrag:** Bot 72 Stunden im Testmodus (kein echtes Senden) durchlaufen lassen: Speicher, Datenbankgröße, Protokolle, Neustarts, Aufgaben pünktlich. Auffälligkeiten beheben.
+**Abnahme:**
+- [ ] Bericht ohne Absturz, Speicher stabil, nichts doppelt oder verloren
+- [ ] Gefundene Fehler behoben oder als Aufgabe angelegt
+**Abteilungen:** Betrieb (Leitung run), Qualität, Entwicklung
+
+## Runde 10 (Schritte 59 bis 61): drei größere Pakete
+
+### 59. Alltags-Durchgang und Design-Feinschliff (Design, Qualität)
+**Auftrag:** Die zehn wichtigsten Alltagswege (Kampagne anlegen, Kontakte importieren, Nachricht senden, Antwort lesen, Mail beantworten, Vorlage nutzen, Kalender, Konto wechseln, Einstellungen, Wiederherstellung) auf Handy und PC mit Testdaten Schritt für Schritt durchgehen. Jeder Stolperstein (unklare Beschriftung, zu viele Klicks, kleine Tippflächen, Kontrast, Tastatur) wird behoben, Bildvergleichstests nur für geänderte Seiten erneuert.
+**Abnahme:**
+- [ ] Liste der Wege mit Klickzahl vorher/nachher und Vorher/Nachher-Bildern geänderter Seiten
+- [ ] Barrierefreiheit (Kontrast, Fokus, Tippgröße) ohne Befund
+**Abteilungen:** Design (Leitung impeccable + emil-design-eng), Qualität, Entwicklung
+
+### 60. Fehlerfreiheit: Testlücken und Abschlussprüfung (Qualität, Sicherheit)
+**Auftrag:** Abdeckung der kritischen Pfade messen (Sende-Planer, Tageslimits, Arbeitszeiten, Kontentrennung, Import, Sicherung) und fehlende Tests ergänzen; danach einmalige Gesamtprüfung Sicherheit und Datenschutz (security-review mit Repo-Checkout, DSGVO-Blick auf gespeicherte Daten). Funde werden direkt behoben.
+**Abnahme:**
+- [ ] Kritische Pfade mit Tests belegt, Lückenliste leer oder begründet
+- [ ] Prüfbericht Sicherheit/Datenschutz ohne offene schwere Funde
+**Abteilungen:** Qualität (Leitung code-review, Stufe low), Sicherheit & Datenschutz (Leitung security-review), Entwicklung
+
+### 61. Release-Kandidat 1.0 (Produkt, Betrieb, Support)
+**Auftrag:** Nach Auswertung des 72-Stunden-Laufs (Schritt 58): Versionsnummer, Änderungsprotokoll in einfachem Deutsch, Handbuch und Anleitung „Neuer Laptop“ auf Stand bringen, Sicherung und Wiederherstellung noch einmal prüfen. Nichts wird veröffentlicht; Freigabe nach außen bleibt Saschas Entscheidung.
+**Abnahme:**
+- [ ] Dauerlauf-Bericht ausgewertet, offene Punkte erledigt
+- [ ] Änderungsprotokoll, Handbuch und Versionsanzeige stimmen überein
+**Abteilungen:** Produkt, Betrieb (Leitung run), Support (Texte auf Haiku)

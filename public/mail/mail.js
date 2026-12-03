@@ -4,7 +4,7 @@
   async function api(path, opts = {}) {
     let res;
     try { res = await fetch(path, { ...opts, headers: { ...(opts.body && !(opts.body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(opts.headers ?? {}), "X-Outreach": "1" } }); }
-    catch { throw new TypeError("Der Outreach-Bot antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
+    catch { throw new TypeError("Tria antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es gleich noch einmal."); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && data.login) { location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error("Bitte melde dich an."); }
     if (!res.ok) throw Object.assign(new Error(data.error || "Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal."), { status: res.status });
@@ -163,6 +163,7 @@
     try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
     catch (e) { clearTimeout(sk); box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
     clearTimeout(sk);
+    window.OBTabs?.reload(); // Zahl am Reiter nach dem Öffnen nachführen
     if (box._seq !== seq) return null; // inzwischen wurde eine andere Mail geöffnet
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
@@ -179,6 +180,15 @@
     box.querySelector(".rcpt-t")?.addEventListener("click", (e) => { const on = box.querySelector(".rcpt").classList.toggle("many") === false; e.target.textContent = on ? "Empfänger ausblenden" : `${m.to.length + m.cc.length} Empfänger anzeigen`; });
     const frame = box.querySelector("iframe");
     // Ohne Skripte im Mailtext ist allow-same-origin unbedenklich; so lassen sich Klicks auf Links abfangen
+    // Breite Mails: erst umbrechen (CSS), nur was dann noch zu breit ist, höchstens bis 60 % verkleinern
+    const fit = () => {
+      const el = frame.contentDocument?.getElementById("w"); if (!el) return;
+      el.style.zoom = "";
+      const w = el.clientWidth, sw = el.scrollWidth;
+      if (w && sw > w + 1) el.style.zoom = String(Math.max(0.6, w / sw));
+    };
+    frame.addEventListener("load", () => { fit(); frame.contentDocument?.querySelectorAll("img").forEach((i) => i.addEventListener("load", fit)); });
+    new ResizeObserver(fit).observe(frame);
     frame.addEventListener("load", () => frame.contentDocument?.addEventListener("click", (e) => {
       const a = e.target.closest?.("a[href]");
       if (!a || e.defaultPrevented) return;
@@ -191,7 +201,7 @@
     box.querySelector("#mbImg")?.addEventListener("click", () => renderMessage({ ...ctx, images: true }));
     const acts = box.querySelector(".mb-acts");
     const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
-    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); };
+    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); window.OBTabs?.reload(); };
     add("↩ Antworten", () => openCompose({ ...p, mode: "reply" }), "");
     add("↩↩ Allen", () => openCompose({ ...p, mode: "replyall" }));
     add("↪ Weiterleiten", () => openCompose({ ...p, mode: "forward" }));
@@ -206,7 +216,7 @@
     icon(m.flagged ? "★" : "☆", m.flagged ? "Markierung entfernen" : "Mit Stern markieren", async () => { await post("/api/mail/flags", { ...p, uids: [ctx.uid], ...(m.flagged ? { remove: ["\\Flagged"] } : { add: ["\\Flagged"] }) }); done("flags", "Gespeichert"); });
     if (!ctx.standalone) icon("⧉", "In eigenem Fenster öffnen", () => openView(p));
     icon("🖨", "Drucken", () => { const f = box.querySelector("iframe"); f.contentWindow.focus(); f.contentWindow.print(); });
-    document.title = `${m.subject || "Mail"} · Outreach-Bot`;
+    document.title = `${m.subject || "Mail"} · Tria`;
     return m;
   }
 

@@ -40,7 +40,7 @@
     :host{all:initial}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     .panel{position:fixed;left:0;top:0;z-index:2147483000;width:330px;max-width:calc(100vw - 16px);background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;overflow:hidden}
-    .head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;background:#0f766e;color:#fff;cursor:grab;font-weight:600;user-select:none;touch-action:none}.head:active{cursor:grabbing}.head .sp{flex:1}.head button{background:rgba(255,255,255,.18);padding:2px 9px;font-size:15px;line-height:1.2}.panel.min .body,.panel.min .bar{display:none!important}.fab{position:fixed;z-index:2147483000;width:44px;height:44px;border-radius:50%;background:#0f766e;color:#fff;border:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.3);font:700 14px system-ui;cursor:pointer;display:none;padding:0}
+    .head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;background:#005b8d;color:#fff;cursor:grab;font-weight:600;user-select:none;touch-action:none}.head:active{cursor:grabbing}.head .sp{flex:1}.head button{background:rgba(255,255,255,.18);padding:2px 9px;font-size:15px;line-height:1.2}.panel.min .body,.panel.min .bar{display:none!important}.fab{position:fixed;z-index:2147483000;width:44px;height:44px;border-radius:50%;background:#005b8d;color:#fff;border:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.3);font:700 14px system-ui;cursor:pointer;display:none;padding:0}
     .dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}.dot.on{background:#4ade80}.dot.off{background:#f87171}
     .body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto}
     .body.hide{display:none}
@@ -49,15 +49,15 @@
     .row{display:flex;gap:8px;align-items:center}
     img.av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#e5e7eb}
     select,input{width:100%;padding:6px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:13px}
-    button{padding:7px 10px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:600;cursor:pointer;font-size:13px}
+    button{padding:7px 10px;border:0;border-radius:8px;background:#005b8d;color:#fff;font-weight:600;cursor:pointer;font-size:13px}
     button:disabled{opacity:.5;cursor:default}button.sec2{background:#e5e7eb;color:#1f2937}
     .tag{display:inline-block;background:#ecfdf5;color:#065f46;border-radius:6px;padding:1px 6px;margin:2px 4px 0 0;font-size:12px}
     .ok{color:#15803d;font-weight:600}.err{color:#b91c1c}
     .bar{display:none;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid #e5e7eb;font-size:13px;color:#1f2937}
     .bar select,.bar input{flex:1 1 120px;width:auto;min-width:0}.bar input[type=number]{flex:0 0 70px}.bar .m,.bar .t{flex:1 1 100%}
   </style>
-  <button class="fab" id="fab" title="Outreach-Bot öffnen">OB</button>
-  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Outreach-Bot</span><span class="sp"></span><button id="bmin" title="Minimieren">–</button><button id="bclose" title="Schließen">×</button></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div>`;
+  <button class="fab" id="fab" title="Tria öffnen">OB</button>
+  <div class="panel" id="panel"><div class="head" id="head"><span class="dot" id="dot"></span><span>Tria</span><span class="sp"></span><button id="bmin" title="Minimieren">–</button><button id="bclose" title="Schließen">×</button></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div>`;
   const $ = (id) => root.getElementById(id);
   // Fenster: verschiebbar, minimierbar, schließbar; Lage und Zustand werden gemerkt
   const ui = (() => { try { return JSON.parse(localStorage.getItem("ob_ui") || "{}"); } catch { return {}; } })();
@@ -257,7 +257,7 @@
       if (card.querySelector(".ob-check")) continue;
       const cb = document.createElement("label");
       cb.className = "ob-check";
-      cb.style.cssText = "position:absolute;bottom:8px;right:8px;z-index:50;background:#fff;border:1px solid #0f766e;border-radius:6px;padding:2px 6px;font:600 12px system-ui;color:#0f766e;cursor:pointer;display:flex;gap:4px;align-items:center";
+      cb.style.cssText = "position:absolute;bottom:8px;right:8px;z-index:50;background:#fff;border:1px solid #005b8d;border-radius:6px;padding:2px 6px;font:600 12px system-ui;color:#005b8d;cursor:pointer;display:flex;gap:4px;align-items:center";
       const box = document.createElement("input"); box.type = "checkbox"; box.checked = selected.has(url);
       cb.addEventListener("click", (e) => e.stopPropagation());
       box.addEventListener("change", () => { if (box.checked) selected.set(url, entryOf(url, card)); else selected.delete(url); renderBar(); });
@@ -460,7 +460,7 @@
       body.replaceChildren();
       if (!ping.ok) {
         body.append(el("div", { className: "err", textContent: ping.error || "Keine Verbindung zum Bot" }));
-        if (ping.offline) body.append(el("div", { className: "m", textContent: "Bitte den Outreach-Bot starten." }));
+        if (ping.offline) body.append(el("div", { className: "m", textContent: "Bitte Tria starten." }));
         return;
       }
       if (!campaigns.length) { const c = await send("campaigns"); if (c.ok) { campaigns = c.data.campaigns; lists = c.data.lists || []; } }

@@ -29,7 +29,7 @@ export interface ProtectionConfig {
   withdrawPerDay: number;
 }
 
-export const DEFAULT_PROTECTION: ProtectionConfig = {
+const DEFAULT_PROTECTION: ProtectionConfig = {
   minAcceptRate: 0.25,
   minSample: 20,
   withdrawAfterDays: 14,
@@ -43,7 +43,7 @@ export function getProtection(): ProtectionConfig {
 }
 
 /** Zeitpunkt aus SQLite ("YYYY-MM-DD HH:MM:SS", UTC) oder ISO-Text; null wenn nicht lesbar. */
-export function parseTime(s: string | null | undefined): number | null {
+function parseTime(s: string | null | undefined): number | null {
   if (!s) return null;
   const t = Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(s) ? s.replace(" ", "T") + "Z" : s);
   return Number.isFinite(t) ? t : null;
@@ -167,8 +167,8 @@ export function guardStatus(opts: { loggedIn?: boolean | null; now?: Date } = {}
   const p = isPaused();
   if (p.paused) return { level: "stop", reason: `Pausiert: ${p.reason ?? "von dir angehalten. Zum Weiterlaufen auf „Planer starten“ tippen"}`, notes };
   const loop = loopInfo();
-  if (!loop.running) return { level: "stop", reason: "Der Planer läuft nicht. Bitte schließe den Outreach-Bot und öffne ihn noch einmal.", notes };
-  if (Date.now() - Math.max(loop.beatAt, lastWake()) > 20 * 60_000) return { level: "stop", reason: "Der Planer reagiert seit über 20 Minuten nicht. Bitte schließe den Outreach-Bot und öffne ihn noch einmal.", notes };
+  if (!loop.running) return { level: "stop", reason: "Der Planer läuft nicht. Bitte schließe Tria und öffne ihn noch einmal.", notes };
+  if (Date.now() - Math.max(loop.beatAt, lastWake()) > 20 * 60_000) return { level: "stop", reason: "Der Planer reagiert seit über 20 Minuten nicht. Bitte schließe Tria und öffne ihn noch einmal.", notes };
   if (opts.loggedIn === false) return { level: "stop", reason: "Du bist nicht bei LinkedIn angemeldet. Bitte melde dich unter Einstellungen einmal an.", notes };
   if (!isWorkingTime(cfg, now)) return { level: "wait", reason: `Außerhalb der Arbeitszeit, weiter ${nextStart(now)}.`, notes };
   const active = (db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE active = 1 AND account_id = ?").get(currentAccountId()) as { n: number }).n;

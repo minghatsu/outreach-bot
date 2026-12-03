@@ -42,7 +42,7 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.title || "Outreach-Bot", {
+  e.waitUntil(self.registration.showNotification(d.title || "Tria", {
     body: d.body || "",
     tag: d.tag || undefined,
     renotify: !!d.tag,

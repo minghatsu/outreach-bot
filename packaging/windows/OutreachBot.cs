@@ -1,4 +1,4 @@
-// Outreach-Bot für Windows: startet den Server unsichtbar im Hintergrund, zeigt ein Symbol
+// Tria für Windows: startet den Server unsichtbar im Hintergrund, zeigt ein Symbol
 // im Infobereich (neben der Uhr) und öffnet die Oberfläche in einem eigenen Programmfenster.
 //
 // Bewusst C# 5, damit es mit dem csc.exe aus .NET Framework 4 baut, das auf jedem Windows liegt.
@@ -6,7 +6,7 @@
 // Aufruf:
 //   OutreachBot.exe              starten (läuft er schon: nur Oberfläche öffnen)
 //   OutreachBot.exe --autostart  starten ohne Programmfenster (Autostart mit Windows)
-//   OutreachBot.exe --quit       laufenden Outreach-Bot beenden (für Installer und Startmenü)
+//   OutreachBot.exe --quit       laufenden Tria beenden (für Installer und Startmenü)
 using System;
 using System.Diagnostics;
 using System.Reflection;
@@ -20,15 +20,15 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Outreach-Bot")]
-[assembly: AssemblyProduct("Outreach-Bot")]
-[assembly: AssemblyDescription("Outreach-Bot")]
-[assembly: AssemblyCompany("Outreach-Bot")]
+[assembly: AssemblyTitle("Tria")]
+[assembly: AssemblyProduct("Tria")]
+[assembly: AssemblyDescription("Tria")]
+[assembly: AssemblyCompany("Tria")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 static class Program
 {
-    const string Title = "Outreach-Bot";
+    const string Title = "Tria";
     const string MutexName = @"Local\OutreachBot.Instance";
     const string OpenEventName = @"Local\OutreachBot.Open";
     const string QuitEventName = @"Local\OutreachBot.Quit";
@@ -85,7 +85,7 @@ static class Program
         Mutex mutex = new Mutex(true, MutexName, out createdNew);
         if (!createdNew)
         {
-            // Es läuft schon ein Outreach-Bot: ihm Bescheid geben und selbst gleich wieder gehen.
+            // Es läuft schon Tria: ihm Bescheid geben und selbst gleich wieder gehen.
             // Beim Autostart nichts tun, damit sich kein Fenster öffnet.
             if (autostart && !quit) return;
             // Der laufenden Instanz erlauben, das Programmfenster nach vorne zu holen
@@ -124,7 +124,7 @@ static class Program
         }
         catch (Exception e)
         {
-            MessageBox.Show("Outreach-Bot konnte nicht starten:\n\n" + e.Message, Title,
+            MessageBox.Show("Tria konnte nicht starten:\n\n" + e.Message, Title,
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
@@ -239,7 +239,7 @@ static class Program
     static ContextMenuStrip BuildMenu()
     {
         ContextMenuStrip m = new ContextMenuStrip();
-        ToolStripItem open = m.Items.Add("Outreach-Bot öffnen", null, delegate { OpenUi("/", false); });
+        ToolStripItem open = m.Items.Add("Tria öffnen", null, delegate { OpenUi("/", false); });
         open.Font = new Font(open.Font, FontStyle.Bold);
         ToolStripItem ver = m.Items.Add("Version " + VersionText());
         ver.Enabled = false;
@@ -355,7 +355,7 @@ static class Program
         if (restartsInWindow < 3)
         {
             restartsInWindow++;
-            tray.ShowBalloonTip(5000, Title, "Der Outreach-Bot wurde unerwartet beendet und startet neu.", ToolTipIcon.Warning);
+            tray.ShowBalloonTip(5000, Title, "Tria wurde unerwartet beendet und startet neu.", ToolTipIcon.Warning);
             System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
             timer.Interval = 5000;
             timer.Tick += delegate { timer.Stop(); timer.Dispose(); if (!quitting && node == null) StartNode(false, false); };
@@ -364,7 +364,7 @@ static class Program
         else
         {
             tray.ShowBalloonTip(10000, Title,
-                "Der Outreach-Bot startet nicht. Rechtsklick auf das Symbol, dann \"Protokoll anzeigen\".",
+                "Tria startet nicht. Rechtsklick auf das Symbol, dann \"Protokoll anzeigen\".",
                 ToolTipIcon.Error);
         }
     }
@@ -572,7 +572,7 @@ static class Program
             if (p.HasExited) return;
             // Erst freundlich (schließt den LinkedIn-Browser sauber), dann hart samt Unterprozessen
             // Der Server lässt eine laufende LinkedIn-Aktion noch fertig werden (bis 60 s)
-            tray.Text = "Outreach-Bot wird beendet ...";
+            tray.Text = "Tria wird beendet ...";
             if (!RequestShutdown() || !p.WaitForExit(80000))
             {
                 ProcessStartInfo kill = new ProcessStartInfo("taskkill.exe", "/PID " + p.Id + " /T /F");
@@ -718,7 +718,7 @@ static class Program
         PrepareRollback(current.ToString(), latest.ToString());
 
         WriteLog("Update auf " + latest + " wird installiert");
-        Balloon("Update auf Version " + latest + " wird installiert. Der Outreach-Bot startet danach von selbst neu.", ToolTipIcon.Info);
+        Balloon("Update auf Version " + latest + " wird installiert. Tria startet danach von selbst neu.", ToolTipIcon.Info);
         ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
         psi.UseShellExecute = false;
         using (Process.Start(psi)) { }
@@ -845,7 +845,7 @@ static class Program
             psi.UseShellExecute = false;
             Process.Start(psi);
             UpdateGuard.Block(homeDir, failed);
-            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Der Outreach-Bot ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
+            UpdateGuard.SetNotice(homeDir, "Das Update auf Version " + failed + " lief nicht. Tria ist wieder auf der vorherigen Version. Deine Daten sind unverändert.");
             tray.Visible = false;
             Environment.Exit(0);
             return true;
@@ -950,7 +950,7 @@ static class Program
 
     // ---- Benachrichtigungen (neue Mails, LinkedIn-Nachrichten) ----
     // Der Server sammelt Meldungen (src/notify.ts); hier werden sie alle paar Sekunden abgeholt und
-    // als Windows-Meldung gezeigt. Ein Klick darauf öffnet die Nachricht im Outreach-Bot.
+    // als Windows-Meldung gezeigt. Ein Klick darauf öffnet die Nachricht in Tria.
     static void StartNotifier()
     {
         Thread t = new Thread(delegate ()
@@ -964,6 +964,10 @@ static class Program
                 {
                     string json = PostJson("/api/app/notifications", "{\"token\":\"" + token + "\",\"after\":" + after + "}");
                     errors = 0;
+                    Match un = Regex.Match(json, "\"unread\":(\\d+)");
+                    int badgeN = un.Success ? int.Parse(un.Groups[1].Value) : 0;
+                    // Taskleisten-Schnittstelle gehört in den Oberflächen-Thread, nicht in diesen Hintergrund-Thread
+                    ui.BeginInvoke((MethodInvoker)delegate { SetBadge(badgeN); });
                     Match last = Regex.Match(json, "\"last\":(\\d+)");
                     long newLast = last.Success ? long.Parse(last.Groups[1].Value) : after;
                     if (after == 0) { after = newLast; continue; }   // beim Start nichts Altes zeigen
@@ -983,6 +987,63 @@ static class Program
         });
         t.IsBackground = true;
         t.Start();
+    }
+
+    // Zahl der ungelesenen Nachrichten als rotes Kennzeichen auf dem Taskleisten-Symbol des Programmfensters
+    static int badgeShown = -1;
+    static bool badgeLogged = false;
+    static IntPtr badgeWindow = IntPtr.Zero;
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090"), ClassInterface(ClassInterfaceType.None)] class TaskbarListCom { }
+    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList3
+    {
+        void HrInit();
+        void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h);
+        void MarkFullscreenWindow(IntPtr h, [MarshalAs(UnmanagedType.Bool)] bool f);
+        void SetProgressValue(IntPtr h, ulong c, ulong t); void SetProgressState(IntPtr h, int s);
+        void RegisterTab(IntPtr a, IntPtr b); void UnregisterTab(IntPtr a); void SetTabOrder(IntPtr a, IntPtr b);
+        void SetTabActive(IntPtr a, IntPtr b, uint r);
+        void ThumbBarAddButtons(IntPtr h, uint c, IntPtr b); void ThumbBarUpdateButtons(IntPtr h, uint c, IntPtr b);
+        void ThumbBarSetImageList(IntPtr h, IntPtr i);
+        void SetOverlayIcon(IntPtr h, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string desc);
+    }
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+    static void SetBadge(int n)
+    {
+        try
+        {
+            IntPtr h = FindAppWindow();
+            if (h == IntPtr.Zero) { badgeShown = -1; badgeWindow = IntPtr.Zero; return; }
+            if (n == badgeShown && h == badgeWindow) return;
+            ITaskbarList3 tb = (ITaskbarList3)new TaskbarListCom();
+            tb.HrInit();
+            if (n <= 0) { tb.SetOverlayIcon(h, IntPtr.Zero, ""); }
+            else
+            {
+                string t = n > 99 ? "99+" : n.ToString();
+                using (Bitmap bmp = new Bitmap(32, 32))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        g.FillEllipse(Brushes.Crimson, 0, 0, 31, 31);
+                        using (Font f = new Font("Segoe UI", t.Length > 2 ? 11f : t.Length > 1 ? 14f : 18f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        {
+                            StringFormat sf = new StringFormat();
+                            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                            g.DrawString(t, f, Brushes.White, new RectangleF(0, 1, 32, 32), sf);
+                        }
+                    }
+                    IntPtr hi = bmp.GetHicon();
+                    try { using (Icon ic = Icon.FromHandle(hi)) tb.SetOverlayIcon(h, ic.Handle, n + " ungelesen"); }
+                    finally { DestroyIcon(hi); }
+                }
+            }
+            badgeShown = n; badgeWindow = h;
+        }
+        catch (Exception e) { if (!badgeLogged) { badgeLogged = true; WriteLog("Zahl am Symbol: " + e.Message); } }
     }
 
     static string JsonField(string obj, string name)
@@ -1056,7 +1117,7 @@ static class Program
     // Adress- und Tableiste, mit eigenem Profil, damit es unabhängig vom normalen Browser ist.
     // Schließen des Fensters beendet den Bot nicht; er arbeitet im Infobereich weiter.
     // Es gibt immer nur ein Programmfenster. Erkannt wird es am Seitentitel (alle Seiten enden
-    // auf "Outreach-Bot"); normale Browserfenster tragen zusätzlich den Browsernamen im Titel.
+    // auf "Tria"); normale Browserfenster tragen zusätzlich den Browsernamen im Titel.
 
     delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("shell32.dll")] static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
@@ -1103,7 +1164,7 @@ static class Program
         {
             ProcessStartInfo psi = new ProcessStartInfo(browser);
             psi.Arguments = "--app=" + Quote(url) + " --user-data-dir=" + Quote(profile) +
-                " --no-first-run --no-default-browser-check --window-size=1360,900";
+                " --no-first-run --no-default-browser-check --start-maximized";
             psi.UseShellExecute = false;
             using (Process.Start(psi)) { }
         }
@@ -1123,8 +1184,9 @@ static class Program
             StringBuilder sb = new StringBuilder(512);
             GetWindowText(h, sb, sb.Capacity);
             string title = sb.ToString();
-            // Nur Titel, die auf "Outreach-Bot" enden: normale Browserfenster haben den Browsernamen am Ende
-            if (!title.EndsWith("Outreach-Bot")) return true;
+            // Nur Titel, die auf "Tria" enden: normale Browserfenster haben den Browsernamen am Ende.
+            // Steht der Server (z. B. beim Update), zeigt das Fenster die Fehlerseite mit Titel "localhost".
+            if (!title.EndsWith("Tria") && title != "localhost" && title != "127.0.0.1") return true;
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try

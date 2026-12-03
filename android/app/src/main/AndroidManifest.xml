@@ -13,7 +13,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Outreach-Bot"
+        android:label="Tria"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity

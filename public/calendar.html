@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kalender · Outreach-Bot</title>
+<title>Kalender · Tria</title>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/shell.js"></script>
 <style>
@@ -16,7 +16,7 @@
   .cal-month .dow { font-size: 12px; font-weight: 500; color: var(--muted); padding: 0 6px 2px; }
   .day { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-height: 112px; padding: 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
   .day.out { background: var(--surface-2); }
-  .day.today { outline: 2px solid var(--accent); }
+  .day.today { background: var(--accent-soft); border-color: transparent; }
   .day .n { font-size: 13px; font-weight: 700; color: var(--muted); }
   .day.today .n { color: var(--accent); }
   .ev { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 4px 7px; font: inherit; font-size: 12.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -24,7 +24,9 @@
   .ev.auto::after { content: " ✦"; }
   .more { font-size: 12px; color: var(--muted); }
   .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-  .cal-week .day { min-height: 300px; }
+  .cal-week .day { min-height: 300px; border-radius: var(--radius); padding: 12px; }
+  .cal-week .ev { white-space: normal; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 8px 10px; border-radius: 12px; }
+  .cal-week .day.today .n, .cal-week .day .n { font-size: 14px; }
   .cal-list { display: grid; gap: 10px; }
   .item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
   .item .when { font-weight: 800; font-size: 15px; }
@@ -54,7 +56,7 @@
   <button class="btn" id="btnNew"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="plus"></svg>Termin eintragen</button>
 </div>
 <details class="lite cal-set">
-  <summary>Einstellungen für Termine<span class="muted" id="autoSt" style="font-weight:400;margin-left:6px"></span></summary>
+  <summary class="btn sec sm" style="display:inline-flex;list-style:none"><svg viewBox="0 0 24 24" aria-hidden="true" data-i="gear"></svg>Einstellungen für Termine<span class="muted" id="autoSt" style="font-weight:400"></span></summary>
   <div class="cal-set-body">
     <label class="muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Mein Meeting-Link <input id="myLink" style="flex:1;min-width:220px" placeholder="leer = neuer Jitsi-Raum je Termin"></label>
     <label class="muted" style="display:flex;gap:8px;align-items:center" title="Zusagen aus LinkedIn, E-Mails und Anfragen von der Homepage werden automatisch eingetragen"><input type="checkbox" id="auto"> Termine automatisch erkennen</label>
@@ -95,7 +97,7 @@ const { api, post, esc, toast, guard, toDate } = OB;
 const $ = (s) => document.querySelector(s);
 const DOW = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const SRC = { manual: "", linkedin: "aus LinkedIn", email: "aus E-Mail", website: "von der Homepage" };
-let myLink = "", mode = localStorage.getItem("calMode") || "month", cursor = new Date(), items = [], contacts = [], editing = null;
+let myLink = "", mode = localStorage.getItem("calMode") || "week", cursor = new Date(), items = [], contacts = [], editing = null, kontakteGeladen = Promise.resolve();
 cursor.setHours(0, 0, 0, 0);
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -200,6 +202,7 @@ function contactFor(text) {
 }
 
 async function save() {
+  await kontakteGeladen;
   const start = $("#fStart").value ? new Date($("#fStart").value) : null;
   const c = contactFor($("#fContact").value);
   const body = {
@@ -242,12 +245,13 @@ $("#auto").onchange = () => { autoSt(); post("/api/calendar/settings", { auto: $
   try {
     const st = await api("/api/calendar/settings");
     $("#auto").checked = st.auto; autoSt(); $("#myLink").value = st.meetingLink; myLink = st.meetingLink;
-    contacts = await api("/api/contacts");
-    fillContactList("");
+    // Die Kontaktliste (bis 20.000) wird erst gebraucht, wenn jemand einen Namen tippt: der Kalender erscheint ohne Warten darauf
+    kontakteGeladen = api("/api/contacts").then((k) => { contacts = k; fillContactList($("#fContact").value); }).catch(() => {});
     await load();
     // Aus Kontakt/Inbox: /calendar.html#neu=<Kontakt-ID>
     const m = /neu=(\d+)/.exec(location.hash);
-    if (m) { const c = contacts.find((x) => x.id === Number(m[1])); openDlg(null, { contact: c ? `${c.first_name} ${c.last_name}`.trim() : "", title: c ? `Gespräch mit ${c.first_name} ${c.last_name}`.trim() : "" }); history.replaceState(null, "", location.pathname); }
+    if (m) {
+      await kontakteGeladen; const c = contacts.find((x) => x.id === Number(m[1])); openDlg(null, { contact: c ? `${c.first_name} ${c.last_name}`.trim() : "", title: c ? `Gespräch mit ${c.first_name} ${c.last_name}`.trim() : "" }); history.replaceState(null, "", location.pathname); }
   } catch (e) { toast(e.message); }
 })();
 </script>

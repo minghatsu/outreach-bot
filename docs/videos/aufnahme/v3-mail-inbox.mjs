@@ -31,6 +31,13 @@ await record("3-mail-und-inbox", { outDir: process.argv[2], run: async (a) => {
   await a.page.mouse.move(700, 500);
   await a.key("j", 1600); await a.key("j", 1600); await a.key("k", 1600);
   await a.cap("Die Kürzel gelten nur, wenn du nicht gerade in ein Feld schreibst.", 3400);
+  await a.click(".msg.in >> nth=-1", 600).catch(() => {});
+  await a.cap("Neu: Nachrichten für später planen. Neben dem Senden-Knopf steht die Uhr.", 3400);
+  await a.click("#schedBtn", 1200);
+  await a.type("textarea >> nth=0", "Hallo Anna, ich melde mich am Donnerstag.", 600);
+  await a.cap("Zeit wählen: in einer Stunde, morgen 9 Uhr, Montag 9 Uhr oder ein eigenes Datum.", 3600);
+  await a.click("text=Morgen 9 Uhr", 900);
+  await a.cap("Der Bot sendet im Rahmen deiner Arbeitszeiten und Limits. Bis dahin kannst du ändern oder abbrechen.", 4200);
   await a.uncap();
   await a.card("✓", "Alles an einem Ort", "Wer antwortet, wird in allen Kampagnen gestoppt.\nDu antwortest direkt aus der Inbox.", 3400);
 }});

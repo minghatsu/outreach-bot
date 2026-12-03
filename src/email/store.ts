@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS email_suppression_reasons (
 `);
 
 /** Geheimer Schlüssel für Abmelde-Codes; wird beim ersten Start erzeugt und in der Datenbank gespeichert. */
-export function unsubscribeSecret(): string {
+function unsubscribeSecret(): string {
   const fromEnv = process.env.EMAIL_UNSUBSCRIBE_SECRET;
   if (fromEnv) return fromEnv;
   let s = getSetting<string | null>("emailUnsubscribeSecret", null);

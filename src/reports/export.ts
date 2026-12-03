@@ -6,7 +6,7 @@ import { addDays, compare, storedWeek, dayKey, metrics, validDay, type CampaignR
 
 /** Export der Berichte als CSV und PDF. Die Zahlen kommen aus denselben Funktionen wie die Oberfläche (report.ts). */
 
-export const MAX_DAYS = 366;
+const MAX_DAYS = 366;
 
 export interface Period { from: string; to: string }
 /** Prüft von/bis (Ortszeit, "YYYY-MM-DD"): gültig, von <= bis, nicht in der Zukunft, höchstens ein Jahr. */
@@ -26,7 +26,7 @@ export interface ReportData extends Period {
 }
 
 /** Aktionen je Tag; jeder Tag des Zeitraums kommt vor (auch mit 0). */
-export function dailySeries(from: string, to: string): DayRow[] {
+function dailySeries(from: string, to: string): DayRow[] {
   const rows = db.prepare(
     `SELECT date(at, 'localtime') AS day,
             SUM(ok = 1 AND type IN ('visit','invite','message','email')) AS sent,
@@ -91,7 +91,7 @@ export function toCsv(d: ReportData, kind: CsvKind): string {
 }
 
 // ---------- PDF ----------
-const C = { text: "#16181d", muted: "#5d6270", line: "#e3e5eb", accent: "#3f56e8", soft: "#eceffd", err: "#c9303f", other: "#8a93a6" };
+const C = { text: "#111314", muted: "#4f5c60", line: "#d8dddc", accent: "#005b8d", soft: "#edf4f6", err: "#ad493e", other: "#a1a39a" };
 const M = 48; // Seitenrand
 
 /** Beste Schrittweite (1, 2, 5 × 10^n) für eine Achse mit etwa 4 Teilstrichen. */
@@ -106,7 +106,7 @@ export function buildPdf(d: ReportData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4", margin: M, bufferPages: true,
-      info: { Title: `Bericht ${dmy(d.from)} bis ${dmy(d.to)}`, Author: "Outreach-Bot" },
+      info: { Title: `Bericht ${dmy(d.from)} bis ${dmy(d.to)}`, Author: "Tria" },
     });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));

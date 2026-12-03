@@ -1,5 +1,5 @@
 /*
- * Handy-Ansicht des Outreach-Bots.
+ * Handy-Ansicht von Tria.
  * Startet in der Liste der Antworten (wie eine Mail-App). Wischen nach rechts: antworten in LinkedIn
  * oder per E-Mail. Wischen nach links: erledigt. Der Planer sitzt unten im Daumenbereich.
  * Daten: GET /api/m/overview (src/mobile/routes.ts).
@@ -24,10 +24,10 @@
   const restricted = () => !!me && !me.canConfigure;
   const accountName = () => (me && me.accounts.length > 1 ? me.accounts.find((a) => a.id === me.accountId)?.name ?? "" : "");
   let convs = null, convLoading = false, convFilter = "", liSub = "all", convQuery = "", qTimer = 0;
-  const VIEWS = ["messages", "campaigns", "appts"];
-  const TITLES = { messages: "Inbox", campaigns: "Kampagnen", appts: "Termine" };
-  const TABS = { messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
-  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${num(n)}</i>` : ""}`;
+  const VIEWS = ["overview", "messages", "campaigns", "contacts", "appts"];
+  const TITLES = { overview: "Übersicht", messages: "Inbox", campaigns: "Kampagnen", contacts: "Kontakte", appts: "Termine" };
+  const TABS = { overview: ["home", "Übersicht"], contacts: ["users", "Kontakte"], messages: ["inbox", "Inbox"], campaigns: ["flag", "Kampagnen"], appts: ["calendar", "Termine"] };
+  const tabHtml = (v, n = 0) => `${icon(TABS[v][0], "m-tabico")}<span>${TABS[v][1]}</span>${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}`;
 
   // ---- Laden ----
   async function load({ quiet = false } = {}) {
@@ -65,6 +65,7 @@
   function render() {
     renderCampaigns();
     renderDock();
+    if (view === "overview") renderOverview();
     if (!$("#sheetPlanner").hidden) renderPlanner();
   }
 
@@ -233,7 +234,9 @@
   // ---- Nachrichten (gemeinsame Inbox) ----
   // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
   const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
-  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+  // Vorschau als lesbarer Text: Adressen werden zur Domain, Zitat-Zeichen am Anfang entfallen
+  const plain = (t) => String(t ?? "").replace(/https?:\/\/(?:www\.)?([^\s/?#]+)\S*/g, "$1").replace(/\s+htt\S*$/, "").replace(/\S+@\S+/g, "").replace(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?:\s+\1)+/gi, "$1").replace(/\s{2,}/g, " ").replace(/^[>\s]+/, "").trim();
+  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || (c.counterpart_name || c.counterpart_address || "").replace(/^[^@\s]*@/, "") || "Unbekannt";
   async function setSchedCount() {
     const n = await OB.scheduled.count(), b = $("#schedLink");
     b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
@@ -245,6 +248,7 @@
     try {
       const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
       convs = list;
+      window.OutreachApp?.badge?.(st.unread | 0);
       renderConvs(st);
       setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
@@ -302,15 +306,16 @@
     const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
     // Große Reiter: Alle, LinkedIn und je Postfach, jeweils mit Zahl der ungelesenen oben am Rand
     const boxList = st?.mailboxes?.length ? st.mailboxes : boxes.map((x) => ({ user: x, label: x }));
+    // Zahlen vom Server (gleiche Regel wie Gesamtzahl); ohne Serverwerte aus der Liste
     const cnt = (f) => convs.filter((c) => c.unread && f(c)).length;
-    let sources = [["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
-      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), cnt((c) => c.account === m.user)])];
+    let sources = [["linkedin", "LinkedIn", icon("msg"), st?.unreadLinkedin ?? cnt((c) => c.channel === "linkedin")],
+      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), m.unread ?? cnt((c) => c.account === m.user)])];
     // eigene Reihenfolge (lange drücken und ziehen), pro Gerät gespeichert
     let saved = []; try { saved = JSON.parse(localStorage.getItem("ob-m-order") || "[]"); } catch {}
     const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
     sources = sources.map((x, i) => [x, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map((x) => x[0]);
     if (!sources.some((x) => x[0] === convFilter)) convFilter = sources[0][0];
-    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
+    $("#convSources").innerHTML = sources.map(([k, l, ic, n]) => `<button type="button" role="tab" data-f="${esc(k)}" aria-selected="${convFilter === k}">${n ? `<i class="n">${n > 99 ? "99+" : num(n)}</i>` : ""}${ic}<span>${esc(l)}</span></button>`).join("");
     OB.scrollFade($("#convSources"));
     bindSourceDrag();
     // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
@@ -321,14 +326,14 @@
       .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
     document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
     const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
-    $("#tabMessages").innerHTML = tabHtml("messages", unread);
+    $("#tabMessages").innerHTML = tabHtml("messages", st?.unread ?? unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
       <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
-          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
+          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(plain(c.last_snippet))}</span>
           <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}<span>${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span></span>
         </span>
       </button></li>`).join("")
@@ -382,12 +387,27 @@
     };
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
+    // Mails: Leerzeilen zusammenfassen, lange Tracking-Links als antippbare Links mit Domain, lange Texte einklappen
+    const mailBubble = (b) => {
+      const t = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      const html = t.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => {
+        if (i % 2 === 0) return esc(part);
+        let host = part; try { host = new URL(part).hostname.replace(/^www\./, ""); } catch { /* bleibt */ }
+        return `<a class="m-lnk" href="${esc(part)}" target="_blank" rel="noopener noreferrer">${part.length >= 40 ? `${micon("link", "m-ico")}${esc(host)}` : esc(part)}</a>`;
+      }).join("");
+      const long = t.length > 600 || t.split("\n").length > 14;
+      return `<span class="${long ? "m-clamp" : ""}">${html}</span>${long ? `<button type="button" class="m-more" aria-expanded="false"><span>Mehr anzeigen</span>${micon("chevron", "m-ico")}</button>` : ""}`;
+    };
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
       const rx = m.reactions ?? { me: [], them: [] };
       const chips = [...rx.them.map((e) => [e, false]), ...rx.me.map((e) => [e, true])];
-      return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span>${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
+      return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small>${conv.channel === "email" ? mailBubble(m.body) : `<span>${esc(m.body)}</span>`}${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
     }).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
+    $("#cvMsgs").querySelectorAll(".m-more").forEach((b) => b.addEventListener("click", () => {
+      const open = b.previousElementSibling.classList.toggle("m-clamp") === false;
+      b.firstElementChild.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; b.setAttribute("aria-expanded", String(open));
+    }));
     if (canReact) wireReactions(conv, messages, c, k); else if ($("#cvMsgs")._rx) $("#cvMsgs")._rx = null;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
@@ -850,6 +870,7 @@
     const items = [
       me && me.accounts.length > 1 ? `<label class="m-acc">${micon("users")}<span>LinkedIn-Konto</span><select id="accSel" aria-label="LinkedIn-Konto">${me.accounts.map((a) => `<option value="${a.id}" ${a.id === me.accountId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : "",
       me?.canManage ? `<a href="/team.html">${icon("users")}Team und Konten</a>` : "",
+      restricted() ? "" : `<button type="button" data-act="appts">${icon("calendar")}Termine</button>`,
       `<a href="/contacts.html" data-desktop>${icon("users")}Kontakte<small>PC-Ansicht</small></a>`,
       restricted() ? "" : `<a href="/blocklist.html" data-desktop>${icon("x")}Sperrliste<small>PC-Ansicht</small></a>`,
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
@@ -900,14 +921,15 @@
         } catch (e) { toast(e.message, { err: true }); }
       };
     }
+    $("#menu").querySelector('[data-act="appts"]')?.addEventListener("click", () => { hideSheet(); setView("appts"); });
     $("#menu").querySelector('[data-act="tpl"]')?.addEventListener("click", tplList);
     $("#menu").querySelector('[data-act="logout"]')?.addEventListener("click", async () => {
       try { await post("/api/auth/logout"); } catch {}
       location.href = "/login.html?next=%2Fm%2F";
     });
   }
-  $("#btnMore").innerHTML = icon("menu");
-  $("#btnMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
+  $("#tabMore").innerHTML = icon("dots", "m-tabico") + "<span>Mehr</span>";
+  $("#tabMore").onclick = () => { renderMenu(); showSheet("#sheetMore"); };
 
   // ---- Rückmeldung ----
   let toastTimer = 0;
@@ -926,6 +948,43 @@
   const apptTime = (a) => new Date(a.starts_at.replace(" ", "T") + "Z");
   const toSql = (d) => d.toISOString().slice(0, 19).replace("T", " ");
   let appts = [];
+  /** Übersicht: Planer, Kennzahlen, was heute zu tun ist, laufende Kampagnen. */
+  function renderOverview() {
+    if (!data) { $("#overview").innerHTML = ""; return; }
+    const s = plannerState(), paused = data.pause.paused;
+    const todo = open();
+    const running = data.campaigns.filter((k) => k.active);
+    $("#overview").innerHTML = `<div class="m-ov">
+      <div class="m-card m-state"><span class="m-dot ${s.cls}"></span><div><b>${esc(s.title)}</b><span class="sub">${esc(s.sub || "")}</span></div>
+        <button type="button" class="m-big ${paused ? "primary" : ""}" id="ovPlanner">${paused ? icon("play") + "Fortsetzen" : icon("pause") + "Pausieren"}</button></div>
+      <div class="m-kpis"><div class="m-card"><span>Offene Antworten</span><b>${num(todo.length)}</b></div><div class="m-card"><span>Laufende Kampagnen</span><b>${num(running.length)}</b></div></div>
+      <div class="m-card"><h2>Heute zu tun</h2>${todo.length ? todo.slice(0, 3).map((r) => `<button type="button" class="m-todo" data-go="messages"><span class="avatar">${esc(initials(r.first_name, r.last_name))}</span><span><b>${esc(`${r.first_name} ${r.last_name}`.trim() || r.email || "Ohne Namen")}</b><small>${esc(r.campaign)} · ${esc(rel(r.at))}</small></span>${icon("chevron", "m-ico")}</button>`).join("") : `<p class="m-sub">Alles beantwortet.</p>`}</div>
+      <div class="m-card"><h2>Kampagnen</h2>${running.length ? running.slice(0, 4).map((k) => { const pc = k.enrolled ? Math.round(100 * ((k.done || 0) + (k.replied || 0)) / k.enrolled) : 0; return `<div class="m-ovcamp"><div class="m-ovrow"><b>${esc(k.name)}</b><span class="m-pillst ok">Läuft</span></div><div class="m-meter" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt ${esc(k.name)}"><i style="width:${pc}%"></i></div><span class="m-sub">${plural(k.enrolled || 0, ["Kontakt", "Kontakte"])} · ${pc} % fertig</span></div>`; }).join("") : `<p class="m-sub">Gerade läuft keine Kampagne.</p>`}</div></div>`;
+    $("#ovPlanner").onclick = () => $("#dockBtn").click();
+    document.querySelectorAll("#overview [data-go]").forEach((b) => b.onclick = () => setView(b.dataset.go));
+  }
+
+  /** Kontakte: einfache Liste mit Suche (bis 300 neueste). */
+  let contactsData = null;
+  async function loadContacts() {
+    if (!contactsData) {
+      $("#contacts").innerHTML = `<li class="m-empty">Lade …</li>`;
+      try { contactsData = await api("/api/contacts?limit=300"); }
+      catch (e) { $("#contacts").innerHTML = `<li class="m-empty">${esc(e.message)}</li>`; return; }
+    }
+    drawContacts();
+  }
+  function drawContacts() {
+    const q = $("#contQ").value.trim().toLowerCase();
+    const rows = (contactsData || []).filter((c) => !q || [c.first_name, c.last_name, c.company, c.position, c.email].join(" ").toLowerCase().includes(q));
+    $("#contacts").innerHTML = rows.length ? rows.slice(0, 100).map((c) => {
+      const name = `${c.first_name} ${c.last_name}`.trim() || c.email || "Ohne Namen";
+      const sub = [c.position, c.company].filter(Boolean).join(" · ") || c.email || "";
+      return `<li class="m-controw m-crow"><div class="m-main">${avatar(c.avatar_url, initials(c.first_name, c.last_name))}<span class="m-txt"><span class="m-line1"><b>${esc(name)}</b>${c.blocked ? `<span class="m-pillst bad">Gesperrt</span>` : ""}</span>${sub ? `<span class="m-sub">${esc(sub)}</span>` : ""}</span></div></li>`;
+    }).join("") : `<li class="m-empty">${icon("users", "m-ico")}<b>${q ? "Keine Treffer" : "Noch keine Kontakte"}</b>${q ? "" : "Importiere Kontakte am PC oder lege hier einen an."}</li>`;
+  }
+  $("#contQ").oninput = () => drawContacts();
+
   async function loadAppts() {
     try {
       const r = await api("/api/calendar/upcoming");
@@ -1105,7 +1164,7 @@
   // Hauptaktion je Reiter, im Daumenbereich
   function updateFab() {
     const fab = $("#fab");
-    const act = view === "campaigns" && me?.canEdit !== false ? ["userplus", "Kontakt", contactForm] : view === "appts" && canWrite() ? ["plus", "Termin", () => apptForm(null)] : null;
+    const act = (view === "campaigns" || view === "contacts") && me?.canEdit !== false ? ["userplus", "Kontakt", contactForm] : view === "appts" && canWrite() ? ["plus", "Termin", () => apptForm(null)] : null;
     fab.hidden = !act;
     $(".m-body").classList.toggle("has-fab", !!act);
     if (act) { fab.innerHTML = `${icon(act[0])}${act[1]}`; fab.setAttribute("aria-label", act[1] === "Kontakt" ? "Kontakt hinzufügen" : "Termin eintragen"); fab.onclick = act[2]; }
@@ -1115,23 +1174,28 @@
   function setView(v, { push = true } = {}) {
     view = v;
     for (const k of VIEWS) {
-      $("#" + { messages: "tabMessages", campaigns: "tabCampaigns", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
-      $("#" + { messages: "pMessages", campaigns: "pCampaigns", appts: "pAppts" }[k]).hidden = k !== v;
+      $("#" + { overview: "tabOverview", messages: "tabMessages", campaigns: "tabCampaigns", contacts: "tabContacts", appts: "tabAppts" }[k]).setAttribute("aria-selected", String(k === v));
+      $("#" + { overview: "pOverview", messages: "pMessages", campaigns: "pCampaigns", contacts: "pContacts", appts: "pAppts" }[k]).hidden = k !== v;
     }
     if (v === "appts") loadAppts();
+    if (v === "overview") renderOverview();
+    if (v === "contacts") loadContacts();
+    $("#tabMore").setAttribute("aria-pressed", String(v === "appts"));
     updateFab();
     if (v === "messages") OB.scrollFade($("#convSources"));
     if (v === "campaigns" && !restricted()) loadReport();
     // Inbox und Termine gehören zum Hauptkonto, nur die Kampagnen folgen dem gewählten Konto
     $("#title").textContent = TITLES[v] + (v === "campaigns" && accountName() ? ` · ${accountName()}` : "");
     if (v === "messages" && !convs && !restricted()) loadConvs();
-    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : location.pathname);
+    if (push) history.replaceState(null, "", v === "campaigns" ? "#kampagnen" : v === "appts" ? "#termine" : v === "overview" ? "#uebersicht" : v === "contacts" ? "#kontakte" : location.pathname);
     window.scrollTo({ top: 0 });
   }
   $("#tabCampaigns").innerHTML = tabHtml("campaigns");
   $("#tabAppts").innerHTML = tabHtml("appts");
   $("#tabMessages").innerHTML = tabHtml("messages");
-  document.querySelectorAll(".m-tabs button").forEach((b) => b.onclick = () => setView(b.dataset.view));
+  $("#tabOverview").innerHTML = tabHtml("overview");
+  $("#tabContacts").innerHTML = tabHtml("contacts");
+  document.querySelectorAll(".m-tabs button[data-view]").forEach((b) => b.onclick = () => setView(b.dataset.view));
   $(".m-tabs").addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = VIEWS.indexOf(view) + (e.key === "ArrowRight" ? 1 : -1);
@@ -1180,20 +1244,28 @@
   window.addEventListener("scroll", () => $(".m-head").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load({ quiet: true }); });
   setInterval(() => { if (!document.hidden && !openSheet) load({ quiet: true }); }, 60000);
+  // Zahl am App-Symbol (Android-Hülle): sofort beim Öffnen, beim Verlassen und nach jeder Änderung
+  async function syncBadge() {
+    if (!window.OutreachApp?.badge) return;
+    try { window.OutreachApp.badge((await api("/api/inbox/status")).unread | 0); } catch { /* nächstes Mal */ }
+  }
+  syncBadge();
+  setInterval(syncBadge, 30000);
+  document.addEventListener("visibilitychange", syncBadge);
 
   fetch("/api/auth/status").then((r) => r.json()).then((s) => { remote = !!s.remote; }).catch(() => {});
   OB.team.then((t) => {
     me = t;
-    if (!me) { setView(location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false }); return; }
+    if (!me) { setView(location.hash === "#termine" ? "appts" : location.hash === "#uebersicht" ? "overview" : location.hash === "#kontakte" ? "contacts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false }); return; }
     // veraltete Kontowahl verwerfen, sonst lehnt der Server alles ab
     try { if (localStorage.getItem(OB.ACCOUNT_KEY) && !me.accounts.some((a) => String(a.id) === localStorage.getItem(OB.ACCOUNT_KEY))) { localStorage.removeItem(OB.ACCOUNT_KEY); location.reload(); return; } } catch {}
     if (restricted()) {
-      for (const id of ["#tabMessages", "#tabAppts", "#pMessages", "#pAppts", "#report"]) $(id)?.remove();
+      for (const id of ["#tabOverview", "#tabContacts", "#pOverview", "#pContacts", "#tabMessages", "#tabAppts", "#pMessages", "#pAppts", "#report"]) $(id)?.remove();
       VIEWS.splice(0, VIEWS.length, "campaigns");
       const tabs = $(".m-tabs"); if (tabs) tabs.hidden = true;
       $(".m-foot-hint")?.remove();
     }
-    setView(restricted() ? "campaigns" : location.hash === "#termine" ? "appts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
+    setView(restricted() ? "campaigns" : location.hash === "#termine" ? "appts" : location.hash === "#uebersicht" ? "overview" : location.hash === "#kontakte" ? "contacts" : location.hash === "#kampagnen" || location.hash === "#bericht" ? "campaigns" : "messages", { push: false });
   });
   // Beim Verlassen merken, bis wann alles gesehen ist
   const markSeen = () => { try { localStorage.setItem("ob-m-seen", String(Date.now())); } catch {} };

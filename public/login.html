@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#005b8d">
 <meta name="robots" content="noindex">
-<title>Anmelden · Outreach-Bot</title>
+<title>Anmelden · Tria</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Outreach">
+<meta name="apple-mobile-web-app-title" content="Tria">
 <link rel="stylesheet" href="/ui/app.css">
 <style>
   body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
@@ -24,7 +24,7 @@
 </head>
 <body>
 <main class="login">
-  <div class="brand"><img src="/icons/icon.svg" width="30" height="30" alt="">Outreach-Bot</div>
+  <div class="brand"><img src="/icons/icon.svg" width="30" height="30" alt="">Tria</div>
   <form class="card" id="form">
     <h1 style="font-size:19px;margin-bottom:6px">Anmelden</h1>
     <p class="muted" style="margin-top:0">Zugriff von unterwegs. Das Passwort legst du am PC unter Einstellungen fest.</p>
@@ -90,7 +90,7 @@ if (inviteToken) {
     document.getElementById("invH").textContent = `Willkommen, ${d.name}`;
     document.getElementById("invP").textContent = `Du bist als ${ROLE[d.role] ?? d.role} eingeladen. Wähle dein Passwort, eines, das du sonst nirgends benutzt.`;
     document.getElementById("ip1").focus();
-  }).catch(() => { msg.textContent = "Der Outreach-Bot antwortet nicht. Bitte prüfe die Verbindung und lade die Seite neu."; });
+  }).catch(() => { msg.textContent = "Tria antwortet nicht. Bitte prüfe die Verbindung und lade die Seite neu."; });
   document.getElementById("invite").onsubmit = async (e) => {
     e.preventDefault();
     const im = document.getElementById("imsg"); im.textContent = "";

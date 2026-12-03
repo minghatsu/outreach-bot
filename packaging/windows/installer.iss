@@ -1,4 +1,4 @@
-; Windows-Installer für den Outreach-Bot (Inno Setup 6)
+; Windows-Installer für Tria (Inno Setup 6)
 ; Gebaut von packaging/windows/build.ps1, Eingabe ist der Ordner build\win.
 ; Installiert ohne Administratorrechte nach %LOCALAPPDATA%\Programs\Outreach-Bot.
 ; Deine Daten (.env, Datenbank, LinkedIn-Anmeldung) liegen getrennt in %LOCALAPPDATA%\OutreachBot
@@ -10,12 +10,12 @@
 
 [Setup]
 AppId={{3C5DAAB0-9C29-4F64-B34B-FE57110F11A5}
-AppName=Outreach-Bot
+AppName=Tria
 AppVersion={#AppVersion}
-AppVerName=Outreach-Bot {#AppVersion}
-AppPublisher=Outreach-Bot (privat)
+AppVerName=Tria {#AppVersion}
+AppPublisher=Tria (privat)
 DefaultDirName={localappdata}\Programs\Outreach-Bot
-DefaultGroupName=Outreach-Bot
+DefaultGroupName=Tria
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -26,7 +26,7 @@ OutputDir=..\..\out
 OutputBaseFilename=OutreachBot-Setup-{#AppVersion}
 SetupIconFile=outreach-bot.ico
 UninstallDisplayIcon={app}\OutreachBot.exe
-UninstallDisplayName=Outreach-Bot
+UninstallDisplayName=Tria
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -47,23 +47,28 @@ Name: "autostart"; Description: "Beim Anmelden an Windows automatisch starten (e
 ; Deine Daten liegen woanders und sind davon nicht betroffen.
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\node"
+; Verknüpfungen mit dem alten Namen entfernen, die neuen heißen Tria (nur .lnk-Dateien, keine Daten)
+Type: files; Name: "{autoprograms}\Outreach-Bot.lnk"
+Type: files; Name: "{autoprograms}\Outreach-Bot beenden.lnk"
+Type: files; Name: "{autodesktop}\Outreach-Bot.lnk"
+Type: files; Name: "{userstartup}\Outreach-Bot.lnk"
 
 [Files]
 Source: "..\..\build\win\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"
-Name: "{autoprograms}\Outreach-Bot beenden"; Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"
-Name: "{autodesktop}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Tasks: desktopicon
-Name: "{userstartup}\Outreach-Bot"; Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Tasks: autostart
+Name: "{autoprograms}\Tria"; Filename: "{app}\OutreachBot.exe"
+Name: "{autoprograms}\Tria beenden"; Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"
+Name: "{autodesktop}\Tria"; Filename: "{app}\OutreachBot.exe"; Tasks: desktopicon
+Name: "{userstartup}\Tria"; Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Tasks: autostart
 
 [Registry]
 ; Als Mailprogramm in Windows eintragen (Standard-App wählt man danach in den Windows-Einstellungen, Tray-Menü „Als Standard-Mailprogramm festlegen“)
 Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto"; ValueType: string; ValueData: "URL:MailTo Protocol"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto\shell\open\command"; ValueType: string; ValueData: """{app}\OutreachBot.exe"" ""%1"""
-Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot"; ValueType: string; ValueData: "Outreach-Bot"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Outreach-Bot"
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot"; ValueType: string; ValueData: "Tria"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Tria"
 Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "E-Mail, LinkedIn und Kampagnen"
 Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities\URLAssociations"; ValueType: string; ValueName: "mailto"; ValueData: "OutreachBot.mailto"
 Root: HKCU; Subkey: "Software\Classes\OutreachBot.mailto\DefaultIcon"; ValueType: string; ValueData: "{app}\OutreachBot.exe,0"
@@ -76,7 +81,7 @@ Root: HKCU; Subkey: "Software\Clients\Mail\Outreach-Bot\Capabilities"; ValueType
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Outreach-Bot"; ValueData: "Software\Clients\Mail\Outreach-Bot\Capabilities"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\OutreachBot.exe"; Description: "Outreach-Bot jetzt starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OutreachBot.exe"; Description: "Tria jetzt starten"; Flags: nowait postinstall skipifsilent
 ; Nach einem automatischen Update (still installiert) ohne Fenster wieder starten
 Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Flags: nowait; Check: WizardSilent
 
@@ -100,9 +105,9 @@ begin
   // Beim stillen Update keine Rückfrage, sonst bliebe der Installer unsichtbar hängen
   if not ChromeInstalled() and not WizardSilent() then
     MsgBox('Google Chrome wurde nicht gefunden.' #13#10#13#10 +
-      'Der Outreach-Bot steuert LinkedIn über dein Google Chrome. ' +
+      'Tria steuert LinkedIn über dein Google Chrome. ' +
       'Bitte installiere Chrome von https://www.google.com/chrome, bevor du Kampagnen startest.' #13#10#13#10 +
-      'Die Installation des Outreach-Bots läuft trotzdem weiter.', mbInformation, MB_OK);
+      'Die Installation von Tria läuft trotzdem weiter.', mbInformation, MB_OK);
 end;
 
 // Übrig gebliebene Server beenden: node.exe aus dem Programmordner und node.exe, die server.mjs
@@ -123,7 +128,7 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-// Läuft der Outreach-Bot noch, wird er vor dem Update sauber beendet
+// Läuft Tria noch, wird es vor dem Update sauber beendet
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Exe: String;

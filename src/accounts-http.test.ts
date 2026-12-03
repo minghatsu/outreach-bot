@@ -94,3 +94,25 @@ test("Konten sind in Kontakten, Kampagnen, Eintragen und Status getrennt", async
   assert.equal((await call("GET", "/api/status", undefined, b)).body.limits.workingHours.start, 9);
   assert.equal((await call("POST", "/api/settings", { limits: { workingHours: { start: 20, end: 24 } } }, b)).status, 200);
 });
+
+test("E-Mail-Dublettenprüfung beim Bearbeiten sucht nur im eigenen Konto", async () => {
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(base + "/api/team/me")).ok) break; } catch { /* noch nicht bereit */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const b = (await call("POST", "/api/team/accounts", { name: "Dublette" })).body.id as number;
+  const imp = (account: number, text: string) =>
+    fetch(base + "/api/contacts/import", { method: "POST", headers: { "content-type": "text/csv", "x-account": String(account) }, body: text }).then((r) => r.json()) as Promise<any>;
+  const head = "first_name,last_name,company,linkedin_url,email";
+  await imp(1, [head, "Dora,Eins,ACME,https://www.linkedin.com/in/dora-eins/,dublette@example.com", "Dirk,Eins,ACME,https://www.linkedin.com/in/dirk-eins/,"].join("\n"));
+  await imp(b, [head, "Dana,Zwei,Beta,https://www.linkedin.com/in/dana-zwei/,"].join("\n"));
+  const id1 = ((await call("GET", "/api/contacts")).body as any[]).find((c) => c.first_name === "Dirk").id;
+  const idB = ((await call("GET", "/api/contacts", undefined, b)).body as any[]).find((c) => c.first_name === "Dana").id;
+  // Gleiche Adresse gehört in Konto 1 schon Dora: dort gibt es den Hinweis
+  const same = await call("PATCH", `/api/contacts/${id1}`, { email: "dublette@example.com" });
+  assert.equal(same.status, 400);
+  assert.match(JSON.stringify(same.body), /anderen Kontakt/);
+  // Im anderen Konto ist dieselbe Adresse frei: kein Treffer aus dem fremden Konto
+  const other = await call("PATCH", `/api/contacts/${idB}`, { email: "Dublette@example.com" }, b);
+  assert.equal(other.status, 200, JSON.stringify(other.body));
+});

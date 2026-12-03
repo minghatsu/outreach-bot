@@ -1,3 +1,4 @@
+import { totalUnread } from "../inbox/routes.ts";
 import express from "express";
 import { db, getAccountSetting } from "../db.ts";
 import { currentAccountId } from "../scope.ts";
@@ -97,7 +98,15 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
  * Ohne `after` kommt nur die aktuelle Nummer zurück (kein Schwall alter Meldungen beim ersten Mal).
  * Newsletter (bulk ohne Kontakt) und archivierte Unterhaltungen zählen nicht.
  */
-mobileRouter.get("/notify", wrap((req) => {
+mobileRouter.get("/notify", async (req, res) => {
+  try {
+    const body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
+    res.json({ ...body, unread: await totalUnread() });
+  } catch (e) {
+    res.status(400).json({ error: klartext(e) });
+  }
+});
+function notifyBody(req: express.Request) {
   const latest = Number((db.prepare("SELECT COALESCE(MAX(m.id), 0) AS n FROM inbox_messages m JOIN inbox_conversations c ON c.id = m.conversation_id WHERE c.account_id = ?").get(currentAccountId()) as { n: number }).n);
   const after = Number(req.query.after);
   // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
@@ -123,4 +132,4 @@ mobileRouter.get("/notify", wrap((req) => {
     total: rows.length,
     items: rows.slice(0, 5).map((r) => ({ id: r.id, conversation_id: r.conversation_id, channel: r.channel, name: r.name, text: r.body.replace(/\s+/g, " ").trim().slice(0, 140) })),
   };
-}));
+};

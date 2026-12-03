@@ -163,6 +163,6 @@ pushRouter.post("/unsubscribe", (req, res) => {
 });
 
 pushRouter.post("/test", async (_req, res) => {
-  const r = await sendPush({ title: "Outreach-Bot", body: "Benachrichtigungen funktionieren.", tag: "test", url: "/m/" });
+  const r = await sendPush({ title: "Tria", body: "Benachrichtigungen funktionieren.", tag: "test", url: "/m/" });
   res.json(r);
 });

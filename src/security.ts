@@ -32,10 +32,10 @@ export function localOnly(req: Request, res: Response, next: NextFunction) {
       // Browser senden bei fetch-POST immer einen Origin; über den Fernzugang ist er Pflicht
       // Host-Kopf samt Port, falls "tailscale serve" auf einem anderen Port als 443 läuft
       if (origin?.toLowerCase() !== `https://${(req.headers.host ?? "").toLowerCase()}`) {
-        return res.status(403).json({ error: "Diese Anfrage kam nicht aus dem Outreach-Bot und wurde zum Schutz abgelehnt. Bitte öffne die Seite neu und versuche es noch einmal." });
+        return res.status(403).json({ error: "Diese Anfrage kam nicht aus Tria und wurde zum Schutz abgelehnt. Bitte öffne die Seite neu und versuche es noch einmal." });
       }
     } else if (origin && !LOCAL_ORIGIN.test(origin)) {
-      return res.status(403).json({ error: "Diese Anfrage kam nicht aus dem Outreach-Bot und wurde zum Schutz abgelehnt. Bitte öffne die Seite neu und versuche es noch einmal." });
+      return res.status(403).json({ error: "Diese Anfrage kam nicht aus Tria und wurde zum Schutz abgelehnt. Bitte öffne die Seite neu und versuche es noch einmal." });
     }
     const type = req.get("content-type") ?? "";
     if (!type || SIMPLE_TYPES.test(type)) {

@@ -29,7 +29,7 @@ function fingerprint() {
     }
   };
   for (const e of readdirSync(DATA_DIR, { withFileTypes: true })) {
-    if (e.isFile() && !e.name.startsWith("outreach.db")) files[e.name] = sha(readFileSync(path.join(DATA_DIR, e.name)));
+    if (e.isFile() && !e.name.startsWith("outreach.db") && e.name !== "sicherung-schluessel.txt") files[e.name] = sha(readFileSync(path.join(DATA_DIR, e.name)));
     else if (e.isDirectory() && ["Eigene Designs", "mail-outbox"].includes(e.name)) walk(e.name);
     else if (e.isDirectory() && e.name === "accounts") {
       for (const a of readdirSync(path.join(DATA_DIR, "accounts"))) {
@@ -45,6 +45,8 @@ if (mode === "seed") {
   const n = Number(process.argv[3] ?? 500);
   setSetting("limits", { daily: 40, note: "Übung" });
   setSetting("aiKey", "geheim-nur-test");
+  setSetting("mailAccounts", [{ user: "test@beispiel.test", pass: "KLARTEXT-PASSWORT-TEST", provider: "ionos", fromName: "Test", dailyLimit: 20 }]);
+  setSetting("apiKeys", { ANTHROPIC_API_KEY: "KLARTEXT-SCHLUESSEL-TEST" });
   const ins = db.prepare("INSERT INTO contacts (first_name,last_name,company,linkedin_url,email,tags) VALUES (?,?,?,?,?,?)");
   db.exec("BEGIN");
   for (let i = 0; i < n; i++) ins.run(`Vorname${i}`, `Nachname${i}`, `Firma ${i % 40}`, `https://www.linkedin.com/in/uebung-${i}`, `kontakt${i}@beispiel.test`, i % 3 ? "kalt" : "messe");
@@ -71,7 +73,7 @@ if (mode === "seed") {
   const { prepareRestore, listBackups } = await import("./backup.ts");
   const b = listBackups().find((x) => !x.name.endsWith("-vorher"));
   if (!b) throw new Error("Keine Sicherung im Datenordner gefunden");
-  await prepareRestore(b.target, b.name);
+  await prepareRestore(b.target, b.name, process.argv[3]); // optional: Wiederherstellungs-Schlüssel (neuer Laptop)
   console.log(JSON.stringify({ vorbereitet: b.name }));
 } else if (mode === "fingerprint") {
   console.log(JSON.stringify(fingerprint()));
