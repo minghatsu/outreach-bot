@@ -234,6 +234,8 @@
   // ---- Nachrichten (gemeinsame Inbox) ----
   // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
   const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+  // Vorschau als lesbarer Text: Adressen werden zur Domain, Zitat-Zeichen am Anfang entfallen
+  const plain = (t) => String(t ?? "").replace(/https?:\/\/(?:www\.)?([^\s/?#]+)\S*/g, "$1").replace(/^[>\s]+/, "");
   const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
   async function setSchedCount() {
     const n = await OB.scheduled.count(), b = $("#schedLink");
@@ -323,14 +325,14 @@
       .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
     document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
     const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
-    $("#tabMessages").innerHTML = tabHtml("messages", unread);
+    $("#tabMessages").innerHTML = tabHtml("messages", st?.unread ?? unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
       <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
-          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
+          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(plain(c.last_snippet))}</span>
           <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}<span>${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span></span>
         </span>
       </button></li>`).join("")
