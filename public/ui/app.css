@@ -676,7 +676,7 @@ select.ob-account, .ob-bar select {
 }
 select.ob-account:hover, .ob-bar select:hover { background-color: var(--surface-2); }
 .ob-who a { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
-.ob-who a:hover { background: var(--accent); color: #fff; }
+.ob-who a:hover { background: var(--accent); color: var(--accent-text); }
 
 /* 2 Übersicht: Zahlenleiste dicht, am Handy drei Spalten statt dreimal untereinander */
 @media (max-width: 700px) {
