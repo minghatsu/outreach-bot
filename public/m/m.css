@@ -260,7 +260,7 @@ body.m {
 .m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.4; }
 .m-bubble span { white-space: pre-wrap; }
 .m-bubble .m-clamp { display: -webkit-box; -webkit-line-clamp: 10; -webkit-box-orient: vertical; overflow: hidden; }
-.m-more { display: flex; align-items: center; gap: 4px; min-height: 44px; margin: 2px 0 -8px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.m-bubble .m-more { display: flex; align-items: center; gap: 4px; min-height: 44px; margin: 2px 0 -8px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
 .m-more .m-ico { width: 16px; height: 16px; transform: rotate(90deg); transition: transform .2s; }
 .m-more[aria-expanded="true"] .m-ico { transform: rotate(-90deg); }
 .m-bubble .m-lnk { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
