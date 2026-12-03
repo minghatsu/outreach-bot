@@ -648,16 +648,20 @@
     const save = (sub) => post("/api/push/subscribe", { subscription: sub.toJSON(), device: device() });
     const btn = document.createElement("button");
     btn.className = "ob-theme"; btn.type = "button";
+    const BLOCKED = "Im Browser unter Website-Einstellungen (Schloss neben der Adresse) Benachrichtigungen erlauben.";
     const draw = async () => {
       const on = Notification.permission === "granted" && !!(await reg.pushManager.getSubscription());
-      btn.textContent = on ? "Meldungen: an" : Notification.permission === "denied" ? "Meldungen blockiert" : "Meldungen einschalten";
-      btn.title = Notification.permission === "denied" ? "Im Browser unter Website-Einstellungen erlauben" : "Neue Nachrichten als Windows-Meldung auf diesem PC";
+      const denied = Notification.permission === "denied";
+      const label = on ? "Meldungen an" : denied ? "Meldungen blockiert" : "Meldungen einschalten";
+      btn.innerHTML = icon("bell") + `<span>${label}</span>`;
+      if (on) btn.querySelector("svg").style.fill = "currentColor";
+      btn.title = on ? "Meldungen an. Zum Ausschalten klicken" : denied ? BLOCKED : "Neue Nachrichten als Windows-Meldung auf diesem PC (im eigenen Programmfenster zeigt das Windows-Programm sie schon)";
       return on;
     };
     btn.onclick = guard(async () => {
       if (await draw()) { const s = await reg.pushManager.getSubscription(); await post("/api/push/unsubscribe", { endpoint: s.endpoint }); await s.unsubscribe(); toast("Meldungen aus."); }
       else {
-        if ((await Notification.requestPermission()) !== "granted") { toast("Meldungen sind im Browser blockiert.", "err"); return draw(); }
+        if ((await Notification.requestPermission()) !== "granted") { toast("Meldungen sind blockiert. " + BLOCKED, "err"); return draw(); }
         const { publicKey } = await api("/api/push/status");
         await save(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
         await post("/api/push/test");
