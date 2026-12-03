@@ -965,7 +965,9 @@ static class Program
                     string json = PostJson("/api/app/notifications", "{\"token\":\"" + token + "\",\"after\":" + after + "}");
                     errors = 0;
                     Match un = Regex.Match(json, "\"unread\":(\\d+)");
-                    SetBadge(un.Success ? int.Parse(un.Groups[1].Value) : 0);
+                    int badgeN = un.Success ? int.Parse(un.Groups[1].Value) : 0;
+                    // Taskleisten-Schnittstelle gehört in den Oberflächen-Thread, nicht in diesen Hintergrund-Thread
+                    ui.BeginInvoke((MethodInvoker)delegate { SetBadge(badgeN); });
                     Match last = Regex.Match(json, "\"last\":(\\d+)");
                     long newLast = last.Success ? long.Parse(last.Groups[1].Value) : after;
                     if (after == 0) { after = newLast; continue; }   // beim Start nichts Altes zeigen
@@ -989,6 +991,7 @@ static class Program
 
     // Zahl der ungelesenen Nachrichten als rotes Kennzeichen auf dem Taskleisten-Symbol des Programmfensters
     static int badgeShown = -1;
+    static bool badgeLogged = false;
     static IntPtr badgeWindow = IntPtr.Zero;
     [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090"), ClassInterface(ClassInterfaceType.None)] class TaskbarListCom { }
     [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -1040,7 +1043,7 @@ static class Program
             }
             badgeShown = n; badgeWindow = h;
         }
-        catch (Exception) { }
+        catch (Exception e) { if (!badgeLogged) { badgeLogged = true; WriteLog("Zahl am Symbol: " + e.Message); } }
     }
 
     static string JsonField(string obj, string name)
