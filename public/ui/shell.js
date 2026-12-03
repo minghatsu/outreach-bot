@@ -555,7 +555,7 @@
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
     addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
-    addHead("meta", { name: "theme-color", content: "#f6f6f3" });
+    addHead("meta", { name: "theme-color", content: "#f4f5f3" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "mobile-web-app-capable", content: "yes" });
     addHead("meta", { name: "apple-mobile-web-app-title", content: "Tria" });

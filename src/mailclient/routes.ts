@@ -72,7 +72,7 @@ mailRouter.get("/api/mail/messages", wrap((req) =>
 
 mailRouter.get("/api/mail/message", wrap(async (req) => {
   const m = await im.getMessage(acc(req), folderOf(req.query.folder), uidOf(req.query.uid));
-  await syncReadState(acc(req));
+  void syncReadState(acc(req)); // im Hintergrund, damit die Mail nicht langsamer aufgeht
   const remote = req.query.images === "1";
   const body = m.html ? m.html : `<div style="white-space:normal">${textToSafeHtml(m.text)}</div>`;
   const { html, text, ...rest } = m;
@@ -99,7 +99,7 @@ const uidList = (v: unknown) => {
 
 mailRouter.post("/api/mail/flags", wrap(async (req) => {
   await im.setFlags(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String));
-  await syncReadState(acc(req)); // Zahl am Reiter gleich mitführen
+  void syncReadState(acc(req), (req.body?.remove ?? []).map(String).includes("\\Seen")); // Zahl am Reiter im Hintergrund nachführen
 }));
 
 mailRouter.post("/api/mail/move", wrap(async (req) => ({

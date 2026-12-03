@@ -201,7 +201,7 @@
     box.querySelector("#mbImg")?.addEventListener("click", () => renderMessage({ ...ctx, images: true }));
     const acts = box.querySelector(".mb-acts");
     const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
-    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); };
+    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); window.OBTabs?.reload(); };
     add("↩ Antworten", () => openCompose({ ...p, mode: "reply" }), "");
     add("↩↩ Allen", () => openCompose({ ...p, mode: "replyall" }));
     add("↪ Weiterleiten", () => openCompose({ ...p, mode: "forward" }));
