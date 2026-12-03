@@ -99,7 +99,7 @@ export function wrapMailHtml(html: string, allowRemote: boolean): string {
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(href|src|action|formaction|xlink:href)\s*=\s*(["']?)\s*(javascript|vbscript):[^"'>\s]*\2/gi, "$1=$2#$2");
   const img = allowRemote ? "img-src data: https: http:" : "img-src data:";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${img}; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>body{margin:0;padding:14px 18px;font:14px/1.5 Segoe UI,Arial,sans-serif;color:#222;word-wrap:break-word}img{max-width:100%;height:auto}a{color:#0b57d0}blockquote{border-left:3px solid #ccc;margin:8px 0;padding-left:10px;color:#555}</style></head><body>${clean}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${img}; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>body{margin:0;padding:14px 18px;font:14px/1.5 Segoe UI,Arial,sans-serif;color:#222;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#0b57d0}blockquote{border-left:3px solid #ccc;margin:8px 0;padding-left:10px;color:#555}</style></head><body>${clean}</body></html>`;
 }
 
 export function hasRemoteContent(html: string): boolean {
