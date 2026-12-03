@@ -259,6 +259,13 @@ body.m {
 .m-thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 2px; min-height: 120px; }
 .m-bubble { max-width: 85%; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.4; }
 .m-bubble span { white-space: pre-wrap; }
+.m-bubble .m-clamp { display: -webkit-box; -webkit-line-clamp: 10; -webkit-box-orient: vertical; overflow: hidden; }
+.m-bubble .m-more { display: flex; align-items: center; gap: 4px; min-height: 44px; margin: 2px 0 -8px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.m-more .m-ico { width: 16px; height: 16px; transition: transform .2s; }
+.m-more[aria-expanded="true"] .m-ico { transform: rotate(180deg); }
+.m-bubble .m-lnk { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.m-bubble .m-lnk .m-ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .m-more .m-ico { transition: none; } }
 .m-bubble.pending { opacity: .6; }
 .m-bubble { position: relative; -webkit-touch-callout: none; }
 .m-bubble.has-react { margin-bottom: 12px; }

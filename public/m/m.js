@@ -384,12 +384,27 @@
     };
     $("#cvRemove").onclick = () => { hideSheet(); archiveConv(conv.id, true); };
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
+    // Mails: Leerzeilen zusammenfassen, lange Tracking-Links als antippbare Links mit Domain, lange Texte einklappen
+    const mailBubble = (b) => {
+      const t = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      const html = t.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => {
+        if (i % 2 === 0) return esc(part);
+        let host = part; try { host = new URL(part).hostname.replace(/^www\./, ""); } catch { /* bleibt */ }
+        return `<a class="m-lnk" href="${esc(part)}" target="_blank" rel="noopener noreferrer">${part.length >= 40 ? `${micon("link", "m-ico")}${esc(host)}` : esc(part)}</a>`;
+      }).join("");
+      const long = t.length > 600 || t.split("\n").length > 14;
+      return `<span class="${long ? "m-clamp" : ""}">${html}</span>${long ? `<button type="button" class="m-more" aria-expanded="false"><span>Mehr anzeigen</span>${micon("chevron", "m-ico")}</button>` : ""}`;
+    };
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
       const rx = m.reactions ?? { me: [], them: [] };
       const chips = [...rx.them.map((e) => [e, false]), ...rx.me.map((e) => [e, true])];
-      return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small><span>${esc(m.body)}</span>${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
+      return `<div class="m-bubble ${m.direction}${chips.length ? " has-react" : ""}" data-mid="${m.id}"><small>${esc(m.direction === "out" ? "Du" : m.sender_name || conv.counterpart_name)} · ${esc(rel(m.at))}</small>${conv.channel === "email" ? mailBubble(m.body) : `<span>${esc(m.body)}</span>`}${chips.length ? `<div class="m-chips">${chips.map(([e, me]) => `<span class="m-chip${me ? " me" : ""}" aria-label="${me ? "Deine" : "Reaktion"}: ${esc(e)}">${esc(e)}</span>`).join("")}</div>` : ""}</div>`;
     }).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
+    $("#cvMsgs").querySelectorAll(".m-more").forEach((b) => b.addEventListener("click", () => {
+      const open = b.previousElementSibling.classList.toggle("m-clamp") === false;
+      b.firstElementChild.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; b.setAttribute("aria-expanded", String(open));
+    }));
     if (canReact) wireReactions(conv, messages, c, k); else if ($("#cvMsgs")._rx) $("#cvMsgs")._rx = null;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");

@@ -247,6 +247,7 @@ button, a, summary, [role="button"], .mb-row, .mb-f { touch-action: manipulation
 .mb-atts { max-height: 96px; overflow: auto; }
 .mb-att { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-frame { flex: 1 1 200px; }
+@media (max-width: 860px) { .mb-frame { width: calc(100% - 16px); margin: 0 8px 8px; border: 1px solid var(--line); border-radius: 12px; } }
 .mb-from, .mb-row .from { unicode-bidi: plaintext; }
 
 /* ===== Politur (emil-design-eng): Press/Hover, Abstände, Lesbarkeit ===== */
