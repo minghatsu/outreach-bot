@@ -509,6 +509,19 @@ export function markRead(convId: number, read = true): void {
   db.prepare("UPDATE inbox_conversations SET unread = ? WHERE id = ?").run(read ? 0 : 1, convId);
 }
 
+/** Gleicht „ungelesen“ mit dem Posteingang ab: Unterhaltungen ohne ungelesene Mail dort gelten als gelesen. */
+export function reconcileEmailUnread(account: string, unseenIds: Set<string>, raise = false): void {
+  // raise: eine Mail wurde ausdrücklich auf „ungelesen“ gesetzt, dann auch Unterhaltungen mit ungelesener Mail wieder anheben
+  const rows = db.prepare(`SELECT id, unread FROM inbox_conversations WHERE channel = 'email' AND account = ?${raise ? "" : " AND unread > 0"}`).all(account) as { id: number; unread: number }[];
+  for (const { id, unread } of rows) {
+    const mids = (db.prepare("SELECT message_id FROM inbox_messages WHERE conversation_id = ? AND direction = 'in'").all(id) as { message_id: string | null }[]).map((m) => m.message_id);
+    if (!mids.length || mids.some((m) => !m)) continue; // ohne Message-ID nicht entscheidbar
+    const open = mids.some((m) => m && unseenIds.has(m));
+    if (open && raise && !unread) db.prepare("UPDATE inbox_conversations SET unread = 1 WHERE id = ?").run(id);
+    else if (!open && unread) db.prepare("UPDATE inbox_conversations SET unread = 0 WHERE id = ?").run(id);
+  }
+}
+
 /** Ungelesene Unterhaltungen des aktuellen Kontos, optional nur ein Kanal und bei E-Mail nur ein Postfach. */
 export function unreadCount(channel?: Channel, mailbox?: string): number {
   fireReminders();

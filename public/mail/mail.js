@@ -163,6 +163,7 @@
     try { m = await get("/api/mail/message", { account: ctx.account, folder: ctx.folder, uid: ctx.uid, images: ctx.images ? 1 : undefined }); }
     catch (e) { clearTimeout(sk); box.innerHTML = `<div class="mb-empty">${esc(e.message)}</div>`; return null; }
     clearTimeout(sk);
+    window.OBTabs?.reload(); // Zahl am Reiter nach dem Öffnen nachführen
     if (box._seq !== seq) return null; // inzwischen wurde eine andere Mail geöffnet
     const role = (ctx.folders?.find((f) => f.path === ctx.folder) ?? {}).role;
     const p = { account: ctx.account, folder: ctx.folder, uid: ctx.uid };
@@ -200,7 +201,7 @@
     box.querySelector("#mbImg")?.addEventListener("click", () => renderMessage({ ...ctx, images: true }));
     const acts = box.querySelector(".mb-acts");
     const add = (label, fn, cls = "sec") => { const b = document.createElement("button"); b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => Promise.resolve(fn(b)).catch(fail); acts.append(b); };
-    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); };
+    const done = (kind, text) => { if (text) toast(text); ctx.onChange?.(kind); window.OBTabs?.reload(); };
     add("↩ Antworten", () => openCompose({ ...p, mode: "reply" }), "");
     add("↩↩ Allen", () => openCompose({ ...p, mode: "replyall" }));
     add("↪ Weiterleiten", () => openCompose({ ...p, mode: "forward" }));

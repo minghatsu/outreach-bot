@@ -147,6 +147,26 @@ async function foldersOf(client: ImapFlow): Promise<string[]> {
   return ["INBOX", ...(sent ? [sent] : []), ...extra];
 }
 
+/** Holt die ungelesenen Mails des Posteingangs und gleicht damit die Zahl der Unterhaltungen ab (Fehler: nichts ändern). */
+export async function syncReadState(a: MailAccount, raise = false): Promise<void> {
+  const client = imap(a);
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock("INBOX", { readOnly: true });
+    try {
+      const uids = (await client.search({ seen: false }, { uid: true })) || [];
+      if (uids.length > 500) return;
+      const ids = new Set<string>();
+      if (uids.length) for await (const m of client.fetch(uids, { envelope: true }, { uid: true })) if (m.envelope?.messageId) ids.add(m.envelope.messageId.trim());
+      if (uids.length && !ids.size) return;
+      store.reconcileEmailUnread(a.user, ids, raise);
+    } finally {
+      lock.release();
+    }
+  } catch { /* Postfach gerade nicht erreichbar: Zahlen bleiben */ }
+  finally { await client.logout().catch(() => {}); }
+}
+
 /** Ein Durchlauf über alle Postfächer. Fehler eines Postfachs stoppen die anderen nicht. */
 export async function syncEmail(): Promise<{ imported: number; errors: string[] }> {
   const accounts = loadAccounts();
@@ -220,6 +240,7 @@ export async function syncEmail(): Promise<{ imported: number; errors: string[] 
     } finally {
       await client.logout().catch(() => {});
     }
+    await syncReadState(a);
   }
   return { imported, errors };
 }
