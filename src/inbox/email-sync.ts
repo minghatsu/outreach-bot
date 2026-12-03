@@ -148,7 +148,7 @@ async function foldersOf(client: ImapFlow): Promise<string[]> {
 }
 
 /** Holt die ungelesenen Mails des Posteingangs und gleicht damit die Zahl der Unterhaltungen ab (Fehler: nichts ändern). */
-export async function syncReadState(a: MailAccount): Promise<void> {
+export async function syncReadState(a: MailAccount, raise = false): Promise<void> {
   const client = imap(a);
   try {
     await client.connect();
@@ -159,7 +159,7 @@ export async function syncReadState(a: MailAccount): Promise<void> {
       const ids = new Set<string>();
       if (uids.length) for await (const m of client.fetch(uids, { envelope: true }, { uid: true })) if (m.envelope?.messageId) ids.add(m.envelope.messageId.trim());
       if (uids.length && !ids.size) return;
-      store.reconcileEmailUnread(a.user, ids);
+      store.reconcileEmailUnread(a.user, ids, raise);
     } finally {
       lock.release();
     }

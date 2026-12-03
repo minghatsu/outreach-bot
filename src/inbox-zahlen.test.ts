@@ -80,3 +80,14 @@ test("Abgleich mit dem Posteingang: gelesene Mails senken die Zahl, ungelesene b
   store.reconcileEmailUnread("eins@example.com", new Set(["<b@x>"]));
   assert.equal(store.unreadCount("email", "eins@example.com"), 1);
 });
+
+test("Abgleich mit „ungelesen setzen“ hebt die Zahl wieder an", () => {
+  const c = store.createConversation({ channel: "email", threadKey: "m:c", contactId: null, account: "eins@example.com", name: "c" });
+  store.addMessage(c.id, { externalId: "mail:<c@x>", messageId: "<c@x>", direction: "in", senderName: "c", body: "Hallo", at: new Date() });
+  store.reconcileEmailUnread("eins@example.com", new Set());
+  const n = store.unreadCount("email", "eins@example.com");
+  store.reconcileEmailUnread("eins@example.com", new Set(["<c@x>"]));
+  assert.equal(store.unreadCount("email", "eins@example.com"), n);
+  store.reconcileEmailUnread("eins@example.com", new Set(["<c@x>"]), true);
+  assert.equal(store.unreadCount("email", "eins@example.com"), n + 1);
+});
