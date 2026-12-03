@@ -70,3 +70,13 @@ test("Ungelesenes in einem nicht mehr eingerichteten Postfach: Summe bleibt glei
   const tabs = await get("/api/inbox/tabs");
   assert.equal(await totalUnread(), tabs.reduce((n: number, t: any) => n + t.unread, 0));
 });
+
+test("Abgleich mit dem Posteingang: gelesene Mails senken die Zahl, ungelesene bleiben", () => {
+  const a = store.createConversation({ channel: "email", threadKey: "m:a", contactId: null, account: "eins@example.com", name: "a" });
+  const b = store.createConversation({ channel: "email", threadKey: "m:b", contactId: null, account: "eins@example.com", name: "b" });
+  store.addMessage(a.id, { externalId: "mail:<a@x>", messageId: "<a@x>", direction: "in", senderName: "a", body: "Hallo", at: new Date() });
+  store.addMessage(b.id, { externalId: "mail:<b@x>", messageId: "<b@x>", direction: "in", senderName: "b", body: "Hallo", at: new Date() });
+  assert.equal(store.unreadCount("email", "eins@example.com"), 2);
+  store.reconcileEmailUnread("eins@example.com", new Set(["<b@x>"]));
+  assert.equal(store.unreadCount("email", "eins@example.com"), 1);
+});
