@@ -91,7 +91,8 @@ public class PollJob extends JobService {
     /** Ohne neue Nachricht: Zahl am App-Symbol nur nachführen (leise) oder entfernen. */
     static void syncBadge(Context ctx, int unread) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (unread <= 0) { nm.cancel(1); return; }
+        if (unread <= 0) { nm.cancel(1); nm.cancel(2); return; }
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 2) return; // Nachrichten-Meldung zeigt die Zahl schon
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL_COUNT, "Zahl am App-Symbol", NotificationManager.IMPORTANCE_LOW));
         }
@@ -127,6 +128,8 @@ public class PollJob extends JobService {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setNumber(Math.max(unread, total)).setAutoCancel(false);
-        nm.notify(1, b.build());
+        // eigene Nummer: sonst ersetzt sie die leise Zahl-Meldung und bleibt selbst stumm
+        nm.cancel(1);
+        nm.notify(2, b.build());
     }
 }

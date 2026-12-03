@@ -635,6 +635,41 @@
     btn.className = "ob-theme"; btn.type = "button"; btn.textContent = "Abmelden";
     btn.onclick = guard(async () => { await post("/api/auth/logout"); location.href = "/login.html"; });
     app.querySelector(".ob-side-foot").append(btn);
+    setupPcPush(app);
+  }
+
+  /** Meldungen für Geräte, auf denen kein Windows-Programm läuft (PC im Browser über das Netz): Web Push, Dienst src/push.ts. */
+  async function setupPcPush(app) {
+    if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+    const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+    const reg = await navigator.serviceWorker.ready.catch(() => null);
+    if (!reg) return;
+    const device = () => (/Edg\//.test(navigator.userAgent) ? "PC (Edge)" : /Firefox/.test(navigator.userAgent) ? "PC (Firefox)" : "PC (Chrome)");
+    const save = (sub) => post("/api/push/subscribe", { subscription: sub.toJSON(), device: device() });
+    const btn = document.createElement("button");
+    btn.className = "ob-theme"; btn.type = "button";
+    const draw = async () => {
+      const on = Notification.permission === "granted" && !!(await reg.pushManager.getSubscription());
+      btn.textContent = on ? "Meldungen: an" : Notification.permission === "denied" ? "Meldungen blockiert" : "Meldungen einschalten";
+      btn.title = Notification.permission === "denied" ? "Im Browser unter Website-Einstellungen erlauben" : "Neue Nachrichten als Windows-Meldung auf diesem PC";
+      return on;
+    };
+    btn.onclick = guard(async () => {
+      if (await draw()) { const s = await reg.pushManager.getSubscription(); await post("/api/push/unsubscribe", { endpoint: s.endpoint }); await s.unsubscribe(); toast("Meldungen aus."); }
+      else {
+        if ((await Notification.requestPermission()) !== "granted") { toast("Meldungen sind im Browser blockiert.", "err"); return draw(); }
+        const { publicKey } = await api("/api/push/status");
+        await save(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
+        await post("/api/push/test");
+        toast("Meldungen an. Eine Testmeldung ist unterwegs.");
+      }
+      draw();
+    });
+    app.querySelector(".ob-side-foot").append(btn);
+    await draw();
+    // Abo beim Öffnen auffrischen, falls der Server es verloren hat
+    const cur = await reg.pushManager.getSubscription();
+    if (cur && Notification.permission === "granted") save(cur).catch(() => {});
   }
 
   function applyTheme() {

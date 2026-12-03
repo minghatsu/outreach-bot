@@ -54,10 +54,13 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/m/", location.origin).href;
+  // Am PC (kein Handy) führt die Meldung in die PC-Inbox statt in die Handy-Ansicht
+  const pc = !/Mobi|Android/i.test(self.navigator.userAgent || "");
+  const url = new URL(pc ? "/inbox.html" : (e.notification.data && e.notification.data.url) || "/m/", location.origin).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    const mine = location.origin + (pc ? "/" : "/m/");
     for (const c of list) {
-      if (c.url.startsWith(location.origin + "/m/") && "focus" in c) return c.navigate(url).then((x) => (x || c).focus());
+      if (c.url.startsWith(mine) && "focus" in c) return c.navigate(url).then((x) => (x || c).focus());
     }
     return self.clients.openWindow(url);
   }));
