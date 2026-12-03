@@ -234,7 +234,9 @@
   // ---- Nachrichten (gemeinsame Inbox) ----
   // Profilbild mit Initialen als Ersatz (LinkedIn-Adressen laufen ab: bei Fehler bleiben die Initialen)
   const avatar = (url, ini) => `<span class="avatar">${esc(ini)}${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}</span>`;
-  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || c.counterpart_name || c.counterpart_address || "Unbekannt";
+  // Vorschau als lesbarer Text: Adressen werden zur Domain, Zitat-Zeichen am Anfang entfallen
+  const plain = (t) => String(t ?? "").replace(/https?:\/\/(?:www\.)?([^\s/?#]+)\S*/g, "$1").replace(/\s+htt\S*$/, "").replace(/\S+@\S+/g, "").replace(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?:\s+\1)+/gi, "$1").replace(/\s{2,}/g, " ").replace(/^[>\s]+/, "").trim();
+  const convName = (c) => `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() || (c.counterpart_name || c.counterpart_address || "").replace(/^[^@\s]*@/, "") || "Unbekannt";
   async function setSchedCount() {
     const n = await OB.scheduled.count(), b = $("#schedLink");
     b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
@@ -304,9 +306,10 @@
     const boxes = [...new Set(convs.filter((c) => c.channel === "email" && c.account).map((c) => c.account))];
     // Große Reiter: Alle, LinkedIn und je Postfach, jeweils mit Zahl der ungelesenen oben am Rand
     const boxList = st?.mailboxes?.length ? st.mailboxes : boxes.map((x) => ({ user: x, label: x }));
+    // Zahlen vom Server (gleiche Regel wie Gesamtzahl); ohne Serverwerte aus der Liste
     const cnt = (f) => convs.filter((c) => c.unread && f(c)).length;
-    let sources = [["linkedin", "LinkedIn", icon("msg"), cnt((c) => c.channel === "linkedin")],
-      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), cnt((c) => c.account === m.user)])];
+    let sources = [["linkedin", "LinkedIn", icon("msg"), st?.unreadLinkedin ?? cnt((c) => c.channel === "linkedin")],
+      ...boxList.map((m) => [`box:${m.user}`, m.label, icon("mail"), m.unread ?? cnt((c) => c.account === m.user)])];
     // eigene Reihenfolge (lange drücken und ziehen), pro Gerät gespeichert
     let saved = []; try { saved = JSON.parse(localStorage.getItem("ob-m-order") || "[]"); } catch {}
     const rank = (k) => { const i = saved.indexOf(k); return i < 0 ? 999 : i; };
@@ -323,14 +326,14 @@
       .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
     document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
     const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
-    $("#tabMessages").innerHTML = tabHtml("messages", unread);
+    $("#tabMessages").innerHTML = tabHtml("messages", st?.unread ?? unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
       <div class="m-acts" aria-hidden="true"><span class="del">${icon("trash", "m-ico")}</span></div>
       <button class="m-main" type="button" data-conv="${c.id}" aria-label="${esc(convName(c))}, ${c.channel === "linkedin" ? "LinkedIn" : "E-Mail"}, ${esc(rel(c.last_at))}${c.unread ? ", ungelesen" : ""}">
         ${avatar(c.avatar_url, initials(c.first_name || c.counterpart_name, c.last_name || ""))}
         <span class="m-txt">
           <span class="m-line1"><b>${esc(convName(c))}</b><span class="m-time">${esc(rel(c.last_at))}</span>${c.unread ? '<span class="m-unread"></span>' : ""}</span>
-          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(c.last_snippet)}</span>
+          <span class="m-sub">${c.last_direction === "out" ? "Du: " : ""}${esc(plain(c.last_snippet))}</span>
           <span class="m-meta m-ch">${icon(c.channel === "linkedin" ? "msg" : "mail")}<span>${c.channel === "linkedin" ? "LinkedIn" : esc(c.subject || "E-Mail")}${boxes.length > 1 && c.account ? ` · ${esc(c.account)}` : ""}</span></span>
         </span>
       </button></li>`).join("")

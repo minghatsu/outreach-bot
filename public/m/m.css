@@ -61,7 +61,7 @@ body.m {
 .m-row.dragging .m-main { transition: none; }
 .m-main:active { background: var(--surface-2); }
 .m .avatar { width: 44px; height: 44px; font-size: 0.9375rem; }
-.m-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.m-txt { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .m-line1 { display: flex; align-items: baseline; gap: 8px; }
 .m-line1 b { font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .m-time { font-size: 0.8125rem; color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
@@ -162,7 +162,7 @@ body.m {
 .m-tabico { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-tabs .n {
   position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--accent); color: var(--accent-text, #fff); font-size: 0.6875rem; font-style: normal; font-weight: 650; line-height: 18px; text-align: center;
+  background: var(--err, #d92d20); color: #fff; font-size: 0.6875rem; font-style: normal; font-weight: 650; line-height: 18px; text-align: center;
 }
 #dockBtn { margin: 14px 0 8px; width: 100%; }
 
