@@ -47,3 +47,7 @@ jobs:
           gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" || true
           # Merges durch den Workflow lösen keinen Push-Lauf aus, daher Release selbst starten
           gh workflow run windows-installer.yml --repo "$REPO" --ref main -f auto=true
+          # Änderungen unter android/ brauchen auch eine neue APK (sonst bekommt das Handy sie nie)
+          if gh api "repos/$REPO/pulls/$N/files?per_page=100" --paginate --jq '.[].filename' | grep -q '^android/'; then
+            gh workflow run android-apk.yml --repo "$REPO" --ref main -f release=true
+          fi
