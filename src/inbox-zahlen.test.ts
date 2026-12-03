@@ -80,3 +80,22 @@ test("Abgleich mit dem Posteingang: gelesene Mails senken die Zahl, ungelesene b
   store.reconcileEmailUnread("eins@example.com", new Set(["<b@x>"]));
   assert.equal(store.unreadCount("email", "eins@example.com"), 1);
 });
+
+test("Abgleich: gemischte Unterhaltung, fehlende Message-ID und Kanäle/Postfächer", () => {
+  const mk = (key: string, account: string, ids: (string | undefined)[], channel: "email" | "linkedin" = "email") => {
+    const c = store.createConversation({ channel, threadKey: key, contactId: null, account, name: key });
+    ids.forEach((id, i) => store.addMessage(c.id, { externalId: `${key}:${i}`, messageId: id, direction: "in", senderName: key, body: `Hallo ${i}`, at: new Date(Date.now() + i * 1000) }));
+    return c;
+  };
+  mk("gemischt", "eins@example.com", ["<g1@x>", "<g2@x>"]); // eine Mail noch ungelesen: bleibt ungelesen
+  mk("ohneid", "eins@example.com", [undefined]); // nicht entscheidbar: bleibt
+  mk("gelesen", "eins@example.com", ["<r@x>"]); // im Posteingang nicht ungelesen: wird gelesen
+  mk("anderes", "zwei@example.com", ["<z@x>"]); // anderes Postfach: unberührt
+  mk("li:x", "", [undefined], "linkedin"); // LinkedIn: unberührt
+  store.reconcileEmailUnread("eins@example.com", new Set(["<g2@x>"]));
+  assert.equal(store.unreadCount("email", "eins@example.com"), 2);
+  assert.equal(store.unreadCount("email", "zwei@example.com"), 1);
+  assert.equal(store.unreadCount("linkedin"), 1);
+  store.reconcileEmailUnread("eins@example.com", new Set());
+  assert.equal(store.unreadCount("email", "eins@example.com"), 1, "nur die ohne Message-ID bleibt");
+});
