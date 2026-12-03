@@ -179,6 +179,15 @@
     box.querySelector(".rcpt-t")?.addEventListener("click", (e) => { const on = box.querySelector(".rcpt").classList.toggle("many") === false; e.target.textContent = on ? "Empfänger ausblenden" : `${m.to.length + m.cc.length} Empfänger anzeigen`; });
     const frame = box.querySelector("iframe");
     // Ohne Skripte im Mailtext ist allow-same-origin unbedenklich; so lassen sich Klicks auf Links abfangen
+    // Breite Mails (Newsletter-Tabellen) auf Bildschirmbreite verkleinern statt seitlich zu scrollen
+    const fit = () => {
+      const d = frame.contentDocument; if (!d?.body) return;
+      d.body.style.zoom = "";
+      const w = frame.clientWidth, sw = d.documentElement.scrollWidth;
+      if (w && sw > w + 1) d.body.style.zoom = String(Math.max(0.3, w / sw));
+    };
+    frame.addEventListener("load", () => { fit(); frame.contentDocument?.querySelectorAll("img").forEach((i) => i.addEventListener("load", fit)); });
+    new ResizeObserver(fit).observe(frame);
     frame.addEventListener("load", () => frame.contentDocument?.addEventListener("click", (e) => {
       const a = e.target.closest?.("a[href]");
       if (!a || e.defaultPrevented) return;
