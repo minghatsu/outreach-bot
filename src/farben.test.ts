@@ -33,8 +33,8 @@ for (const [name, t] of [["hell", light], ["dunkel", dark]] as const) {
 }
 test("Dunkel: Automatik und fester Dunkelmodus haben dieselben Farben", () => assert.deepEqual(darkAuto, dark));
 
-// Bekannte Lücke: Zahlen-Abzeichen, „Löschen“-Knopf und Fehler-Meldungen setzen weißen Text auf --err.
-test("Weißer Text auf --err mindestens 4,5:1 (hell und dunkel)", { todo: "dunkel: Weiß auf #e8897f hat nur 2,5:1" }, () => {
-  assert.ok(ratio("#ffffff", light.err) >= 4.5, "hell");
-  assert.ok(ratio("#ffffff", dark.err) >= 4.5, "dunkel");
+// Zahlen-Abzeichen, „Löschen“-Knopf und Fehler-Meldungen setzen --on-err auf --err.
+test("--on-err auf --err mindestens 4,5:1 (hell und dunkel)", () => {
+  assert.ok(ratio(light["on-err"], light.err) >= 4.5, "hell");
+  assert.ok(ratio(dark["on-err"], dark.err) >= 4.5, "dunkel");
 });
