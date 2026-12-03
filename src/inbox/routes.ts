@@ -105,8 +105,13 @@ async function mailUnseen(a: ReturnType<typeof loadAccounts>[number]): Promise<n
   unseenCache.set(a.user, { at: Date.now(), n });
   return n;
 }
+/** Für Gesamtzahl (Taskleiste, Status): nie länger als 1,5 s auf ein Postfach warten, sonst die letzte bekannte Zahl. */
+function mailUnseenFast(a: ReturnType<typeof loadAccounts>[number]): Promise<number | null> {
+  const last = unseenCache.get(a.user)?.n ?? null;
+  return Promise.race([mailUnseen(a), new Promise<number | null>((r) => setTimeout(() => r(last), 1500).unref())]);
+}
 /** Die Reiter samt Zahlen (Grundlage für die Ansicht und für die Gesamtzahl). */
-async function buildTabs() {
+async function buildTabs(fast = false) {
   const tabs: { id: string; kind: "linkedin" | "mail"; label: string; sub?: string; unread: number | null }[] = [
     { id: "linkedin", kind: "linkedin", label: "LinkedIn", unread: store.unreadCount("linkedin") },
   ];
@@ -116,7 +121,7 @@ async function buildTabs() {
   const own = currentAccountId() !== MAIN_ACCOUNT || (db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE active = 1").get() as { n: number }).n > 1;
   const counts = own
     ? accounts.map((a) => store.unreadCount("email", a.user))
-    : await Promise.all(accounts.map((a) => mailUnseen(a)));
+    : await Promise.all(accounts.map((a) => (fast ? mailUnseenFast(a) : mailUnseen(a))));
   accounts.forEach((a, i) => {
     const prov = PROVIDERS.find((p) => p.imapHost === a.imapHost) ?? PROVIDERS.find((p) => p.domains.includes(a.user.split("@")[1] ?? ""));
     tabs.push({ id: `mail:${a.user}`, kind: "mail", label: prov?.label.split(" ")[0] ?? "E-Mail", sub: a.user, unread: counts[i] });
@@ -129,7 +134,7 @@ inboxRouter.get("/tabs", wrap(() => buildTabs()));
 
 /** Gesamtzahl der Ungelesenen = Summe der Zahlen an den Reitern (Seitenleiste, Taskleiste, App-Symbol). */
 export async function totalUnread(): Promise<number> {
-  return (await buildTabs()).reduce((n, t) => n + (t.unread ?? 0), 0);
+  return (await buildTabs(true)).reduce((n, t) => n + (t.unread ?? 0), 0);
 }
 
 inboxRouter.post("/tabs/order", wrap((req) => {
