@@ -514,7 +514,7 @@ export function reconcileEmailUnread(account: string, unseenIds: Set<string>): v
   const rows = db.prepare("SELECT id FROM inbox_conversations WHERE channel = 'email' AND account = ? AND unread > 0").all(account) as { id: number }[];
   for (const { id } of rows) {
     const mids = (db.prepare("SELECT message_id FROM inbox_messages WHERE conversation_id = ? AND direction = 'in'").all(id) as { message_id: string | null }[]).map((m) => m.message_id);
-    if (mids.some((m) => !m) || mids.some((m) => m && unseenIds.has(m))) continue; // ohne Message-ID nicht entscheidbar
+    if (!mids.length || mids.some((m) => !m) || mids.some((m) => m && unseenIds.has(m))) continue; // ohne Message-ID nicht entscheidbar
     db.prepare("UPDATE inbox_conversations SET unread = 0 WHERE id = ?").run(id);
   }
 }
