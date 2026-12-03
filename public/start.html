@@ -65,14 +65,16 @@ const STEPS = [
 
 async function state() {
   const [st, ses, mail, keys, camps] = await Promise.all([
-    api("/api/status"), api("/api/linkedin/session").catch(() => ({})), api("/api/email/accounts").catch(() => ({ accounts: [] })),
-    api("/api/keys").catch(() => ({})), api("/api/campaigns"),
+    api("/api/status").catch(() => null), api("/api/linkedin/session").catch(() => ({})), api("/api/email/accounts").catch(() => ({ accounts: [] })),
+    api("/api/keys").catch(() => ({})), api("/api/campaigns").catch(() => null),
   ]);
-  return { linkedin: !!(st.linkedinName || ses.loggedIn), mail: (mail.accounts ?? []).length > 0, key: !!keys.ANTHROPIC_API_KEY?.set, campaign: camps.length > 0 };
+  if (!st || !camps) return null;
+  return { linkedin: !!st.linkedinName && ses.loggedIn !== false, mail: (mail.accounts ?? []).length > 0, key: !!keys.ANTHROPIC_API_KEY?.set, campaign: camps.length > 0 };
 }
 
 const load = guard(async () => {
   const s = await state(), sk = skipped();
+  if (!s) { $("#stList").innerHTML = `<li class="st-done"><b>Der Stand lässt sich gerade nicht laden.</b><button class="btn" type="button" id="stRetry">Nochmal versuchen</button></li>`; $("#stRetry").onclick = () => load(); return; }
   const ok = (x) => s[x.id] || sk.includes(x.id);
   const doneN = STEPS.filter(ok).length, now = STEPS.find((x) => !ok(x));
   $("#stCount").textContent = `${doneN} von ${STEPS.length}`;

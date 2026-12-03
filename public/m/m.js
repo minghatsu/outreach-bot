@@ -873,7 +873,7 @@
       `<div class="m-importinfo" id="importInfo" hidden></div>`,
       canWrite() ? `<button type="button" data-act="tpl">${micon("file")}Vorlagen verwalten</button>` : "",
       restricted() ? "" : `<a href="/settings.html" data-desktop>${icon("gear")}Einstellungen<small>PC-Ansicht</small></a>`,
-      `<a href="/help.html" data-desktop>${micon("help")}Hilfe<small>PC-Ansicht</small></a>`,
+      restricted() ? "" : `<a href="/help.html" data-desktop>${micon("help")}Hilfe<small>PC-Ansicht</small></a>`,
       `<a href="/" data-desktop>${micon("monitor")}Zur PC-Ansicht wechseln</a>`,
       oldShell ? `<a href="${APK_URL}" class="m-update">${micon("bell")}App aktualisieren<small>Neue Version laden</small></a>` : "",
       `<button type="button" data-act="push">${micon("bell")}Benachrichtigungen<small id="pushNow"></small></button>`,
