@@ -362,6 +362,8 @@ export function addMessage(convId: number, m: {
       last_snippet: snippet(body || m.subject || ""),
       last_direction: m.direction,
     });
+    // neue letzte Nachricht: „Gesehen“ galt der vorherigen
+    db.prepare("UPDATE inbox_conversations SET out_seen = 0 WHERE id = ?").run(convId);
   }
   if (m.direction === "in") {
     // nur zählen, wenn sie nach meiner letzten eigenen Nachricht kam

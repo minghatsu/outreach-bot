@@ -1069,9 +1069,11 @@ export function readThreadDom(page: Page): Promise<LiThread> {
       // nur Bilder aus dem Kopf der offenen Unterhaltung; ohne Treffer kein Bild (sonst käme das der ersten Listenzeile)
       const pics = [...document.querySelectorAll<HTMLImageElement>(".msg-entity-lockup img, .msg-thread__link-to-profile img")].filter((i) => /^https:\/\//.test(i.currentSrc || i.src) && !/ghost|static\.licdn/.test(i.currentSrc || i.src));
       const avatarUrl = pics[0]?.currentSrc || pics[0]?.src;
-      // „Gesehen“: kleines Profilbild/Hinweis unter der letzten Nachricht
-      const seen = !!document.querySelector('[class*="seen-receipt"], [class*="read-receipt"]') ||
-        /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test((document.querySelector(".msg-s-message-list, .msg-s-message-list-container") as HTMLElement | null)?.innerText ?? "");
+      // „Gesehen“ nur, wenn unter der allerletzten Nachricht ein echtes Profilbild bzw. der Text steht (leere Hüllen und ältere Nachrichten zählen nicht)
+      const lastLi = [...document.querySelectorAll<HTMLElement>("li.msg-s-message-list__event")].pop();
+      const seen = !!lastLi && (
+        [...lastLi.querySelectorAll<HTMLImageElement>('[class*="seen-receipt"] img, [class*="read-receipt"] img')].some((i) => !!(i.currentSrc || i.src)) ||
+        /(^|\n)\s*(Gesehen|Seen)(\s|$)/m.test(lastLi.innerText ?? ""));
       return { name, profileUrl: prof?.href ?? null, messages, avatarUrl, seen };
     });
   }

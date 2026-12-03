@@ -117,7 +117,6 @@ export function importThread(
     remote_preview: `${summary.preview}|${summary.timeLabel}`,
     // Bild aus der Listenzeile zuerst: die Gesprächsseite zeigt daneben die ganze Liste, ihr erstes Bild gehört oft zu einer anderen Person
     ...(summary.avatarUrl || thread.avatarUrl ? { avatar_url: summary.avatarUrl || thread.avatarUrl } : {}),
-    out_seen: thread.seen ? 1 : 0,
     counterpart_name: name || conv.counterpart_name,
     ...(profileUrl && (!conv.counterpart_address || (conv.counterpart_address !== profileUrl && conv.counterpart_address.toLowerCase() === profileUrl.toLowerCase())) ? { counterpart_address: profileUrl } : {}),
     ...(contactId && !conv.contact_id ? { contact_id: contactId } : {}),
@@ -160,6 +159,8 @@ export function importThread(
       lastNewIn = at;
     }
   }
+  // erst nach dem Einlesen: eine neue letzte Nachricht setzt „Gesehen“ zurück, danach zählt, was LinkedIn jetzt zeigt
+  store.updateConversation(conv.id, { out_seen: thread.seen ? 1 : 0 });
   const cid = contactId ?? conv.contact_id;
   if (lastNewIn && cid) stopSequencesForReply(cid, "Antwort auf LinkedIn (Inbox)", lastNewIn);
   return newIn;
