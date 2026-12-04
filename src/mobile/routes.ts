@@ -7,6 +7,7 @@ import { guardStatus } from "../protection.ts";
 import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
+import { onNewInbound } from "../events.ts";
 import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
 import { klartext } from "../texte.ts";
@@ -100,7 +101,18 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
  */
 mobileRouter.get("/notify", async (req, res) => {
   try {
-    const body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
+    let body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
+    // wait=1: die App hält die Leitung offen, bis eine Nachricht kommt (höchstens 55 s), statt nur alle 15 Minuten zu fragen
+    if (req.query.wait === "1" && body.total === 0) {
+      await new Promise<void>((done) => {
+        const stop = onNewInbound(() => fertig());
+        const t = setTimeout(() => fertig(), 55000);
+        function fertig() { clearTimeout(t); stop(); req.off("close", fertig); done(); }
+        req.on("close", fertig);
+      });
+      if (res.destroyed) return;
+      body = notifyBody(req);
+    }
     res.json({ ...body, unread: await totalUnread() });
   } catch (e) {
     res.status(400).json({ error: klartext(e) });
