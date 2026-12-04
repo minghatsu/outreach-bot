@@ -8,6 +8,7 @@ import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
 import { syncReadState } from "../inbox/email-sync.ts";
+import { unreadCount } from "../inbox/store.ts";
 import * as outbox from "./outbox.ts";
 import { mailEvents } from "./watch.ts";
 import { getSetting, setSetting } from "../db.ts";
@@ -62,7 +63,13 @@ const folderOf = (v: unknown) => {
 
 mailRouter.get("/api/mail/accounts", wrap(() => ({ accounts: loadAccounts().map((a) => ({ user: a.user, fromName: a.fromName })) })));
 
-mailRouter.get("/api/mail/folders", wrap(async (req) => ({ folders: await im.listFolders(acc(req)) })));
+// Posteingang-Zahl wie in Inbox/Reiter: Newsletter ohne Kontakt zählen dort nicht mit
+mailRouter.get("/api/mail/folders", wrap(async (req) => {
+  const a = acc(req);
+  const folders = await im.listFolders(a);
+  const mine = unreadCount("email", a.user);
+  return { folders: folders.map((f) => (f.role === "inbox" ? { ...f, unseen: Math.min(f.unseen, mine) } : f)) };
+}));
 
 mailRouter.get("/api/mail/messages", wrap((req) =>
   im.listMessages(acc(req), {
