@@ -514,7 +514,7 @@ static class Program
                     "Where-Object { $_.Name -eq 'node.exe' -and (($_.CommandLine -like '*dist\\server.mjs*') -or " +
                     "($_.ExecutablePath -and $_.ExecutablePath.StartsWith('" + dir + "\\', [StringComparison]::OrdinalIgnoreCase))) } | " +
                     "ForEach-Object { $_.ProcessId }";
-                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(cmd)));
+                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"" + cmd + "\"");
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
                 psi.RedirectStandardOutput = true;
