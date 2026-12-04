@@ -126,11 +126,22 @@ public class MainActivity extends Activity {
                 if (r.isForMainFrame() && (c == 502 || c == 503 || c == 504)) { failed = true; showError(-1000, "HTTP " + c); }
             }
         });
-        if (host.isEmpty()) askHost(false); else { load(); PollJob.schedule(this); }
+        if (host.isEmpty()) askHost(false); else { load(); PollJob.schedule(this); LiveService.start(this); askBattery(); }
         // Android 13+: Erlaubnis für Meldungen einmal abfragen
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
         }
+    }
+
+    /** Einmal um „Akku nicht einschränken“ bitten, sonst beendet Android die Hintergrund-Verbindung. */
+    private void askBattery() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.content.SharedPreferences sp = getSharedPreferences("outreach", MODE_PRIVATE);
+            if (pm.isIgnoringBatteryOptimizations(getPackageName()) || sp.getBoolean("akkuGefragt", false)) return;
+            sp.edit().putBoolean("akkuGefragt", true).apply();
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) { }
     }
 
     /** Brücke für die Handy-Oberfläche: Benachrichtigungen der App (nicht Web-Push). */
@@ -178,7 +189,7 @@ public class MainActivity extends Activity {
                 host = h;
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_HOST, host).apply();
                 load();
-                PollJob.schedule(this);
+                PollJob.schedule(this); LiveService.start(this);
             });
         if (change) b.setNegativeButton("Abbrechen", null);
         b.show();

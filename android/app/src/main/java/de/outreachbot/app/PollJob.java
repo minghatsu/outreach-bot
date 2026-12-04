@@ -58,21 +58,24 @@ public class PollJob extends JobService {
     @Override
     public boolean onStopJob(JobParameters params) { return true; }
 
-    static void poll(Context ctx) throws Exception {
+    static void poll(Context ctx) throws Exception { poll(ctx, false); }
+
+    /** wait: der PC antwortet erst, wenn eine Nachricht kommt (bis 25 s). Rückgabe false = nicht angemeldet / keine Adresse. */
+    static boolean poll(Context ctx, boolean wait) throws Exception {
         SharedPreferences p = ctx.getSharedPreferences("outreach", Context.MODE_PRIVATE);
         String host = p.getString("host", "");
-        if (host.isEmpty()) return;
+        if (host.isEmpty()) return false;
         String base = "https://" + host;
         String cookie = CookieManager.getInstance().getCookie(base);
-        if (cookie == null || cookie.isEmpty()) return; // nicht angemeldet
+        if (cookie == null || cookie.isEmpty()) return false; // nicht angemeldet
         long after = p.getLong("lastMsg", -1);
-        HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/m/notify" + (after >= 0 ? "?after=" + after : "")).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/m/notify" + (after >= 0 ? "?after=" + after + (wait ? "&wait=1" : "") : "")).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000);
-        c.setReadTimeout(20000);
+        c.setReadTimeout(wait ? 45000 : 20000);
         c.setRequestProperty("Cookie", cookie);
         c.setRequestProperty("X-Outreach", "1");
-        if (c.getResponseCode() != 200) return;
+        if (c.getResponseCode() != 200) return false;
         StringBuilder sb = new StringBuilder();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
             String line;
@@ -86,6 +89,7 @@ public class PollJob extends JobService {
         if (after >= 0 && total > 0) show(ctx, total, items, unread);
         else syncBadge(ctx, unread);
         p.edit().putLong("lastMsg", latest).apply();
+        return true;
     }
 
     /** Ohne neue Nachricht: Zahl am App-Symbol nur nachführen (leise) oder entfernen. */
