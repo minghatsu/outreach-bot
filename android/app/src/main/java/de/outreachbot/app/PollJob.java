@@ -131,9 +131,15 @@ public class PollJob extends JobService {
         }
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setNumber(Math.max(unread, total)).setAutoCancel(false);
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(neutral(ctx, total)).setContentIntent(open).setNumber(Math.max(unread, total)).setAutoCancel(false);
         // eigene Nummer: sonst ersetzt sie die leise Zahl-Meldung und bleibt selbst stumm
         nm.cancel(1);
         nm.notify(2, b.build());
+    }
+
+    /** Sperrbildschirm: nur neutraler Text, Name und Nachricht erst nach dem Entsperren. */
+    private static Notification neutral(Context ctx, int total) {
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
+        return n.setSmallIcon(R.drawable.ic_stat).setContentTitle(total > 1 ? total + " neue Nachrichten" : "Neue Nachricht").build();
     }
 }

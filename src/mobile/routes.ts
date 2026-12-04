@@ -99,17 +99,20 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
  * Ohne `after` kommt nur die aktuelle Nummer zurück (kein Schwall alter Meldungen beim ersten Mal).
  * Newsletter (bulk ohne Kontakt) und archivierte Unterhaltungen zählen nicht.
  */
+/** offene wait-Anfragen gleichzeitig (Schutz gegen Dauerlast); darüber antwortet der Server sofort */
+let waiting = 0;
 mobileRouter.get("/notify", async (req, res) => {
   try {
     let body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
     // wait=1: die App hält die Leitung offen, bis eine Nachricht kommt (höchstens 25 s), statt nur alle 15 Minuten zu fragen
-    if (req.query.wait === "1" && body.total === 0) {
+    if (req.query.wait === "1" && body.total === 0 && waiting < 10) {
+      waiting++;
       await new Promise<void>((done) => {
         const stop = onNewInbound(() => fertig());
         const t = setTimeout(() => fertig(), 25000);
         function fertig() { clearTimeout(t); stop(); req.off("close", fertig); done(); }
         req.on("close", fertig);
-      });
+      }).finally(() => { waiting--; });
       if (res.destroyed) return;
       body = notifyBody(req);
     }
