@@ -45,6 +45,7 @@ test("Postfächer, Ordner und Mailliste", async () => {
   assert.ok(!a.text.includes("pass"), "Passwörter nie in der Antwort");
   const f = await call("GET", "/api/mail/folders" + q({}));
   assert.equal(f.json.folders[0].role, "inbox");
+  assert.equal(f.json.folders[0].unseen, 0, "Posteingang-Zahl = Inbox-Zahl (ungelesene Newsletter ohne Kontakt zählen nicht)");
   const l = await call("GET", "/api/mail/messages" + q({ folder: "INBOX", q: "angebot" }));
   assert.equal(l.json.items.length, 1);
   assert.equal((await call("GET", "/api/mail/messages" + q({ folder: "INBOX", unread: "1" }))).json.items.length, 1);
