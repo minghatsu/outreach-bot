@@ -60,7 +60,7 @@ public class PollJob extends JobService {
 
     static void poll(Context ctx) throws Exception { poll(ctx, false); }
 
-    /** wait: der PC antwortet erst, wenn eine Nachricht kommt (bis 25 s). Rückgabe false = nicht angemeldet / keine Adresse. */
+    /** wait: der PC antwortet erst, wenn eine Nachricht kommt (bis 55 s). Rückgabe false = nicht angemeldet / keine Adresse. */
     static boolean poll(Context ctx, boolean wait) throws Exception {
         SharedPreferences p = ctx.getSharedPreferences("outreach", Context.MODE_PRIVATE);
         String host = p.getString("host", "");
@@ -72,7 +72,7 @@ public class PollJob extends JobService {
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/m/notify" + (after >= 0 ? "?after=" + after + (wait ? "&wait=1" : "") : "")).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000);
-        c.setReadTimeout(wait ? 45000 : 20000);
+        c.setReadTimeout(wait ? 75000 : 20000);
         c.setRequestProperty("Cookie", cookie);
         c.setRequestProperty("X-Outreach", "1");
         if (c.getResponseCode() != 200) return false;

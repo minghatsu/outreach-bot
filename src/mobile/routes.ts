@@ -104,12 +104,12 @@ let waiting = 0;
 mobileRouter.get("/notify", async (req, res) => {
   try {
     let body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
-    // wait=1: die App hält die Leitung offen, bis eine Nachricht kommt (höchstens 25 s), statt nur alle 15 Minuten zu fragen
+    // wait=1: die App hält die Leitung offen, bis eine Nachricht kommt (höchstens 55 s), statt nur alle 15 Minuten zu fragen
     if (req.query.wait === "1" && body.total === 0 && waiting < 10) {
       waiting++;
       await new Promise<void>((done) => {
         const stop = onNewInbound(() => fertig());
-        const t = setTimeout(() => fertig(), 25000);
+        const t = setTimeout(() => fertig(), 55000);
         function fertig() { clearTimeout(t); stop(); req.off("close", fertig); done(); }
         req.on("close", fertig);
       }).finally(() => { waiting--; });
