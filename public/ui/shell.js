@@ -698,7 +698,7 @@
     app.innerHTML = `
       <aside class="ob-side" aria-label="Seitenleiste">
         <a class="ob-brand" href="/">
-          <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#005b8d"/><path d="M256 150L168 340M256 150L344 340M168 340H344" stroke="#ffffff" stroke-width="26" stroke-linejoin="round" fill="none"/><circle cx="256" cy="150" r="46" fill="#ffffff"/><circle cx="168" cy="340" r="46" fill="#ffffff"/><circle cx="344" cy="340" r="46" fill="#ffffff"/></svg>
+          <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#edf4f6"/><rect x="4" y="4" width="504" height="504" rx="108" fill="none" stroke="#a5c8d1" stroke-width="8"/><g transform="translate(51.19999999999999 51.19999999999999) scale(1.6)"><path d="M82.7 149.3L171.6 87.1L198.2 176Z" fill="none" stroke="#7fb5c0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="82.7" cy="149.3" r="37.8" fill="#edf4f6" stroke="#005b8d" stroke-width="9.8"/><circle cx="171.6" cy="87.1" r="24.9" fill="#099197"/><circle cx="198.2" cy="176" r="17.8" fill="#122c40"/></g></svg>
           <span>Tria</span>
         </a>
         <nav class="ob-nav" aria-label="Hauptmenü">${nav}</nav>
