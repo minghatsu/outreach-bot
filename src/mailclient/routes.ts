@@ -102,9 +102,11 @@ mailRouter.post("/api/mail/flags", wrap(async (req) => {
   void syncReadState(acc(req), (req.body?.remove ?? []).map(String).includes("\\Seen")); // Zahl am Reiter im Hintergrund nachführen
 }));
 
-mailRouter.post("/api/mail/move", wrap(async (req) => ({
-  result: await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? "")),
-})));
+mailRouter.post("/api/mail/move", wrap(async (req) => {
+  const result = await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? ""));
+  void syncReadState(acc(req)); // Löschen/Verschieben senkt die Ungelesen-Zahl sofort
+  return { result };
+}));
 
 mailRouter.post("/api/mail/empty", wrap((req) => im.emptyFolder(acc(req), folderOf(req.body?.folder))));
 mailRouter.post("/api/mail/folder", wrap((req) => im.createFolder(acc(req), String(req.body?.name ?? ""))));
