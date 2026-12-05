@@ -315,9 +315,10 @@
   }
   async function read(m) {
     state.cur = m.uid; mb.classList.add("s-read");
-    if (!m.seen) { m.seen = true; const f = state.folders[state.account]?.find((x) => x.path === state.folder); if (f && f.unseen) f.unseen--; drawFolders(); }
+    if (!m.seen) { m.seen = true; const f = state.folders[state.account]?.find((x) => x.path === state.folder); if (f && f.unseen && f.role !== "inbox") f.unseen--; drawFolders(); }
     drawRows();
     await MB.renderMessage({ account: state.account, folder: state.folder, uid: m.uid, folders: state.folders[state.account], container: $("#read"), onChange: changed });
+    loadFolders(state.account).then(drawFolders); // Posteingang-Zahl nach dem Öffnen: dieselbe wie am Reiter
   }
   async function changed(kind) {
     if (kind === "moved") { await leave([state.cur]); state.items = state.items.filter((x) => x.uid !== state.cur); state.cur = null; $("#read").innerHTML = `<div class="mb-empty">Mail verschoben.</div>`; mb.classList.remove("s-read"); }

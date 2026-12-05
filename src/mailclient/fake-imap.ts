@@ -36,7 +36,7 @@ export function fakeFactory(box: FakeBox) {
       const ids = set.split(",").map(Number);
       return all.filter((m, i) => ids.includes(uid ? m.uid : i + 1));
     };
-    const env = (m: FakeMsg) => ({ subject: m.subject, date: m.date, from: [addr(m.from)], to: [addr(m.to)] });
+    const env = (m: FakeMsg) => ({ messageId: `<m${m.uid}@x>`, subject: m.subject, date: m.date, from: [addr(m.from)], to: [addr(m.to)] });
     const c = {
       usable: true,
       on() {}, async connect() {}, async logout() {}, close() {},
