@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
-import { syncReadState } from "../inbox/email-sync.ts";
+import { syncReadState, readStateFresh } from "../inbox/email-sync.ts";
 import { unreadCount } from "../inbox/store.ts";
 import * as outbox from "./outbox.ts";
 import { mailEvents } from "./watch.ts";
@@ -63,12 +63,13 @@ const folderOf = (v: unknown) => {
 
 mailRouter.get("/api/mail/accounts", wrap(() => ({ accounts: loadAccounts().map((a) => ({ user: a.user, fromName: a.fromName })) })));
 
-// Posteingang-Zahl wie in Inbox/Reiter: Newsletter ohne Kontakt zählen dort nicht mit
+// Posteingang-Zahl = Zahl am Reiter, in der Seitenleiste, am Programmsymbol und auf dem Handy (alle aus der Inbox):
+// erst den Abgleich mit dem Postfach abwarten, dann dieselbe Zahl nehmen. Newsletter ohne Kontakt zählen dort nicht mit.
 mailRouter.get("/api/mail/folders", wrap(async (req) => {
   const a = acc(req);
-  const folders = await im.listFolders(a);
-  const mine = unreadCount("email", a.user);
-  return { folders: folders.map((f) => (f.role === "inbox" ? { ...f, unseen: Math.min(f.unseen, mine) } : f)) };
+  const [folders] = await Promise.all([im.listFolders(a), Promise.race([readStateFresh(a), new Promise((r) => setTimeout(r, 6000).unref())])]);
+  const n = unreadCount("email", a.user);
+  return { folders: folders.map((f) => (f.role === "inbox" ? { ...f, unseen: n } : f)) };
 }));
 
 mailRouter.get("/api/mail/messages", wrap((req) =>
