@@ -17,7 +17,12 @@ assert.match(process.env.DATA_DIR!, /\.test-data/);
 
 const USER = "me@example.com";
 let box = new FakeBox();
-const useBox = (b: InstanceType<typeof FakeBox>) => { box = b; im.__setImapFactory(fakeFactory(b) as never); __setSyncImapFactory(fakeFactory(b) as never); };
+let verbindungen = 0;
+const useBox = (b: InstanceType<typeof FakeBox>) => {
+  box = b; verbindungen = 0;
+  im.__setImapFactory(fakeFactory(b) as never);
+  __setSyncImapFactory(((a: unknown) => { verbindungen++; return fakeFactory(b)(); }) as never);
+};
 const app = express();
 app.use(express.json());
 app.use((_req, res, next) => { res.locals.remote = false; next(); });
@@ -78,4 +83,11 @@ test("Mail im Mailprogramm öffnen senkt alle Zahlen gemeinsam, auch bei Newslet
   gleich(await zahlen(), 1);
   await get(`/api/mail/message?account=${USER}&folder=INBOX&uid=${a}`);
   gleich(await zahlen(), 0);
+});
+
+test("Viele schnelle Aufrufe der Ordnerliste öffnen nur eine Verbindung zum Postfach", async () => {
+  conv(mail());
+  await Promise.all(Array.from({ length: 8 }, () => posteingang()));
+  await posteingang();
+  assert.equal(verbindungen, 1);
 });
