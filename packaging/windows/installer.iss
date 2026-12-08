@@ -188,6 +188,8 @@ begin
   begin
     try
       Exe := ExpandConstant('{app}\OutreachBot.exe');
+      // Wächter wieder einschalten (wurde fürs Update angehalten)
+      Exec(ExpandConstant('{sys}\schtasks.exe'), '/Change /TN "Tria Waechter" /ENABLE', '', SW_HIDE, ewWaitUntilTerminated, Code);
       if FileExists(Exe) then
         Exec(Exe, '--autostart', '', SW_SHOWNORMAL, ewNoWait, Code);
     except
