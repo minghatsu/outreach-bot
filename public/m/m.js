@@ -377,7 +377,7 @@
   function drawConv(conv, messages, c, k) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
     $("#cvAv").innerHTML = avatar(c?.avatar_url, initials(c?.first_name || conv.counterpart_name, c?.last_name || ""));
-    const host = (conv.account ?? "").split("@")[1]?.split(".")[0]?.toUpperCase();
+    const host = lastConvStatus?.mailboxes?.find((m) => m.user === conv.account)?.label || conv.account || "";
     $("#cvSub").innerHTML = `${icon(conv.channel === "linkedin" ? "msg" : "mail")}<span>${conv.channel === "linkedin" ? "LinkedIn" : `E-Mail${host ? ` · ${esc(host)}` : ""}`}</span>`;
     cvMenu(false); cvPanel(null);
     // Kontaktdaten im Infofeld
