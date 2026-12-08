@@ -87,6 +87,7 @@ inboxRouter.get("/conversations", wrap((req) => {
     tagsOut: typeof q.tagsOut === "string" ? q.tagsOut.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
     contactId: q.contact ? Number(q.contact) || undefined : undefined,
     before: typeof q.before === "string" ? q.before.slice(0, 19) : undefined,
+    beforeId: Number(q.beforeId) > 0 ? Math.floor(Number(q.beforeId)) : undefined,
     limit: Number(q.limit) || 50,
   });
 }));

@@ -43,3 +43,22 @@ test("Antworten und Gesendet sind auch dann vollständig, wenn viele neuere Unte
   assert.equal((await get("/api/inbox/conversations?channel=email&account=zwei@example.com")).length, 0);
   assert.deepEqual((await get("/api/inbox/status")).linkedinCounts, { all: 103, sent: 100, replied: 3 });
 });
+
+test("Nachladen verliert bei gleicher Uhrzeit nichts", async () => {
+  for (const t of ["inbox_messages", "inbox_conversations", "contacts"]) db.exec(`DELETE FROM ${t}`);
+  const same = new Date(Date.now() - 86400_000);
+  for (let i = 0; i < 60; i++) {
+    const c = store.createConversation({ channel: "linkedin", threadKey: `li:g${i}`, contactId: null, name: `Gleich ${i}` });
+    store.addMessage(c.id, { externalId: `g${i}`, direction: "out", senderName: "Ich", body: "Hi", at: same });
+  }
+  const seen = new Set<number>();
+  let before = "";
+  for (let page = 0; page < 5; page++) {
+    const list = await get(`/api/inbox/conversations?limit=40&channel=linkedin${before}`);
+    list.forEach((c: { id: number }) => seen.add(c.id));
+    if (list.length < 40) break;
+    const last = list[list.length - 1];
+    before = `&before=${encodeURIComponent(last.last_at)}&beforeId=${last.id}`;
+  }
+  assert.equal(seen.size, 60);
+});

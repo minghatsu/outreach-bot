@@ -257,18 +257,22 @@
     try {
       const view = viewKey();
       const n = more ? PAGE : Math.min(200, Math.max(PAGE, view === convView && convs ? convs.length : 0));
-      const before = more && convs?.length ? `&before=${encodeURIComponent(convs[convs.length - 1].last_at)}` : "";
+      const last = more && convs?.length ? convs[convs.length - 1] : null;
+      const before = last ? `&before=${encodeURIComponent(last.last_at)}&beforeId=${last.id}` : "";
       const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=${n}${viewParams()}${before}${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
-      convs = more ? [...convs, ...list.filter((c) => !convs.some((x) => x.id === c.id))] : list;
-      convMore = list.length >= n;
-      convView = view;
+      // Ansicht wurde während des Ladens gewechselt: Ergebnis verwerfen, unten wird neu geladen
+      if (view === viewKey()) {
+        convs = more ? [...convs, ...list.filter((c) => !convs.some((x) => x.id === c.id))] : list;
+        convMore = list.length >= n;
+        convView = view;
+      }
       window.OutreachApp?.badge?.(st.unread | 0);
       renderConvs(st);
       setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
     finally { convLoading = false; }
     // Ansicht wurde während des Ladens gewechselt (oder die Reiter standen noch nicht fest): neu laden
-    if (!more && viewKey() !== convView) loadConvs();
+    if (viewKey() !== convView) loadConvs();
   }
   let lastConvStatus = null;
   /** Tippen wählt den Reiter, langes Drücken und Ziehen ordnet um. */

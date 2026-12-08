@@ -406,6 +406,8 @@ export interface ListFilter {
   to?: string;
   limit?: number;
   before?: string;
+  /** zusammen mit before: bei gleicher Zeit nur Unterhaltungen mit kleinerer Nummer (nichts geht an der Seitengrenze verloren) */
+  beforeId?: number;
   /** E-Mail-Postfach */
   account?: string;
 }
@@ -419,7 +421,8 @@ export function listConversations(f: ListFilter = {}) {
   if (f.replied) where.push(`${f.replied === "yes" ? "" : "NOT "}EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in')`);
   if (!f.bulk) where.push("(c.bulk = 0 OR c.contact_id IS NOT NULL)");
   if (f.contactId) { where.push("c.contact_id = ?"); args.push(f.contactId); }
-  if (f.before) { where.push("c.last_at < ?"); args.push(f.before); }
+  if (f.before && f.beforeId) { where.push("(c.last_at < ? OR (c.last_at = ? AND c.id < ?))"); args.push(f.before, f.before, f.beforeId); }
+  else if (f.before) { where.push("c.last_at < ?"); args.push(f.before); }
   if (f.q) {
     const like = `%${f.q.toLowerCase().replace(/[%_]/g, "")}%`;
     // auch Kontakte, in deren Notizen der Suchtext steht
@@ -448,7 +451,7 @@ export function listConversations(f: ListFilter = {}) {
               (SELECT e.state FROM enrollments e WHERE e.contact_id = c.contact_id ORDER BY e.id DESC LIMIT 1) AS sequence_state
        FROM inbox_conversations c LEFT JOIN contacts k ON k.id = c.contact_id
        WHERE ${where.join(" AND ")}
-       ORDER BY c.last_at DESC LIMIT ${limit}`,
+       ORDER BY c.last_at DESC, c.id DESC LIMIT ${limit}`,
     )
     .all(...args);
 }
