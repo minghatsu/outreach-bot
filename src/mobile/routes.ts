@@ -8,7 +8,7 @@ import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
 import { onNewInbound } from "../events.ts";
-import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, channelWanted, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
 import { klartext } from "../texte.ts";
 
@@ -108,7 +108,7 @@ mobileRouter.get("/notify", async (req, res) => {
     if (req.query.wait === "1" && body.total === 0 && waiting < 10) {
       waiting++;
       await new Promise<void>((done) => {
-        const stop = onNewInbound(() => fertig());
+        const stop = onNewInbound((e) => { if (channelWanted(e)) fertig(); });
         const t = setTimeout(() => fertig(), 55000);
         function fertig() { clearTimeout(t); stop(); req.off("close", fertig); done(); }
         req.on("close", fertig);
@@ -126,14 +126,14 @@ function notifyBody(req: express.Request) {
   const after = Number(req.query.after);
   // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
   if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0 };
-  const rows = db.prepare(
-    `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
+  const rows = (db.prepare(
+    `SELECT m.id, c.id AS conversation_id, c.channel, c.account, m.body,
             COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
      FROM inbox_messages m
      JOIN inbox_conversations c ON c.id = m.conversation_id
      LEFT JOIN contacts k ON k.id = c.contact_id
      WHERE m.id > ? AND c.account_id = ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
-     ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+     ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: "email" | "linkedin"; account: string | null; body: string; name: string }[]).filter((r) => channelWanted(r));
   // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
   if (!previewOn()) {
     if (!rows.length) return { latest, total: 0, items: [] };
