@@ -167,13 +167,20 @@ begin
     '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><StartWhenAvailable>true</StartWhenAvailable></Settings>' +
     '<Actions Context="Author"><Exec><Command>' + ExpandConstant('{app}\OutreachBot.exe') + '</Command><Arguments>--autostart</Arguments></Exec></Actions></Task>';
   SaveStringToFile(Path, Xml, False);
-  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /XML "' + Path + '" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /XML "' + Path + '" /F', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  begin
+    Log('Waechter per Datei fehlgeschlagen, Code ' + IntToStr(Code) + ', einfacher Weg');
+    // Rückfall ohne Datei (dann gelten Windows-Standardwerte für Akku und Zeitlimit, besser als gar kein Wächter)
+    if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /SC MINUTE /MO 5 /TR "\"' + ExpandConstant('{app}\OutreachBot.exe') + '\" --autostart" /F', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      Log('Waechter einfacher Weg fehlgeschlagen, Code ' + IntToStr(Code));
+  end;
   DeleteFile(Path);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('autostart') then
+  // Auch bei stillen Updates: der Wächter gehört dazu, sobald der Autostart-Eintrag da ist
+  if (CurStep = ssPostInstall) and (WizardIsTaskSelected('autostart') or FileExists(ExpandConstant('{userstartup}\Tria.lnk'))) then
     CreateWatcher();
   if CurStep = ssDone then
     InstallDone := True;
