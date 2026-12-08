@@ -154,27 +154,20 @@ var
   InstallDone: Boolean;
 
 // Wächter: alle 5 Minuten Tria starten, falls es nicht läuft (z. B. nach dem Schließen durch ein anderes Programm-Update).
-// Läuft es schon, passiert nichts. Eigene Aufgaben-Datei, damit sie auch am Akku startet und nie nach 72 Stunden beendet wird.
+// Läuft es schon, passiert nichts. Danach Akku- und Zeitgrenzen der Aufgabe abschalten, damit sie auch am Akku startet und nie nach 72 Stunden endet.
 procedure CreateWatcher();
 var
-  Xml, Path: String;
   Code: Integer;
 begin
-  Path := ExpandConstant('{tmp}\waechter.xml');
-  Xml := '<?xml version="1.0" encoding="UTF-8"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">' +
-    '<Triggers><TimeTrigger><Repetition><Interval>PT5M</Interval></Repetition><StartBoundary>2020-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers>' +
-    '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>' +
-    '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><StartWhenAvailable>true</StartWhenAvailable></Settings>' +
-    '<Actions Context="Author"><Exec><Command>' + ExpandConstant('{app}\OutreachBot.exe') + '</Command><Arguments>--autostart</Arguments></Exec></Actions></Task>';
-  SaveStringToFile(Path, Xml, False);
-  if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /XML "' + Path + '" /F', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /SC MINUTE /MO 5 /TR "\"' + ExpandConstant('{app}\OutreachBot.exe') + '\" --autostart" /F', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
   begin
-    Log('Waechter per Datei fehlgeschlagen, Code ' + IntToStr(Code) + ', einfacher Weg');
-    // Rückfall ohne Datei (dann gelten Windows-Standardwerte für Akku und Zeitlimit, besser als gar kein Wächter)
-    if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /SC MINUTE /MO 5 /TR "\"' + ExpandConstant('{app}\OutreachBot.exe') + '\" --autostart" /F', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      Log('Waechter einfacher Weg fehlgeschlagen, Code ' + IntToStr(Code));
+    Log('Waechter anlegen fehlgeschlagen, Code ' + IntToStr(Code));
+    Exit;
   end;
-  DeleteFile(Path);
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "Set-ScheduledTask -TaskName ''Tria Waechter'' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable)"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('Waechter Akku-Einstellungen fehlgeschlagen, Code ' + IntToStr(Code));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
