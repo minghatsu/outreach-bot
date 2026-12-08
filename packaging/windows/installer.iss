@@ -86,6 +86,7 @@ Filename: "{app}\OutreachBot.exe"; Description: "Tria jetzt starten"; Flags: now
 Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Tria Waechter"" /F"; Flags: runhidden; RunOnceId: "DelTriaWaechter"
 Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitOutreachBot"
 
 [Code]
@@ -134,6 +135,8 @@ var
 begin
   Result := '';
   Exe := ExpandConstant('{app}\OutreachBot.exe');
+  // Wächter vorher anhalten, sonst startet er Tria mitten im Update wieder und sperrt die Dateien
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Change /TN "Tria Waechter" /DISABLE', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(Exe) then
     Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   KillStrayNode(ExpandConstant('{app}'));
@@ -150,8 +153,28 @@ end;
 var
   InstallDone: Boolean;
 
+// Wächter: alle 5 Minuten Tria starten, falls es nicht läuft (z. B. nach dem Schließen durch ein anderes Programm-Update).
+// Läuft es schon, passiert nichts. Eigene Aufgaben-Datei, damit sie auch am Akku startet und nie nach 72 Stunden beendet wird.
+procedure CreateWatcher();
+var
+  Xml, Path: String;
+  Code: Integer;
+begin
+  Path := ExpandConstant('{tmp}\waechter.xml');
+  Xml := '<?xml version="1.0" encoding="UTF-8"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">' +
+    '<Triggers><TimeTrigger><Repetition><Interval>PT5M</Interval></Repetition><StartBoundary>2020-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers>' +
+    '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>' +
+    '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><StartWhenAvailable>true</StartWhenAvailable></Settings>' +
+    '<Actions Context="Author"><Exec><Command>' + ExpandConstant('{app}\OutreachBot.exe') + '</Command><Arguments>--autostart</Arguments></Exec></Actions></Task>';
+  SaveStringToFile(Path, Xml, False);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Tria Waechter" /XML "' + Path + '" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  DeleteFile(Path);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('autostart') then
+    CreateWatcher();
   if CurStep = ssDone then
     InstallDone := True;
 end;
@@ -165,6 +188,8 @@ begin
   begin
     try
       Exe := ExpandConstant('{app}\OutreachBot.exe');
+      // Wächter wieder einschalten (wurde fürs Update angehalten)
+      Exec(ExpandConstant('{sys}\schtasks.exe'), '/Change /TN "Tria Waechter" /ENABLE', '', SW_HIDE, ewWaitUntilTerminated, Code);
       if FileExists(Exe) then
         Exec(Exe, '--autostart', '', SW_SHOWNORMAL, ewNoWait, Code);
     except
