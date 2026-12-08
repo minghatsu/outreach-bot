@@ -41,8 +41,8 @@ final class Updater {
         return h.getInputStream();
     }
 
-    /** Im Hintergrund prüfen (höchstens einmal pro Stunde); bei neuerer Version laden und installieren. */
-    static void checkAndInstall(final Activity a) {
+    /** Im Hintergrund prüfen, auch ohne geöffnete App (höchstens einmal pro Stunde); bei neuerer Version laden und installieren. */
+    static void checkAndInstall(final Context a) {
         final SharedPreferences p = a.getSharedPreferences("outreach", Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         if (busy || now - p.getLong("updCheck", 0) < 60 * 60 * 1000L) return;
@@ -65,7 +65,7 @@ final class Updater {
                     }
                     p.edit().putInt("updFile", remote).apply();
                 }
-                a.runOnUiThread(() -> install(a, apk));
+                install(a, apk);
             } catch (Exception ignored) {
                 // kein Netz oder GitHub nicht erreichbar: später wieder
             } finally {
@@ -74,10 +74,10 @@ final class Updater {
         }).start();
     }
 
-    static void install(Activity a, File apk) {
+    static void install(Context a, File apk) {
         if (!a.getPackageManager().canRequestPackageInstalls()) {
-            // einmalig: Erlaubnis für diese App, danach läuft es ohne Zutun
-            a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
+            // einmalig: Erlaubnis für diese App, danach läuft es ohne Zutun (die Seite lässt sich nur aus der geöffneten App zeigen)
+            if (a instanceof Activity) a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
             return;
         }
         try {

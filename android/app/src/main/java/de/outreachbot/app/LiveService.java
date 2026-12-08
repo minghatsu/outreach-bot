@@ -40,6 +40,7 @@ public class LiveService extends Service {
             new Thread(() -> {
                 while (running) {
                     boolean ok = false;
+                    Updater.checkAndInstall(app); // Updates auch ohne geöffnete App holen
                     try { ok = PollJob.poll(app, true); } catch (Exception ignored) { }
                     if (!ok) { try { Thread.sleep(30000); } catch (InterruptedException e) { return; } }
                 }
