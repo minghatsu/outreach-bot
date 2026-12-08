@@ -84,8 +84,11 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 Filename: "{app}\OutreachBot.exe"; Description: "Tria jetzt starten"; Flags: nowait postinstall skipifsilent
 ; Nach einem automatischen Update (still installiert) ohne Fenster wieder starten
 Filename: "{app}\OutreachBot.exe"; Parameters: "--autostart"; Flags: nowait; Check: WizardSilent
+; Wächter: alle 5 Minuten Tria starten, falls es nicht läuft (z. B. nach dem Schließen durch ein anderes Programm-Update). Läuft es schon, passiert nichts.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN ""Tria Waechter"" /SC MINUTE /MO 5 /TR ""\""{app}\OutreachBot.exe\"" --autostart"" /F"; Flags: runhidden; Tasks: autostart
 
 [UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Tria Waechter"" /F"; Flags: runhidden; RunOnceId: "DelTriaWaechter"
 Filename: "{app}\OutreachBot.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitOutreachBot"
 
 [Code]
