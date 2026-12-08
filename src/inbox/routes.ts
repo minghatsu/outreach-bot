@@ -46,6 +46,7 @@ inboxRouter.get("/status", wrap(async () => ({
   settings: inboxSettings(),
   unread: await totalUnread(),
   unreadLinkedin: store.unreadCount("linkedin"),
+  linkedinCounts: store.linkedinCounts(),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
   // Kurzname je Postfach für die Reiter der Handy-Inbox (IONOS, GMX, Gmail …)
@@ -71,6 +72,7 @@ inboxRouter.get("/conversations", wrap((req) => {
   const channel = q.channel === "email" || q.channel === "linkedin" ? q.channel : undefined;
   return store.listConversations({
     channel,
+    account: typeof q.account === "string" ? q.account.slice(0, 200) : undefined,
     unread: q.unread === "1",
     replied: q.replied === "none" || q.replied === "yes" ? q.replied : undefined,
     bulk: q.bulk === "1",
@@ -85,6 +87,7 @@ inboxRouter.get("/conversations", wrap((req) => {
     tagsOut: typeof q.tagsOut === "string" ? q.tagsOut.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20) : undefined,
     contactId: q.contact ? Number(q.contact) || undefined : undefined,
     before: typeof q.before === "string" ? q.before.slice(0, 19) : undefined,
+    beforeId: Number(q.beforeId) > 0 ? Math.floor(Number(q.beforeId)) : undefined,
     limit: Number(q.limit) || 50,
   });
 }));
