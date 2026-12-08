@@ -46,6 +46,7 @@ inboxRouter.get("/status", wrap(async () => ({
   settings: inboxSettings(),
   unread: await totalUnread(),
   unreadLinkedin: store.unreadCount("linkedin"),
+  linkedinCounts: store.linkedinCounts(),
   linkedinBlocked: linkedInBlocker(),
   emailAccounts: loadAccounts().length,
   // Kurzname je Postfach für die Reiter der Handy-Inbox (IONOS, GMX, Gmail …)
@@ -71,6 +72,7 @@ inboxRouter.get("/conversations", wrap((req) => {
   const channel = q.channel === "email" || q.channel === "linkedin" ? q.channel : undefined;
   return store.listConversations({
     channel,
+    account: typeof q.account === "string" ? q.account.slice(0, 200) : undefined,
     unread: q.unread === "1",
     replied: q.replied === "none" || q.replied === "yes" ? q.replied : undefined,
     bulk: q.bulk === "1",

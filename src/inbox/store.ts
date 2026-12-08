@@ -406,12 +406,15 @@ export interface ListFilter {
   to?: string;
   limit?: number;
   before?: string;
+  /** E-Mail-Postfach */
+  account?: string;
 }
 
 export function listConversations(f: ListFilter = {}) {
   const where: string[] = ["c.last_at > '1970-01-01 00:00:00'", "c.account_id = ?"];
   const args: (string | number)[] = [currentAccountId()];
   if (f.channel) { where.push("c.channel = ?"); args.push(f.channel); }
+  if (f.account) { where.push("lower(c.account) = ?"); args.push(f.account.toLowerCase()); }
   if (f.unread) where.push("c.unread > 0");
   if (f.replied) where.push(`${f.replied === "yes" ? "" : "NOT "}EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in')`);
   if (!f.bulk) where.push("(c.bulk = 0 OR c.contact_id IS NOT NULL)");
@@ -448,6 +451,15 @@ export function listConversations(f: ListFilter = {}) {
        ORDER BY c.last_at DESC LIMIT ${limit}`,
     )
     .all(...args);
+}
+
+/** LinkedIn-Zahlen für die Handy-Inbox: alle, noch ohne Antwort (Gesendet) und mit Antwort (Antworten). Gleiche Regel wie die Liste. */
+export function linkedinCounts(): { all: number; sent: number; replied: number } {
+  const r = db.prepare(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(EXISTS (SELECT 1 FROM inbox_messages m WHERE m.conversation_id = c.id AND m.direction = 'in')), 0) AS replied
+     FROM inbox_conversations c WHERE c.channel = 'linkedin' AND c.account_id = ? AND c.last_at > '1970-01-01 00:00:00' AND (c.bulk = 0 OR c.contact_id IS NOT NULL) AND c.archived = 0`,
+  ).get(currentAccountId()) as { n: number; replied: number };
+  return { all: r.n, sent: r.n - r.replied, replied: r.replied };
 }
 
 export function messagesOf(convId: number): Message[] {

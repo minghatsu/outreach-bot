@@ -242,17 +242,33 @@
     b.hidden = !n; b.innerHTML = `${icon("clock")}${n} geplante Nachricht${n === 1 ? "" : "en"}`;
   }
   $("#schedLink").onclick = () => OB.scheduled.openList({ onChange: () => setSchedCount() });
-  async function loadConvs() {
+  /** Die gewählte Liste fragt der Server selbst ab (Kanal, Postfach, Antworten/Gesendet), das Handy lädt nicht mehr nur die letzten 80 Unterhaltungen. */
+  const PAGE = 40;
+  let convMore = false, convView = "";
+  const viewKey = () => `${convFilter}|${convFilter === "linkedin" ? liSub : ""}|${convQuery}`;
+  function viewParams() {
+    if (convFilter === "linkedin") return "&channel=linkedin" + (liSub === "sent" ? "&replied=none" : liSub === "replied" ? "&replied=yes" : "");
+    if (convFilter.startsWith("box:")) return `&channel=email&account=${encodeURIComponent(convFilter.slice(4))}`;
+    return "";
+  }
+  async function loadConvs(more = false) {
     if (convLoading) return;
     convLoading = true;
     try {
-      const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=80${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
-      convs = list;
+      const view = viewKey();
+      const n = more ? PAGE : Math.min(200, Math.max(PAGE, view === convView && convs ? convs.length : 0));
+      const before = more && convs?.length ? `&before=${encodeURIComponent(convs[convs.length - 1].last_at)}` : "";
+      const [list, st] = await Promise.all([api(`/api/inbox/conversations?limit=${n}${viewParams()}${before}${convQuery ? `&q=${encodeURIComponent(convQuery)}` : ""}`), api("/api/inbox/status")]);
+      convs = more ? [...convs, ...list.filter((c) => !convs.some((x) => x.id === c.id))] : list;
+      convMore = list.length >= n;
+      convView = view;
       window.OutreachApp?.badge?.(st.unread | 0);
       renderConvs(st);
       setSchedCount();
     } catch { /* Nachrichten sind optional, Fehler zeigt das Banner bereits */ }
     finally { convLoading = false; }
+    // Ansicht wurde während des Ladens gewechselt (oder die Reiter standen noch nicht fest): neu laden
+    if (!more && viewKey() !== convView) loadConvs();
   }
   let lastConvStatus = null;
   /** Tippen wählt den Reiter, langes Drücken und Ziehen ordnet um. */
@@ -293,7 +309,7 @@
       btn.addEventListener("pointerup", end);
       btn.addEventListener("pointercancel", end);
       btn.addEventListener("contextmenu", (e) => e.preventDefault());
-      btn.addEventListener("click", () => { if (moved) { moved = false; return; } convFilter = btn.dataset.f; renderConvs(); });
+      btn.addEventListener("click", () => { if (moved) { moved = false; return; } convFilter = btn.dataset.f; renderConvs(); loadConvs(); });
     });
   }
   $("#convQ").addEventListener("input", (e) => {
@@ -321,10 +337,11 @@
     // LinkedIn: nach Stand sortieren (wie am PC): Gesendet = noch keine Antwort, Antworten = jemand hat geantwortet
     const li = convFilter === "linkedin";
     const nLi = (f) => convs.filter((c) => c.channel === "linkedin" && f(c)).length;
+    const lc = st?.linkedinCounts; // echte Zahlen vom Server
     $("#liSub").hidden = !li;
-    $("#liSub").innerHTML = [["all", "Alle", nLi(() => true)], ["sent", "Gesendet", nLi((c) => !c.replied)], ["replied", "Antworten", nLi((c) => c.replied)]]
+    $("#liSub").innerHTML = [["all", "Alle", lc?.all ?? nLi(() => true)], ["sent", "Gesendet", lc?.sent ?? nLi((c) => !c.replied)], ["replied", "Antworten", lc?.replied ?? nLi((c) => c.replied)]]
       .map(([k, l, n]) => `<button type="button" aria-pressed="${liSub === k}" data-s="${k}">${esc(l)} <small>${num(n)}</small></button>`).join("");
-    document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); });
+    document.querySelectorAll("#liSub [data-s]").forEach((b) => b.onclick = () => { liSub = b.dataset.s; renderConvs(); loadConvs(); });
     const shown = convs.filter((c) => (li ? c.channel === "linkedin" && (liSub === "all" || (liSub === "sent" ? !c.replied : !!c.replied)) : c.account === convFilter.slice(4)));
     $("#tabMessages").innerHTML = tabHtml("messages", st?.unread ?? unread);
     $("#convs").innerHTML = shown.length ? shown.map((c) => `<li class="m-crow ${c.unread ? "unread" : ""}" data-cid="${c.id}">
@@ -340,6 +357,11 @@
       : convs.length || convQuery ? `<li class="m-empty">${icon("inbox", "m-ico")}<b>Nichts gefunden</b>Anderen Filter oder Suchbegriff probieren.</li>` : `<li class="m-empty">${icon("inbox", "m-ico")}<b>Noch keine Nachrichten</b>Der PC holt E-Mails alle 10 Minuten und LinkedIn-Nachrichten etwa alle zwei Stunden.</li>`;
     const s = st?.sync;
     $("#convHint").textContent = s ? `E-Mail ${s.email.lastOk ? `zuletzt ${rel(s.email.lastOk)}` : "noch nicht abgerufen"} · LinkedIn ${s.linkedin.lastOk ? `zuletzt ${rel(s.linkedin.lastOk)}` : "noch nicht abgerufen"}` : "";
+    if (convMore && convs.length) {
+      $("#convs").insertAdjacentHTML("beforeend", '<li class="m-empty" id="convMore"><small>Mehr wird geladen …</small></li>');
+      const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { io.disconnect(); loadConvs(true); } });
+      io.observe($("#convMore"));
+    }
     document.querySelectorAll("[data-conv]").forEach((b) => b.onclick = () => openConv(+b.dataset.conv));
     document.querySelectorAll(".m-crow").forEach(bindConvSwipe);
   }
