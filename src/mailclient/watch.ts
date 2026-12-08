@@ -24,6 +24,8 @@ function trigger(a: MailAccount) {
   syncTimer = setTimeout(async () => {
     syncTimer = null;
     try { await runEmailSync(); } catch { /* läuft schon oder kein Postfach */ }
+    // Die Zahlen kommen aus der Inbox: erst nach dem Import melden, sonst holt die Seite noch den alten Stand
+    mailEvents.emit("mail", { account: a.user, at: Date.now(), imported: true });
   }, 2500);
 }
 

@@ -162,7 +162,7 @@ body.m {
 .m-tabico { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-tabs .n {
   position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--err, #d92d20); color: #fff; font-size: 0.6875rem; font-style: normal; font-weight: 650; line-height: 18px; text-align: center;
+  background: var(--err, #d92d20); color: var(--on-err, #fff); font-size: 0.6875rem; font-style: normal; font-weight: 650; line-height: 18px; text-align: center;
 }
 #dockBtn { margin: 14px 0 8px; width: 100%; }
 
@@ -232,7 +232,7 @@ body.m {
   display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; min-height: 52px; border-radius: 10px;
   background: var(--text); color: var(--bg); font-size: 0.9375rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
 }
-.m-toast.err { background: var(--err); color: #fff; }
+.m-toast.err { background: var(--err); color: var(--on-err); }
 .m-toast button { margin-left: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -305,7 +305,7 @@ body.m {
 .m-sources button[aria-selected="true"] { background: var(--accent-soft, var(--surface)); border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .m-sources .n {
   position: absolute; top: -7px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
-  background: var(--err, #d92d20); color: #fff; font-size: 0.75rem; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg);
+  background: var(--err, #d92d20); color: var(--on-err, #fff); font-size: 0.75rem; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg);
 }
 
 /* Termine */
@@ -333,7 +333,7 @@ body.m {
 /* Wischen zum Entfernen in der Inbox */
 .m-crow { overflow: hidden; }
 .m-crow.dragging .m-main { transition: none; }
-.m-crow .m-acts .del { background: var(--err); color: #fff; justify-content: flex-end; }
+.m-crow .m-acts .del { background: var(--err); color: var(--on-err); justify-content: flex-end; }
 .m-crow.armed .m-acts .m-ico { opacity: 1; transform: scale(1.15); }
 
 /* Scrollen im Verlauf schließt das Fenster nicht */
@@ -412,6 +412,8 @@ body.m {
 
 /* Große Systemschrift: Reiter bleiben mittig, wenn eine Zeile umbricht */
 .m-toggle button { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 .3em; padding: 4px 6px; line-height: 1.25; }
+/* Platzhalter gut lesbar (Standard der Browser ist zu blass) */
+.m input::placeholder, .m textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* Tria: Übersicht und Kontakte im Handy */
 .m-tabs button[hidden] { display: none; }

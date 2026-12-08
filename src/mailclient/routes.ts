@@ -7,7 +7,8 @@ import { spawn } from "node:child_process";
 import { loadAccounts } from "../email/accounts.ts";
 import { safeFilename, hasRemoteContent, wrapMailHtml, textToSafeHtml, prefixSubject, quoteBlock, fmtAddr } from "./folders.ts";
 import * as im from "./imap.ts";
-import { syncReadState } from "../inbox/email-sync.ts";
+import { syncReadState, readStateFresh } from "../inbox/email-sync.ts";
+import { unreadCount } from "../inbox/store.ts";
 import * as outbox from "./outbox.ts";
 import { mailEvents } from "./watch.ts";
 import { getSetting, setSetting } from "../db.ts";
@@ -62,7 +63,14 @@ const folderOf = (v: unknown) => {
 
 mailRouter.get("/api/mail/accounts", wrap(() => ({ accounts: loadAccounts().map((a) => ({ user: a.user, fromName: a.fromName })) })));
 
-mailRouter.get("/api/mail/folders", wrap(async (req) => ({ folders: await im.listFolders(acc(req)) })));
+// Posteingang-Zahl = Zahl am Reiter, in der Seitenleiste, am Programmsymbol und auf dem Handy (alle aus der Inbox):
+// erst den Abgleich mit dem Postfach abwarten, dann dieselbe Zahl nehmen. Newsletter ohne Kontakt zählen dort nicht mit.
+mailRouter.get("/api/mail/folders", wrap(async (req) => {
+  const a = acc(req);
+  const [folders] = await Promise.all([im.listFolders(a), Promise.race([readStateFresh(a), new Promise((r) => setTimeout(r, 6000).unref())])]);
+  const n = unreadCount("email", a.user);
+  return { folders: folders.map((f) => (f.role === "inbox" ? { ...f, unseen: n } : f)) };
+}));
 
 mailRouter.get("/api/mail/messages", wrap((req) =>
   im.listMessages(acc(req), {
@@ -102,9 +110,11 @@ mailRouter.post("/api/mail/flags", wrap(async (req) => {
   void syncReadState(acc(req), (req.body?.remove ?? []).map(String).includes("\\Seen")); // Zahl am Reiter im Hintergrund nachführen
 }));
 
-mailRouter.post("/api/mail/move", wrap(async (req) => ({
-  result: await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? "")),
-})));
+mailRouter.post("/api/mail/move", wrap(async (req) => {
+  const result = await im.moveMessages(acc(req), folderOf(req.body?.folder), uidList(req.body?.uids), String(req.body?.to ?? ""));
+  void syncReadState(acc(req)); // Löschen/Verschieben senkt die Ungelesen-Zahl sofort
+  return { result };
+}));
 
 mailRouter.post("/api/mail/empty", wrap((req) => im.emptyFolder(acc(req), folderOf(req.body?.folder))));
 mailRouter.post("/api/mail/folder", wrap((req) => im.createFolder(acc(req), String(req.body?.name ?? ""))));

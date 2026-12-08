@@ -91,7 +91,7 @@ export function toCsv(d: ReportData, kind: CsvKind): string {
 }
 
 // ---------- PDF ----------
-const C = { text: "#16181d", muted: "#5d6270", line: "#e3e5eb", accent: "#3f56e8", soft: "#eceffd", err: "#c9303f", other: "#8a93a6" };
+const C = { text: "#111314", muted: "#4f5c60", line: "#d8dddc", accent: "#005b8d", soft: "#edf4f6", err: "#ad493e", other: "#a1a39a" };
 const M = 48; // Seitenrand
 
 /** Beste Schrittweite (1, 2, 5 × 10^n) für eine Achse mit etwa 4 Teilstrichen. */

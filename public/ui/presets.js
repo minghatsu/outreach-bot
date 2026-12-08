@@ -97,6 +97,7 @@
     },
     multi: {
       name: "Multichannel", group: "basic", desc: "LinkedIn, danach E-Mail",
+      note: "Hinweis: Eine E-Mail an Kontakte ohne Einwilligung kann rechtlich heikel sein. Senden Sie sie nur, wenn die Person mit E-Mail-Kontakt rechnen darf.",
       steps: [
         { type: "visit" }, { type: "invite", note: "" }, { type: "wait_accept", maxDays: 10 },
         { type: "message", text: `${G}, danke für die Vernetzung. Ich freue mich auf den Austausch.` }, { type: "wait", days: 5 },
@@ -111,7 +112,8 @@
     },
     invite: { name: "Nur vernetzen", group: "basic", desc: "Besuch und Einladung ohne Notiz", steps: [{ type: "visit" }, { type: "wait", days: 1 }, { type: "invite", note: "" }] },
     cond: {
-      name: "Mit Bedingung", group: "basic", desc: "Angenommen: Nachricht, sonst E-Mail",
+      name: "Mit Bedingung", group: "basic",
+      note: "Hinweis: Eine E-Mail an Kontakte ohne Einwilligung kann rechtlich heikel sein. Senden Sie sie nur, wenn die Person mit E-Mail-Kontakt rechnen darf.", desc: "Angenommen: Nachricht, sonst E-Mail",
       steps: [
         { type: "visit" }, { type: "follow" }, { type: "wait", days: 1 }, { type: "invite", note: "" }, { type: "wait_accept", maxDays: 10 },
         { type: "if", cond: "accepted", then: "next", else: 8 },

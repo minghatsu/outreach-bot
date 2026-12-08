@@ -129,8 +129,12 @@ export async function importEmail(
   return isNew ? direction : null;
 }
 
-function imap(a: MailAccount) {
-  return new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.login || a.user, pass: a.pass }, logger: false });
+let imapFactory = (a: MailAccount) => new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.login || a.user, pass: a.pass }, logger: false });
+const imap = (a: MailAccount) => imapFactory(a);
+/** Nur für Tests: simuliertes Postfach statt echter Verbindung. */
+export function __setSyncImapFactory(f: ((a: MailAccount) => ImapFlow) | null) {
+  readStateLast.clear();
+  imapFactory = f ?? ((a) => new ImapFlow({ host: a.imapHost, port: a.imapPort, secure: true, auth: { user: a.login || a.user, pass: a.pass }, logger: false }));
 }
 
 const SENT_NAMES = ["Gesendete Objekte", "Gesendete Elemente", "Gesendet", "Sent", "Sent Items", "INBOX.Sent"];
@@ -147,8 +151,34 @@ async function foldersOf(client: ImapFlow): Promise<string[]> {
   return ["INBOX", ...(sent ? [sent] : []), ...extra];
 }
 
-/** Holt die ungelesenen Mails des Posteingangs und gleicht damit die Zahl der Unterhaltungen ab (Fehler: nichts ändern). */
-export async function syncReadState(a: MailAccount, raise = false): Promise<void> {
+const readStateChain = new Map<string, Promise<void>>();
+const readStateLast = new Map<string, number>();
+const SHARE_MS = 60_000;
+
+/**
+ * Holt die ungelesenen Mails des Posteingangs und gleicht damit die Zahl der Unterhaltungen ab (Fehler: nichts ändern).
+ * Je Postfach läuft immer nur ein Abgleich; weitere warten dahinter.
+ */
+export function syncReadState(a: MailAccount, raise = false): Promise<void> {
+  const p = (readStateChain.get(a.user) ?? Promise.resolve()).then(() => syncReadStateNow(a, raise));
+  readStateChain.set(a.user, p);
+  readStateLast.set(a.user, Date.now());
+  void p.finally(() => { if (readStateChain.get(a.user) === p) readStateChain.delete(a.user); });
+  return p;
+}
+
+/**
+ * Wartet auf den laufenden Abgleich des Postfachs. Gab es in den letzten 60 s schon einen, wird er mitbenutzt
+ * (schont das Postfach: GMX und IONOS sperren bei zu vielen Verbindungen), sonst startet ein neuer.
+ */
+export const readStateFresh = (a: MailAccount): Promise<void> => {
+  const running = readStateChain.get(a.user);
+  if (running) return running;
+  if (Date.now() - (readStateLast.get(a.user) ?? 0) < SHARE_MS) return Promise.resolve();
+  return syncReadState(a);
+};
+
+async function syncReadStateNow(a: MailAccount, raise: boolean): Promise<void> {
   const client = imap(a);
   try {
     await client.connect();

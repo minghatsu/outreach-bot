@@ -7,7 +7,8 @@ import { guardStatus } from "../protection.ts";
 import { abStats } from "../sequences.ts";
 import { isPaused } from "../engine.ts";
 import type { ActionType } from "../types.ts";
-import { NEUTRAL_HINT, NEUTRAL_TITLE, previewOn } from "../notify.ts";
+import { onNewInbound } from "../events.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, channelWanted, previewOn } from "../notify.ts";
 import { APP_VERSION } from "../version.ts";
 import { klartext } from "../texte.ts";
 
@@ -98,9 +99,23 @@ mobileRouter.post("/replies/:id/handled", wrap((req) => {
  * Ohne `after` kommt nur die aktuelle Nummer zurück (kein Schwall alter Meldungen beim ersten Mal).
  * Newsletter (bulk ohne Kontakt) und archivierte Unterhaltungen zählen nicht.
  */
+/** offene wait-Anfragen gleichzeitig (Schutz gegen Dauerlast); darüber antwortet der Server sofort */
+let waiting = 0;
 mobileRouter.get("/notify", async (req, res) => {
   try {
-    const body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
+    let body = notifyBody(req); // erst im eigenen Konto lesen, dann warten
+    // wait=1: die App hält die Leitung offen, bis eine Nachricht kommt (höchstens 55 s), statt nur alle 15 Minuten zu fragen
+    if (req.query.wait === "1" && body.total === 0 && waiting < 10) {
+      waiting++;
+      await new Promise<void>((done) => {
+        const stop = onNewInbound((e) => { if (channelWanted(e)) fertig(); });
+        const t = setTimeout(() => fertig(), 55000);
+        function fertig() { clearTimeout(t); stop(); req.off("close", fertig); done(); }
+        req.on("close", fertig);
+      }).finally(() => { waiting--; });
+      if (res.destroyed) return;
+      body = notifyBody(req);
+    }
     res.json({ ...body, unread: await totalUnread() });
   } catch (e) {
     res.status(400).json({ error: klartext(e) });
@@ -111,14 +126,14 @@ function notifyBody(req: express.Request) {
   const after = Number(req.query.after);
   // Nummer größer als der aktuelle Stand (z. B. nach dem Wechsel auf ein Konto mit weniger Nachrichten): neu beginnen
   if (!Number.isInteger(after) || after < 0 || after > latest) return { latest, items: [], total: 0 };
-  const rows = db.prepare(
-    `SELECT m.id, c.id AS conversation_id, c.channel, m.body,
+  const rows = (db.prepare(
+    `SELECT m.id, c.id AS conversation_id, c.channel, c.account, m.body,
             COALESCE(NULLIF(trim(k.first_name || ' ' || k.last_name), ''), c.counterpart_name, c.counterpart_address, 'Unbekannt') AS name
      FROM inbox_messages m
      JOIN inbox_conversations c ON c.id = m.conversation_id
      LEFT JOIN contacts k ON k.id = c.contact_id
      WHERE m.id > ? AND c.account_id = ? AND m.direction = 'in' AND c.archived = 0 AND (c.bulk = 0 OR c.contact_id IS NOT NULL)
-     ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: string; body: string; name: string }[];
+     ORDER BY m.id DESC`).all(after, currentAccountId()) as { id: number; conversation_id: number; channel: "email" | "linkedin"; account: string | null; body: string; name: string }[]).filter((r) => channelWanted(r));
   // Vorschau aus: die App bekommt nur Anzahl und neutrale Texte, nie Name oder Nachrichtentext
   if (!previewOn()) {
     if (!rows.length) return { latest, total: 0, items: [] };

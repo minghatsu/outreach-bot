@@ -115,16 +115,14 @@ end;
 procedure KillStrayNode(AppDir: String);
 var
   Code: Integer;
-  Script, ScriptFile: String;
+  Script: String;
 begin
   StringChangeEx(AppDir, '''', '''''', True);
   Script :=
-    'Get-CimInstance Win32_Process -Filter "Name=''node.exe''" -ErrorAction SilentlyContinue | ' +
+    'Get-CimInstance Win32_Process -Filter ''Name=''''node.exe'''''' -ErrorAction SilentlyContinue | ' +
     'Where-Object { ($_.CommandLine -like ''*dist\server.mjs*'') -or ($_.ExecutablePath -and $_.ExecutablePath.StartsWith(''' + AppDir + '\'', [StringComparison]::OrdinalIgnoreCase)) } | ' +
     'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }';
-  ScriptFile := ExpandConstant('{tmp}\ob-kill-node.ps1');
-  SaveStringToFile(ScriptFile, Script, False);
-  Exec('powershell.exe', '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptFile + '"',
+  Exec('powershell.exe', '-NoProfile -NonInteractive -Command "' + Script + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 

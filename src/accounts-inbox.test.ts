@@ -4,6 +4,7 @@ import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import express from "express";
+import { emitNewInbound } from "./events.ts";
 
 const { db, getSetting, setAccountSetting } = await import("./db.ts");
 const { withAccount } = await import("./scope.ts");
@@ -252,4 +253,14 @@ test("Gesamtzahl der Ungelesenen = Summe der Reiter, überall dieselbe Zahl", as
   assert.equal((await call("GET", "/api/m/notify?after=0", B)).body.unread, 2);
   assert.equal(await withAccount(B, () => totalUnread()), 2);
   assert.equal((await call("GET", "/api/inbox/status")).body.unread, await sum());
+});
+
+test("Handy-Abfrage mit wait=1 antwortet sofort, wenn eine Nachricht eintrifft", async () => {
+  const latest = (await call("GET", "/api/m/notify?after=0")).body.latest;
+  const t0 = Date.now();
+  const p = call("GET", `/api/m/notify?after=${latest}&wait=1`);
+  setTimeout(() => emitNewInbound({ channel: "linkedin", conversationId: 1, name: "x", preview: "y", account: null }), 100);
+  const r = await p;
+  assert.equal(r.status, 200);
+  assert.ok(Date.now() - t0 < 5000);
 });
