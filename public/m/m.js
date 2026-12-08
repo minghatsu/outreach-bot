@@ -352,36 +352,53 @@
     showSheet("#sheetConv");
     const box = $("#cvMsgs"); box.scrollTop = box.scrollHeight;
   }
-  // Notizen zum Kontakt (aufklappbar); die Zahl in der Zeile wird nach dem Laden und bei Änderungen nachgeführt
-  let notesOpen = false;
-  function notesBox(host, contactId) {
-    if (!contactId) return;
-    const html = `<details class="m-cinfo m-notes"${notesOpen ? " open" : ""}><summary>Notizen<span class="m-count" hidden></span></summary><div class="m-notes-body"></div></details>`;
-    // direkt hinter die Kontaktkarte, sonst ans Ende
-    const first = host.querySelector(":scope > details");
-    if (first) first.insertAdjacentHTML("afterend", html); else host.insertAdjacentHTML("beforeend", html);
-    const box = first ? first.nextElementSibling : host.lastElementChild, cnt = box.querySelector(".m-count");
+  // Notizen zum Kontakt; die Zahl am Menüpunkt wird nach dem Laden und bei Änderungen nachgeführt
+  function notesBox(contactId) {
+    const cnt = $("#cvNoteCount");
     const count = (n) => { cnt.textContent = n.length; cnt.hidden = !n.length; };
-    box.addEventListener("toggle", () => { notesOpen = box.open; });
-    OB.notes.mount(box.querySelector(".m-notes-body"), contactId, { onChange: count }).then((m) => count(m.notes()));
+    OB.notes.mount($("#cvNotes"), contactId, { onChange: count }).then((m) => count(m.notes()));
   }
+  // Menü (⋯) und Infofeld oben im Unterhaltungsblatt
+  function cvMenu(open) {
+    $("#cvMenu").hidden = !open; $("#cvMore").setAttribute("aria-expanded", String(open));
+    if (open) $("#cvMenu").querySelector("button")?.focus();
+  }
+  function cvPanel(which) {
+    const on = !!which;
+    $("#cvInfo").hidden = !on; $("#cvContact").hidden = which !== "info"; $("#cvNotes").hidden = which !== "notes";
+    if (on) $("#cvInfoT").textContent = which === "info" ? "Kontakt" : "Notizen";
+  }
+  $("#cvMore").innerHTML = icon("dots");
+  $("#cvInfoX").innerHTML = icon("x");
+  $("#cvMore").onclick = () => cvMenu($("#cvMenu").hidden);
+  $("#cvInfoX").onclick = () => cvPanel(null);
+  $("#sheetConv").addEventListener("click", (e) => { if (!$("#cvMenu").hidden && !e.target.closest("#cvMenu, #cvMore")) cvMenu(false); });
+  $("#sheetConv").addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#cvMenu").hidden) { e.stopPropagation(); cvMenu(false); $("#cvMore").focus(); } });
   function drawConv(conv, messages, c, k) {
     $("#cvName").textContent = c ? convName(c) : conv.counterpart_name;
-    $("#cvSub").textContent = conv.channel === "linkedin" ? "LinkedIn" : `E-Mail · ${conv.counterpart_address ?? ""}${conv.account ? ` · über ${conv.account}` : ""}`;
-    // aufklappbare Kontaktkarte unter dem Namen
+    $("#cvAv").innerHTML = avatar(c?.avatar_url, initials(c?.first_name || conv.counterpart_name, c?.last_name || ""));
+    const host = lastConvStatus?.mailboxes?.find((m) => m.user === conv.account)?.label || conv.account || "";
+    $("#cvSub").innerHTML = `${icon(conv.channel === "linkedin" ? "msg" : "mail")}<span>${conv.channel === "linkedin" ? "LinkedIn" : `E-Mail${host ? ` · ${esc(host)}` : ""}`}</span>`;
+    cvMenu(false); cvPanel(null);
+    // Kontaktdaten im Infofeld
     const row = (l, v) => `<dt>${l}</dt><dd>${v ? esc(v) : "–"}</dd>`;
     const li = k?.linkedin_url || (conv.channel === "linkedin" && isLinkedIn(conv.counterpart_address) ? conv.counterpart_address : "");
-    $("#cvInfo").innerHTML = `<details class="m-cinfo"><summary>Kontakt</summary><dl>
+    $("#cvContact").innerHTML = `<dl>
       ${row("Unternehmen", k?.company)}${row("Position", k?.position)}${row("Headline", k?.headline)}${row("Region", k?.region)}${row("Telefon", k?.phone)}${row("Geburtstag", k?.birthday)}${row("E-Mail", k?.email || (conv.channel === "email" ? conv.counterpart_address : ""))}
       ${k?.campaigns?.length ? `<dt>Kampagnen</dt><dd>${k.campaigns.map((x) => esc(x.name)).join(", ")}</dd>` : ""}
-    </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}</details>
-      ${k?.id ? `<button class="m-big m-remove" type="button" id="cvDnc">${icon("x", "m-ico")}${k.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>` : ""}
-      <button class="m-big m-remove" type="button" id="cvRemove">${icon("trash", "m-ico")}${conv.channel === "email" ? "E-Mail löschen" : "Aus der Inbox entfernen"}</button>`;
-    notesBox($("#cvInfo"), k?.id);
+    </dl>${isLinkedIn(li) ? `<a class="m-big" href="${esc(li)}" target="_blank" rel="noopener">Auf LinkedIn ansehen</a>` : ""}`;
+    $("#cvNotes").innerHTML = "";
+    $("#cvMenu").innerHTML = `<button type="button" role="menuitem" data-a="info">${icon("user", "m-ico")}Kontakt ansehen</button>
+      ${k?.id ? `<button type="button" role="menuitem" data-a="notes">${icon("note", "m-ico")}Notizen<span class="m-count" id="cvNoteCount" hidden></span></button>` : ""}
+      ${k?.id ? `<button type="button" role="menuitem" class="err" id="cvDnc">${icon("ban", "m-ico")}${k.do_not_contact ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"}</button>` : ""}
+      <button type="button" role="menuitem" class="err" id="cvRemove">${icon("trash", "m-ico")}${conv.channel === "email" ? "E-Mail löschen" : "Aus der Inbox entfernen"}</button>`;
+    if (k?.id) notesBox(k.id);
+    $("#cvMenu").querySelectorAll("[data-a]").forEach((b) => b.onclick = () => { cvMenu(false); cvPanel(b.dataset.a); $("#cvInfoX").focus(); });
     // gleiche Aktion wie Nach-links-Wischen, für alle, die nicht wischen können oder wollen
     const dnc = $("#cvDnc");
     if (dnc) dnc.onclick = async () => {
       const on = !k.do_not_contact;
+      cvMenu(false);
       try { await api(`/api/contacts/${k.id}`, { method: "PATCH", body: JSON.stringify({ do_not_contact: on }) }); k.do_not_contact = on ? 1 : 0; dnc.lastChild.textContent = on ? "Gesperrt – wieder freigeben" : "Nicht mehr kontaktieren"; toast(on ? "Gesperrt. Diese Person bekommt keine Nachricht mehr." : "Wieder freigegeben"); }
       catch (e) { toast(e.message, { err: true }); }
     };
@@ -389,14 +406,17 @@
     const canReact = conv.channel === "linkedin" && !!conv.thread_url;
     // Mails: Leerzeilen zusammenfassen, lange Tracking-Links als antippbare Links mit Domain, lange Texte einklappen
     const mailBubble = (b) => {
-      const t = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-      const html = t.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => {
+      const all = String(b).replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      // Alles nach der ersten Trennlinie (Fußtext) wird eingeklappt, die Linie selbst entfällt
+      const cut = all.search(/\n[ \t]*[-=_*~]{5,}[ \t]*(\n|$)/);
+      const t = cut > 40 ? all.slice(0, cut).trim() : all, rest = cut > 40 ? all.slice(cut).replace(/^\s*[-=_*~]{5,}\s*/, "").trim() : "";
+      const link = (x) => x.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => {
         if (i % 2 === 0) return esc(part);
         let host = part; try { host = new URL(part).hostname.replace(/^www\./, ""); } catch { /* bleibt */ }
         return `<a class="m-lnk" href="${esc(part)}" target="_blank" rel="noopener noreferrer">${part.length >= 40 ? `${micon("link", "m-ico")}${esc(host)}` : esc(part)}</a>`;
       }).join("");
-      const long = t.length > 600 || t.split("\n").length > 14;
-      return `<span class="${long ? "m-clamp" : ""}">${html}</span>${long ? `<button type="button" class="m-more" aria-expanded="false"><span>Mehr anzeigen</span>${micon("chevron", "m-ico")}</button>` : ""}`;
+      const html = link(t), long = !!rest || t.length > 600 || t.split("\n").length > 14;
+      return `<span class="${long && !rest ? "m-clamp" : ""}">${html}</span>${rest ? `<span class="m-rest" hidden>${link(rest)}</span>` : ""}${long ? `<button type="button" class="m-more" aria-expanded="false"><span>Mehr anzeigen</span>${micon("chevron", "m-ico")}</button>` : ""}`;
     };
     $("#cvMsgs").innerHTML = messages.length ? messages.map((m) => {
       const rx = m.reactions ?? { me: [], them: [] };
@@ -405,17 +425,19 @@
     }).join("")
       : `<p class="m-foot-hint">Noch keine Nachrichten.</p>`;
     $("#cvMsgs").querySelectorAll(".m-more").forEach((b) => b.addEventListener("click", () => {
-      const open = b.previousElementSibling.classList.toggle("m-clamp") === false;
+      const rest = b.previousElementSibling.classList.contains("m-rest") ? b.previousElementSibling : null;
+      const open = rest ? rest.hidden : b.previousElementSibling.classList.toggle("m-clamp") === false;
+      if (rest) rest.hidden = !open;
       b.firstElementChild.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; b.setAttribute("aria-expanded", String(open));
     }));
     if (canReact) wireReactions(conv, messages, c, k); else if ($("#cvMsgs")._rx) $("#cvMsgs")._rx = null;
     const canReply = conv.channel === "email" ? !!conv.counterpart_address : !!conv.thread_url;
     const form = $("#cvForm");
     form.innerHTML = canReply
-      ? `<div class="m-airow">${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi">${icon("sparkles")}KI-Vorschlag</button>` : ""}<button class="m-ai" type="button" id="cvTpl">${icon("file")}Vorlage</button><button class="m-ai" type="button" id="cvLater">${icon("clock")}Später</button></div>
+      ? `<div class="m-airow">${conv.channel === "linkedin" ? `<button class="m-ai" type="button" id="cvAi" aria-label="KI-Vorschlag">${icon("sparkles")}KI</button>` : ""}<button class="m-ai" type="button" id="cvTpl">${icon("file")}Vorlage</button><button class="m-ai" type="button" id="cvLater">${icon("clock")}Später</button></div>
          <textarea id="cvText" rows="1" placeholder="Nachricht" aria-label="Antwort"></textarea>
          <button class="m-send" type="submit" id="cvSend" aria-label="Senden">${icon("send")}</button>
-         ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird über den LinkedIn-Browser am PC gesendet.${canReact ? " Eine Nachricht gedrückt halten, um mit Emoji zu reagieren." : ""}</p>` : ""}`
+         ${conv.channel === "linkedin" ? `<p class="m-foot-hint">Wird am PC gesendet${canReact ? " · Halten für Emoji" : ""}</p>` : ""}`
       : `<p class="m-foot-hint">Antworten geht, sobald der PC die Unterhaltung einmal von LinkedIn abgerufen hat.</p>`;
     const sched = OB.scheduled.mount($("#cvSched"), conv.id, { onChange: (l) => setSchedCount() });
     const later = $("#cvLater");
@@ -449,7 +471,7 @@
         const t = $("#cvText"); t.value = r.text; t.focus();
         t.dispatchEvent(new Event("input"));
       } catch (err) { toast(err.message, { err: true }); }
-      finally { ai.disabled = false; ai.lastChild.textContent = "KI-Vorschlag"; }
+      finally { ai.disabled = false; ai.lastChild.textContent = "KI"; }
     };
     const ta = $("#cvText");
     const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * 0.4)) + "px"; };

@@ -31,16 +31,3 @@ test("Vorschau aus: Windows-Meldung ohne Namen und Text", () => {
   saveNotifySettings({ showPreview: "nein" as unknown as boolean });
   assert.equal(notifySettings().showPreview, true);
 });
-
-test("channelWanted: Kanal, Postfach und Newsletter gelten für alle Wege", async () => {
-  const { channelWanted } = await import("./notify.ts");
-  saveNotifySettings({ windows: true, email: true, linkedin: true, mutedAccounts: [] });
-  assert.equal(channelWanted({ channel: "email", account: "me@x.de" }), true);
-  assert.equal(channelWanted({ channel: "email", account: "me@x.de", bulk: true }), false);
-  saveNotifySettings({ mutedAccounts: ["me@x.de"] });
-  assert.equal(channelWanted({ channel: "email", account: "ME@x.de" }), false);
-  saveNotifySettings({ mutedAccounts: [], linkedin: false });
-  assert.equal(channelWanted({ channel: "linkedin" }), false);
-  assert.equal(notifyInbound({ channel: "email", conversationId: 1, name: "N", preview: "x", bulk: true }), null);
-  saveNotifySettings({ linkedin: true });
-});

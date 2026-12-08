@@ -450,15 +450,15 @@ test("Notizen in der Inbox (PC) und in der Unterhaltung am Handy", async (t) => 
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
   await p.locator("[data-conv]").first().click();
-  await p.waitForSelector("#cvInfo .m-notes");
-  await p.waitForFunction(() => !(document.querySelector("#cvInfo .m-count") as HTMLElement | null)?.hidden);
-  assert.equal(await p.locator("#cvInfo .m-count").innerText(), "2");
-  await p.locator("#cvInfo .m-notes summary").click();
-  assert.match(await p.locator("#cvInfo .m-notes").innerText(), /Kennt Jonas von der Messe/);
-  await p.locator("#cvInfo .ob-note-new textarea").fill("Am Handy ergänzt");
-  await p.locator("#cvInfo .ob-note-new [type=submit]").click();
-  await p.waitForFunction(() => document.querySelectorAll("#cvInfo .ob-note").length === 3);
-  assert.equal(await p.locator("#cvInfo .m-count").innerText(), "3");
+  await p.waitForFunction(() => !(document.querySelector("#cvNoteCount") as HTMLElement | null)?.hidden);
+  assert.equal(await p.locator("#cvNoteCount").textContent(), "2");
+  await p.locator("#cvMore").click();
+  await p.locator('#cvMenu [data-a="notes"]').click();
+  assert.match(await p.locator("#cvNotes").innerText(), /Kennt Jonas von der Messe/);
+  await p.locator("#cvNotes .ob-note-new textarea").fill("Am Handy ergänzt");
+  await p.locator("#cvNotes .ob-note-new [type=submit]").click();
+  await p.waitForFunction(() => document.querySelectorAll("#cvNotes .ob-note").length === 3);
+  assert.equal(await p.locator("#cvNoteCount").textContent(), "3");
   assert.ok((await (await fetch(`${BASE}/api/contacts/1/notes`)).json() as { notes: { body: string }[] }).notes.some((n) => n.body === "Am Handy ergänzt"));
   // Antwort schreiben bleibt erreichbar, kein seitliches Scrollen
   assert.ok(await p.locator("#cvText").isVisible());

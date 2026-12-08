@@ -49,18 +49,8 @@ export function pushNotification(n: { channel: Notification["channel"]; account?
   return item;
 }
 
-/** Gilt für alle Wege (Windows, Handy-Push, Android-App): Kanal und Postfach nicht abgeschaltet, kein Newsletter. */
-export function channelWanted(e: { channel: "email" | "linkedin"; account?: string | null; bulk?: boolean }): boolean {
-  const s = notifySettings();
-  if (e.bulk) return false;
-  if (e.channel === "email" && !s.email) return false;
-  if (e.channel === "linkedin" && !s.linkedin) return false;
-  return !(e.account && s.mutedAccounts.includes(e.account.toLowerCase()));
-}
-
 /** Neue eingehende Nachricht (E-Mail oder LinkedIn) aus der Inbox. */
-export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId: number; name: string; preview: string; account?: string | null; bulk?: boolean }) {
-  if (e.bulk) return null;
+export function notifyInbound(e: { channel: "email" | "linkedin"; conversationId: number; name: string; preview: string; account?: string | null }) {
   return pushNotification({
     channel: e.channel, account: e.account ?? undefined,
     title: e.channel === "email" ? `Neue E-Mail von ${e.name}` : `LinkedIn: ${e.name}`,

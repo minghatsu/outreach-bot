@@ -1,7 +1,7 @@
 import express from "express";
 import webpush from "web-push";
 import { db, getSetting, setSetting } from "./db.ts";
-import { NEUTRAL_HINT, NEUTRAL_TITLE, channelWanted, notifySettings } from "./notify.ts";
+import { NEUTRAL_HINT, NEUTRAL_TITLE, notifySettings } from "./notify.ts";
 import { onNewInbound, type NewInbound } from "./events.ts";
 
 /**
@@ -123,7 +123,7 @@ export function startPush(): void {
   if (started) return;
   started = true;
   onNewInbound((e) => {
-    if (!subs().length || !channelWanted(e)) return;
+    if (!subs().length) return;
     pending.push(e);
     timer ??= setTimeout(flush, WINDOW_MS);
     timer.unref?.();

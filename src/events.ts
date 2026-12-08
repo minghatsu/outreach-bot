@@ -9,8 +9,6 @@ export interface NewInbound {
   preview: string;
   /** Postfach bei E-Mail, sonst null */
   account: string | null;
-  /** Newsletter ohne Kontakt: zählt nicht als ungelesen und meldet nichts */
-  bulk?: boolean;
 }
 
 type Handler = (e: NewInbound) => void;
