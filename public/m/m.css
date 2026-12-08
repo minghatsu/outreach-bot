@@ -444,3 +444,30 @@ body.m {
 .m-ov .m-meter { height: 8px; }
 .m-ovcamp .m-sub { display: block; margin-top: 4px; font-size: 0.8125rem; color: var(--muted); }
 .m-pillst.ok { background: var(--ok-soft); color: var(--ok); }
+
+/* Unterhaltung: ruhiger Kopf mit Rundbild, ⋯-Menü und Infofeld */
+.m-cvhead { position: relative; gap: 10px; }
+.m-cvhead .avatar { width: 40px; height: 40px; font-size: 0.9375rem; }
+.m-cvname { min-width: 0; flex: 1; }
+.m-cvname h2 { font-size: 1.0625rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-cvname .m-sheet-sub { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; }
+.m-cvname .m-sheet-sub svg { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m-cvname .m-sheet-sub span { overflow: hidden; text-overflow: ellipsis; }
+.m .m-cvmore { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+.m-cvmore:active { background: var(--line); }
+.m-cvmore svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.m-popmenu { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: min(280px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-hi); overflow: hidden; animation: m-react-in .16s cubic-bezier(.32,.72,0,1); transform-origin: top right; }
+.m-popmenu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-top: 1px solid var(--line); background: none; font-size: 1rem; text-align: left; cursor: pointer; }
+.m-popmenu button:first-child { border-top: 0; }
+.m-popmenu button:active { background: var(--surface-2); }
+.m-popmenu button.err { color: var(--err); }
+.m-popmenu .m-ico { width: 20px; height: 20px; }
+.m-popmenu .m-count { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .m-popmenu { animation: none; } }
+.m-cpanel { max-height: 45%; overflow-y: auto; flex: none; margin: 4px 0 0; }
+.m-cpanel-head { display: flex; align-items: center; justify-content: space-between; }
+.m-cpanel-head button { width: 44px; height: 44px; margin: -6px -10px -6px 0; display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.m-cpanel-head svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.m-cpanel .m-big { margin-top: 8px; }
+.m-bubble .m-rest { display: block; margin-top: 10px; }
+.m-ai { min-height: 44px; border-radius: 22px; }
