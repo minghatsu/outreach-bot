@@ -172,7 +172,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('autostart') then
+  // Auch bei stillen Updates: der Wächter gehört dazu, sobald der Autostart-Eintrag da ist
+  if (CurStep = ssPostInstall) and (WizardIsTaskSelected('autostart') or FileExists(ExpandConstant('{userstartup}\Tria.lnk'))) then
     CreateWatcher();
   if CurStep = ssDone then
     InstallDone := True;

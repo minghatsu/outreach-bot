@@ -719,7 +719,7 @@ static class Program
 
         WriteLog("Update auf " + latest + " wird installiert");
         Balloon("Update auf Version " + latest + " wird installiert. Tria startet danach von selbst neu.", ToolTipIcon.Info);
-        ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        ProcessStartInfo psi = new ProcessStartInfo(file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"" + Path.Combine(homeDir, "updates", "setup.log") + "\"");
         psi.UseShellExecute = false;
         using (Process.Start(psi)) { }
         installerStarted = true;
