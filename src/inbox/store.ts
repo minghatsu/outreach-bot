@@ -376,6 +376,7 @@ export function addMessage(convId: number, m: {
         name: m.senderName || conv.counterpart_name || "Unbekannt",
         preview: snippet(body || m.subject || "", 100),
         account: conv.account ?? null,
+        bulk: !!conv.bulk && conv.contact_id == null,
       });
     }
   } else if (!lastIn || at >= lastIn) {
