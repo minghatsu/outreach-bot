@@ -97,9 +97,17 @@
 
 <div class="m-sheet m-sheet-conv" id="sheetConv" role="dialog" aria-modal="true" aria-labelledby="cvName" hidden>
   <div class="m-grab" aria-hidden="true"></div>
-  <div class="m-sheet-head"><h2 id="cvName"></h2><button class="m-done-btn" type="button" data-close>Fertig</button></div>
-  <p class="m-sheet-sub" id="cvSub"></p>
-  <div id="cvInfo"></div>
+  <div class="m-sheet-head m-cvhead">
+    <span id="cvAv"></span>
+    <div class="m-cvname"><h2 id="cvName"></h2><p class="m-sheet-sub" id="cvSub"></p></div>
+    <button class="m-cvmore" type="button" id="cvMore" aria-label="Mehr" aria-haspopup="menu" aria-expanded="false"></button>
+    <button class="m-done-btn" type="button" data-close>Fertig</button>
+    <div class="m-popmenu" id="cvMenu" role="menu" hidden></div>
+  </div>
+  <div class="m-cinfo m-cpanel" id="cvInfo" hidden>
+    <div class="m-cpanel-head"><b id="cvInfoT"></b><button type="button" id="cvInfoX" aria-label="Schließen"></button></div>
+    <div id="cvContact"></div><div id="cvNotes"></div>
+  </div>
   <div class="m-thread" id="cvMsgs" aria-live="polite"></div>
   <div id="cvSched" class="ob-sched" hidden></div>
   <form class="m-compose" id="cvForm"></form>
