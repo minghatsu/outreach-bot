@@ -450,7 +450,7 @@ test("Notizen in der Inbox (PC) und in der Unterhaltung am Handy", async (t) => 
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE + "/m/", { waitUntil: "networkidle" });
   await p.locator("[data-conv]").first().click();
-  await p.waitForFunction(() => !(document.querySelector("#cvNoteCount") as HTMLElement | null)?.hidden);
+  await p.waitForFunction(() => { const e = document.querySelector("#cvNoteCount") as HTMLElement | null; return !!e && !e.hidden; });
   assert.equal(await p.locator("#cvNoteCount").textContent(), "2");
   await p.locator("#cvMore").click();
   await p.locator('#cvMenu [data-a="notes"]').click();
