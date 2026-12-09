@@ -80,7 +80,7 @@ function renderStatus(s) {
     return `<div class="quota"><div class="row between small"><span>${label}</span><span class="num"><b>${u.today}</b> von ${u.dailyQuota} heute <span class="muted">· Woche ${u.week} von ${u.weeklyQuota}</span></span></div>
       <div class="meter ${pct >= 100 ? "full" : pct >= 80 ? "hi" : ""}" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>`;
   }).join("");
-  $("#quotaSum").textContent = `Heute ${num(today)} von ${num(max)} Aktionen`;
+  $("#quotaSum").textContent = (s.activeCampaigns ?? 1) === 0 ? "Keine Kampagne aktiv" : `Heute ${num(today)} von ${num(max)} Aktionen`;
 
   renderRecent();
   renderOnboarding(s);
@@ -99,16 +99,21 @@ function renderRecent() {
         <td class="small">${esc(ACTION[x.type] ?? x.type)}</td>
         <td class="small">${x.ok ? "" : '<span class="badge err">Fehler</span> '}<span class="${x.ok ? "muted" : ""}">${esc(x.detail ?? "")}</span></td>
         <td class="small muted nowrap" title="${esc(fmtDate(x.at))}">${esc(rel(x.at))}</td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td><div class="empty"><b>${s.recent.length ? "Keine Fehler und keine Antworten" : "Noch keine Aktionen"}</b>${s.recent.length ? "Alles läuft ohne Auffälligkeiten." : "Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten. Starte dafür eine Kampagne unter „Kampagnen“."}</div></td></tr></tbody>`;
+    : `<tbody><tr><td><div class="empty"><b>${s.recent.length ? "Keine Fehler" : "Noch keine Aktionen"}</b>${s.recent.length ? (s.unread ? `${num(s.unread)} ungelesen in der <a href="/inbox.html">Inbox</a>.` : "Alles läuft ohne Auffälligkeiten.") : "Sobald eine Kampagne läuft, erscheinen hier Besuche, Einladungen und Nachrichten. Starte dafür eine Kampagne unter „Kampagnen“."}</div></td></tr></tbody>`;
 }
 $("#btnAll").onclick = () => { showAll = !showAll; renderRecent(); };
 
 function renderInsights() {
   if (!ins) return;
+  const real = !$("#fCamp").value && OB.status?.linkedinReplied > 0;
   const kpi = (label, value, sub) => `<div class="kpi"><div class="label">${label}</div><div class="value num">${value}</div><div class="sub">${sub}</div></div>`;
   $("#kpis").innerHTML =
-    kpi("Antworten", num(ins.replied), `${OB.pct(ins.replyRate)} von ${num(ins.messaged)} Angeschriebenen · ${ins.days} Tage`) +
-    kpi("Einladungen angenommen", num(ins.accepted), `${OB.pct(ins.acceptRate)} von ${num(ins.invited)} Eingeladenen`) +
+    (real
+      ? kpi("Antworten", num(OB.status.linkedinReplied), "LinkedIn-Gespräche mit Antwort · gesamt")
+      : kpi("Antworten", num(ins.replied), `${OB.pct(ins.replyRate)} von ${num(ins.messaged)} Angeschriebenen · ${ins.days} Tage`)) +
+    (ins.invited || !OB.status?.openInvites
+      ? kpi("Einladungen angenommen", num(ins.accepted), `${OB.pct(ins.acceptRate)} von ${num(ins.invited)} Eingeladenen`)
+      : kpi("Einladungen offen", num(OB.status.openInvites), "noch nicht angenommen")) +
     kpi("Gesendet", num(ins.sent.visit + ins.sent.invite + ins.sent.message + ins.sent.email), `${num(ins.sent.invite)} Einladungen · ${num(ins.sent.message)} Nachrichten · ${num(ins.sent.email)} E-Mails`);
   $("#insSum").textContent = `letzte ${ins.days} Tage`;
   OB.drawInsights($("#ins"), ins, "message", { rates: false });

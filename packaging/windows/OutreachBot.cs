@@ -1014,8 +1014,12 @@ static class Program
         try
         {
             IntPtr h = FindAppWindow();
-            if (h == IntPtr.Zero) { badgeShown = -1; badgeWindow = IntPtr.Zero; return; }
-            if (n == badgeShown && h == badgeWindow) return;
+            if (h == IntPtr.Zero)
+            {
+                if (n > 0 && !badgeLogged) { badgeLogged = true; WriteLog("Zahl am Symbol: Programmfenster nicht gefunden"); }
+                badgeShown = -1; badgeWindow = IntPtr.Zero; return;
+            }
+            // Immer neu setzen: Windows verwirft das Kennzeichen, wenn es die Taskleisten-Schaltfläche neu aufbaut
             ITaskbarList3 tb = (ITaskbarList3)new TaskbarListCom();
             tb.HrInit();
             if (n <= 0) { tb.SetOverlayIcon(h, IntPtr.Zero, ""); }
