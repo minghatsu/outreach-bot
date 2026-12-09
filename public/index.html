@@ -109,7 +109,7 @@ function renderInsights() {
   const kpi = (label, value, sub) => `<div class="kpi"><div class="label">${label}</div><div class="value num">${value}</div><div class="sub">${sub}</div></div>`;
   $("#kpis").innerHTML =
     (real
-      ? kpi("Antworten", num(OB.status.linkedinReplied), "LinkedIn-Gespräche mit Antwort · gesamt")
+      ? kpi("Antworten gesamt", num(OB.status.linkedinReplied), "LinkedIn-Gespräche mit Antwort · alle Zeit")
       : kpi("Antworten", num(ins.replied), `${OB.pct(ins.replyRate)} von ${num(ins.messaged)} Angeschriebenen · ${ins.days} Tage`)) +
     (ins.invited || !OB.status?.openInvites
       ? kpi("Einladungen angenommen", num(ins.accepted), `${OB.pct(ins.acceptRate)} von ${num(ins.invited)} Eingeladenen`)
