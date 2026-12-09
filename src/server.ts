@@ -10,12 +10,13 @@ import { localOnly } from "./security.ts";
 import { extensionRouter, installExtensionFiles, EXTENSION_DIR, extensionLastSeen, importStats } from "./extension/routes.ts";
 import { compress } from "./compress.ts";
 import { authRouter, remoteHosts, remotePort } from "./remote.ts";
-import { protectionRouter, guardStatus } from "./protection.ts";
+import { protectionRouter, guardStatus, openInvites } from "./protection.ts";
 import { mountWatchdog, startWatchdog } from "./watchdog.ts";
 import { mobileRouter } from "./mobile/routes.ts";
 import { pushRouter, startPush } from "./push.ts";
 import { inboxRouter } from "./inbox/routes.ts";
 import { totalUnread } from "./inbox/routes.ts";
+import { linkedinCounts } from "./inbox/store.ts";
 import { calendarRouter, startCalendar } from "./calendar/routes.ts";
 import { startInboxSync } from "./inbox/sync.ts";
 import { startScheduled } from "./inbox/scheduled.ts";
@@ -132,6 +133,9 @@ app.get("/api/status", wrap(async () => {
     }])),
     linkedinName: getAccountSetting("linkedinName", ""),
     unread: await totalUnread(),
+    // echte LinkedIn-Zahlen aus der Inbox, nicht nur das, was Tria selbst gesendet hat
+    linkedinReplied: linkedinCounts().replied,
+    openInvites: openInvites(),
     accountId: currentAccountId(),
     version: APP_VERSION,
     updateNotice: updateNotice(),
