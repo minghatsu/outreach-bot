@@ -36,6 +36,7 @@ const get = async (p: string) => (await fetch(`http://localhost:${(server.addres
 beforeEach(() => {
   for (const t of ["inbox_messages", "inbox_conversations", "contacts"]) db.exec(`DELETE FROM ${t}`);
   setSetting("mailAccounts", [{ user: USER, pass: "x", provider: "ionos", dailyLimit: 10, smtpHost: "s.test", imapHost: "i.test" }]);
+  store.__clearImapUnseen();
   useBox(new FakeBox());
 });
 
@@ -56,13 +57,14 @@ const zahlen = async () => ({
 });
 const gleich = (z: Record<string, number>, n: number) => assert.deepEqual(z, { posteingang: n, reiter: n, seitenleiste: n, handy: n });
 
-test("Newsletter, alte und mehrfach ungelesene Mails verschieben die Zahl nicht", async () => {
+test("Alle ungelesenen Mails zählen, auch Newsletter, alte und mehrere im selben Verlauf (wie die Mailliste)", async () => {
   conv(mail());                                   // echte Unterhaltung, ungelesen
   conv(mail(), { bulk: true });                   // Newsletter ohne Kontakt
   mail();                                         // alte Mail, nie importiert
   const doppelt = conv(mail());                   // zweite ungelesene Mail im selben Verlauf
   store.addMessage(doppelt.id, { externalId: "m:z", direction: "in", senderName: "x", body: "noch eine", messageId: `<m${mail()}@x>`, at: new Date() });
-  gleich(await zahlen(), 2);
+  gleich(await zahlen(), 5);
+  assert.equal((await get(`/api/mail/messages?account=${USER}&folder=INBOX&unread=1`)).items.length, 5);
 });
 
 test("Mail anderswo gelesen: nach dem Öffnen des Mailprogramms stimmen alle Zahlen wieder", async () => {
@@ -78,8 +80,8 @@ test("Mail im Mailprogramm öffnen senkt alle Zahlen gemeinsam, auch bei Newslet
   const a = mail(), b = mail();
   conv(a);
   conv(b, { bulk: true });
-  gleich(await zahlen(), 1);
-  await get(`/api/mail/message?account=${USER}&folder=INBOX&uid=${b}`); // Newsletter öffnen: Zahl bleibt
+  gleich(await zahlen(), 2);
+  await get(`/api/mail/message?account=${USER}&folder=INBOX&uid=${b}`); // Newsletter öffnen: zählt ebenfalls
   gleich(await zahlen(), 1);
   await get(`/api/mail/message?account=${USER}&folder=INBOX&uid=${a}`);
   gleich(await zahlen(), 0);

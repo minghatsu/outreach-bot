@@ -538,8 +538,18 @@ export function reconcileEmailUnread(account: string, unseenIds: Set<string>, ra
   }
 }
 
-/** Ungelesene Unterhaltungen des aktuellen Kontos, optional nur ein Kanal und bei E-Mail nur ein Postfach. */
+/**
+ * Ungelesene Mails im Posteingang je Postfach, wie das Postfach sie zählt (inkl. Newsletter, jede Mail einzeln).
+ * Das ist die Zahl, die auch die Mailliste zeigt; sie gilt für Reiter, Seitenleiste, Taskleiste, Handy und Ordnerliste.
+ */
+const imapUnseen = new Map<string, number>();
+export function setImapUnseen(mailbox: string, n: number): void { imapUnseen.set(mailbox, n); }
+/** Nur für Tests. */
+export function __clearImapUnseen(): void { imapUnseen.clear(); }
+
+/** Ungelesene Mails (E-Mail: laut Postfach, sobald abgeglichen) bzw. Unterhaltungen (LinkedIn) des aktuellen Kontos. */
 export function unreadCount(channel?: Channel, mailbox?: string): number {
+  if (channel === "email" && mailbox && imapUnseen.has(mailbox)) return imapUnseen.get(mailbox)!;
   fireReminders();
   const r = db
     .prepare(`SELECT COUNT(*) AS n FROM inbox_conversations WHERE unread > 0 AND archived = 0 AND account_id = ? AND (bulk = 0 OR contact_id IS NOT NULL)${channel ? " AND channel = ?" : ""}${mailbox ? " AND account = ?" : ""}`)
