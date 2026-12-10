@@ -185,6 +185,7 @@ async function syncReadStateNow(a: MailAccount, raise: boolean): Promise<void> {
     const lock = await client.getMailboxLock("INBOX", { readOnly: true });
     try {
       const uids = (await client.search({ seen: false }, { uid: true })) || [];
+      store.setImapUnseen(a.user, uids.length);
       if (uids.length > 500) return;
       const ids = new Set<string>();
       if (uids.length) for await (const m of client.fetch(uids, { envelope: true }, { uid: true })) if (m.envelope?.messageId) ids.add(m.envelope.messageId.trim());

@@ -63,8 +63,8 @@ const folderOf = (v: unknown) => {
 
 mailRouter.get("/api/mail/accounts", wrap(() => ({ accounts: loadAccounts().map((a) => ({ user: a.user, fromName: a.fromName })) })));
 
-// Posteingang-Zahl = Zahl am Reiter, in der Seitenleiste, am Programmsymbol und auf dem Handy (alle aus der Inbox):
-// erst den Abgleich mit dem Postfach abwarten, dann dieselbe Zahl nehmen. Newsletter ohne Kontakt zählen dort nicht mit.
+// Posteingang-Zahl = Zahl am Reiter, in der Seitenleiste, am Programmsymbol und auf dem Handy:
+// erst den Abgleich mit dem Postfach abwarten, dann dieselbe Zahl nehmen (alle ungelesenen Mails, auch Newsletter).
 mailRouter.get("/api/mail/folders", wrap(async (req) => {
   const a = acc(req);
   const [folders] = await Promise.all([im.listFolders(a), Promise.race([readStateFresh(a), new Promise((r) => setTimeout(r, 6000).unref())])]);
