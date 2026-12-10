@@ -555,7 +555,7 @@
   }
   function setupPwa() {
     addHead("link", { rel: "manifest", href: "/manifest.webmanifest" });
-    addHead("link", { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" });
+    addHead("link", { rel: "icon", href: "/icons/icon-192.png?v=3", type: "image/png", sizes: "192x192" }); // PNG statt SVG, neue Adresse: Edge hält sonst das alte Zeichen im Zwischenspeicher
     addHead("link", { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" });
     addHead("meta", { name: "theme-color", content: "#f4f5f3" });
     addHead("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
