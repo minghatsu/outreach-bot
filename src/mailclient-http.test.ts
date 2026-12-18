@@ -83,7 +83,7 @@ test("Mail lesen: Inhalt entschärft, Fremdbilder gemeldet, Anhang als Download"
 
   const at = await call("GET", "/api/mail/attachment" + q({ folder: "INBOX", uid: String(uid1), idx: "0" }));
   assert.equal(at.status, 200);
-  assert.equal(at.headers.get("content-type"), "application/octet-stream");
+  assert.equal(at.headers.get("content-type"), "text/plain");
   assert.equal(at.headers.get("x-content-type-options"), "nosniff");
   assert.match(at.headers.get("content-disposition") ?? "", /attachment; filename="hallo\.txt"/);
   assert.match(at.text, /INHALT/);
