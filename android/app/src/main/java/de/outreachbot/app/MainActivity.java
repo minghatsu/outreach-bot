@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private String host;
     private boolean failed;
+    private BroadcastReceiver onDone;
     // Downloads (Anhänge, Berichte), die nach dem Laden direkt geöffnet werden
     private final Set<Long> openAfter = new HashSet<>();
 
@@ -89,7 +90,7 @@ public class MainActivity extends Activity {
             }
         });
         IntentFilter done = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        BroadcastReceiver onDone = new BroadcastReceiver() {
+        onDone = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
                 long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
@@ -101,7 +102,7 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, dm.getMimeTypeForDownloadedFile(id))
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException e) {
-                    Toast.makeText(MainActivity.this, "Gespeichert in Downloads. Keine App zum Öffnen gefunden.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "Gespeichert in Downloads.", Toast.LENGTH_LONG).show();
                 }
             }
         };
@@ -281,6 +282,9 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (web.canGoBack() && !failed) web.goBack(); else super.onBackPressed();
     }
+
+    @Override
+    protected void onDestroy() { if (onDone != null) unregisterReceiver(onDone); super.onDestroy(); }
 
     @Override
     protected void onResume() { super.onResume(); web.onResume(); Updater.checkAndInstall(this); }
