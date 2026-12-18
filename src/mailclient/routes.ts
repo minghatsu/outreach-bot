@@ -90,7 +90,9 @@ mailRouter.get("/api/mail/message", wrap(async (req) => {
 mailRouter.get("/api/mail/attachment", async (req, res) => {
   try {
     const at = await im.getAttachment(acc(req), folderOf(req.query.folder), uidOf(req.query.uid), Number(req.query.idx));
-    res.setHeader("Content-Type", "application/octet-stream");
+    // Bekannte, ungefährliche Typen mit echtem Typ ausliefern, damit das Handy eine passende App zum Öffnen findet
+    const viewable = /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain|audio\/[\w.+-]+|video\/[\w.+-]+|application\/vnd\.openxmlformats-officedocument\.[\w.+-]+|application\/(msword|vnd\.ms-(excel|powerpoint)))$/i;
+    res.setHeader("Content-Type", viewable.test(at.contentType ?? "") ? at.contentType : "application/octet-stream");
     res.setHeader("Content-Disposition", `attachment; filename="${safeFilename(at.filename).replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(at.filename)}`);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.send(at.content);

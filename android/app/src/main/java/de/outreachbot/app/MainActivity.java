@@ -4,7 +4,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -28,6 +32,8 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Schlanke Hülle um die Handy-Oberfläche von Tria (https://DEIN-PC.tailnet.ts.net/m/).
@@ -41,6 +47,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private String host;
     private boolean failed;
+    // Downloads (Anhänge, Berichte), die nach dem Laden direkt geöffnet werden
+    private final Set<Long> openAfter = new HashSet<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -74,12 +82,31 @@ public class MainActivity extends Activity {
                 String name = URLUtil.guessFileName(url, disposition, mime);
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
+                openAfter.add(((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req));
                 Toast.makeText(this, "Wird geladen: " + name, Toast.LENGTH_SHORT).show();
             } catch (RuntimeException e) {
                 Toast.makeText(this, "Der Download hat nicht geklappt.", Toast.LENGTH_LONG).show();
             }
         });
+        IntentFilter done = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        BroadcastReceiver onDone = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (!openAfter.remove(id)) return;
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                Uri u = dm.getUriForDownloadedFile(id);
+                if (u == null) return;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, dm.getMimeTypeForDownloadedFile(id))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "Gespeichert in Downloads. Keine App zum Öffnen gefunden.", Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(onDone, done, Context.RECEIVER_EXPORTED);
+        else registerReceiver(onDone, done);
         // Links mit target=_blank (z. B. in E-Mails) im Standard-Browser öffnen, nicht in der App
         web.setWebChromeClient(new WebChromeClient() {
             @Override
